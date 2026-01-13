@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -48,6 +49,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetState
@@ -366,11 +368,19 @@ fun MapScreen(
                 }
                 val response = chain.proceed(requestBuilder.build())
                 if (response.code == 401) {
+                    Log.d("MapScreen", "401 Unauthorized detected by interceptor. Notifying UserManager.")
                     UserManager.notifyUnauthorized()
                 }
                 response
             })
             .build()
+    }
+
+    DisposableEffect(onSignOut) {
+        UserManager.addUnauthorizedListener(onSignOut)
+        onDispose {
+            UserManager.removeUnauthorizedListener(onSignOut)
+        }
     }
 
     // fetch the available tiles json from server
@@ -536,13 +546,6 @@ fun MapScreen(
         LaunchedEffect(currentRegion) {
             currentRegion?.let {
                 setMapToRegion(mapView, currentRegion)
-            }
-        }
-
-        DisposableEffect(onSignOut) {
-            UserManager.addUnauthorizedListener(onSignOut)
-            onDispose {
-                UserManager.removeUnauthorizedListener(onSignOut)
             }
         }
 
@@ -753,12 +756,13 @@ fun MapScreen(
 
             if (showLayersSheet) {
                 var tmpSettings by remember { mutableStateOf(layerSettings.copy()) }
-                LayerSelection(
-                    sheetState = layersSheetState, onDismiss = {
+                LayerSelection(sheetState = layersSheetState,
+                    onDismiss = {
                         showLayersSheet = false
                         applyLayerSettings(tmpSettings, mapView)
                         layerSettings = tmpSettings
-                    }, items = tmpSettings.layers.map { layer ->
+                    },
+                    items = tmpSettings.layers.map { layer ->
                         LayerSelectItem(layer = layer.layer) {
                             var isExpanded by remember { mutableStateOf(false) }
                             var enabled by remember { mutableStateOf(layer.enabled) }
@@ -768,8 +772,7 @@ fun MapScreen(
                                     horizontalArrangement = Arrangement.Start,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    IconButton(
-                                        onClick = { isExpanded = !isExpanded }) {
+                                    IconButton(onClick = { isExpanded = !isExpanded }) {
                                         Icon(
                                             imageVector = if (isExpanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                             contentDescription = "Expand/Collapse",
@@ -778,12 +781,10 @@ fun MapScreen(
                                     }
                                     Text(layer.layer.label)
                                     Spacer(Modifier.weight(1f))
-                                    Checkbox(
-                                        checked = enabled,
-                                        onCheckedChange = {
-                                            layer.enabled = it
-                                            enabled = it
-                                        })
+                                    Checkbox(checked = enabled, onCheckedChange = {
+                                        layer.enabled = it
+                                        enabled = it
+                                    })
                                 }
                                 if (isExpanded) {
                                     var opacity by remember { mutableFloatStateOf(layer.opacity) }
@@ -802,9 +803,12 @@ fun MapScreen(
                                 }
                             }
                         }
-                    }
-
-                )
+                    },
+                    baseMaps = availableMapStyles ?: emptyList(),
+                    selectedBaseMap = currentMapStyle,
+                    onBaseMapSelected = { newStyle ->
+                        currentMapStyle = newStyle
+                    })
             }
         }
         // --- Original MapScreen content ends here ---
@@ -818,21 +822,38 @@ data class LayerSelectItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LayerSelection(
-    items: List<LayerSelectItem>, sheetState: SheetState, onDismiss: () -> Unit = {}
+    items: List<LayerSelectItem>,
+    sheetState: SheetState,
+    onDismiss: () -> Unit = {},
+    baseMaps: List<MapStyle>,
+    selectedBaseMap: MapStyle?,
+    onBaseMapSelected: (MapStyle) -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("Layers", style = MaterialTheme.typography.titleMedium)
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                itemsIndexed(items) { index, item ->
-                    item.content()
-//                    if (index < items.lastIndex) HorizontalDivider()
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item {
+                Text("Base Maps", style = MaterialTheme.typography.titleMedium)
+            }
+            items(baseMaps) { style ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onBaseMapSelected(style) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = (style.id == selectedBaseMap?.id),
+                        onClick = { onBaseMapSelected(style) })
+                    Text(text = style.label, modifier = Modifier.padding(start = 8.dp))
                 }
+            }
+            item {
+                Text("Layers", style = MaterialTheme.typography.titleMedium)
+            }
+            itemsIndexed(items) { _, item ->
+                item.content()
             }
         }
     }
