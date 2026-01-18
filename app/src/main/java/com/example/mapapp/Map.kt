@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -97,6 +97,7 @@ import com.example.mapapp.utils.MapLibreFusedLocationProviderImplCustom
 import com.example.mapapp.utils.calculateTileCount
 import com.example.mapapp.utils.checkLocationPermissions
 import com.example.mapapp.utils.createNewPolygon
+import com.example.mapapp.utils.getAvailableRegionsURL
 import com.example.mapapp.utils.getAvailableTilesURL
 import com.example.mapapp.utils.getSourceURL
 import com.example.mapapp.utils.getStyleURL
@@ -110,6 +111,7 @@ import kotlinx.parcelize.Parcelize
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONException
 import org.json.JSONObject
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -188,157 +190,225 @@ data class NavRegion(
     val name: String, val bounds: LatLngBounds, val subRegions: List<NavRegion> = emptyList()
 ) : Parcelable
 
-val navRegionsBase = NavRegion(
-    "Countries", LatLngBounds.from(0.0, 0.0, 0.0, 0.0), listOf(
-        NavRegion(
-            "Australia",
-            LatLngBounds.from(
-                latNorth = -10.0,
-                lonEast = 154.0,
-                latSouth = -43.6,
-                lonWest = 113.0
-            ), listOf(
-                NavRegion(
-                    "NSW",
-                    LatLngBounds.from(
-                        latNorth = -28.0,
-                        lonEast = 153.6,
-                        latSouth = -37.5,
-                        lonWest = 141.0
-                    ), listOf(
-                        NavRegion(
-                            "Kosciuszko",
-                            LatLngBounds.from(
-                                -36.26732430616205,
-                                148.55022857285235,
-                                -36.537417257962744,
-                                148.18631563279286
-                            )
-                        )
-                    )
-                )
-            )
-        )
+fun parseNavRegion(json: JSONObject): NavRegion? {
+    val name = json.optString("name")
+    if (name.isEmpty()) {
+        Log.e("MapScreen", "Region name is missing in JSON object")
+        return null
+    }
+    val boundsObject = json.optJSONObject("bounds")
+    if (boundsObject == null) {
+        Log.e("MapScreen", "Region bounds are missing for '$name'")
+        return null
+    }
+    val bounds = LatLngBounds.from(
+        boundsObject.optDouble("north", 0.0),
+        boundsObject.optDouble("east", 0.0),
+        boundsObject.optDouble("south", 0.0),
+        boundsObject.optDouble("west", 0.0)
     )
-)
+    val subRegionsArray = json.optJSONArray("subRegions")
+    val subRegions = mutableListOf<NavRegion>()
+    if (subRegionsArray != null) {
+        for (i in 0 until subRegionsArray.length()) {
+            try {
+                parseNavRegion(subRegionsArray.getJSONObject(i))?.let {
+                    subRegions.add(it)
+                }
+            } catch (e: JSONException) {
+                Log.e("MapScreen", "Failed to parse sub-region", e)
+            }
+        }
+    }
+    return NavRegion(name, bounds, subRegions)
+}
 
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(user: User?, onSignOut: () -> Unit) {
-
     MaplibreComposeTheme {
+        var rootNavRegion by remember { mutableStateOf<NavRegion?>(null) }
+        var isLoadingError by remember { mutableStateOf<String?>(null) }
+        var isRegionLoading by remember { mutableStateOf(true) }
+        var regionRefreshTrigger by remember { mutableIntStateOf(0) }
         val offlineManager = remember { mutableStateOf<OfflineRegionManager?>(null) }
         val navController = rememberNavController()
         val startDestination = Destination.MAP
         var currRegion by remember { mutableStateOf<LatLngBounds?>(null) }
-
-        // Persist region history
-        val regionHistory = rememberSaveable(
-            saver = listSaver(
-                save = { history -> history.map { it.name } },
-                restore = { names ->
-                    val allRegions = flattenRegions(navRegionsBase)
-                    val restored = names.mapNotNull { name -> allRegions.find { it.name == name } }
-                    if (restored.isEmpty()) mutableStateListOf(navRegionsBase) else mutableStateListOf(
-                        *restored.toTypedArray()
-                    )
-                }
-            )
-        ) { mutableStateListOf(navRegionsBase) }
-        var currNavRegion by rememberSaveable {
-            mutableStateOf(
-                regionHistory.lastOrNull() ?: navRegionsBase
-            )
+        val httpClient = remember {
+            OkHttpClient.Builder()
+                .addInterceptor(Interceptor { chain ->
+                    val requestBuilder = chain.request().newBuilder()
+                    UserManager.getIdToken()?.let { token ->
+                        requestBuilder.addHeader("Authorization", "Bearer $token")
+                    }
+                    val response = chain.proceed(requestBuilder.build())
+                    if (response.code == 401) {
+                        Log.d(
+                            "MapScreen",
+                            "401 Unauthorized detected by interceptor. Notifying UserManager."
+                        )
+                        UserManager.notifyUnauthorized()
+                    }
+                    response
+                })
+                .build()
         }
 
-        val currentBackStackEntry by navController.currentBackStackEntryAsState()
-        val currentRoute = currentBackStackEntry?.destination?.route
-
-        // Sync currNavRegion with regionHistory changes
-        LaunchedEffect(regionHistory) {
-            currNavRegion = regionHistory.lastOrNull() ?: navRegionsBase
-        }
-
-        Scaffold(
-            bottomBar = {
-                BottomNavBar(
-                    navController = navController,
-                    currentRoute = currentRoute ?: ""
-                )
-            },
-        ) { contentPadding ->
-            MapScreen(
-                offlineManager, currRegion, onSignOut, Modifier.padding(contentPadding)
-            )
-            if (currentRoute != Destination.MAP.route) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(contentPadding)
-                        .background(Color.DarkGray)
-                        .clickable(
-                            interactionSource = null, indication = null, onClick = {})
-                )
-            }
-            NavHost(
-                navController = navController, startDestination = startDestination.route
-            ) {
-                composable(Destination.MAP.route) {}
-                composable(Destination.OFFLINE_REGIONS.route) {
-                    SavedRegionsScreen(
-                        offlineManager.value,
-                        modifier = Modifier.padding(contentPadding),
-                        onRegionClicked = { region ->
-                            currRegion = getBoundsFromOfflineRegion(region)
-                            navController.navigate(Destination.MAP.route)
-                        },
-                    )
-                }
-                composable(Destination.REGION_NAVIGATOR.route) { backStackEntry ->
-                    // Handle native back button
-                    val onBackClicked = {
-                        regionHistory.removeLastOrNull()
-                        val parentRegion = regionHistory.last()
-                        currNavRegion = parentRegion
-                        navController.navigate(Destination.REGION_NAVIGATOR.route)
-                    }
-                    BackHandler(enabled = regionHistory.size > 1) {
-                        onBackClicked()
-                        navController.popBackStack()
-                    }
-                    RegionNavigationList(
-                        navController,
-                        currentRegion = currNavRegion,
-                        regionHistory = regionHistory,
-                        modifier = Modifier.padding(contentPadding),
-                        onClick = { region ->
-                            if (region.subRegions.isEmpty()) {
-                                currRegion = region.bounds
-                                navController.navigate(
-                                    Destination.MAP.route
-                                )
-                            } else {
-                                currNavRegion = region
-                                regionHistory.add(region)
-                                navController.navigate(
-                                    Destination.REGION_NAVIGATOR.route
-                                )
+        LaunchedEffect(regionRefreshTrigger) {
+            isRegionLoading = true
+            withContext(Dispatchers.IO) {
+                try {
+                    val availableRegionsUrl = getAvailableRegionsURL()
+                    Log.d("MapScreen", "Fetching available regions from: $availableRegionsUrl")
+                    val request = Request.Builder().url(availableRegionsUrl).build()
+                    httpClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw Exception("Failed to fetch available_regions: ${response.code}")
+                        }
+                        val body = response.body?.string()
+                        if (body != null) {
+                            val parsedRegion = parseNavRegion(JSONObject(body))
+                            withContext(Dispatchers.Main) {
+                                rootNavRegion = parsedRegion
+                                if (parsedRegion == null) {
+                                    throw Exception("Failed to parse available_regions")
+                                }
+                                isLoadingError = null
                             }
-                        },
-                        onOpenInMap = { region ->
-                            currRegion = region.bounds
-                            navController.navigate(
-                                Destination.MAP.route
-                            )
-                        },
-                        onBackClick = onBackClicked
+                        } else {
+                            throw Exception("Empty response body for available_regions")
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e("MapScreen", "Failed to load available regions", e)
+                    withContext(Dispatchers.Main) {
+                        isLoadingError = "Failed to load regions: ${e.message}"
+                    }
+                } finally {
+                    withContext(Dispatchers.Main) {
+                        isRegionLoading = false
+                    }
+                }
+            }
+        }
+
+        if (rootNavRegion == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (isLoadingError != null) {
+                    val pullRefreshState = rememberPullToRefreshState()
+                    PullToRefreshBox(
+                        state = pullRefreshState,
+                        isRefreshing = isRegionLoading,
+                        onRefresh = { regionRefreshTrigger++ }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(isLoadingError!!)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Pull down to refresh")
+                        }
+                    }
+
+                } else {
+                    CircularProgressIndicator()
+                    Text("Loading regions...")
+                }
+            }
+        } else {
+            // Persist region history
+            val regionHistory = rememberSaveable(
+                saver = listSaver(
+                    save = { history -> history.map { it.name } },
+                    restore = { names ->
+                        val allRegions = flattenRegions(rootNavRegion!!)
+                        val restored =
+                            names.mapNotNull { name -> allRegions.find { it.name == name } }
+                        if (restored.isEmpty()) mutableStateListOf(rootNavRegion!!) else mutableStateListOf(
+                            *restored.toTypedArray()
+                        )
+                    }
+                )
+            ) { mutableStateListOf(rootNavRegion!!) }
+
+            val currentBackStackEntry by navController.currentBackStackEntryAsState()
+            val currentRoute = currentBackStackEntry?.destination?.route
+
+            Scaffold(
+                bottomBar = {
+                    BottomNavBar(
+                        navController = navController,
+                        currentRoute = currentRoute ?: ""
+                    )
+                },
+            ) { contentPadding ->
+                MapScreen(
+                    offlineManager,
+                    currRegion,
+                    onRegionHandled = { currRegion = null },
+                    onSignOut,
+                    httpClient,
+                    Modifier.padding(contentPadding)
+                )
+                if (currentRoute != Destination.MAP.route) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(contentPadding)
+                            .background(Color.DarkGray)
+                            .clickable(
+                                interactionSource = null, indication = null, onClick = {})
                     )
                 }
-                composable(Destination.SETTINGS.route) {
-                    SettingsScreen(
-                        onSignOut = onSignOut,
-                        modifier = Modifier.padding(contentPadding)
-                    )
+                NavHost(
+                    navController = navController, startDestination = startDestination.route
+                ) {
+                    composable(Destination.MAP.route) {}
+                    composable(Destination.OFFLINE_REGIONS.route) {
+                        SavedRegionsScreen(
+                            offlineManager.value,
+                            modifier = Modifier.padding(contentPadding),
+                            onRegionClicked = { region ->
+                                currRegion = getBoundsFromOfflineRegion(region)
+                                navController.navigate(Destination.MAP.route)
+                            },
+                        )
+                    }
+                    composable(Destination.REGION_NAVIGATOR.route) {
+                        RegionNavigationList(
+                            currentRegion = regionHistory.last(),
+                            regionHistory = regionHistory,
+                            modifier = Modifier.padding(contentPadding),
+                            onRegionClick = { region ->
+                                if (region.subRegions.isEmpty()) {
+                                    currRegion = region.bounds
+                                    navController.navigate(Destination.MAP.route)
+                                } else {
+                                    regionHistory.add(region)
+                                }
+                            },
+                            onOpenInMap = { region ->
+                                currRegion = region.bounds
+                                navController.navigate(Destination.MAP.route)
+                            },
+                            onBackClick = {
+                                if (regionHistory.size > 1) {
+                                    regionHistory.removeLastOrNull()
+                                }
+                            }
+                        )
+                    }
+                    composable(Destination.SETTINGS.route) {
+                        SettingsScreen(
+                            onSignOut = onSignOut,
+                            modifier = Modifier.padding(contentPadding)
+                        )
+                    }
                 }
             }
         }
@@ -351,30 +421,15 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
 fun MapScreen(
     offlineManager: MutableState<OfflineRegionManager?>,
     currentRegion: LatLngBounds?,
+    onRegionHandled: () -> Unit,
     onSignOut: () -> Unit,
+    httpClient: OkHttpClient,
     modifier: Modifier = Modifier
 ) {
     val thisContext = LocalContext.current
     var availableMapStyles by remember { mutableStateOf<List<MapStyle>?>(null) }
     var isLoadingTiles by remember { mutableStateOf(true) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
-
-    val httpClient = remember {
-        OkHttpClient.Builder()
-            .addInterceptor(Interceptor { chain ->
-                val requestBuilder = chain.request().newBuilder()
-                UserManager.getIdToken()?.let { token ->
-                    requestBuilder.addHeader("Authorization", "Bearer $token")
-                }
-                val response = chain.proceed(requestBuilder.build())
-                if (response.code == 401) {
-                    Log.d("MapScreen", "401 Unauthorized detected by interceptor. Notifying UserManager.")
-                    UserManager.notifyUnauthorized()
-                }
-                response
-            })
-            .build()
-    }
 
     DisposableEffect(onSignOut) {
         UserManager.addUnauthorizedListener(onSignOut)
@@ -545,7 +600,8 @@ fun MapScreen(
 
         LaunchedEffect(currentRegion) {
             currentRegion?.let {
-                setMapToRegion(mapView, currentRegion)
+                setMapToRegion(mapView, it)
+                onRegionHandled()
             }
         }
 
@@ -756,7 +812,8 @@ fun MapScreen(
 
             if (showLayersSheet) {
                 var tmpSettings by remember { mutableStateOf(layerSettings.copy()) }
-                LayerSelection(sheetState = layersSheetState,
+                LayerSelection(
+                    sheetState = layersSheetState,
                     onDismiss = {
                         showLayersSheet = false
                         applyLayerSettings(tmpSettings, mapView)
@@ -1214,7 +1271,7 @@ fun SaveDialog(
     }
 
     var tileCount by remember {
-        androidx.compose.runtime.mutableIntStateOf(
+        mutableIntStateOf(
             calculateTileCount(
                 verticesToBounds(region.vertices.value),
                 zoom.start.toInt(),
@@ -1500,14 +1557,17 @@ fun flattenRegions(region: NavRegion): List<NavRegion> {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegionNavigationList(
-    navController: NavController,
     currentRegion: NavRegion,
     regionHistory: MutableList<NavRegion>,
     modifier: Modifier = Modifier,
-    onClick: (NavRegion) -> Unit = {},
+    onRegionClick: (NavRegion) -> Unit = {},
     onOpenInMap: (NavRegion) -> Unit = {},
     onBackClick: () -> Unit = {}
 ) {
+    BackHandler(enabled = regionHistory.size > 1) {
+        onBackClick()
+    }
+
     Scaffold(
         modifier = modifier, topBar = {
             TopAppBar(
@@ -1536,7 +1596,7 @@ fun RegionNavigationList(
                 items(currentRegion.subRegions) { region ->
                     NavRegionItem(
                         region,
-                        onClick = onClick,
+                        onClick = onRegionClick,
                         onOpenIn = onOpenInMap
                     )
                 }

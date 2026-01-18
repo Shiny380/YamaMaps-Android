@@ -14,6 +14,10 @@ fun getAvailableTilesURL(): String {
     return getOnlineURL() + "/api/available_tiles"
 }
 
+fun getAvailableRegionsURL(): String {
+    return getOnlineURL() + "/api/available_regions"
+}
+
 fun getMapApiPrefix(): String {
     return "/api/tiles"
 }
