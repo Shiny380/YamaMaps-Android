@@ -10,10 +10,6 @@ fun getAuthURL(): String {
     return getOnlineURL() + "/auth"
 }
 
-fun getAvailableTilesURL(): String {
-    return getOnlineURL() + "/api/available_tiles"
-}
-
 fun getAvailableRegionsURL(): String {
     return getOnlineURL() + "/api/available_regions"
 }

@@ -21,11 +21,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
-        modifier = modifier,
-        topBar = {
+        modifier = modifier, topBar = {
             TopAppBar(title = { Text("Settings") })
-        }
-    ) { padding ->
+        }) { padding ->
         Box(
             modifier = Modifier
                 .padding(padding)
@@ -33,14 +31,11 @@ fun SettingsScreen(
         ) {
             LazyColumn {
                 items(listOf("Logout")) {
-                    ListItem(
-                        headlineContent = { Text(it) },
-                        modifier = Modifier.clickable {
-                            if (it == "Logout") {
-                                onSignOut()
-                            }
+                    ListItem(headlineContent = { Text(it) }, modifier = Modifier.clickable {
+                        if (it == "Logout") {
+                            onSignOut()
                         }
-                    )
+                    })
                 }
             }
         }
