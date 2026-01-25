@@ -90,6 +90,7 @@ import com.example.mapapp.utils.calculateTileCount
 import com.example.mapapp.utils.checkLocationPermissions
 import com.example.mapapp.utils.createNewPolygon
 import com.example.mapapp.utils.getAvailableRegionsURL
+import com.example.mapapp.utils.getBaseStylesURL
 import com.example.mapapp.utils.getStyleURL
 import com.example.mapapp.utils.locationPermissions
 import com.example.mapapp.utils.rememberLocationPermissionLauncher
@@ -142,15 +143,12 @@ data class TileSource(
     val id: String,
     val label: String,
     val isRaster: Boolean = false,
+    val layers: MutableList<LayerProps>
 ) : Parcelable
 
 @Parcelize
 data class LayerProps(
-    val id: String,
-    val label: String,
-    val source: TileSource,
-    var visible: Boolean = false,
-    var opacity: Float = 0.6f
+    val id: String, val label: String, var visible: Boolean = false, var opacity: Float = 0.6f
 ) : Parcelable
 
 data class TilesetEnabled(val tileSource: TileSource, var enabled: Boolean)
@@ -203,17 +201,12 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                             throw Exception("Failed to fetch available_regions: ${response.code}")
                         }
                         val body = response.body?.string()
-                        if (body != null) {
-                            val parsedRegion = parseNavRegion(JSONObject(body))
-                            withContext(Dispatchers.Main) {
-                                rootNavRegion = parsedRegion
-                                if (parsedRegion == null) {
-                                    throw Exception("Failed to parse available_regions")
-                                }
-                                isLoadingError = null
-                            }
-                        } else {
-                            throw Exception("Empty response body for available_regions")
+                            ?: throw Exception("Empty response body for available_regions")
+                        val parsedRegion = parseNavRegion(JSONObject(body))
+                            ?: throw Exception("Failed to parse available_regions")
+                        withContext(Dispatchers.Main) {
+                            rootNavRegion = parsedRegion
+                            isLoadingError = null
                         }
                     }
                 } catch (e: Exception) {
@@ -360,15 +353,9 @@ fun MapScreen(
     modifier: Modifier = Modifier
 ) {
     val thisContext = LocalContext.current
-    // TODO: fetch this from server instead
+    var refreshTrigger = 0
     var baseMapStyles by remember {
-        mutableStateOf<List<MapStyle>?>(
-            listOf(
-                MapStyle(
-                    id = "terrain", label = "Terrain"
-                )
-            )
-        )
+        mutableStateOf<List<MapStyle>?>(emptyList())
     }
     var isLoadingTiles by remember { mutableStateOf(true) }
 
@@ -376,6 +363,38 @@ fun MapScreen(
         UserManager.addUnauthorizedListener(onSignOut)
         onDispose {
             UserManager.removeUnauthorizedListener(onSignOut)
+        }
+    }
+
+    LaunchedEffect(refreshTrigger) {
+        try {
+            val styles = withContext(Dispatchers.IO) {
+                val stylesUrl = getBaseStylesURL("") // ID is not used in the implementation
+                Log.d("MapScreen", "Fetching base map styles from: $stylesUrl")
+                val request = Request.Builder().url(stylesUrl).build()
+
+                val response = httpClient.newCall(request).execute()
+                if (!response.isSuccessful) {
+                    throw Exception("Failed to fetch base map styles: ${response.code}")
+                }
+
+                val body = response.body?.string()
+                    ?: throw Exception("Empty response body for base map styles")
+
+                val jsonArray = org.json.JSONArray(body)
+                List(jsonArray.length()) { i ->
+                    val jsonObject = jsonArray.getJSONObject(i)
+                    val id = jsonObject.getString("id")
+                    val name = jsonObject.getString("name")
+                    MapStyle(id, name)
+                }
+            }
+            baseMapStyles = styles
+        } catch (e: Exception) {
+            Log.e("MapScreen", "Failed to load base map styles", e)
+            baseMapStyles = null
+        } finally {
+            isLoadingTiles = false
         }
     }
 
@@ -390,7 +409,7 @@ fun MapScreen(
         PullToRefreshBox(
             state = pullRefreshState,
             isRefreshing = isLoadingTiles,
-            onRefresh = { },
+            onRefresh = { refreshTrigger++ },
         ) {
             Column(
                 modifier = Modifier
@@ -412,13 +431,7 @@ fun MapScreen(
         }
 
         var currentMapStyle by remember { mutableStateOf<MapStyle?>(null) }
-        var layerSettings by rememberSaveable { mutableStateOf(emptyList<LayerProps>()) }
-
-        LaunchedEffect(baseMapStyles) {
-            if (baseMapStyles?.isNotEmpty() == true && currentMapStyle == null) {
-                currentMapStyle = baseMapStyles!!.first()
-            }
-        }
+        var tileSettings by rememberSaveable { mutableStateOf(emptyMap<String, TileSource>()) }
 
         LaunchedEffect(currentMapStyle) {
             currentMapStyle?.let { tileset ->
@@ -564,9 +577,12 @@ fun MapScreen(
                 onStyleLoaded = {
                     mapView.getMapAsync { map ->
                         map.getStyle { style ->
-                            if (style.uri != DEFAULT_MAP_STYLE) {
+                            if (style.uri == DEFAULT_MAP_STYLE) {
+                                // TODO: remove this. should only be set once user clicks into nav region
+                                currentMapStyle = baseMapStyles!!.first()
+                            } else {
                                 // This is the server style, parse layers
-                                layerSettings = parseStyleJson(style)
+                                tileSettings = parseStyleJson(style)
                                 isLoadingTiles = false
                             }
                         }
@@ -661,12 +677,13 @@ fun MapScreen(
                     sheetState = layersSheetState,
                     onDismiss = {
                         showLayersSheet = false
-                        applyLayerSettings(layerSettings, mapView)
+                        applyLayerSettings(tileSettings, mapView)
                     },
-                    items = layerSettings.map { prop ->
-                        LayerSelectItem(layer = prop) {
+                    items = tileSettings.map { tileSource ->
+                        TileSourceItem(source = tileSource.value) {
+                            val layer = tileSource.value.layers.first()
                             var isExpanded by remember { mutableStateOf(false) }
-                            var enabled by remember { mutableStateOf(prop.visible) }
+                            var enabled by remember { mutableStateOf(layer.visible) }
                             Column {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -680,20 +697,20 @@ fun MapScreen(
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
-                                    Text(prop.label)
+                                    Text(tileSource.value.label)
                                     Spacer(Modifier.weight(1f))
                                     Checkbox(checked = enabled, onCheckedChange = {
-                                        prop.visible = it
+                                        layer.visible = it
                                         enabled = it
                                     })
                                 }
                                 if (isExpanded) {
-                                    var opacity by remember { mutableFloatStateOf(prop.opacity) }
+                                    var opacity by remember { mutableFloatStateOf(layer.opacity) }
                                     Column {
                                         Text("Opacity")
                                         Slider(
                                             value = opacity, onValueChange = {
-                                                prop.opacity = it
+                                                layer.opacity = it
                                                 opacity = it
                                             }, valueRange = 0.0f..1.0f, steps = 20
                                         )
@@ -713,10 +730,9 @@ fun MapScreen(
     }
 }
 
-fun parseStyleJson(style: Style): List<LayerProps> {
+fun parseStyleJson(style: Style): Map<String, TileSource> {
     val styleJson = style.json
     val parsedSources = mutableMapOf<String, TileSource>()
-    val parsedLayers = mutableListOf<LayerProps>()
 
     try {
         val rootObject = JSONObject(styleJson)
@@ -724,9 +740,12 @@ fun parseStyleJson(style: Style): List<LayerProps> {
         // parse sources
         val jsonSources = rootObject.getJSONObject("sources")
         for (key in jsonSources.keys()) {
+//            if (key == "base") {
+//                continue
+//            }
             val source = jsonSources.getJSONObject(key)
             val isRaster = source.getString("type") == "raster"
-            parsedSources[key] = TileSource(key, key, isRaster)
+            parsedSources[key] = TileSource(key, key, isRaster, mutableListOf())
         }
 
         // parse layers
@@ -734,7 +753,10 @@ fun parseStyleJson(style: Style): List<LayerProps> {
         for (i in 0 until jsonLayers.length()) {
             val layer = jsonLayers.getJSONObject(i)
 
-            val sourceName = layer.getString("source")
+            val sourceName = layer.optString("source")
+            if (sourceName.isEmpty()) {
+                continue
+            }
             val layerSource = parsedSources[sourceName]!!
 
             val metadata = layer?.optJSONObject("metadata")
@@ -770,26 +792,30 @@ fun parseStyleJson(style: Style): List<LayerProps> {
                 }
             }
 
-            parsedLayers.add(
+            if (layerSource.isRaster && layerSource.layers.isNotEmpty()) {
+                throw Exception("more than one layer for a raster source")
+            }
+
+            layerSource.layers.add(
                 LayerProps(
-                    id, label, layerSource, isVisible, opacity
+                    id, label, isVisible, opacity
                 )
             )
         }
     } catch (e: JSONException) {
         Log.e("MapScreen", "Error parsing server style JSON", e)
     }
-    return parsedLayers
+    return parsedSources.filter { it.value.layers.isNotEmpty() }
 }
 
-data class LayerSelectItem(
-    val layer: LayerProps, val content: @Composable () -> Unit
+data class TileSourceItem(
+    val source: TileSource, val content: @Composable () -> Unit
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LayerSelection(
-    items: List<LayerSelectItem>,
+    items: List<TileSourceItem>,
     sheetState: SheetState,
     onDismiss: () -> Unit = {},
     baseMaps: List<MapStyle>,
@@ -1004,7 +1030,7 @@ fun DownloadRegionSelector(
 fun SaveDialog(
     region: RememberRegionSelection,
     startZoom: Int,
-    availableLayersForDownload: List<TileSource>,
+    availableTiles: List<TileSource>,
     onSave: (String, Double, Double, List<TileSource>) -> Unit,
     onBack: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -1014,10 +1040,9 @@ fun SaveDialog(
 
     var tilesetsSelected by remember {
         mutableStateOf(
-            availableLayersForDownload.map { tileset -> TilesetEnabled(tileset, false) })
+            availableTiles.map { tileset -> TilesetEnabled(tileset, false) })
     }
 
-    //  TODO: fix tileCount based on layer sources
     var tileCount by remember {
         mutableIntStateOf(
             calculateTileCount(
@@ -1103,15 +1128,15 @@ fun SaveDialog(
                     Text("Zoom:")
                     RangeSlider(
                         value = zoom, onValueChange = { range ->
-                        zoom = range
-                    }, onValueChangeFinished = {
-                        tileCount = calculateTileCount(
-                            verticesToBounds(region.vertices.value),
-                            zoom.start.toInt(),
-                            zoom.endInclusive.toInt(),
-                            tilesetsSelected
-                        )
-                    }, valueRange = 0f..16f, steps = 16
+                            zoom = range
+                        }, onValueChangeFinished = {
+                            tileCount = calculateTileCount(
+                                verticesToBounds(region.vertices.value),
+                                zoom.start.toInt(),
+                                zoom.endInclusive.toInt(),
+                                tilesetsSelected
+                            )
+                        }, valueRange = 0f..16f, steps = 16
                     )
                 }
                 Text("Tile count: ~$tileCount")
@@ -1167,7 +1192,7 @@ fun BottomNavBar(
     navController: NavController, currentRoute: String, modifier: Modifier = Modifier
 ) {
     NavigationBar(windowInsets = NavigationBarDefaults.windowInsets) {
-        Destination.entries.forEachIndexed { index, destination ->
+        Destination.entries.forEachIndexed { _, destination ->
             NavigationBarItem(selected = currentRoute == destination.route, onClick = {
                 navController.navigate(
                     destination.route,
@@ -1243,15 +1268,20 @@ fun setNextCameraMode(
 }
 
 fun applyLayerSettings(
-    layers: List<LayerProps>, mapView: MapView
+    sourceSettings: Map<String, TileSource>, mapView: MapView
 ) {
     mapView.getMapAsync { map ->
         map.getStyle { style ->
-            for (prop in layers.reversed()) {
-                val currLayer = style.getLayer(prop.id)
+            for (it in sourceSettings) {
+                val layer = it.value.layers.first()
+                val currLayer = style.getLayer(layer.id)
+                var visible = "none"
+                if (layer.visible) {
+                    visible = "visible"
+                }
                 currLayer!!.setProperties(
-                    PropertyFactory.rasterOpacity(prop.opacity),
-                    PropertyFactory.visibility("visible")
+                    PropertyFactory.rasterOpacity(layer.opacity),
+                    PropertyFactory.visibility(visible)
                 )
             }
         }

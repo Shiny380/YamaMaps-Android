@@ -104,12 +104,12 @@ class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEn
 }
 
 val locationPermissions =
-    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    arrayOf(permission.ACCESS_FINE_LOCATION, permission.ACCESS_COARSE_LOCATION)
 
 fun checkLocationPermissions(context: Context): Boolean {
     when {
         ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_FINE_LOCATION
+            context, permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED -> {
             Log.d("LOCATION", "Fine location permission checked and allowed")
             return true
@@ -135,12 +135,12 @@ fun rememberLocationPermissionLauncher(
 ): ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>> {
     return rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
         when {
-            permissions.getOrDefault(Manifest.permission.ACCESS_FINE_LOCATION, false) -> {
+            permissions.getOrDefault(permission.ACCESS_FINE_LOCATION, false) -> {
                 Log.d("LOCATION", "Fine location permission granted")
                 onAccess()
             }
 
-            permissions.getOrDefault(Manifest.permission.ACCESS_COARSE_LOCATION, false) -> {
+            permissions.getOrDefault(permission.ACCESS_COARSE_LOCATION, false) -> {
                 onAccess()
             }
 

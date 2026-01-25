@@ -179,7 +179,7 @@ class OfflineRegionManager(context: Context) {
 
         val metadata = """
                 {
-                    "region_id": "${regionId}",
+                    "region_id": "$regionId",
                     "user_label": ${region.userLabel}",
                     "url": "$styleUri",
                     "bounds": {

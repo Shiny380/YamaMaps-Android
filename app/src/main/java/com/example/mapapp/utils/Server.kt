@@ -18,8 +18,8 @@ fun getMapApiPrefix(): String {
     return "/api/tiles"
 }
 
-fun getSourceURL(id: String): String {
-    return getOnlineURL() + getMapApiPrefix() + "/data/$id.json"
+fun getBaseStylesURL(id: String): String {
+    return getOnlineURL() + getMapApiPrefix() + "/styles.json"
 }
 
 fun getStyleURL(id: String): String {

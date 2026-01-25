@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import kotlinx.parcelize.Parcelize
-import org.json.JSONException
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLngBounds
 
@@ -52,11 +51,8 @@ fun flattenRegions(region: NavRegion): List<NavRegion> {
 }
 
 fun parseNavRegion(json: JSONObject): NavRegion? {
-    val id = json.optString("id")
-    if (id.isEmpty()) {
-        Log.e("MapScreen", "Region id is missing in JSON object")
-        return null
-    }
+    // id can be empty
+    val id = json.optString("tile_id")
     val name = json.optString("name")
     if (name.isEmpty()) {
         Log.e("MapScreen", "Region name is missing in JSON object")
@@ -77,12 +73,8 @@ fun parseNavRegion(json: JSONObject): NavRegion? {
     val subRegions = mutableListOf<NavRegion>()
     if (subRegionsArray != null) {
         for (i in 0 until subRegionsArray.length()) {
-            try {
-                parseNavRegion(subRegionsArray.getJSONObject(i))?.let {
-                    subRegions.add(it)
-                }
-            } catch (e: JSONException) {
-                Log.e("MapScreen", "Failed to parse sub-region", e)
+            parseNavRegion(subRegionsArray.getJSONObject(i))?.let {
+                subRegions.add(it)
             }
         }
     }

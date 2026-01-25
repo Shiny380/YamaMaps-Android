@@ -1,6 +1,6 @@
 package com.example.mapapp.utils
 
-import com.example.mapapp.LayerEnabled
+import com.example.mapapp.TilesetEnabled
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import kotlin.math.PI
@@ -108,7 +108,7 @@ fun calculateTileCount(
     bounds: LatLngBounds,
     minZoom: Int,
     maxZoom: Int,
-    layersSelected: List<LayerEnabled>
+    tilesSelected: List<TilesetEnabled>
 ): Int {
     var totalTiles = 0
 
@@ -127,7 +127,7 @@ fun calculateTileCount(
         totalTiles += tileXCount * tileYCount
     }
 
-    val layersCount = layersSelected.count { it.enabled } + 1
+    val layersCount = tilesSelected.count { it.enabled } + 1
     totalTiles *= layersCount
 
     return totalTiles
