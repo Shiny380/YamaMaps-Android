@@ -604,7 +604,7 @@ fun MapScreen(
                     DownloadRegionSelector(
                         downloadRegionSelection,
                         startZoom,
-                        emptyList(),
+                        tileSettings,
                         onSave = { selectedTilesets ->
                             // TODO: this selectedTilesets list now represents which tilesets needs to be visible or not
                             //  so need to do some style editing or something here
@@ -975,7 +975,7 @@ fun RegionSelectionFAB(
 fun DownloadRegionSelector(
     region: MutableState<RememberRegionSelection>,
     startZoom: Int,
-    availableLayersForDownload: List<TileSource>,
+    tilesets: Map<String, TileSource>,
     onSave: (List<TileSource>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1011,7 +1011,7 @@ fun DownloadRegionSelector(
         SaveDialog(
             region.value,
             startZoom,
-            availableLayersForDownload,
+            tilesets,
             onSave = { name, minZoom, maxZoom, selectedTilesets ->
                 region.value.userLabel = name
                 region.value.minZoom.value = minZoom
@@ -1030,7 +1030,7 @@ fun DownloadRegionSelector(
 fun SaveDialog(
     region: RememberRegionSelection,
     startZoom: Int,
-    availableTiles: List<TileSource>,
+    tileSets: Map<String, TileSource>,
     onSave: (String, Double, Double, List<TileSource>) -> Unit,
     onBack: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -1040,7 +1040,7 @@ fun SaveDialog(
 
     var tilesetsSelected by remember {
         mutableStateOf(
-            availableTiles.map { tileset -> TilesetEnabled(tileset, false) })
+            tileSets.map { tileset -> TilesetEnabled(tileset.value, false) })
     }
 
     var tileCount by remember {

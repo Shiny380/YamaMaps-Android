@@ -52,6 +52,8 @@ import org.maplibre.android.offline.OfflineRegionError
 import org.maplibre.android.offline.OfflineRegionStatus
 import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
 import java.net.URL
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 
 // TODO: remove and avoid this approach and just copy the entire data object to update the UI
@@ -121,7 +123,7 @@ class OfflineRegionManager(context: Context) {
                         continue
                     }
                     val userLabel = try {
-                        json.optString("userLabel", "Unnamed Region")
+                        json.optString("user_label", "Unnamed Region")
                     } catch (_: Exception) {
                         "Unnamed Region"
                     }
@@ -169,6 +171,11 @@ class OfflineRegionManager(context: Context) {
             return
         }
 
+        if (region.userLabel.isEmpty()) {
+            val timeString =
+                LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH:mm"))
+            region.userLabel = "${regionId}_$timeString"
+        }
         Log.d(
             TAG,
             "Creating offline region: ${region.userLabel}, ${region.minZoom}, ${region.maxZoom}, $bounds"
@@ -180,7 +187,7 @@ class OfflineRegionManager(context: Context) {
         val metadata = """
                 {
                     "region_id": "$regionId",
-                    "user_label": ${region.userLabel}",
+                    "user_label": "${region.userLabel}",
                     "url": "$styleUri",
                     "bounds": {
                         "latN": ${bounds.latitudeNorth},
