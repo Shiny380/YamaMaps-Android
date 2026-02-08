@@ -1228,12 +1228,13 @@ fun getBoundsFromOfflineRegion(region: OfflineRegionLayerGroup): LatLngBounds {
 
 fun setMapToRegion(mapView: MapView, bounds: LatLngBounds) {
     mapView.getMapAsync { map ->
-        map.easeCamera(
+        map.moveCamera(
             CameraUpdateFactory.newLatLngBounds(
                 bounds, 64 // Padding in pixels
-            ),
-            1000,
+            )
         )
+        map.setMinZoomPreference(map.cameraPosition.zoom)
+        map.setLatLngBoundsForCameraTarget(bounds)
     }
 }
 
