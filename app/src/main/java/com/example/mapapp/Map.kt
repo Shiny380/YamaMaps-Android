@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.location.Location
 import android.os.Parcelable
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,18 +31,17 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
@@ -77,7 +77,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.navigation.NavController
-import androidx.navigation.NavOptions
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -147,8 +146,18 @@ data class TileSource(
 ) : Parcelable
 
 @Parcelize
+data class LayerGroup(
+    val id: String,
+    val label: String,
+    var isRaster: Boolean = false,
+    val layers: MutableList<LayerProps>,
+    var visible: Boolean = false,
+    var opacity: Float = 0.6f
+) : Parcelable
+
+@Parcelize
 data class LayerProps(
-    val id: String, val label: String, var visible: Boolean = false, var opacity: Float = 0.6f
+    val id: String,
 ) : Parcelable
 
 data class TilesetEnabled(val tileSource: TileSource, var enabled: Boolean)
@@ -267,11 +276,10 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
             val currentRoute = currentBackStackEntry?.destination?.route
 
             Scaffold(
-                bottomBar = {
-                    BottomNavBar(
-                        navController = navController, currentRoute = currentRoute ?: ""
-                    )
+                floatingActionButton = {
+                    ExpandableNavFAB(navController = navController)
                 },
+                floatingActionButtonPosition = FabPosition.End,
             ) { contentPadding ->
                 MapScreen(
                     offlineManager,
@@ -280,6 +288,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                     onRegionHandled = { currRegionBounds = null },
                     onSignOut,
                     httpClient,
+                    navController,
                     Modifier.padding(contentPadding)
                 )
                 if (currentRoute != Destination.MAP.route) {
@@ -297,6 +306,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                 ) {
                     composable(Destination.MAP.route) {}
                     composable(Destination.OFFLINE_REGIONS.route) {
+                        BackHandler {
+                            navController.navigate(Destination.MAP.route)
+                        }
                         SavedRegionsScreen(
                             offlineManager.value,
                             modifier = Modifier.padding(contentPadding),
@@ -309,6 +321,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         )
                     }
                     composable(Destination.REGION_NAVIGATOR.route) {
+                        BackHandler {
+                            navController.navigate(Destination.MAP.route)
+                        }
                         RegionNavigationList(
                             currentRegion = regionHistory.last(),
                             regionHistory = regionHistory,
@@ -330,6 +345,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                             })
                     }
                     composable(Destination.SETTINGS.route) {
+                        BackHandler {
+                            navController.navigate(Destination.MAP.route)
+                        }
                         SettingsScreen(
                             onSignOut = onSignOut, modifier = Modifier.padding(contentPadding)
                         )
@@ -350,6 +368,7 @@ fun MapScreen(
     onRegionHandled: () -> Unit,
     onSignOut: () -> Unit,
     httpClient: OkHttpClient,
+    navController: NavController,
     modifier: Modifier = Modifier
 ) {
     val thisContext = LocalContext.current
@@ -357,7 +376,7 @@ fun MapScreen(
     var baseMapStyles by remember {
         mutableStateOf<List<MapStyle>?>(emptyList())
     }
-    var isLoadingTiles by remember { mutableStateOf(true) }
+    var isLoadingStyles by remember { mutableStateOf(true) }
 
     DisposableEffect(onSignOut) {
         UserManager.addUnauthorizedListener(onSignOut)
@@ -366,6 +385,7 @@ fun MapScreen(
         }
     }
 
+    // fetch the available styles from server
     LaunchedEffect(refreshTrigger) {
         try {
             val styles = withContext(Dispatchers.IO) {
@@ -394,13 +414,11 @@ fun MapScreen(
             Log.e("MapScreen", "Failed to load base map styles", e)
             baseMapStyles = null
         } finally {
-            isLoadingTiles = false
+            isLoadingStyles = false
         }
     }
 
-    // fetch the available tiles json from server
-
-    if (isLoadingTiles && baseMapStyles == null) {
+    if (isLoadingStyles && baseMapStyles == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
@@ -408,7 +426,7 @@ fun MapScreen(
         val pullRefreshState = rememberPullToRefreshState()
         PullToRefreshBox(
             state = pullRefreshState,
-            isRefreshing = isLoadingTiles,
+            isRefreshing = isLoadingStyles,
             onRefresh = { refreshTrigger++ },
         ) {
             Column(
@@ -432,6 +450,7 @@ fun MapScreen(
 
         var currentMapStyle by remember { mutableStateOf<MapStyle?>(null) }
         var tileSettings by rememberSaveable { mutableStateOf(emptyMap<String, TileSource>()) }
+        var layerGroups by rememberSaveable { mutableStateOf(emptyMap<String, LayerGroup>()) }
 
         LaunchedEffect(currentMapStyle) {
             currentMapStyle?.let { tileset ->
@@ -477,18 +496,16 @@ fun MapScreen(
             }
         }
 
+        Log.d("yeet", "1111111111")
         DisposableEffect(mapView) {
             mapView.getMapAsync { map ->
-                if (currentRegionBounds == null && cameraPosition.value == defaultCameraPosition) {
+                Log.d("yeet", "2222222222")
+                if (cameraPosition.value == defaultCameraPosition) {
+                    Log.d("yeet", "3333333333")
                     val offlineManTmp = OfflineRegionManager(thisContext)
                     offlineManTmp.initOfflineRegions(onLoaded = { offlineRegions ->
+                        Log.d("yeet", "4444444444")
                         offlineManager.value = offlineManTmp
-                        if (offlineRegions.isEmpty()) {
-                            return@initOfflineRegions
-                        }
-                        val region = offlineRegions[0]
-                        val bounds = getBoundsFromOfflineRegion(region)
-                        setMapToRegion(mapView, bounds)
                     })
                 }
 
@@ -582,8 +599,11 @@ fun MapScreen(
                                 currentMapStyle = baseMapStyles!!.first()
                             } else {
                                 // This is the server style, parse layers
-                                tileSettings = parseStyleJson(style)
-                                isLoadingTiles = false
+
+                                val pair = parseStyleJson(style)
+                                tileSettings = pair.first
+                                layerGroups = pair.second
+                                isLoadingStyles = false
                             }
                         }
                     }
@@ -624,6 +644,7 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp)
+                    .padding(end = 64.dp)
             ) {
                 when (activityState.value) {
                     MapActivityState.DEFAULT -> ExpandableMainFAB(activityState)
@@ -677,13 +698,13 @@ fun MapScreen(
                     sheetState = layersSheetState,
                     onDismiss = {
                         showLayersSheet = false
-                        applyLayerSettings(tileSettings, mapView)
+                        applyLayerSettings(layerGroups, mapView)
                     },
-                    items = tileSettings.map { tileSource ->
-                        TileSourceItem(source = tileSource.value) {
-                            val layer = tileSource.value.layers.first()
+                    items = layerGroups.map { groupEntry ->
+                        LayerGroupItem(source = groupEntry.value) {
+                            val group = groupEntry.value
                             var isExpanded by remember { mutableStateOf(false) }
-                            var enabled by remember { mutableStateOf(layer.visible) }
+                            var enabled by remember { mutableStateOf(group.visible) }
                             Column {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -697,20 +718,20 @@ fun MapScreen(
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
-                                    Text(tileSource.value.label)
+                                    Text(group.label)
                                     Spacer(Modifier.weight(1f))
                                     Checkbox(checked = enabled, onCheckedChange = {
-                                        layer.visible = it
+                                        group.visible = it
                                         enabled = it
                                     })
                                 }
                                 if (isExpanded) {
-                                    var opacity by remember { mutableFloatStateOf(layer.opacity) }
+                                    var opacity by remember { mutableFloatStateOf(group.opacity) }
                                     Column {
                                         Text("Opacity")
                                         Slider(
                                             value = opacity, onValueChange = {
-                                                layer.opacity = it
+                                                group.opacity = it
                                                 opacity = it
                                             }, valueRange = 0.0f..1.0f, steps = 20
                                         )
@@ -725,27 +746,44 @@ fun MapScreen(
                         currentMapStyle = newStyle
                     })
             }
+
+
         }
-        // --- Original MapScreen content ends here ---
     }
 }
 
-fun parseStyleJson(style: Style): Map<String, TileSource> {
+fun parseStyleJson(
+    style: Style
+): Pair<Map<String, TileSource>, Map<String, LayerGroup>> {
     val styleJson = style.json
     val parsedSources = mutableMapOf<String, TileSource>()
+    val parsedGroups = mutableMapOf<String, LayerGroup>()
+    val parsedGroupsTmp = mutableMapOf<String, List<String>>()
+
+    fun String.toHumanReadable() = this.replace(Regex("[_-]"), " ").split(" ")
+        .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 
     try {
         val rootObject = JSONObject(styleJson)
 
-        // parse sources
         val jsonSources = rootObject.getJSONObject("sources")
         for (key in jsonSources.keys()) {
-//            if (key == "base") {
-//                continue
-//            }
             val source = jsonSources.getJSONObject(key)
             val isRaster = source.getString("type") == "raster"
-            parsedSources[key] = TileSource(key, key, isRaster, mutableListOf())
+            parsedSources[key] = TileSource(key, key.toHumanReadable(), isRaster, mutableListOf())
+        }
+
+        val jsonLayerGroups = rootObject.getJSONObject("layer-groups")
+        for (key in jsonLayerGroups.keys()) {
+            val group = jsonLayerGroups.getJSONObject(key)
+            val label = group.getString("label")
+            val jsonLayers = group.getJSONArray("layers")
+            parsedGroupsTmp[key] = buildList {
+                for (i in 0 until jsonLayers.length()) {
+                    add(jsonLayers.getString(i))
+                }
+            }
+            parsedGroups[key] = LayerGroup(key, label, false, mutableListOf())
         }
 
         // parse layers
@@ -759,16 +797,17 @@ fun parseStyleJson(style: Style): Map<String, TileSource> {
             }
             val layerSource = parsedSources[sourceName]!!
 
-            val metadata = layer?.optJSONObject("metadata")
-            if (metadata == null || !metadata.optBoolean("editable")) {
+            val id = layer.getString("id")
+            val layerGroupTmp = parsedGroupsTmp.filter { it.value.contains(id) }
+            if (layerGroupTmp.isEmpty()) {
                 continue
             }
-            val id = layer.getString("id")
-            val label = metadata.optString("label", id)
+            val layerGroup = parsedGroups[layerGroupTmp.keys.first()]!!
 
             val layout = layer.optJSONObject("layout")
             val visibility = layout?.optString("visibility") ?: "visible"
             val isVisible = visibility == "visible"
+            layerGroup.visible = isVisible // apply every time cause can't hurt...
 
             var opacity = 0.6f // Default opacity
             val paint = layer.optJSONObject("paint")
@@ -791,31 +830,41 @@ fun parseStyleJson(style: Style): Map<String, TileSource> {
                     }
                 }
             }
+            layerGroup.opacity = opacity // apply every time cause can't hurt...
 
             if (layerSource.isRaster && layerSource.layers.isNotEmpty()) {
                 throw Exception("more than one layer for a raster source")
+            } else if (layerSource.isRaster) {
+                layerGroup.isRaster = true
             }
 
             layerSource.layers.add(
                 LayerProps(
-                    id, label, isVisible, opacity
+                    id
+                )
+            )
+            layerGroup.layers.add(
+                LayerProps(
+                    id
                 )
             )
         }
     } catch (e: JSONException) {
         Log.e("MapScreen", "Error parsing server style JSON", e)
     }
-    return parsedSources.filter { it.value.layers.isNotEmpty() }
+    val tileSources = parsedSources.filter { it.value.layers.isNotEmpty() }
+    val layerGroups = parsedGroups.filter { it.value.layers.isNotEmpty() }
+    return Pair(tileSources, layerGroups)
 }
 
-data class TileSourceItem(
-    val source: TileSource, val content: @Composable () -> Unit
+data class LayerGroupItem(
+    val source: LayerGroup, val content: @Composable () -> Unit
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LayerSelection(
-    items: List<TileSourceItem>,
+    items: List<LayerGroupItem>,
     sheetState: SheetState,
     onDismiss: () -> Unit = {},
     baseMaps: List<MapStyle>,
@@ -848,6 +897,67 @@ fun LayerSelection(
             itemsIndexed(items) { _, item ->
                 item.content()
             }
+        }
+    }
+}
+
+@Composable
+fun ExpandableNavFAB(navController: NavController) {
+    val expanded = remember { mutableStateOf(false) }
+
+    Column(
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (expanded.value) {
+            FloatingActionButton(
+                onClick = {
+                    navController.navigate(Destination.REGION_NAVIGATOR.route)
+                    expanded.value = false
+                }, containerColor = Color.DarkGray, modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    painter = painterResource(id = Destination.REGION_NAVIGATOR.icon),
+                    contentDescription = Destination.REGION_NAVIGATOR.contentDescription,
+                    modifier = Modifier.requiredSize(24.dp)
+                )
+            }
+            FloatingActionButton(
+                onClick = {
+                    navController.navigate(Destination.OFFLINE_REGIONS.route)
+                    expanded.value = false
+                }, containerColor = Color.DarkGray, modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    painter = painterResource(id = Destination.OFFLINE_REGIONS.icon),
+                    contentDescription = Destination.OFFLINE_REGIONS.contentDescription,
+                    modifier = Modifier.requiredSize(24.dp)
+                )
+            }
+            FloatingActionButton(
+                onClick = {
+                    navController.navigate(Destination.SETTINGS.route)
+                    expanded.value = false
+                }, containerColor = Color.DarkGray, modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    painter = painterResource(id = Destination.SETTINGS.icon),
+                    contentDescription = Destination.SETTINGS.contentDescription,
+                    modifier = Modifier.requiredSize(24.dp)
+                )
+            }
+        }
+
+        // Main FAB
+        FloatingActionButton(
+            onClick = { expanded.value = !expanded.value },
+            containerColor = if (!expanded.value) Color.Gray else MaterialTheme.colorScheme.primary,
+            contentColor = Color.Black,
+        ) {
+            Icon(
+                imageVector = if (expanded.value) Icons.Default.Close else Icons.Default.Menu,
+                contentDescription = "Navigation FAB"
+            )
         }
     }
 }
@@ -1128,15 +1238,15 @@ fun SaveDialog(
                     Text("Zoom:")
                     RangeSlider(
                         value = zoom, onValueChange = { range ->
-                            zoom = range
-                        }, onValueChangeFinished = {
-                            tileCount = calculateTileCount(
-                                verticesToBounds(region.vertices.value),
-                                zoom.start.toInt(),
-                                zoom.endInclusive.toInt(),
-                                tilesetsSelected
-                            )
-                        }, valueRange = 0f..16f, steps = 16
+                        zoom = range
+                    }, onValueChangeFinished = {
+                        tileCount = calculateTileCount(
+                            verticesToBounds(region.vertices.value),
+                            zoom.start.toInt(),
+                            zoom.endInclusive.toInt(),
+                            tilesetsSelected
+                        )
+                    }, valueRange = 0f..16f, steps = 16
                     )
                 }
                 Text("Tile count: ~$tileCount")
@@ -1187,28 +1297,6 @@ enum class Destination(
     ),
 }
 
-@Composable
-fun BottomNavBar(
-    navController: NavController, currentRoute: String, modifier: Modifier = Modifier
-) {
-    NavigationBar(windowInsets = NavigationBarDefaults.windowInsets) {
-        Destination.entries.forEachIndexed { _, destination ->
-            NavigationBarItem(selected = currentRoute == destination.route, onClick = {
-                navController.navigate(
-                    destination.route,
-                    NavOptions.Builder().setLaunchSingleTop(true).setRestoreState(true).build()
-                )
-            }, icon = {
-                Icon(
-                    painter = painterResource(id = destination.icon),
-                    contentDescription = destination.contentDescription,
-                    modifier = Modifier.requiredSize(24.dp)
-                )
-            }, label = { Text(destination.label) })
-        }
-    }
-}
-
 fun getBoundsFromOfflineRegion(region: OfflineRegionLayerGroup): LatLngBounds {
     val base = region.layers[0]
     val bounds = try {
@@ -1228,13 +1316,14 @@ fun getBoundsFromOfflineRegion(region: OfflineRegionLayerGroup): LatLngBounds {
 
 fun setMapToRegion(mapView: MapView, bounds: LatLngBounds) {
     mapView.getMapAsync { map ->
+        map.setLatLngBoundsForCameraTarget(bounds)
+        map.setMinZoomPreference(1.0)
         map.moveCamera(
             CameraUpdateFactory.newLatLngBounds(
                 bounds, 64 // Padding in pixels
             )
         )
         map.setMinZoomPreference(map.cameraPosition.zoom)
-        map.setLatLngBoundsForCameraTarget(bounds)
     }
 }
 
@@ -1269,21 +1358,23 @@ fun setNextCameraMode(
 }
 
 fun applyLayerSettings(
-    sourceSettings: Map<String, TileSource>, mapView: MapView
+    settings: Map<String, LayerGroup>, mapView: MapView
 ) {
     mapView.getMapAsync { map ->
         map.getStyle { style ->
-            for (it in sourceSettings) {
-                val layer = it.value.layers.first()
-                val currLayer = style.getLayer(layer.id)
-                var visible = "none"
-                if (layer.visible) {
-                    visible = "visible"
+            for (it in settings) {
+                val layerGroup = it.value
+                for (layer in layerGroup.layers) {
+                    val currLayer = style.getLayer(layer.id)
+                    var visible = "none"
+                    if (layerGroup.visible) {
+                        visible = "visible"
+                    }
+                    currLayer!!.setProperties(
+                        PropertyFactory.rasterOpacity(layerGroup.opacity),
+                        PropertyFactory.visibility(visible)
+                    )
                 }
-                currLayer!!.setProperties(
-                    PropertyFactory.rasterOpacity(layer.opacity),
-                    PropertyFactory.visibility(visible)
-                )
             }
         }
     }
