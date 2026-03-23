@@ -61,6 +61,8 @@ class DrawingCanvasState {
         private set
 
     private var nextDrawingId by mutableStateOf(0L)
+    private var undoHistory by mutableStateOf(emptyList<List<PolylineDrawing>>())
+    private var redoHistory by mutableStateOf(emptyList<List<PolylineDrawing>>())
 
     val hasActiveStroke: Boolean
         get() = activeStroke.isNotEmpty()
@@ -70,6 +72,12 @@ class DrawingCanvasState {
 
     val hasCanvasContent: Boolean
         get() = hasDrawings || hasActiveStroke
+
+    val canUndo: Boolean
+        get() = undoHistory.isNotEmpty()
+
+    val canRedo: Boolean
+        get() = redoHistory.isNotEmpty()
 
     fun setMode(mode: DrawMode) {
         if (selectedMode == mode) {
@@ -108,6 +116,7 @@ class DrawingCanvasState {
             return
         }
 
+        recordHistoryBeforeMutation()
         drawings = drawings + PolylineDrawing(
             id = nextDrawingId,
             points = activeStroke,
@@ -117,13 +126,35 @@ class DrawingCanvasState {
         activeStroke = emptyList()
     }
 
+    fun undo() {
+        cancelActiveStroke()
+        val previousSnapshot = undoHistory.lastOrNull() ?: return
+        redoHistory = appendHistoryEntry(redoHistory, cloneDrawings(drawings))
+        undoHistory = undoHistory.dropLast(1)
+        applyDrawingSnapshot(previousSnapshot)
+    }
+
+    fun redo() {
+        cancelActiveStroke()
+        val nextSnapshot = redoHistory.lastOrNull() ?: return
+        undoHistory = appendHistoryEntry(undoHistory, cloneDrawings(drawings))
+        redoHistory = redoHistory.dropLast(1)
+        applyDrawingSnapshot(nextSnapshot)
+    }
+
     fun cancelActiveStroke() {
         activeStroke = emptyList()
     }
 
     fun clear() {
-        drawings = emptyList()
+        val hadDrawings = drawings.isNotEmpty()
         activeStroke = emptyList()
+        if (!hadDrawings) {
+            return
+        }
+
+        recordHistoryBeforeMutation()
+        drawings = emptyList()
         nextDrawingId = 0L
     }
 
@@ -132,14 +163,31 @@ class DrawingCanvasState {
         mode: DrawMode = DrawMode.POLYLINE,
     ) {
         selectedMode = mode
-        drawings = savedDrawings.map { drawing ->
-            drawing.copy(points = drawing.points.toList())
-        }
+        drawings = cloneDrawings(savedDrawings)
         activeStroke = emptyList()
         nextDrawingId = (savedDrawings.maxOfOrNull(PolylineDrawing::id) ?: -1L) + 1L
+        undoHistory = emptyList()
+        redoHistory = emptyList()
     }
 
-    fun snapshotDrawings(): List<PolylineDrawing> = drawings.map { drawing ->
+    fun snapshotDrawings(): List<PolylineDrawing> = cloneDrawings(drawings)
+
+    private fun recordHistoryBeforeMutation() {
+        undoHistory = appendHistoryEntry(undoHistory, cloneDrawings(drawings))
+        redoHistory = emptyList()
+    }
+
+    private fun applyDrawingSnapshot(snapshot: List<PolylineDrawing>) {
+        drawings = cloneDrawings(snapshot)
+        nextDrawingId = (drawings.maxOfOrNull(PolylineDrawing::id) ?: -1L) + 1L
+    }
+
+    private fun appendHistoryEntry(
+        history: List<List<PolylineDrawing>>,
+        snapshot: List<PolylineDrawing>,
+    ): List<List<PolylineDrawing>> = history + listOf(snapshot)
+
+    private fun cloneDrawings(source: List<PolylineDrawing>): List<PolylineDrawing> = source.map { drawing ->
         drawing.copy(points = drawing.points.toList())
     }
 }

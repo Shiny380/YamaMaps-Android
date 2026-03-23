@@ -766,6 +766,8 @@ fun MapScreen(
                     selectedMode = drawingCanvasState.selectedMode,
                     selectedColor = drawingCanvasState.selectedColor,
                     hasCanvasContent = drawingCanvasState.hasCanvasContent,
+                    canUndo = drawingCanvasState.canUndo,
+                    canRedo = drawingCanvasState.canRedo,
                     currentCanvasName = currentCanvasName,
                     onModeSelected = drawingCanvasState::setMode,
                     onColorSelected = drawingCanvasState::setColor,
@@ -774,6 +776,8 @@ fun MapScreen(
                         saveCanvasName = currentCanvasName.orEmpty()
                         showSaveCanvasDialog = true
                     },
+                    onUndo = drawingCanvasState::undo,
+                    onRedo = drawingCanvasState::redo,
                     onClear = drawingCanvasState::clear,
                     onDone = {
                         cacheCurrentDraft()
