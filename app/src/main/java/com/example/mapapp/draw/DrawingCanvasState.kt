@@ -1,20 +1,16 @@
 package com.example.mapapp.draw
 
-import android.os.Parcelable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.Saver
-import kotlinx.parcelize.Parcelize
 import org.maplibre.android.geometry.LatLng
 
 private const val MIN_POINT_DISTANCE_METERS = 3.0
 
-@Parcelize
 data class GeoPoint(
     val latitude: Double,
     val longitude: Double,
-) : Parcelable {
+) {
     fun toLatLng(): LatLng = LatLng(latitude, longitude)
 
     companion object {
@@ -26,31 +22,22 @@ enum class DrawMode {
     POLYLINE,
 }
 
-@Parcelize
 data class PolylineDrawing(
     val id: Long,
     val points: List<GeoPoint>,
-) : Parcelable
+)
 
-@Parcelize
-data class DrawingCanvasSnapshot(
-    val selectedMode: DrawMode = DrawMode.POLYLINE,
-    val drawings: List<PolylineDrawing> = emptyList(),
-    val activeStroke: List<GeoPoint> = emptyList(),
-    val nextDrawingId: Long = 0,
-) : Parcelable
-
-class DrawingCanvasState(initialSnapshot: DrawingCanvasSnapshot = DrawingCanvasSnapshot()) {
-    var selectedMode by mutableStateOf(initialSnapshot.selectedMode)
+class DrawingCanvasState {
+    var selectedMode by mutableStateOf(DrawMode.POLYLINE)
         private set
 
-    var drawings by mutableStateOf(initialSnapshot.drawings)
+    var drawings by mutableStateOf(emptyList<PolylineDrawing>())
         private set
 
-    var activeStroke by mutableStateOf(initialSnapshot.activeStroke)
+    var activeStroke by mutableStateOf(emptyList<GeoPoint>())
         private set
 
-    private var nextDrawingId by mutableStateOf(initialSnapshot.nextDrawingId)
+    private var nextDrawingId by mutableStateOf(0L)
 
     val hasActiveStroke: Boolean
         get() = activeStroke.isNotEmpty()
@@ -104,20 +91,6 @@ class DrawingCanvasState(initialSnapshot: DrawingCanvasSnapshot = DrawingCanvasS
     fun clear() {
         drawings = emptyList()
         activeStroke = emptyList()
-    }
-
-    fun toSnapshot(): DrawingCanvasSnapshot = DrawingCanvasSnapshot(
-        selectedMode = selectedMode,
-        drawings = drawings,
-        activeStroke = activeStroke,
-        nextDrawingId = nextDrawingId,
-    )
-
-    companion object {
-        val Saver: Saver<DrawingCanvasState, DrawingCanvasSnapshot> = Saver(
-            save = { it.toSnapshot() },
-            restore = { DrawingCanvasState(it) },
-        )
     }
 }
 

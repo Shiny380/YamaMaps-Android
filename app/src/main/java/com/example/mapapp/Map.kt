@@ -533,7 +533,8 @@ fun MapScreen(
     }, onFailed = { Log.w("MapScreen", "Location permission denied") })
 
     val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
-    val drawingCanvasState = rememberSaveable(saver = DrawingCanvasState.Saver) {
+    // Freehand strokes can grow without bound, so keep them out of the saved-state Bundle.
+    val drawingCanvasState = remember {
         DrawingCanvasState()
     }
 
