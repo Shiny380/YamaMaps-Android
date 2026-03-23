@@ -631,28 +631,16 @@ fun MapScreen(
         loadedCanvasRegionId = activeRegionId
     }
 
-    val drawUiSettings = remember(activityState.value) {
-        if (activityState.value == MapActivityState.DRAW) {
-            UiSettings(
-                scrollGesturesEnabled = false,
-                horizontalScrollGesturesEnabled = false,
-                zoomGesturesEnabled = false,
-                rotateGesturesEnabled = false,
-                quickZoomGesturesEnabled = false,
-                tiltGesturesEnabled = false,
-                doubleTapGesturesEnabled = false,
-            )
-        } else {
-            UiSettings(
-                scrollGesturesEnabled = true,
-                horizontalScrollGesturesEnabled = true,
-                zoomGesturesEnabled = true,
-                rotateGesturesEnabled = true,
-                quickZoomGesturesEnabled = true,
-                tiltGesturesEnabled = true,
-                doubleTapGesturesEnabled = true,
-            )
-        }
+    val drawUiSettings = remember {
+        UiSettings(
+            scrollGesturesEnabled = true,
+            horizontalScrollGesturesEnabled = true,
+            zoomGesturesEnabled = true,
+            rotateGesturesEnabled = true,
+            quickZoomGesturesEnabled = true,
+            tiltGesturesEnabled = true,
+            doubleTapGesturesEnabled = true,
+        )
     }
 
     LaunchedEffect(activityState.value) {
@@ -735,6 +723,7 @@ fun MapScreen(
         }
         if (activityState.value == MapActivityState.DRAW && loadedStyleUri == styleBuilder.uri) {
             DrawingGestureOverlay(
+                mapView = mapView,
                 map = mapLibreMap.value,
                 canvasState = drawingCanvasState,
                 enabled = true,

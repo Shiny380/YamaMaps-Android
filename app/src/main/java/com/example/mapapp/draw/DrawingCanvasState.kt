@@ -20,6 +20,7 @@ data class GeoPoint(
 }
 
 enum class DrawMode {
+    HAND,
     POLYLINE,
 }
 
@@ -71,7 +72,12 @@ class DrawingCanvasState {
         get() = hasDrawings || hasActiveStroke
 
     fun setMode(mode: DrawMode) {
+        if (selectedMode == mode) {
+            return
+        }
+
         selectedMode = mode
+        cancelActiveStroke()
     }
 
     fun setColor(color: DrawingColor) {
