@@ -87,6 +87,16 @@ class CanvasRepository(
         return savedCanvas
     }
 
+    suspend fun deleteCanvas(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ) {
+        val remainingCanvases = loadCanvases(userId, regionId)
+            .filterNot { it.id == canvasId }
+        writeCanvases(userId, regionId, remainingCanvases)
+    }
+
     private suspend fun writeCanvases(
         userId: String,
         regionId: String,

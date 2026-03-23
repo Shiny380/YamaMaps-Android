@@ -578,6 +578,22 @@ fun MapScreen(
         savedCanvases = canvasRepository.loadCanvases(userId, regionId)
     }
 
+    fun detachDeletedCanvasFromDrafts(
+        regionId: String,
+        deletedCanvasId: String,
+    ) {
+        val existingDraft = wipCanvasesByRegion[regionId]
+        if (existingDraft?.sourceCanvasId == deletedCanvasId) {
+            wipCanvasesByRegion[regionId] = existingDraft.copy(sourceCanvasId = null)
+        }
+
+        if (activeRegionId == regionId && currentCanvasSourceId == deletedCanvasId) {
+            currentCanvasSourceId = null
+            val activeDraft = wipCanvasesByRegion[regionId]
+            currentCanvasName = activeDraft?.name ?: currentCanvasName
+        }
+    }
+
     LaunchedEffect(onlineRegion) {
         onlineRegion?.let {
             org.maplibre.android.MapLibre.setConnected(true)
@@ -913,6 +929,24 @@ fun MapScreen(
                         )
                         showCanvasPicker = false
                         activityState.value = MapActivityState.DRAW
+                    }
+                },
+                onCanvasDeleteRequested = { savedCanvas ->
+                    val regionId = activeRegionId
+                    val userId = currentUser?.id
+                    if (regionId != null && userId != null) {
+                        coroutineScope.launch {
+                            canvasRepository.deleteCanvas(
+                                userId = userId,
+                                regionId = regionId,
+                                canvasId = savedCanvas.id,
+                            )
+                            detachDeletedCanvasFromDrafts(
+                                regionId = regionId,
+                                deletedCanvasId = savedCanvas.id,
+                            )
+                            refreshSavedCanvases(regionId)
+                        }
                     }
                 },
             )
