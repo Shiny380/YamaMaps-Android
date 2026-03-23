@@ -525,6 +525,7 @@ fun MapScreen(
     var savedCanvases by remember { mutableStateOf<List<SavedCanvas>>(emptyList()) }
     var activeRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeRegionName by rememberSaveable { mutableStateOf<String?>(null) }
+    var loadedCanvasRegionId by remember { mutableStateOf<String?>(null) }
     var currentCanvasSourceId by rememberSaveable { mutableStateOf<String?>(null) }
     var currentCanvasName by rememberSaveable { mutableStateOf<String?>(null) }
     var showCanvasPicker by rememberSaveable { mutableStateOf(false) }
@@ -536,8 +537,8 @@ fun MapScreen(
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var loadedStyleUri by remember { mutableStateOf<String?>(null) }
 
-    fun cacheCurrentDraft() {
-        val regionId = activeRegionId ?: return
+    fun cacheCurrentDraft(regionId: String? = activeRegionId) {
+        regionId ?: return
         wipCanvasesByRegion[regionId] = CanvasDraft(
             sourceCanvasId = currentCanvasSourceId,
             name = currentCanvasName,
@@ -617,10 +618,17 @@ fun MapScreen(
     }
 
     LaunchedEffect(activeRegionId) {
+        if (loadedCanvasRegionId != activeRegionId) {
+            cacheCurrentDraft(loadedCanvasRegionId)
+            drawingCanvasState.cancelActiveStroke()
+        }
         refreshSavedCanvases(activeRegionId)
-        val draft = activeRegionId?.let { wipCanvasesByRegion[it] }
-        currentCanvasSourceId = draft?.sourceCanvasId
-        currentCanvasName = draft?.name
+        activeRegionId?.let(::loadDraftForRegion) ?: run {
+            drawingCanvasState.clear()
+            currentCanvasSourceId = null
+            currentCanvasName = null
+        }
+        loadedCanvasRegionId = activeRegionId
     }
 
     val drawUiSettings = remember(activityState.value) {
