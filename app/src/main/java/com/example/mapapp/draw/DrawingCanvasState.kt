@@ -3,6 +3,7 @@ package com.example.mapapp.draw
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import org.maplibre.android.geometry.LatLng
 
 private const val MIN_POINT_DISTANCE_METERS = 3.0
@@ -22,13 +23,34 @@ enum class DrawMode {
     POLYLINE,
 }
 
+data class DrawingColor(
+    val label: String,
+    val hex: String,
+    val swatchColor: Color,
+) {
+    companion object {
+        val Red = DrawingColor("Red", "#FF3B30", Color(0xFFFF3B30))
+        val Yellow = DrawingColor("Yellow", "#FFD60A", Color(0xFFFFD60A))
+        val Green = DrawingColor("Green", "#34C759", Color(0xFF34C759))
+        val Blue = DrawingColor("Blue", "#0A84FF", Color(0xFF0A84FF))
+        val Black = DrawingColor("Black", "#1C1C1E", Color(0xFF1C1C1E))
+        val White = DrawingColor("White", "#FFFFFF", Color(0xFFFFFFFF))
+
+        val options = listOf(Red, Yellow, Green, Blue, Black, White)
+    }
+}
+
 data class PolylineDrawing(
     val id: Long,
     val points: List<GeoPoint>,
+    val color: DrawingColor,
 )
 
 class DrawingCanvasState {
     var selectedMode by mutableStateOf(DrawMode.POLYLINE)
+        private set
+
+    var selectedColor by mutableStateOf(DrawingColor.Red)
         private set
 
     var drawings by mutableStateOf(emptyList<PolylineDrawing>())
@@ -50,6 +72,10 @@ class DrawingCanvasState {
 
     fun setMode(mode: DrawMode) {
         selectedMode = mode
+    }
+
+    fun setColor(color: DrawingColor) {
+        selectedColor = color
     }
 
     fun startStroke(point: GeoPoint) {
@@ -79,6 +105,7 @@ class DrawingCanvasState {
         drawings = drawings + PolylineDrawing(
             id = nextDrawingId,
             points = activeStroke,
+            color = selectedColor,
         )
         nextDrawingId += 1
         activeStroke = emptyList()

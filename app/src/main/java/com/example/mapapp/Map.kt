@@ -663,8 +663,10 @@ fun MapScreen(
                 )
                 MapActivityState.DRAW -> DrawingPalette(
                     selectedMode = drawingCanvasState.selectedMode,
+                    selectedColor = drawingCanvasState.selectedColor,
                     hasCanvasContent = drawingCanvasState.hasCanvasContent,
                     onModeSelected = drawingCanvasState::setMode,
+                    onColorSelected = drawingCanvasState::setColor,
                     onClear = drawingCanvasState::clear,
                     onDone = { activityState.value = MapActivityState.DEFAULT },
                 )
