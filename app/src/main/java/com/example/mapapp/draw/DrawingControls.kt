@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -22,7 +24,10 @@ import androidx.compose.ui.unit.dp
 fun DrawingPalette(
     selectedMode: DrawMode,
     hasCanvasContent: Boolean,
+    currentCanvasName: String?,
     onModeSelected: (DrawMode) -> Unit,
+    onOpenCanvasPicker: () -> Unit,
+    onSave: () -> Unit,
     onClear: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -40,11 +45,28 @@ fun DrawingPalette(
                 text = "Drag on the map to sketch a polyline.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            Text(
+                text = currentCanvasName?.let { "Editing: $it" } ?: "Editing: New / unsaved canvas",
+                style = MaterialTheme.typography.bodySmall,
+            )
             FilterChip(
                 selected = selectedMode == DrawMode.POLYLINE,
                 onClick = { onModeSelected(DrawMode.POLYLINE) },
                 label = { Text("Polyline") },
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onOpenCanvasPicker) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                    Text("Canvases", modifier = Modifier.padding(start = 4.dp))
+                }
+                TextButton(onClick = onSave, enabled = hasCanvasContent) {
+                    Icon(Icons.Default.Save, contentDescription = null)
+                    Text("Save", modifier = Modifier.padding(start = 4.dp))
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
