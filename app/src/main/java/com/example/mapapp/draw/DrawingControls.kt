@@ -1,85 +1,178 @@
 package com.example.mapapp.draw
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun DrawingPalette(
     selectedMode: DrawMode,
+    selectedColor: DrawingColor,
     hasCanvasContent: Boolean,
     currentCanvasName: String?,
     onModeSelected: (DrawMode) -> Unit,
+    onColorSelected: (DrawingColor) -> Unit,
     onOpenCanvasPicker: () -> Unit,
     onSave: () -> Unit,
     onClear: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "Draw on map",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = "Drag on the map to sketch a polyline.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DrawingColor.options.forEach { colorOption ->
+                    ColorSwatch(
+                        color = colorOption,
+                        selected = colorOption == selectedColor,
+                        onClick = { onColorSelected(colorOption) },
+                    )
+                }
+            }
             Text(
                 text = currentCanvasName?.let { "Editing: $it" } ?: "Editing: New / unsaved canvas",
                 style = MaterialTheme.typography.bodySmall,
             )
-            FilterChip(
-                selected = selectedMode == DrawMode.POLYLINE,
-                onClick = { onModeSelected(DrawMode.POLYLINE) },
-                label = { Text("Polyline") },
-            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                TextButton(onClick = onOpenCanvasPicker) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null)
-                    Text("Canvases", modifier = Modifier.padding(start = 4.dp))
+                PaletteIconButton(
+                    onClick = { onModeSelected(DrawMode.POLYLINE) },
+                    selected = selectedMode == DrawMode.POLYLINE,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Polyline drawing mode",
+                    )
                 }
-                TextButton(onClick = onSave, enabled = hasCanvasContent) {
-                    Icon(Icons.Default.Save, contentDescription = null)
-                    Text("Save", modifier = Modifier.padding(start = 4.dp))
+                PaletteIconButton(onClick = onOpenCanvasPicker) {
+                    Icon(
+                        imageVector = Icons.Default.FolderOpen,
+                        contentDescription = "Open saved canvases",
+                    )
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = onClear, enabled = hasCanvasContent) {
-                    Icon(Icons.Default.Delete, contentDescription = null)
-                    Text("Clear", modifier = Modifier.padding(start = 4.dp))
+                PaletteIconButton(
+                    onClick = onSave,
+                    enabled = hasCanvasContent,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Save,
+                        contentDescription = "Save canvas",
+                    )
                 }
-                TextButton(onClick = onDone) {
-                    Icon(Icons.Default.Close, contentDescription = null)
-                    Text("Done", modifier = Modifier.padding(start = 4.dp))
+                PaletteIconButton(
+                    onClick = onClear,
+                    enabled = hasCanvasContent,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Clear drawings",
+                    )
+                }
+                PaletteIconButton(onClick = onDone) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Done drawing",
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun PaletteIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val containerColor = when {
+        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
+    }
+    val contentColor = when {
+        selected -> MaterialTheme.colorScheme.primary
+        enabled -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+    }
+
+    Surface(
+        modifier = modifier.size(42.dp),
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        IconButton(onClick = onClick, enabled = enabled) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ColorSwatch(
+    color: DrawingColor,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val borderColor = when {
+        selected -> MaterialTheme.colorScheme.onSurface
+        color == DrawingColor.White -> MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+        else -> Color.Transparent
+    }
+
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(color.swatchColor)
+            .border(width = 2.dp, color = borderColor, shape = CircleShape)
+            .semantics { contentDescription = color.label }
+            .clickable(onClick = onClick),
+    )
 }
