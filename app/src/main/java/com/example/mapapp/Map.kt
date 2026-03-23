@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Card
@@ -77,6 +78,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.mapapp.auth.User
 import com.example.mapapp.auth.UserManager
+import com.example.mapapp.draw.DrawingCanvasOverlay
+import com.example.mapapp.draw.DrawingCanvasState
+import com.example.mapapp.draw.DrawingGestureOverlay
+import com.example.mapapp.draw.DrawingPalette
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import com.example.mapapp.utils.MapLibreFusedLocationProviderImplCustom
 import com.example.mapapp.utils.calculateTileCount
@@ -105,6 +110,7 @@ import org.maplibre.android.location.engine.LocationEngineCallback
 import org.maplibre.android.location.engine.LocationEngineResult
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
+import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.offline.OfflineRegion
@@ -116,11 +122,12 @@ import org.ramani.compose.LocationRequestProperties
 import org.ramani.compose.LocationStyling
 import org.ramani.compose.MapLibre
 import org.ramani.compose.Polygon
+import org.ramani.compose.UiSettings
 import org.ramani.compose.rememberMapViewWithLifecycle
 
 
 enum class MapActivityState {
-    DEFAULT, CREATE_REGION
+    DEFAULT, CREATE_REGION, DRAW
 }
 
 enum class CameraModeCustom {
@@ -394,6 +401,7 @@ fun MapScreen(
     }
 
     val mapView: MapView = rememberMapViewWithLifecycle()
+    val mapLibreMap = remember { mutableStateOf<MapLibreMap?>(null) }
     val userLocation = rememberSaveable { mutableStateOf(Location(null)) }
     val locationEngine = remember { MapLibreFusedLocationProviderImplCustom(thisContext) }
     val locationRequestProperties = rememberSaveable {
@@ -452,6 +460,7 @@ fun MapScreen(
 
     DisposableEffect(mapView) {
         mapView.getMapAsync { map ->
+            mapLibreMap.value = map
             if (cameraPosition.value == defaultCameraPosition) {
                 val offlineManTmp = OfflineRegionManager(thisContext)
                 offlineManTmp.initOfflineRegions(onLoaded = { offlineRegions ->
@@ -473,7 +482,9 @@ fun MapScreen(
                 )
             }
         }
-        onDispose { }
+        onDispose {
+            mapLibreMap.value = null
+        }
     }
 
     val permissionLauncher = rememberLocationPermissionLauncher(onAccess = {
@@ -522,10 +533,40 @@ fun MapScreen(
     }, onFailed = { Log.w("MapScreen", "Location permission denied") })
 
     val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
+    val drawingCanvasState = rememberSaveable(saver = DrawingCanvasState.Saver) {
+        DrawingCanvasState()
+    }
 
     val activityState = rememberSaveable { mutableStateOf(MapActivityState.DEFAULT) }
     val layersSheetState = rememberModalBottomSheetState()
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
+    var loadedStyleUri by remember { mutableStateOf<String?>(null) }
+    val drawUiSettings = remember(activityState.value) {
+        if (activityState.value == MapActivityState.DRAW) {
+            UiSettings(
+                scrollGesturesEnabled = false,
+                horizontalScrollGesturesEnabled = false,
+                zoomGesturesEnabled = false,
+                rotateGesturesEnabled = false,
+                quickZoomGesturesEnabled = false,
+                tiltGesturesEnabled = false,
+                doubleTapGesturesEnabled = false,
+            )
+        } else {
+            UiSettings()
+        }
+    }
+
+    LaunchedEffect(activityState.value) {
+        if (activityState.value == MapActivityState.DRAW) {
+            showLayersSheet = false
+            downloadRegionSelection.value.clear()
+        }
+        if (activityState.value != MapActivityState.DRAW) {
+            drawingCanvasState.cancelActiveStroke()
+        }
+    }
+
 
     Box(
         modifier = modifier.fillMaxSize()
@@ -540,8 +581,10 @@ fun MapScreen(
             userLocation = userLocation,
             cameraMode = cameraMode,
             renderMode = renderMode.intValue,
+            uiSettings = drawUiSettings,
             httpClient = httpClient,
-            onStyleLoaded = {
+            onStyleLoaded = { loadedStyle ->
+                loadedStyleUri = loadedStyle.uri ?: styleBuilder.uri
                 mapView.getMapAsync { map ->
                     map.getStyle { style ->
                         if (style.uri != DEFAULT_MAP_STYLE) {
@@ -559,6 +602,9 @@ fun MapScreen(
                     }
                 }
             }) {
+            if (loadedStyleUri == styleBuilder.uri) {
+                DrawingCanvasOverlay(canvasState = drawingCanvasState)
+            }
 
             if (onlineRegion != null && activityState.value == MapActivityState.CREATE_REGION) {
                 if (downloadRegionSelection.value.isEmpty()) {
@@ -588,6 +634,12 @@ fun MapScreen(
                     onDismiss = { activityState.value = MapActivityState.DEFAULT })
             }
         }
+        DrawingGestureOverlay(
+            map = mapLibreMap.value,
+            canvasState = drawingCanvasState,
+            enabled = activityState.value == MapActivityState.DRAW &&
+                loadedStyleUri == styleBuilder.uri,
+        )
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -599,29 +651,38 @@ fun MapScreen(
                 MapActivityState.CREATE_REGION -> RegionSelectionFAB(
                     activityState, downloadRegionSelection
                 )
+                MapActivityState.DRAW -> DrawingPalette(
+                    selectedMode = drawingCanvasState.selectedMode,
+                    hasCanvasContent = drawingCanvasState.hasCanvasContent,
+                    onModeSelected = drawingCanvasState::setMode,
+                    onClear = drawingCanvasState::clear,
+                    onDone = { activityState.value = MapActivityState.DEFAULT },
+                )
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(16.dp)
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp) // space between FABs
+        if (activityState.value != MapActivityState.DRAW) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(16.dp)
             ) {
-                LayerSelectButton(
-                    onClick = { showLayersSheet = true })
-                UserLocationButton(
-                    cameraModeCustom = cameraModeCustom.value, onClick = {
-                        if (!locationEnabled || !checkLocationPermissions(thisContext)) {
-                            permissionLauncher.launch(locationPermissions)
-                            return@UserLocationButton
-                        }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp) // space between FABs
+                ) {
+                    LayerSelectButton(
+                        onClick = { showLayersSheet = true })
+                    UserLocationButton(
+                        cameraModeCustom = cameraModeCustom.value, onClick = {
+                            if (!locationEnabled || !checkLocationPermissions(thisContext)) {
+                                permissionLauncher.launch(locationPermissions)
+                                return@UserLocationButton
+                            }
 
-                        setNextCameraMode(
-                            cameraModeCustom, cameraMode, cameraPosition, userLocation.value
-                        )
-                    })
+                            setNextCameraMode(
+                                cameraModeCustom, cameraMode, cameraPosition, userLocation.value
+                            )
+                        })
+                }
             }
         }
         Box(
@@ -923,7 +984,24 @@ fun ExpandableMainFAB(activityState: MutableState<MapActivityState>) {
         ) {
             if (expanded.value) {
                 FloatingActionButton(
-                    onClick = { activityState.value = MapActivityState.CREATE_REGION },
+                    onClick = {
+                        activityState.value = MapActivityState.DRAW
+                        expanded.value = false
+                    },
+                    containerColor = Color.DarkGray,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Draw on map",
+                        modifier = Modifier.requiredSize(24.dp)
+                    )
+                }
+                FloatingActionButton(
+                    onClick = {
+                        activityState.value = MapActivityState.CREATE_REGION
+                        expanded.value = false
+                    },
                     containerColor = Color.DarkGray,
                     modifier = Modifier.size(48.dp)
                 ) {
