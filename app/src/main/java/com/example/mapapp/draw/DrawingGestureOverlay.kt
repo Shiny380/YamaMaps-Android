@@ -2,6 +2,7 @@ package com.example.mapapp.draw
 
 import android.graphics.PointF
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -10,14 +11,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
+import kotlin.math.hypot
+
+internal data class PendingStroke(
+    val screenX: Float,
+    val screenY: Float,
+    val mapPoint: GeoPoint,
+)
+
+internal fun hasDraggedBeyondTouchSlop(
+    pendingStroke: PendingStroke,
+    x: Float,
+    y: Float,
+    touchSlop: Float,
+): Boolean = hypot(x - pendingStroke.screenX, y - pendingStroke.screenY) > touchSlop
 
 private class GestureForwardingState {
     var isDelegatingToMap: Boolean = false
     var ignoreSinglePointerUntilUp: Boolean = false
+    var pendingStroke: PendingStroke? = null
 
     fun reset() {
         isDelegatingToMap = false
         ignoreSinglePointerUntilUp = false
+        pendingStroke = null
     }
 }
 
@@ -30,6 +47,9 @@ fun DrawingGestureOverlay(
     modifier: Modifier = Modifier,
 ) {
     val forwardingState = remember { GestureForwardingState() }
+    val touchSlop = remember(mapView) {
+        ViewConfiguration.get(mapView.context).scaledTouchSlop.toFloat()
+    }
 
     Box(
         modifier = modifier
@@ -56,6 +76,7 @@ fun DrawingGestureOverlay(
                             map = currentMap,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
+                            touchSlop = touchSlop,
                         )
                     }
                 }
@@ -69,17 +90,25 @@ private fun handlePolylineGesture(
     map: MapLibreMap,
     canvasState: DrawingCanvasState,
     forwardingState: GestureForwardingState,
+    touchSlop: Float,
 ): Boolean {
     when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
             forwardingState.isDelegatingToMap = false
             forwardingState.ignoreSinglePointerUntilUp = false
-            projectOffset(map, event.x, event.y)?.let(canvasState::startStroke)
+            forwardingState.pendingStroke = projectOffset(map, event.x, event.y)?.let { mapPoint ->
+                PendingStroke(
+                    screenX = event.x,
+                    screenY = event.y,
+                    mapPoint = mapPoint,
+                )
+            }
         }
 
         MotionEvent.ACTION_POINTER_DOWN -> {
             if (event.pointerCount >= 2) {
                 canvasState.cancelActiveStroke()
+                forwardingState.pendingStroke = null
                 forwardingState.ignoreSinglePointerUntilUp = true
                 if (!forwardingState.isDelegatingToMap) {
                     dispatchSyntheticDownToMap(mapView, event)
@@ -101,7 +130,27 @@ private fun handlePolylineGesture(
 
                 forwardingState.ignoreSinglePointerUntilUp -> Unit
                 event.pointerCount == 1 -> {
-                    projectOffset(map, event.x, event.y)?.let(canvasState::appendPoint)
+                    val projectedPoint = projectOffset(map, event.x, event.y) ?: return true
+                    val pendingStroke = forwardingState.pendingStroke
+                    if (!canvasState.hasActiveStroke) {
+                        when {
+                            pendingStroke == null -> {
+                                forwardingState.pendingStroke = PendingStroke(
+                                    screenX = event.x,
+                                    screenY = event.y,
+                                    mapPoint = projectedPoint,
+                                )
+                            }
+
+                            hasDraggedBeyondTouchSlop(pendingStroke, event.x, event.y, touchSlop) -> {
+                                canvasState.startStroke(pendingStroke.mapPoint)
+                                canvasState.appendPoint(projectedPoint)
+                                forwardingState.pendingStroke = null
+                            }
+                        }
+                    } else {
+                        canvasState.appendPoint(projectedPoint)
+                    }
                 }
             }
         }
@@ -116,10 +165,12 @@ private fun handlePolylineGesture(
                 dispatchCancelToMap(mapView, event)
                 forwardingState.isDelegatingToMap = false
             }
+            forwardingState.pendingStroke = null
             forwardingState.ignoreSinglePointerUntilUp = true
         }
 
         MotionEvent.ACTION_UP -> {
+            forwardingState.pendingStroke = null
             if (!forwardingState.isDelegatingToMap && !forwardingState.ignoreSinglePointerUntilUp) {
                 canvasState.finishStroke()
             } else {
