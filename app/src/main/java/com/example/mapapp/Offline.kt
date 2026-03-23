@@ -46,6 +46,7 @@ import com.example.mapapp.utils.validCoordinates
 import com.example.mapapp.utils.verticesToBounds
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.offline.OfflineManager
 import org.maplibre.android.offline.OfflineRegion
 import org.maplibre.android.offline.OfflineRegionError
@@ -94,7 +95,10 @@ data class RegionSelection(val rememberRegionSelection: RememberRegionSelection)
 }
 
 data class OfflineRegionLayerGroup(
-    val regionId: String, val userLabel: String, var layers: MutableList<OfflineRegion>
+    val regionId: String,
+    val userLabel: String,
+    val bounds: LatLngBounds,
+    var layers: MutableList<OfflineRegion>
 )
 
 class OfflineRegionManager(context: Context) {
@@ -127,13 +131,27 @@ class OfflineRegionManager(context: Context) {
                     } catch (_: Exception) {
                         "Unnamed Region"
                     }
+
+                    val boundsJson = json.optJSONObject("bounds")
+                    val bounds = if (boundsJson != null) {
+                        val latN = boundsJson.optDouble("latN")
+                        val lonE = boundsJson.optDouble("lonE")
+                        val latS = boundsJson.optDouble("latS")
+                        val lonW = boundsJson.optDouble("lonW")
+                        LatLngBounds.Builder().include(LatLng(latN, lonE))
+                            .include(LatLng(latS, lonW)).build()
+                    } else {
+                        Log.e(TAG, "Error getting bounds for region $userLabel")
+                        LatLngBounds.from(0.0, 0.0, 0.0, 0.0)
+                    }
+
                     Log.d(TAG, "EXISTING OFFLINE REGION: ${reg.id}, ${reg.metadata}")
 
-                    val regionGroup = regions.find { reg -> reg.userLabel == userLabel }
+                    val regionGroup = regions.find { it.userLabel == userLabel }
                     if (regionGroup == null) {
                         regions.add(
                             OfflineRegionLayerGroup(
-                                regionId, userLabel, mutableStateListOf(reg)
+                                regionId, userLabel, bounds, mutableStateListOf(reg)
                             )
                         )
                     } else {
@@ -181,7 +199,11 @@ class OfflineRegionManager(context: Context) {
             "Creating offline region: ${region.userLabel}, ${region.minZoom}, ${region.maxZoom}, $bounds"
         )
 
-        regions.add(OfflineRegionLayerGroup(regionId, region.userLabel, mutableStateListOf()))
+        regions.add(
+            OfflineRegionLayerGroup(
+                regionId, region.userLabel, bounds, mutableStateListOf()
+            )
+        )
         val currRegionGroup = regions.last()
 
         val metadata = """

@@ -15,16 +15,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
@@ -34,7 +31,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
@@ -51,8 +47,6 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -113,6 +107,7 @@ import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.offline.OfflineRegion
 import org.maplibre.android.style.layers.PropertyFactory
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.Circle
@@ -171,15 +166,15 @@ const val DEFAULT_MAP_STYLE = "asset://defaultstyle.json"
 @Composable
 fun MainScreen(user: User?, onSignOut: () -> Unit) {
     MaplibreComposeTheme {
+        var baseMapStyles by remember {
+            mutableStateOf<List<MapStyle>?>(emptyList())
+        }
         var rootNavRegion by remember { mutableStateOf<NavRegion?>(null) }
-        var isLoadingError by remember { mutableStateOf<String?>(null) }
-        var availableRegionsLoading by remember { mutableStateOf(true) }
-        var regionRefreshTrigger by remember { mutableIntStateOf(0) }
         val offlineManager = remember { mutableStateOf<OfflineRegionManager?>(null) }
         val navController = rememberNavController()
         val startDestination = Destination.REGION_NAVIGATOR
-        var currRegion by remember { mutableStateOf<NavRegion?>(null) }
-        var currRegionBounds by remember { mutableStateOf<LatLngBounds?>(null) }
+        var onlineRegion by remember { mutableStateOf<NavRegion?>(null) }
+        var offlineRegion by remember { mutableStateOf<OfflineRegion?>(null) }
         val httpClient = remember {
             OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
                 val requestBuilder = chain.request().newBuilder()
@@ -188,7 +183,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                 }
                 val response = chain.proceed(requestBuilder.build())
                 if (response.code == 401) {
-                    Log.d(
+                    Log.w(
                         "MapScreen",
                         "401 Unauthorized detected by interceptor. Notifying UserManager."
                     )
@@ -198,160 +193,158 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
             }).build()
         }
 
-        LaunchedEffect(regionRefreshTrigger) {
-            availableRegionsLoading = true
-            withContext(Dispatchers.IO) {
-                try {
-                    val availableRegionsUrl = getAvailableRegionsURL()
-                    Log.d("MapScreen", "Fetching available regions from: $availableRegionsUrl")
-                    val request = Request.Builder().url(availableRegionsUrl).build()
-                    httpClient.newCall(request).execute().use { response ->
+        val loadServerData: suspend () -> Unit = {
+            Log.d("yeet", "!!!!!!!!!!!!!!!!! LOADING SERVER DATA")
+            try {
+                val (styles, parsedRegion) = withContext(Dispatchers.IO) {
+                    val stylesUrl = getBaseStylesURL("") // ID is not used in the implementation
+                    Log.d("MapScreen", "Fetching base map styles from: $stylesUrl")
+                    val stylesRequest = Request.Builder().url(stylesUrl).build()
+
+                    val styles = httpClient.newCall(stylesRequest).execute().use { response ->
                         if (!response.isSuccessful) {
-                            throw Exception("Failed to fetch available_regions: ${response.code}")
+                            throw Exception("Failed to fetch base map styles: ${response.code}")
                         }
+
                         val body = response.body?.string()
-                            ?: throw Exception("Empty response body for available_regions")
-                        val parsedRegion = parseNavRegion(JSONObject(body))
-                            ?: throw Exception("Failed to parse available_regions")
-                        withContext(Dispatchers.Main) {
-                            rootNavRegion = parsedRegion
-                            isLoadingError = null
+                            ?: throw Exception("Empty response body for base map styles")
+
+                        val jsonArray = org.json.JSONArray(body)
+                        List(jsonArray.length()) { i ->
+                            val jsonObject = jsonArray.getJSONObject(i)
+                            val id = jsonObject.getString("id")
+                            val name = jsonObject.getString("name")
+                            MapStyle(id, name)
                         }
                     }
-                } catch (e: Exception) {
-                    Log.e("MapScreen", "Failed to load available regions", e)
-                    withContext(Dispatchers.Main) {
-                        isLoadingError = "Failed to load regions: ${e.message}"
+
+                    val parsedRegion = try {
+                        val availableRegionsUrl = getAvailableRegionsURL()
+                        Log.d("MapScreen", "Fetching available regions from: $availableRegionsUrl")
+                        val regionsRequest = Request.Builder().url(availableRegionsUrl).build()
+                        httpClient.newCall(regionsRequest).execute().use { response ->
+                            if (!response.isSuccessful) {
+                                throw Exception("Failed to fetch available_regions: ${response.code}")
+                            }
+                            val body = response.body?.string()
+                                ?: throw Exception("Empty response body for available_regions")
+                            parseNavRegion(JSONObject(body))
+                                ?: throw Exception("Failed to parse available_regions")
+                        }
+                    } catch (e: Exception) {
+                        Log.e("MapScreen", "Failed to load available regions", e)
+                        null
                     }
-                } finally {
-                    withContext(Dispatchers.Main) {
-                        availableRegionsLoading = false
-                    }
+
+                    styles to parsedRegion
                 }
+
+                baseMapStyles = styles
+                rootNavRegion = parsedRegion
+            } catch (e: Exception) {
+                Log.w("MapScreen", "Failed to load base map styles", e)
             }
         }
 
-        if (rootNavRegion == null) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (isLoadingError != null) {
-                    val pullRefreshState = rememberPullToRefreshState()
-                    PullToRefreshBox(
-                        state = pullRefreshState,
-                        isRefreshing = availableRegionsLoading,
-                        onRefresh = { regionRefreshTrigger++ }) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(isLoadingError!!)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text("Pull down to refresh")
-                        }
-                    }
+        // Persist region history
+        val currentBackStackEntry by navController.currentBackStackEntryAsState()
+        val currentRoute = currentBackStackEntry?.destination?.route
 
-                } else {
-                    CircularProgressIndicator()
-                    Text("Loading regions...")
-                }
-            }
-        } else {
-            // Persist region history
-            val regionHistory = rememberSaveable(
-                saver = listSaver(
-                    save = { history -> history.map { it.name } },
-                    restore = { names ->
-                        val allRegions = flattenRegions(rootNavRegion!!)
-                        val restored =
-                            names.mapNotNull { name -> allRegions.find { it.name == name } }
-                        if (restored.isEmpty()) mutableStateListOf(rootNavRegion!!) else mutableStateListOf(
-                            *restored.toTypedArray()
-                        )
-                    })
-            ) { mutableStateListOf(rootNavRegion!!) }
-
-            val currentBackStackEntry by navController.currentBackStackEntryAsState()
-            val currentRoute = currentBackStackEntry?.destination?.route
-
-            Scaffold(
-                floatingActionButton = {
-                    ExpandableNavFAB(navController = navController)
-                },
-                floatingActionButtonPosition = FabPosition.End,
-            ) { contentPadding ->
-                MapScreen(
-                    offlineManager,
-                    currRegion,
-                    currRegionBounds,
-                    onRegionHandled = { currRegionBounds = null },
-                    onSignOut,
-                    httpClient,
-                    navController,
-                    Modifier.padding(contentPadding)
+        Scaffold(
+            floatingActionButton = {
+                ExpandableNavFAB(navController = navController)
+            },
+            floatingActionButtonPosition = FabPosition.End,
+        ) { contentPadding ->
+            MapScreen(
+                offlineManager, onlineRegion, offlineRegion, baseMapStyles, {
+                    onlineRegion = null
+                    offlineRegion = null
+                }, onSignOut, httpClient, navController, Modifier.padding(contentPadding)
+            )
+            if (currentRoute != Destination.MAP.route) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(contentPadding)
+                        .background(Color.DarkGray)
+                        .clickable(
+                            interactionSource = null, indication = null, onClick = {})
                 )
-                if (currentRoute != Destination.MAP.route) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(contentPadding)
-                            .background(Color.DarkGray)
-                            .clickable(
-                                interactionSource = null, indication = null, onClick = {})
+            }
+            NavHost(
+                navController = navController, startDestination = startDestination.route
+            ) {
+                composable(Destination.MAP.route) {}
+                composable(Destination.OFFLINE_REGIONS.route) {
+                    BackHandler {
+                        navController.navigate(Destination.MAP.route)
+                    }
+                    SavedRegionsScreen(
+                        offlineManager.value,
+                        modifier = Modifier.padding(contentPadding),
+                        onRegionClicked = { region ->
+                            if (rootNavRegion != null) {
+                                onlineRegion =
+                                    flattenRegions(rootNavRegion!!).find { it.id == region.regionId }
+                            }
+                            offlineRegion = region.layers.first()
+                            navController.navigate(Destination.MAP.route)
+                        },
                     )
                 }
-                NavHost(
-                    navController = navController, startDestination = startDestination.route
-                ) {
-                    composable(Destination.MAP.route) {}
-                    composable(Destination.OFFLINE_REGIONS.route) {
-                        BackHandler {
-                            navController.navigate(Destination.MAP.route)
+                composable(Destination.REGION_NAVIGATOR.route) {
+                    BackHandler {
+                        navController.navigate(Destination.MAP.route)
+                    }
+                    val regionHistory = if (rootNavRegion != null) {
+                        rememberSaveable(
+                            rootNavRegion?.id,
+                            saver = listSaver(
+                                save = { history -> history.map { it.name } },
+                                restore = { names ->
+                                    val allRegions = flattenRegions(rootNavRegion!!)
+                                    val restored =
+                                        names.mapNotNull { name -> allRegions.find { it.name == name } }
+                                    if (restored.isEmpty()) mutableStateListOf(rootNavRegion!!) else mutableStateListOf(
+                                        *restored.toTypedArray()
+                                    )
+                                })
+                        ) {
+                            mutableStateListOf(rootNavRegion!!)
                         }
-                        SavedRegionsScreen(
-                            offlineManager.value,
-                            modifier = Modifier.padding(contentPadding),
-                            onRegionClicked = { region ->
-                                currRegion =
-                                    flattenRegions(rootNavRegion!!).find { it.id == region.regionId }
-                                currRegionBounds = getBoundsFromOfflineRegion(region)
+                    } else {
+                        null
+                    }
+
+                    RegionNavigationList(
+                        modifier = Modifier.padding(contentPadding),
+                        currentRegion = regionHistory?.lastOrNull(),
+                        regionHistory = regionHistory,
+                        rootNavRegion = rootNavRegion,
+                        onRefreshPulled = loadServerData,
+                        onRegionClick = { region ->
+                            if (region.subRegions.isEmpty()) {
+                                onlineRegion = region
                                 navController.navigate(Destination.MAP.route)
-                            },
-                        )
+                            } else {
+                                regionHistory?.add(region)
+                            }
+                        },
+                        onOpenInMap = {},
+                        onBackClick = {
+                            if ((regionHistory?.size ?: 0) > 1) {
+                                regionHistory?.removeLastOrNull()
+                            }
+                        })
+                }
+                composable(Destination.SETTINGS.route) {
+                    BackHandler {
+                        navController.navigate(Destination.MAP.route)
                     }
-                    composable(Destination.REGION_NAVIGATOR.route) {
-                        BackHandler {
-                            navController.navigate(Destination.MAP.route)
-                        }
-                        RegionNavigationList(
-                            currentRegion = regionHistory.last(),
-                            regionHistory = regionHistory,
-                            modifier = Modifier.padding(contentPadding),
-                            onRegionClick = { region ->
-                                if (region.subRegions.isEmpty()) {
-                                    currRegion = region
-                                    currRegionBounds = region.bounds
-                                    navController.navigate(Destination.MAP.route)
-                                } else {
-                                    regionHistory.add(region)
-                                }
-                            },
-                            onOpenInMap = {},
-                            onBackClick = {
-                                if (regionHistory.size > 1) {
-                                    regionHistory.removeLastOrNull()
-                                }
-                            })
-                    }
-                    composable(Destination.SETTINGS.route) {
-                        BackHandler {
-                            navController.navigate(Destination.MAP.route)
-                        }
-                        SettingsScreen(
-                            onSignOut = onSignOut, modifier = Modifier.padding(contentPadding)
-                        )
-                    }
+                    SettingsScreen(
+                        onSignOut = onSignOut, modifier = Modifier.padding(contentPadding)
+                    )
                 }
             }
         }
@@ -363,8 +356,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
 @Composable
 fun MapScreen(
     offlineManager: MutableState<OfflineRegionManager?>,
-    currentRegion: NavRegion?,
-    currentRegionBounds: LatLngBounds?,
+    onlineRegion: NavRegion?,
+    offlineRegion: OfflineRegion?,
+    baseMapStyles: List<MapStyle>?,
     onRegionHandled: () -> Unit,
     onSignOut: () -> Unit,
     httpClient: OkHttpClient,
@@ -372,12 +366,6 @@ fun MapScreen(
     modifier: Modifier = Modifier
 ) {
     val thisContext = LocalContext.current
-    var refreshTrigger = 0
-    var baseMapStyles by remember {
-        mutableStateOf<List<MapStyle>?>(emptyList())
-    }
-    var isLoadingStyles by remember { mutableStateOf(true) }
-
     DisposableEffect(onSignOut) {
         UserManager.addUnauthorizedListener(onSignOut)
         onDispose {
@@ -386,369 +374,328 @@ fun MapScreen(
     }
 
     // fetch the available styles from server
-    LaunchedEffect(refreshTrigger) {
-        try {
-            val styles = withContext(Dispatchers.IO) {
-                val stylesUrl = getBaseStylesURL("") // ID is not used in the implementation
-                Log.d("MapScreen", "Fetching base map styles from: $stylesUrl")
-                val request = Request.Builder().url(stylesUrl).build()
+    var styleBuilder by remember {
+        mutableStateOf(
+            Style.Builder().fromUri(DEFAULT_MAP_STYLE)
+        )
+    }
+    var currentMapStyle by remember { mutableStateOf<MapStyle?>(null) }
 
-                val response = httpClient.newCall(request).execute()
-                if (!response.isSuccessful) {
-                    throw Exception("Failed to fetch base map styles: ${response.code}")
-                }
+    var tileSettings by rememberSaveable { mutableStateOf(emptyMap<String, TileSource>()) }
+    var layerGroups by rememberSaveable { mutableStateOf(emptyMap<String, LayerGroup>()) }
 
-                val body = response.body?.string()
-                    ?: throw Exception("Empty response body for base map styles")
-
-                val jsonArray = org.json.JSONArray(body)
-                List(jsonArray.length()) { i ->
-                    val jsonObject = jsonArray.getJSONObject(i)
-                    val id = jsonObject.getString("id")
-                    val name = jsonObject.getString("name")
-                    MapStyle(id, name)
-                }
+    LaunchedEffect(currentMapStyle) {
+        currentMapStyle?.let { mapStyle ->
+            val newStyleUri = getStyleURL(mapStyle.id)
+            if (styleBuilder.uri != newStyleUri) {
+                styleBuilder = Style.Builder().fromUri(newStyleUri)
             }
-            baseMapStyles = styles
-        } catch (e: Exception) {
-            Log.e("MapScreen", "Failed to load base map styles", e)
-            baseMapStyles = null
-        } finally {
-            isLoadingStyles = false
         }
     }
 
-    if (isLoadingStyles && baseMapStyles == null) {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
-    } else if (baseMapStyles == null) {
-        val pullRefreshState = rememberPullToRefreshState()
-        PullToRefreshBox(
-            state = pullRefreshState,
-            isRefreshing = isLoadingStyles,
-            onRefresh = { refreshTrigger++ },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text("Error loading map configuration.")
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Pull down to refresh")
-            }
-        }
-    } else {
-        var styleBuilder by remember {
-            mutableStateOf(
-                Style.Builder().fromUri(DEFAULT_MAP_STYLE)
+    val mapView: MapView = rememberMapViewWithLifecycle()
+    val userLocation = rememberSaveable { mutableStateOf(Location(null)) }
+    val locationEngine = remember { MapLibreFusedLocationProviderImplCustom(thisContext) }
+    val locationRequestProperties = rememberSaveable {
+        mutableStateOf(
+            LocationRequestProperties(
+                priority = LocationPriority.PRIORITY_HIGH_ACCURACY,
+                interval = 750,
             )
-        }
-
-        var currentMapStyle by remember { mutableStateOf<MapStyle?>(null) }
-        var tileSettings by rememberSaveable { mutableStateOf(emptyMap<String, TileSource>()) }
-        var layerGroups by rememberSaveable { mutableStateOf(emptyMap<String, LayerGroup>()) }
-
-        LaunchedEffect(currentMapStyle) {
-            currentMapStyle?.let { tileset ->
-                val newStyleUri = getStyleURL(tileset.id)
-                if (styleBuilder.uri != newStyleUri) {
-                    styleBuilder = Style.Builder().fromUri(newStyleUri)
-                }
-            }
-        }
-
-        val mapView: MapView = rememberMapViewWithLifecycle()
-        val userLocation = rememberSaveable { mutableStateOf(Location(null)) }
-        val locationEngine = remember { MapLibreFusedLocationProviderImplCustom(thisContext) }
-        val locationRequestProperties = rememberSaveable {
-            mutableStateOf(
-                LocationRequestProperties(
-                    priority = LocationPriority.PRIORITY_HIGH_ACCURACY,
-                    interval = 750,
-                )
-            )
-        }
-        val locationStyling = LocationStyling(
-            enablePulse = true,
-            pulseColor = Color.Yellow.value.toInt(),
         )
+    }
+    val locationStyling = LocationStyling(
+        enablePulse = true,
+        pulseColor = Color.Yellow.value.toInt(),
+    )
 
-        var locationEnabled by rememberSaveable { mutableStateOf(false) }
-        val defaultCameraPosition = CameraPosition(
-            target = LatLng(
-                -36.4560494, 148.2636783
-            ), zoom = 9.0
-        )
-        val cameraPosition = rememberSaveable { mutableStateOf(defaultCameraPosition) }
-        var cameraPositionDebug by remember { mutableStateOf(cameraPosition.value) }
-        val cameraModeCustom = rememberSaveable { mutableStateOf(CameraModeCustom.NONE) }
-        val cameraMode = rememberSaveable { mutableIntStateOf(CameraMode.NONE) }
-        val renderMode = rememberSaveable { mutableIntStateOf(RenderMode.COMPASS) }
+    var locationEnabled by rememberSaveable { mutableStateOf(false) }
+    val defaultCameraPosition = CameraPosition(
+        target = LatLng(
+            -36.4560494, 148.2636783
+        ), zoom = 9.0
+    )
+    val cameraPosition = rememberSaveable { mutableStateOf(defaultCameraPosition) }
+    var cameraPositionDebug by remember { mutableStateOf(cameraPosition.value) }
+    val cameraModeCustom = rememberSaveable { mutableStateOf(CameraModeCustom.NONE) }
+    val cameraMode = rememberSaveable { mutableIntStateOf(CameraMode.NONE) }
+    val renderMode = rememberSaveable { mutableIntStateOf(RenderMode.COMPASS) }
 
-        LaunchedEffect(currentRegionBounds) {
-            currentRegionBounds?.let {
-                setMapToRegion(mapView, it)
-                onRegionHandled()
+    LaunchedEffect(onlineRegion) {
+        onlineRegion?.let {
+            org.maplibre.android.MapLibre.setConnected(true)
+            val newStyleUri = getStyleURL(baseMapStyles!!.last().id)
+            if (styleBuilder.uri != newStyleUri) {
+                styleBuilder = Style.Builder().fromUri(newStyleUri)
             }
+            setMapToRegion(mapView, onlineRegion.bounds)
+            onRegionHandled()
         }
+    }
 
-        Log.d("yeet", "1111111111")
-        DisposableEffect(mapView) {
+    LaunchedEffect(offlineRegion) {
+        offlineRegion?.let {
+            org.maplibre.android.MapLibre.setConnected(false)
+            val newStyleUri = offlineRegion.definition.styleURL
+            if (newStyleUri != null && styleBuilder.uri != newStyleUri) {
+                styleBuilder = Style.Builder().fromUri(newStyleUri)
+            }
             mapView.getMapAsync { map ->
-                Log.d("yeet", "2222222222")
-                if (cameraPosition.value == defaultCameraPosition) {
-                    Log.d("yeet", "3333333333")
-                    val offlineManTmp = OfflineRegionManager(thisContext)
-                    offlineManTmp.initOfflineRegions(onLoaded = { offlineRegions ->
-                        Log.d("yeet", "4444444444")
-                        offlineManager.value = offlineManTmp
-                    })
+                map.setOfflineRegionDefinition(offlineRegion.definition)
+                offlineRegion.definition.bounds?.let {
+                    setMapToRegion(mapView, it)
                 }
+            }
+            onRegionHandled()
+        }
+    }
 
-                map.addOnCameraIdleListener {
-                    if (cameraModeCustom.value == CameraModeCustom.TRACKING && map.cameraPosition.target!!.latitude != userLocation.value.latitude) cameraModeCustom.value =
-                        CameraModeCustom.NONE
+    DisposableEffect(mapView) {
+        mapView.getMapAsync { map ->
+            if (cameraPosition.value == defaultCameraPosition) {
+                val offlineManTmp = OfflineRegionManager(thisContext)
+                offlineManTmp.initOfflineRegions(onLoaded = { offlineRegions ->
+                    offlineManager.value = offlineManTmp
+                })
+            }
+
+            map.addOnCameraIdleListener {
+                if (cameraModeCustom.value == CameraModeCustom.TRACKING && map.cameraPosition.target!!.latitude != userLocation.value.latitude) cameraModeCustom.value =
+                    CameraModeCustom.NONE
+            }
+
+            map.addOnCameraMoveListener {
+                cameraPositionDebug = CameraPosition(
+                    map.cameraPosition.target,
+                    map.cameraPosition.zoom,
+                    map.cameraPosition.tilt,
+                    map.cameraPosition.bearing
+                )
+            }
+        }
+        onDispose { }
+    }
+
+    val permissionLauncher = rememberLocationPermissionLauncher(onAccess = {
+        if (locationEnabled) {
+            Log.d("MapScreen", "Location Allowed returning early")
+            return@rememberLocationPermissionLauncher
+        }
+        locationEnabled = true
+        locationEngine.getLastLocation(object : LocationEngineCallback<LocationEngineResult?> {
+            override fun onSuccess(result: LocationEngineResult?) {
+                result?.lastLocation?.let { newLocation ->
+                    Log.d("MapScreen", "Last location: $newLocation")
+                    userLocation.value = newLocation
+                    setNextCameraMode(
+                        cameraModeCustom, cameraMode, cameraPosition, userLocation.value
+                    )
+
+                    mapView.getMapAsync { map ->
+                        Log.d("MapScreen", "Checking Location Cmp Activated")
+                        if (map.style == null) return@getMapAsync
+
+                        map.getStyle { style ->
+                            val locationComponent = map.locationComponent
+                            if (!locationComponent.isLocationComponentActivated) {
+                                val options = LocationComponentActivationOptions.builder(
+                                    thisContext, style
+                                ).build()
+                                locationComponent.activateLocationComponent(options)
+                                Log.d("MapScreen", "Setting Location Cmp Activated")
+                            }
+
+                            Log.d("MapScreen", "End Location Cmp Activated")
+                            locationComponent.isLocationComponentEnabled = true
+                            locationComponent.cameraMode = CameraMode.TRACKING
+                        }
+                    }
                 }
+            }
 
-                map.addOnCameraMoveListener {
-                    cameraPositionDebug = CameraPosition(
-                        map.cameraPosition.target,
-                        map.cameraPosition.zoom,
-                        map.cameraPosition.tilt,
-                        map.cameraPosition.bearing
+            override fun onFailure(exception: Exception) {
+                Log.d("MapScreen", "Last location error: ${exception.message}")
+            }
+        })
+
+        Log.i("MapScreen", "Location permission allowed")
+    }, onFailed = { Log.w("MapScreen", "Location permission denied") })
+
+    val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
+
+    val activityState = rememberSaveable { mutableStateOf(MapActivityState.DEFAULT) }
+    val layersSheetState = rememberModalBottomSheetState()
+    var showLayersSheet by rememberSaveable { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier.fillMaxSize()
+    ) {
+        MapLibre(
+            modifier = Modifier.fillMaxSize(),
+            mapView = mapView,
+            styleBuilder = styleBuilder,
+            cameraPosition = cameraPosition.value,
+            locationRequestProperties = locationRequestProperties.value,
+            locationStyling = locationStyling,
+            userLocation = userLocation,
+            cameraMode = cameraMode,
+            renderMode = renderMode.intValue,
+            httpClient = httpClient,
+            onStyleLoaded = {
+                mapView.getMapAsync { map ->
+                    map.getStyle { style ->
+                        if (style.uri != DEFAULT_MAP_STYLE) {
+                            if (baseMapStyles != null && (currentMapStyle == null || getStyleURL(
+                                    currentMapStyle!!.id
+                                ) != style.uri)
+                            ) {
+                                currentMapStyle =
+                                    baseMapStyles!!.find { getStyleURL(it.id) == style.uri }
+                            }
+                            val pair = parseStyleJson(style)
+                            tileSettings = pair.first
+                            layerGroups = pair.second
+                        }
+                    }
+                }
+            }) {
+
+            if (onlineRegion != null && activityState.value == MapActivityState.CREATE_REGION) {
+                if (downloadRegionSelection.value.isEmpty()) {
+                    val zoom = cameraPosition.value.zoom
+                    val center = cameraPosition.value.target
+                    downloadRegionSelection.value.vertices.value =
+                        createNewPolygon(center!!, zoom!!)
+                }
+                val startZoom by remember {
+                    mutableIntStateOf(
+                        cameraPosition.value.zoom?.toInt() ?: 10
                     )
                 }
-            }
-            onDispose { }
-        }
+                DownloadRegionSelector(
+                    downloadRegionSelection,
+                    startZoom,
+                    tileSettings,
+                    onSave = { selectedTilesets ->
+                        // TODO: this selectedTilesets list now represents which tilesets needs to be visible or not
+                        //  so need to do some style editing or something here
 
-        val permissionLauncher = rememberLocationPermissionLauncher(onAccess = {
-            if (locationEnabled) {
-                Log.d("MapScreen", "Location Allowed returning early")
-                return@rememberLocationPermissionLauncher
+                        val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
+                        offlineManager.value?.createOfflineRegion(
+                            savedDownloadRegion, onlineRegion.id, styleBuilder.uri, thisContext
+                        )
+                    },
+                    onDismiss = { activityState.value = MapActivityState.DEFAULT })
             }
-            locationEnabled = true
-            locationEngine.getLastLocation(object : LocationEngineCallback<LocationEngineResult?> {
-                override fun onSuccess(result: LocationEngineResult?) {
-                    result?.lastLocation?.let { newLocation ->
-                        Log.d("MapScreen", "Last location: $newLocation")
-                        userLocation.value = newLocation
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+                .padding(end = 64.dp)
+        ) {
+            when (activityState.value) {
+                MapActivityState.DEFAULT -> ExpandableMainFAB(activityState)
+                MapActivityState.CREATE_REGION -> RegionSelectionFAB(
+                    activityState, downloadRegionSelection
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(16.dp)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp) // space between FABs
+            ) {
+                LayerSelectButton(
+                    onClick = { showLayersSheet = true })
+                UserLocationButton(
+                    cameraModeCustom = cameraModeCustom.value, onClick = {
+                        if (!locationEnabled || !checkLocationPermissions(thisContext)) {
+                            permissionLauncher.launch(locationPermissions)
+                            return@UserLocationButton
+                        }
+
                         setNextCameraMode(
                             cameraModeCustom, cameraMode, cameraPosition, userLocation.value
                         )
-
-                        mapView.getMapAsync { map ->
-                            Log.d("MapScreen", "Checking Location Cmp Activated")
-                            if (map.style == null) return@getMapAsync
-
-                            map.getStyle { style ->
-                                val locationComponent = map.locationComponent
-                                if (!locationComponent.isLocationComponentActivated) {
-                                    val options = LocationComponentActivationOptions.builder(
-                                        thisContext, style
-                                    ).build()
-                                    locationComponent.activateLocationComponent(options)
-                                    Log.d("MapScreen", "Setting Location Cmp Activated")
-                                }
-
-                                Log.d("MapScreen", "End Location Cmp Activated")
-                                locationComponent.isLocationComponentEnabled = true
-                                locationComponent.cameraMode = CameraMode.TRACKING
-                            }
-                        }
-                    }
-                }
-
-                override fun onFailure(exception: Exception) {
-                    Log.d("MapScreen", "Last location error: ${exception.message}")
-                }
-            })
-
-            Log.i("MapScreen", "Location permission allowed")
-        }, onFailed = { Log.w("MapScreen", "Location permission denied") })
-
-        val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
-
-        val activityState = rememberSaveable { mutableStateOf(MapActivityState.DEFAULT) }
-        val layersSheetState = rememberModalBottomSheetState()
-        var showLayersSheet by rememberSaveable { mutableStateOf(false) }
-
-        Box(
-            modifier = modifier.fillMaxSize()
-        ) {
-            MapLibre(
-                modifier = Modifier.fillMaxSize(),
-                mapView = mapView,
-                styleBuilder = styleBuilder,
-                cameraPosition = cameraPosition.value,
-                locationRequestProperties = locationRequestProperties.value,
-                locationStyling = locationStyling,
-                userLocation = userLocation,
-                cameraMode = cameraMode,
-                renderMode = renderMode.intValue,
-                httpClient = httpClient,
-                onStyleLoaded = {
-                    mapView.getMapAsync { map ->
-                        map.getStyle { style ->
-                            if (style.uri == DEFAULT_MAP_STYLE) {
-                                // TODO: remove this. should only be set once user clicks into nav region
-                                currentMapStyle = baseMapStyles!!.first()
-                            } else {
-                                // This is the server style, parse layers
-
-                                val pair = parseStyleJson(style)
-                                tileSettings = pair.first
-                                layerGroups = pair.second
-                                isLoadingStyles = false
-                            }
-                        }
-                    }
-                }) {
-
-                if (activityState.value == MapActivityState.CREATE_REGION) {
-                    if (downloadRegionSelection.value.isEmpty()) {
-                        val zoom = cameraPosition.value.zoom
-                        val center = cameraPosition.value.target
-                        downloadRegionSelection.value.vertices.value =
-                            createNewPolygon(center!!, zoom!!)
-                    }
-                    val startZoom by remember {
-                        mutableIntStateOf(
-                            cameraPosition.value.zoom?.toInt() ?: 10
-                        )
-                    }
-                    DownloadRegionSelector(
-                        downloadRegionSelection,
-                        startZoom,
-                        tileSettings,
-                        onSave = { selectedTilesets ->
-                            // TODO: this selectedTilesets list now represents which tilesets needs to be visible or not
-                            //  so need to do some style editing or something here
-
-                            val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
-                            offlineManager.value?.createOfflineRegion(
-                                savedDownloadRegion,
-                                currentRegion!!.id,
-                                styleBuilder.uri,
-                                thisContext
-                            )
-                        },
-                        onDismiss = { activityState.value = MapActivityState.DEFAULT })
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(16.dp)
-                    .padding(end = 64.dp)
-            ) {
-                when (activityState.value) {
-                    MapActivityState.DEFAULT -> ExpandableMainFAB(activityState)
-                    MapActivityState.CREATE_REGION -> RegionSelectionFAB(
-                        activityState, downloadRegionSelection
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(16.dp)
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp) // space between FABs
-                ) {
-                    LayerSelectButton(
-                        onClick = { showLayersSheet = true })
-                    UserLocationButton(
-                        cameraModeCustom = cameraModeCustom.value, onClick = {
-                            if (!locationEnabled || !checkLocationPermissions(thisContext)) {
-                                permissionLauncher.launch(locationPermissions)
-                                return@UserLocationButton
-                            }
-
-                            setNextCameraMode(
-                                cameraModeCustom, cameraMode, cameraPosition, userLocation.value
-                            )
-                        })
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .padding(8.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        color = Color.Black.copy(alpha = 0.5f), shape = RoundedCornerShape(4.dp)
-                    ), contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "%.5f, %.5f, %.2f".format(
-                        cameraPositionDebug.target!!.latitude,
-                        cameraPositionDebug.target!!.longitude,
-                        cameraPositionDebug.zoom!!
-                    ), color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(4.dp)
-                )
-            }
-
-            if (showLayersSheet) {
-                LayerSelection(
-                    sheetState = layersSheetState,
-                    onDismiss = {
-                        showLayersSheet = false
-                        applyLayerSettings(layerGroups, mapView)
-                    },
-                    items = layerGroups.map { groupEntry ->
-                        LayerGroupItem(source = groupEntry.value) {
-                            val group = groupEntry.value
-                            var isExpanded by remember { mutableStateOf(false) }
-                            var enabled by remember { mutableStateOf(group.visible) }
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Start,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    IconButton(onClick = { isExpanded = !isExpanded }) {
-                                        Icon(
-                                            imageVector = if (isExpanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = "Expand/Collapse",
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
-                                    Text(group.label)
-                                    Spacer(Modifier.weight(1f))
-                                    Checkbox(checked = enabled, onCheckedChange = {
-                                        group.visible = it
-                                        enabled = it
-                                    })
-                                }
-                                if (isExpanded) {
-                                    var opacity by remember { mutableFloatStateOf(group.opacity) }
-                                    Column {
-                                        Text("Opacity")
-                                        Slider(
-                                            value = opacity, onValueChange = {
-                                                group.opacity = it
-                                                opacity = it
-                                            }, valueRange = 0.0f..1.0f, steps = 20
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    baseMaps = baseMapStyles ?: emptyList(),
-                    selectedBaseMap = currentMapStyle,
-                    onBaseMapSelected = { newStyle ->
-                        currentMapStyle = newStyle
                     })
             }
-
-
         }
+        Box(
+            modifier = Modifier
+                .padding(8.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    color = Color.Black.copy(alpha = 0.5f), shape = RoundedCornerShape(4.dp)
+                ), contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "%.5f, %.5f, %.2f".format(
+                    cameraPositionDebug.target!!.latitude,
+                    cameraPositionDebug.target!!.longitude,
+                    cameraPositionDebug.zoom!!
+                ), color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(4.dp)
+            )
+        }
+
+        if (showLayersSheet) {
+            LayerSelection(
+                sheetState = layersSheetState,
+                onDismiss = {
+                    showLayersSheet = false
+                    applyLayerSettings(layerGroups, mapView)
+                },
+                items = layerGroups.map { groupEntry ->
+                    LayerGroupItem(source = groupEntry.value) {
+                        val group = groupEntry.value
+                        var isExpanded by remember { mutableStateOf(false) }
+                        var enabled by remember { mutableStateOf(group.visible) }
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Start,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(onClick = { isExpanded = !isExpanded }) {
+                                    Icon(
+                                        imageVector = if (isExpanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = "Expand/Collapse",
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Text(group.label)
+                                Spacer(Modifier.weight(1f))
+                                Checkbox(checked = enabled, onCheckedChange = {
+                                    group.visible = it
+                                    enabled = it
+                                })
+                            }
+                            if (isExpanded) {
+                                var opacity by remember { mutableFloatStateOf(group.opacity) }
+                                Column {
+                                    Text("Opacity")
+                                    Slider(
+                                        value = opacity, onValueChange = {
+                                            group.opacity = it
+                                            opacity = it
+                                        }, valueRange = 0.0f..1.0f, steps = 20
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                baseMaps = baseMapStyles ?: emptyList(),
+                selectedBaseMap = currentMapStyle,
+                onBaseMapSelected = { newStyle ->
+                    currentMapStyle = newStyle
+                })
+        }
+
+
     }
 }
 
@@ -773,6 +720,9 @@ fun parseStyleJson(
             parsedSources[key] = TileSource(key, key.toHumanReadable(), isRaster, mutableListOf())
         }
 
+        if (!rootObject.has("layer-groups")) {
+            return Pair(parsedSources, parsedGroups)
+        }
         val jsonLayerGroups = rootObject.getJSONObject("layer-groups")
         for (key in jsonLayerGroups.keys()) {
             val group = jsonLayerGroups.getJSONObject(key)
@@ -878,17 +828,17 @@ fun LayerSelection(
             item {
                 Text("Base Maps", style = MaterialTheme.typography.titleMedium)
             }
-            items(baseMaps) { tileset ->
+            items(baseMaps) { mapStyle ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onBaseMapSelected(tileset) },
+                        .clickable { onBaseMapSelected(mapStyle) },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     RadioButton(
-                        selected = (tileset.id == selectedBaseMap?.id),
-                        onClick = { onBaseMapSelected(tileset) })
-                    Text(text = tileset.label, modifier = Modifier.padding(start = 8.dp))
+                        selected = (mapStyle.id == selectedBaseMap?.id),
+                        onClick = { onBaseMapSelected(mapStyle) })
+                    Text(text = mapStyle.label, modifier = Modifier.padding(start = 8.dp))
                 }
             }
             item {

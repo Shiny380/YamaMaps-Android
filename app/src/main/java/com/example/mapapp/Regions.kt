@@ -12,14 +12,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,7 +31,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -84,44 +96,84 @@ fun parseNavRegion(json: JSONObject): NavRegion? {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegionNavigationList(
-    currentRegion: NavRegion,
-    regionHistory: MutableList<NavRegion>,
     modifier: Modifier = Modifier,
+    currentRegion: NavRegion?,
+    regionHistory: MutableList<NavRegion>?,
+    rootNavRegion: NavRegion? = null,
+    onRefreshPulled: suspend () -> Unit = {},
     onRegionClick: (NavRegion) -> Unit = {},
     onOpenInMap: (NavRegion) -> Unit = {},
-    onBackClick: () -> Unit = {}
+    onBackClick: () -> Unit = {},
 ) {
-    BackHandler(enabled = regionHistory.size > 1) {
-        onBackClick()
+    var isLoadingData by remember { mutableStateOf(true) }
+    var refreshTrigger by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(refreshTrigger) {
+        isLoadingData = true
+        onRefreshPulled()
+        isLoadingData = false
     }
 
+    regionHistory?.let {
+        BackHandler(enabled = regionHistory.size > 1) {
+            onBackClick()
+        }
+    }
     Scaffold(
         modifier = modifier, topBar = {
-            TopAppBar(title = { Text(currentRegion.name) }, navigationIcon = {
-                if (regionHistory.size > 1) { // Show back button only if not at root
-                    IconButton(onClick = onBackClick) {
-                        Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")
+            TopAppBar(title = { Text(currentRegion?.name ?: "") }, navigationIcon = {
+                regionHistory?.size?.let {
+                    if (it > 1) { // Show back button only if not at root
+                        IconButton(onClick = onBackClick) {
+                            Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")
+                        }
                     }
                 }
             })
         }) { padding ->
-        Box(
-            modifier = Modifier
-                .padding(padding)
-                .background(Color.DarkGray)
-                .clickable(
-                    interactionSource = null, indication = null, onClick = {})
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+
+        if (isLoadingData && rootNavRegion == null) {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (rootNavRegion == null) {
+            val pullRefreshState = rememberPullToRefreshState()
+            PullToRefreshBox(
+                state = pullRefreshState,
+                isRefreshing = isLoadingData,
+                onRefresh = { refreshTrigger++ },
             ) {
-                items(currentRegion.subRegions) { region ->
-                    NavRegionItem(
-                        region, onClick = onRegionClick, onOpenIn = onOpenInMap
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Error loading map configuration.")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Pull down to refresh")
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .padding(padding)
+                    .background(Color.DarkGray)
+                    .clickable(
+                        interactionSource = null, indication = null, onClick = {})
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(currentRegion?.subRegions ?: emptyList()) { region ->
+                        NavRegionItem(
+                            region, onClick = onRegionClick, onOpenIn = onOpenInMap
+                        )
+                    }
                 }
             }
         }
