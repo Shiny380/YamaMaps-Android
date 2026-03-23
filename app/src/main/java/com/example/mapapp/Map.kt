@@ -553,7 +553,15 @@ fun MapScreen(
                 doubleTapGesturesEnabled = false,
             )
         } else {
-            UiSettings()
+            UiSettings(
+                scrollGesturesEnabled = true,
+                horizontalScrollGesturesEnabled = true,
+                zoomGesturesEnabled = true,
+                rotateGesturesEnabled = true,
+                quickZoomGesturesEnabled = true,
+                tiltGesturesEnabled = true,
+                doubleTapGesturesEnabled = true,
+            )
         }
     }
 
@@ -634,12 +642,13 @@ fun MapScreen(
                     onDismiss = { activityState.value = MapActivityState.DEFAULT })
             }
         }
-        DrawingGestureOverlay(
-            map = mapLibreMap.value,
-            canvasState = drawingCanvasState,
-            enabled = activityState.value == MapActivityState.DRAW &&
-                loadedStyleUri == styleBuilder.uri,
-        )
+        if (activityState.value == MapActivityState.DRAW && loadedStyleUri == styleBuilder.uri) {
+            DrawingGestureOverlay(
+                map = mapLibreMap.value,
+                canvasState = drawingCanvasState,
+                enabled = true,
+            )
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
