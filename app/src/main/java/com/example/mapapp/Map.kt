@@ -89,6 +89,7 @@ import com.example.mapapp.draw.DrawingCanvasState
 import com.example.mapapp.draw.DrawingGestureOverlay
 import com.example.mapapp.draw.DrawingPalette
 import com.example.mapapp.draw.SavedCanvas
+import com.example.mapapp.draw.resolveCanvasIdForSave
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import com.example.mapapp.utils.MapLibreFusedLocationProviderImplCustom
 import com.example.mapapp.utils.calculateTileCount
@@ -955,7 +956,11 @@ fun MapScreen(
                             val savedCanvas = canvasRepository.saveCanvas(
                                 userId = userId,
                                 regionId = regionId,
-                                canvasId = currentCanvasSourceId,
+                                canvasId = resolveCanvasIdForSave(
+                                    currentCanvasId = currentCanvasSourceId,
+                                    currentCanvasName = currentCanvasName,
+                                    requestedName = requestedName,
+                                ),
                                 name = requestedName,
                                 drawings = drawingsToSave,
                             )

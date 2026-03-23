@@ -193,7 +193,7 @@ fun CanvasSaveDialog(
                 singleLine = true,
                 label = { Text("Canvas name") },
                 supportingText = {
-                    Text("A name is required before this canvas can be saved.")
+                    Text("A name is required. Saving with a different name creates a new canvas.")
                 },
             )
         },
