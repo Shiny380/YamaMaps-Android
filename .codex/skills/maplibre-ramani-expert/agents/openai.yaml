@@ -1,0 +1,7 @@
+interface:
+  display_name: "MapLibre Ramani"
+  short_description: "Delegate MapLibre and Ramani work"
+  default_prompt: "Use $maplibre-ramani-expert to handle MapLibre Android, Ramani wrapper, offline maps, styles, layers, and map behavior."
+
+policy:
+  allow_implicit_invocation: true
