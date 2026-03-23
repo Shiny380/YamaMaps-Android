@@ -1,0 +1,112 @@
+package com.example.mapapp.draw
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.flow.first
+import java.util.UUID
+
+private const val CANVAS_DATASTORE_NAME = "saved_canvases"
+
+private val Context.canvasDataStore by preferencesDataStore(name = CANVAS_DATASTORE_NAME)
+
+data class SavedCanvas(
+    val id: String,
+    val userId: String,
+    val regionId: String,
+    val name: String,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val drawings: List<PolylineDrawing>,
+)
+
+data class CanvasDraft(
+    val sourceCanvasId: String? = null,
+    val name: String? = null,
+    val drawings: List<PolylineDrawing> = emptyList(),
+)
+
+class CanvasRepository(
+    private val context: Context,
+    private val gson: Gson = Gson(),
+) {
+    suspend fun loadCanvases(
+        userId: String,
+        regionId: String,
+    ): List<SavedCanvas> {
+        val preferences = context.canvasDataStore.data.first()
+        val serialized = preferences[canvasKey(userId, regionId)] ?: return emptyList()
+        return decode(serialized).sortedByDescending(SavedCanvas::updatedAtEpochMs)
+    }
+
+    suspend fun saveCanvas(
+        userId: String,
+        regionId: String,
+        canvasId: String?,
+        name: String,
+        drawings: List<PolylineDrawing>,
+    ): SavedCanvas {
+        val currentCanvases = loadCanvases(userId, regionId).toMutableList()
+        val now = System.currentTimeMillis()
+        val existingIndex = canvasId?.let { id ->
+            currentCanvases.indexOfFirst { it.id == id }
+        } ?: -1
+
+        val savedCanvas = if (existingIndex >= 0) {
+            currentCanvases[existingIndex].copy(
+                name = name,
+                updatedAtEpochMs = now,
+                drawings = drawings.map { drawing ->
+                    drawing.copy(points = drawing.points.toList())
+                },
+            )
+        } else {
+            SavedCanvas(
+                id = UUID.randomUUID().toString(),
+                userId = userId,
+                regionId = regionId,
+                name = name,
+                createdAtEpochMs = now,
+                updatedAtEpochMs = now,
+                drawings = drawings.map { drawing ->
+                    drawing.copy(points = drawing.points.toList())
+                },
+            )
+        }
+
+        if (existingIndex >= 0) {
+            currentCanvases[existingIndex] = savedCanvas
+        } else {
+            currentCanvases.add(savedCanvas)
+        }
+
+        writeCanvases(userId, regionId, currentCanvases)
+        return savedCanvas
+    }
+
+    private suspend fun writeCanvases(
+        userId: String,
+        regionId: String,
+        canvases: List<SavedCanvas>,
+    ) {
+        context.canvasDataStore.edit { preferences ->
+            preferences[canvasKey(userId, regionId)] =
+                gson.toJson(canvases.sortedByDescending(SavedCanvas::updatedAtEpochMs))
+        }
+    }
+
+    private fun decode(rawJson: String): List<SavedCanvas> {
+        val type = object : TypeToken<List<SavedCanvas>>() {}.type
+        return gson.fromJson(rawJson, type) ?: emptyList()
+    }
+
+    private fun canvasKey(
+        userId: String,
+        regionId: String,
+    ) = stringPreferencesKey("saved_canvas_${sanitize(userId)}_${sanitize(regionId)}")
+
+    private fun sanitize(value: String): String = value.replace(Regex("[^A-Za-z0-9_]"), "_")
+}

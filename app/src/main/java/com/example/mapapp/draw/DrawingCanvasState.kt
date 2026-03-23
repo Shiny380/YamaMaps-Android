@@ -43,7 +43,7 @@ data class DrawingColor(
 data class PolylineDrawing(
     val id: Long,
     val points: List<GeoPoint>,
-    val color: DrawingColor,
+    val color: DrawingColor = DrawingColor.Red,
 )
 
 class DrawingCanvasState {
@@ -118,6 +118,23 @@ class DrawingCanvasState {
     fun clear() {
         drawings = emptyList()
         activeStroke = emptyList()
+        nextDrawingId = 0L
+    }
+
+    fun loadCanvas(
+        savedDrawings: List<PolylineDrawing>,
+        mode: DrawMode = DrawMode.POLYLINE,
+    ) {
+        selectedMode = mode
+        drawings = savedDrawings.map { drawing ->
+            drawing.copy(points = drawing.points.toList())
+        }
+        activeStroke = emptyList()
+        nextDrawingId = (savedDrawings.maxOfOrNull(PolylineDrawing::id) ?: -1L) + 1L
+    }
+
+    fun snapshotDrawings(): List<PolylineDrawing> = drawings.map { drawing ->
+        drawing.copy(points = drawing.points.toList())
     }
 }
 

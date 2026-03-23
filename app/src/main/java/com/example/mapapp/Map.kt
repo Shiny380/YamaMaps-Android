@@ -54,12 +54,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -78,10 +80,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.mapapp.auth.User
 import com.example.mapapp.auth.UserManager
+import com.example.mapapp.draw.CanvasDraft
+import com.example.mapapp.draw.CanvasPickerSheet
+import com.example.mapapp.draw.CanvasRepository
+import com.example.mapapp.draw.CanvasSaveDialog
 import com.example.mapapp.draw.DrawingCanvasOverlay
 import com.example.mapapp.draw.DrawingCanvasState
 import com.example.mapapp.draw.DrawingGestureOverlay
 import com.example.mapapp.draw.DrawingPalette
+import com.example.mapapp.draw.SavedCanvas
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import com.example.mapapp.utils.MapLibreFusedLocationProviderImplCustom
 import com.example.mapapp.utils.calculateTileCount
@@ -95,6 +102,7 @@ import com.example.mapapp.utils.rememberLocationPermissionLauncher
 import com.example.mapapp.utils.rotatePolygon
 import com.example.mapapp.utils.verticesToBounds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import okhttp3.Interceptor
@@ -429,35 +437,6 @@ fun MapScreen(
     val cameraMode = rememberSaveable { mutableIntStateOf(CameraMode.NONE) }
     val renderMode = rememberSaveable { mutableIntStateOf(RenderMode.COMPASS) }
 
-    LaunchedEffect(onlineRegion) {
-        onlineRegion?.let {
-            org.maplibre.android.MapLibre.setConnected(true)
-            val newStyleUri = getStyleURL(baseMapStyles!!.last().id)
-            if (styleBuilder.uri != newStyleUri) {
-                styleBuilder = Style.Builder().fromUri(newStyleUri)
-            }
-            setMapToRegion(mapView, onlineRegion.bounds)
-            onRegionHandled()
-        }
-    }
-
-    LaunchedEffect(offlineRegion) {
-        offlineRegion?.let {
-            org.maplibre.android.MapLibre.setConnected(false)
-            val newStyleUri = offlineRegion.definition.styleURL
-            if (newStyleUri != null && styleBuilder.uri != newStyleUri) {
-                styleBuilder = Style.Builder().fromUri(newStyleUri)
-            }
-            mapView.getMapAsync { map ->
-                map.setOfflineRegionDefinition(offlineRegion.definition)
-                offlineRegion.definition.bounds?.let {
-                    setMapToRegion(mapView, it)
-                }
-            }
-            onRegionHandled()
-        }
-    }
-
     DisposableEffect(mapView) {
         mapView.getMapAsync { map ->
             mapLibreMap.value = map
@@ -533,15 +512,125 @@ fun MapScreen(
     }, onFailed = { Log.w("MapScreen", "Location permission denied") })
 
     val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
+    val canvasRepository = remember(thisContext) {
+        CanvasRepository(thisContext.applicationContext)
+    }
+    val coroutineScope = rememberCoroutineScope()
+    val currentUser = remember { UserManager.loadUser() }
     // Freehand strokes can grow without bound, so keep them out of the saved-state Bundle.
     val drawingCanvasState = remember {
         DrawingCanvasState()
     }
+    val wipCanvasesByRegion = remember { mutableStateMapOf<String, CanvasDraft>() }
+    var savedCanvases by remember { mutableStateOf<List<SavedCanvas>>(emptyList()) }
+    var activeRegionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeRegionName by rememberSaveable { mutableStateOf<String?>(null) }
+    var loadedCanvasRegionId by remember { mutableStateOf<String?>(null) }
+    var currentCanvasSourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var currentCanvasName by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCanvasPicker by rememberSaveable { mutableStateOf(false) }
+    var showSaveCanvasDialog by rememberSaveable { mutableStateOf(false) }
+    var saveCanvasName by rememberSaveable { mutableStateOf("") }
 
     val activityState = rememberSaveable { mutableStateOf(MapActivityState.DEFAULT) }
     val layersSheetState = rememberModalBottomSheetState()
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var loadedStyleUri by remember { mutableStateOf<String?>(null) }
+
+    fun cacheCurrentDraft(regionId: String? = activeRegionId) {
+        regionId ?: return
+        wipCanvasesByRegion[regionId] = CanvasDraft(
+            sourceCanvasId = currentCanvasSourceId,
+            name = currentCanvasName,
+            drawings = drawingCanvasState.snapshotDrawings(),
+        )
+    }
+
+    fun loadDraftForRegion(regionId: String) {
+        val draft = wipCanvasesByRegion[regionId] ?: CanvasDraft()
+        drawingCanvasState.loadCanvas(draft.drawings)
+        currentCanvasSourceId = draft.sourceCanvasId
+        currentCanvasName = draft.name
+    }
+
+    fun beginDrawingForActiveRegion() {
+        val regionId = activeRegionId ?: return
+        loadDraftForRegion(regionId)
+        activityState.value = MapActivityState.DRAW
+    }
+
+    fun openCanvasPicker() {
+        val regionId = activeRegionId ?: return
+        if (activityState.value == MapActivityState.DRAW) {
+            cacheCurrentDraft()
+        } else if (!wipCanvasesByRegion.containsKey(regionId)) {
+            wipCanvasesByRegion[regionId] = CanvasDraft()
+        }
+        showCanvasPicker = true
+    }
+
+    suspend fun refreshSavedCanvases(regionId: String?) {
+        val userId = currentUser?.id
+        if (regionId == null || userId == null) {
+            savedCanvases = emptyList()
+            return
+        }
+        savedCanvases = canvasRepository.loadCanvases(userId, regionId)
+    }
+
+    LaunchedEffect(onlineRegion) {
+        onlineRegion?.let {
+            org.maplibre.android.MapLibre.setConnected(true)
+            activeRegionId = it.id
+            activeRegionName = it.name
+            val newStyleUri = getStyleURL(baseMapStyles!!.last().id)
+            if (styleBuilder.uri != newStyleUri) {
+                styleBuilder = Style.Builder().fromUri(newStyleUri)
+            }
+            setMapToRegion(mapView, onlineRegion.bounds)
+            onRegionHandled()
+        }
+    }
+
+    LaunchedEffect(offlineRegion) {
+        offlineRegion?.let {
+            org.maplibre.android.MapLibre.setConnected(false)
+            runCatching {
+                JSONObject(String(it.metadata))
+            }.getOrNull()?.let { metadata ->
+                activeRegionId = metadata.optString("region_id").ifBlank { activeRegionId }
+                if (activeRegionName == null) {
+                    activeRegionName = metadata.optString("user_label").ifBlank { null }
+                }
+            }
+            val newStyleUri = offlineRegion.definition.styleURL
+            if (newStyleUri != null && styleBuilder.uri != newStyleUri) {
+                styleBuilder = Style.Builder().fromUri(newStyleUri)
+            }
+            mapView.getMapAsync { map ->
+                map.setOfflineRegionDefinition(offlineRegion.definition)
+                offlineRegion.definition.bounds?.let {
+                    setMapToRegion(mapView, it)
+                }
+            }
+            onRegionHandled()
+        }
+    }
+
+    LaunchedEffect(activeRegionId) {
+        if (loadedCanvasRegionId != activeRegionId) {
+            cacheCurrentDraft(loadedCanvasRegionId)
+            drawingCanvasState.cancelActiveStroke()
+        }
+        refreshSavedCanvases(activeRegionId)
+        activeRegionId?.let(::loadDraftForRegion) ?: run {
+            drawingCanvasState.clear()
+            currentCanvasSourceId = null
+            currentCanvasName = null
+        }
+        loadedCanvasRegionId = activeRegionId
+    }
+
     val drawUiSettings = remember(activityState.value) {
         if (activityState.value == MapActivityState.DRAW) {
             UiSettings(
@@ -572,6 +661,7 @@ fun MapScreen(
             downloadRegionSelection.value.clear()
         }
         if (activityState.value != MapActivityState.DRAW) {
+            cacheCurrentDraft()
             drawingCanvasState.cancelActiveStroke()
         }
     }
@@ -657,7 +747,12 @@ fun MapScreen(
                 .padding(end = 64.dp)
         ) {
             when (activityState.value) {
-                MapActivityState.DEFAULT -> ExpandableMainFAB(activityState)
+                MapActivityState.DEFAULT -> ExpandableMainFAB(
+                    activityState = activityState,
+                    canDraw = activeRegionId != null,
+                    onCanvasPickerClick = { openCanvasPicker() },
+                    onDrawClick = { beginDrawingForActiveRegion() },
+                )
                 MapActivityState.CREATE_REGION -> RegionSelectionFAB(
                     activityState, downloadRegionSelection
                 )
@@ -665,10 +760,19 @@ fun MapScreen(
                     selectedMode = drawingCanvasState.selectedMode,
                     selectedColor = drawingCanvasState.selectedColor,
                     hasCanvasContent = drawingCanvasState.hasCanvasContent,
+                    currentCanvasName = currentCanvasName,
                     onModeSelected = drawingCanvasState::setMode,
                     onColorSelected = drawingCanvasState::setColor,
+                    onOpenCanvasPicker = { openCanvasPicker() },
+                    onSave = {
+                        saveCanvasName = currentCanvasName.orEmpty()
+                        showSaveCanvasDialog = true
+                    },
                     onClear = drawingCanvasState::clear,
-                    onDone = { activityState.value = MapActivityState.DEFAULT },
+                    onDone = {
+                        cacheCurrentDraft()
+                        activityState.value = MapActivityState.DEFAULT
+                    },
                 )
             }
         }
@@ -767,8 +871,85 @@ fun MapScreen(
                     currentMapStyle = newStyle
                 })
         }
-
-
+        if (showCanvasPicker) {
+            CanvasPickerSheet(
+                canvases = savedCanvases,
+                currentCanvasId = currentCanvasSourceId,
+                regionName = activeRegionName,
+                hasWipCanvas = activeRegionId?.let { regionId ->
+                    val draft = wipCanvasesByRegion[regionId]
+                    draft?.drawings?.isNotEmpty() == true || draft?.sourceCanvasId != null
+                } == true,
+                onDismiss = { showCanvasPicker = false },
+                onNewCanvas = {
+                    val regionId = activeRegionId
+                    if (regionId != null) {
+                        drawingCanvasState.clear()
+                        currentCanvasSourceId = null
+                        currentCanvasName = null
+                        wipCanvasesByRegion[regionId] = CanvasDraft()
+                        showCanvasPicker = false
+                        activityState.value = MapActivityState.DRAW
+                    }
+                },
+                onOpenWipCanvas = {
+                    val regionId = activeRegionId
+                    if (regionId != null) {
+                        loadDraftForRegion(regionId)
+                        showCanvasPicker = false
+                        activityState.value = MapActivityState.DRAW
+                    }
+                },
+                onCanvasSelected = { savedCanvas ->
+                    val regionId = activeRegionId
+                    if (regionId != null) {
+                        drawingCanvasState.loadCanvas(savedCanvas.drawings)
+                        currentCanvasSourceId = savedCanvas.id
+                        currentCanvasName = savedCanvas.name
+                        wipCanvasesByRegion[regionId] = CanvasDraft(
+                            sourceCanvasId = savedCanvas.id,
+                            name = savedCanvas.name,
+                            drawings = savedCanvas.drawings,
+                        )
+                        showCanvasPicker = false
+                        activityState.value = MapActivityState.DRAW
+                    }
+                },
+            )
+        }
+        if (showSaveCanvasDialog) {
+            CanvasSaveDialog(
+                canvasName = saveCanvasName,
+                onCanvasNameChange = { saveCanvasName = it },
+                onDismiss = { showSaveCanvasDialog = false },
+                onConfirm = {
+                    val regionId = activeRegionId
+                    val userId = currentUser?.id
+                    val requestedName = saveCanvasName.trim()
+                    if (regionId != null && userId != null && requestedName.isNotEmpty()) {
+                        val drawingsToSave = drawingCanvasState.snapshotDrawings()
+                        coroutineScope.launch {
+                            val savedCanvas = canvasRepository.saveCanvas(
+                                userId = userId,
+                                regionId = regionId,
+                                canvasId = currentCanvasSourceId,
+                                name = requestedName,
+                                drawings = drawingsToSave,
+                            )
+                            currentCanvasSourceId = savedCanvas.id
+                            currentCanvasName = savedCanvas.name
+                            wipCanvasesByRegion[regionId] = CanvasDraft(
+                                sourceCanvasId = savedCanvas.id,
+                                name = savedCanvas.name,
+                                drawings = savedCanvas.drawings,
+                            )
+                            refreshSavedCanvases(regionId)
+                            showSaveCanvasDialog = false
+                        }
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -986,7 +1167,12 @@ fun ExpandableNavFAB(navController: NavController) {
 }
 
 @Composable
-fun ExpandableMainFAB(activityState: MutableState<MapActivityState>) {
+fun ExpandableMainFAB(
+    activityState: MutableState<MapActivityState>,
+    canDraw: Boolean,
+    onCanvasPickerClick: () -> Unit,
+    onDrawClick: () -> Unit,
+) {
     val expanded = remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
@@ -997,10 +1183,26 @@ fun ExpandableMainFAB(activityState: MutableState<MapActivityState>) {
             if (expanded.value) {
                 FloatingActionButton(
                     onClick = {
-                        activityState.value = MapActivityState.DRAW
+                        onCanvasPickerClick()
                         expanded.value = false
                     },
-                    containerColor = Color.DarkGray,
+                    containerColor = if (canDraw) Color.DarkGray else Color.Gray,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.iconsavefolder),
+                        contentDescription = "Open saved canvases",
+                        modifier = Modifier.requiredSize(24.dp)
+                    )
+                }
+                FloatingActionButton(
+                    onClick = {
+                        if (canDraw) {
+                            onDrawClick()
+                        }
+                        expanded.value = false
+                    },
+                    containerColor = if (canDraw) Color.DarkGray else Color.Gray,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(

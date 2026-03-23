@@ -15,12 +15,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,14 +31,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxWidth
 
 @Composable
 fun DrawingPalette(
     selectedMode: DrawMode,
     selectedColor: DrawingColor,
     hasCanvasContent: Boolean,
+    currentCanvasName: String?,
     onModeSelected: (DrawMode) -> Unit,
     onColorSelected: (DrawingColor) -> Unit,
+    onOpenCanvasPicker: () -> Unit,
+    onSave: () -> Unit,
     onClear: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -63,8 +70,14 @@ fun DrawingPalette(
                     }
                 }
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = currentCanvasName?.let { "Editing: $it" } ?: "Editing: New / unsaved canvas",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 PaletteIconButton(
                     onClick = { onModeSelected(DrawMode.POLYLINE) },
                     selected = selectedMode == DrawMode.POLYLINE,
@@ -74,7 +87,21 @@ fun DrawingPalette(
                         contentDescription = "Polyline drawing mode",
                     )
                 }
-
+                PaletteIconButton(onClick = onOpenCanvasPicker) {
+                    Icon(
+                        imageVector = Icons.Default.FolderOpen,
+                        contentDescription = "Open saved canvases",
+                    )
+                }
+                PaletteIconButton(
+                    onClick = onSave,
+                    enabled = hasCanvasContent,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Save,
+                        contentDescription = "Save canvas",
+                    )
+                }
                 PaletteIconButton(
                     onClick = onClear,
                     enabled = hasCanvasContent,
@@ -84,7 +111,6 @@ fun DrawingPalette(
                         contentDescription = "Clear drawings",
                     )
                 }
-
                 PaletteIconButton(onClick = onDone) {
                     Icon(
                         imageVector = Icons.Default.Check,

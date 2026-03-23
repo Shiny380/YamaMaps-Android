@@ -84,6 +84,7 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     implementation("androidx.navigation:navigation-compose:2.9.4")
+    implementation("androidx.datastore:datastore-preferences:1.1.7")
 
     implementation("org.ramani-maps:ramani-maplibre:0.9.2")
     implementation("org.maplibre.gl:android-plugin-offline-v9:3.0.2")
