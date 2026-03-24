@@ -240,4 +240,18 @@ class DrawingCanvasStateTest {
         assertTrue(state.canUndo)
         assertFalse(state.canRedo)
     }
+
+    @Test
+    fun clear_withoutResetHistoryClearsActivePointUndoRedoStacks() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.clear(resetHistory = false)
+
+        assertTrue(state.activeStroke.isEmpty())
+        assertFalse(state.canUndo)
+        assertFalse(state.canRedo)
+    }
 }

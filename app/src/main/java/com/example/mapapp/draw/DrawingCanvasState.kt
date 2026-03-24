@@ -211,12 +211,12 @@ class DrawingCanvasState {
     fun clear(resetHistory: Boolean = false) {
         val hadDrawings = drawings.isNotEmpty()
         activeStroke = emptyList()
+        clearActivePointHistory()
         if (resetHistory) {
             drawings = emptyList()
             nextDrawingId = 0L
             undoHistory = emptyList()
             redoHistory = emptyList()
-            clearActivePointHistory()
             return
         }
 
