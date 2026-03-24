@@ -131,14 +131,15 @@ fun DrawingPalette(
                     )
                 }
                 PaletteIconButton(
-                    onClick = { onModeSelected(DrawMode.LINE) },
-                    selected = selectedMode == DrawMode.LINE,
+                    onClick = { onModeSelected(DrawMode.PENCIL) },
+                    selected = selectedMode == DrawMode.PENCIL,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
-                        contentDescription = "Line drawing mode",
+                        contentDescription = "Pencil drawing mode",
                     )
                 }
+                ToolTextButton("Ln", selectedMode == DrawMode.LINE) { onModeSelected(DrawMode.LINE) }
                 ToolTextButton("Pg", selectedMode == DrawMode.POLYGON) { onModeSelected(DrawMode.POLYGON) }
                 ToolTextButton("Rc", selectedMode == DrawMode.RECTANGLE) { onModeSelected(DrawMode.RECTANGLE) }
                 ToolTextButton("El", selectedMode == DrawMode.ELLIPSE) { onModeSelected(DrawMode.ELLIPSE) }

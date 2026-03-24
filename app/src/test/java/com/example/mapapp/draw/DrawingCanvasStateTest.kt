@@ -7,6 +7,13 @@ import org.junit.Test
 
 class DrawingCanvasStateTest {
     @Test
+    fun defaultMode_isPencil() {
+        val canvas = DrawingCanvasState()
+
+        assertEquals(DrawMode.PENCIL, canvas.selectedMode)
+    }
+
+    @Test
     fun appendPoint_ignoresNearbyPoints() {
         val canvas = DrawingCanvasState()
 
@@ -31,6 +38,19 @@ class DrawingCanvasStateTest {
         assertTrue(canvas.activeStroke.isEmpty())
         assertTrue(canvas.canUndo)
         assertFalse(canvas.canRedo)
+    }
+
+    @Test
+    fun finishStroke_addsPencilStrokeWhenStrokeHasTwoPoints() {
+        val canvas = DrawingCanvasState()
+
+        canvas.setMode(DrawMode.PENCIL)
+        canvas.startStroke(GeoPoint(-36.0, 148.0))
+        canvas.appendPoint(GeoPoint(-36.0, 148.001))
+        canvas.finishStroke()
+
+        assertEquals(1, canvas.drawings.size)
+        assertEquals(DrawMode.PENCIL, canvas.drawings.single().mode)
     }
 
     @Test

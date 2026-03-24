@@ -575,7 +575,7 @@ fun MapScreen(
     fun enterDrawSession() {
         isDrawingCanvasVisible = true
         if (drawingCanvasState.selectedMode == DrawMode.HAND) {
-            drawingCanvasState.setMode(DrawMode.LINE)
+            drawingCanvasState.setMode(DrawMode.PENCIL)
         }
         activityState.value = MapActivityState.DRAW
     }

@@ -24,6 +24,7 @@ data class GeoPoint(
 
 enum class DrawMode {
     HAND,
+    PENCIL,
     LINE,
     POLYGON,
     RECTANGLE,
@@ -60,7 +61,7 @@ data class DrawingHistorySnapshot(
 )
 
 class DrawingCanvasState {
-    var selectedMode by mutableStateOf(DrawMode.LINE)
+    var selectedMode by mutableStateOf(DrawMode.PENCIL)
         private set
 
     var selectedColor by mutableStateOf(DrawingColor.Red)
@@ -94,7 +95,7 @@ class DrawingCanvasState {
     val canCompleteActiveShape: Boolean
         get() = when (selectedMode) {
             DrawMode.HAND -> false
-            DrawMode.LINE, DrawMode.RECTANGLE, DrawMode.ELLIPSE -> activeStroke.size >= 2
+            DrawMode.PENCIL, DrawMode.LINE, DrawMode.RECTANGLE, DrawMode.ELLIPSE -> activeStroke.size >= 2
             DrawMode.POLYGON -> activeStroke.size >= 3
         }
 
@@ -161,6 +162,7 @@ class DrawingCanvasState {
         } ?: emptyList()
 
         DrawMode.POLYGON -> activeStroke
+        DrawMode.PENCIL -> activeStroke
         DrawMode.LINE -> activeStroke
         DrawMode.HAND -> emptyList()
     }
@@ -208,7 +210,7 @@ class DrawingCanvasState {
     fun loadCanvas(
         savedDrawings: List<MapDrawing>,
         historySnapshot: DrawingHistorySnapshot = DrawingHistorySnapshot(),
-        mode: DrawMode = DrawMode.LINE,
+        mode: DrawMode = DrawMode.PENCIL,
     ) {
         selectedMode = mode
         drawings = cloneDrawings(savedDrawings)
@@ -226,6 +228,7 @@ class DrawingCanvasState {
 
     private fun buildCommittedShapePoints(): List<GeoPoint>? = when (selectedMode) {
         DrawMode.HAND -> null
+        DrawMode.PENCIL -> activeStroke.takeIf { it.size >= 2 }
         DrawMode.LINE -> activeStroke.takeIf { it.size >= 2 }
         DrawMode.POLYGON -> activeStroke.takeIf { it.size >= 3 }
         DrawMode.RECTANGLE -> activeStroke.takeIf { it.size >= 2 }?.let {

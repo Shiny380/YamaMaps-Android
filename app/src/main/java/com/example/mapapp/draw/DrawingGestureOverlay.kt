@@ -68,7 +68,7 @@ fun DrawingGestureOverlay(
                         true
                     }
 
-                    DrawMode.LINE -> {
+                    DrawMode.PENCIL -> {
                         val currentMap = map ?: return@pointerInteropFilter true
                         handleFreehandLineGesture(
                             event = event,
@@ -76,6 +76,18 @@ fun DrawingGestureOverlay(
                             map = currentMap,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
+                        )
+                    }
+
+                    DrawMode.LINE -> {
+                        val currentMap = map ?: return@pointerInteropFilter true
+                        handleTapToAddGesture(
+                            event = event,
+                            mapView = mapView,
+                            map = currentMap,
+                            canvasState = canvasState,
+                            forwardingState = forwardingState,
+                            touchSlop = touchSlop,
                         )
                     }
 

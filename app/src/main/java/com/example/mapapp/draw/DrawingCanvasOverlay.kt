@@ -42,6 +42,7 @@ private fun renderDrawing(
     lineWidth: Float = DRAWING_LINE_WIDTH,
 ) {
     when (mode) {
+        DrawMode.PENCIL,
         DrawMode.LINE -> {
             if (points.size >= 2) {
                 Polyline(
