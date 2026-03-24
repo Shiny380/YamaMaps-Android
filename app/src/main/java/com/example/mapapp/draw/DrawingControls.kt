@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +20,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -27,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -40,6 +44,8 @@ fun DrawingPalette(
     selectedColor: DrawingColor,
     hasCanvasContent: Boolean,
     currentCanvasName: String?,
+    isCanvasVisible: Boolean,
+    onCanvasVisibilityToggle: () -> Unit,
     onModeSelected: (DrawMode) -> Unit,
     onColorSelected: (DrawingColor) -> Unit,
     onOpenCanvasPicker: () -> Unit,
@@ -60,6 +66,35 @@ fun DrawingPalette(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PaletteIconButton(
+                    onClick = onCanvasVisibilityToggle,
+                    selected = isCanvasVisible,
+                ) {
+                    Icon(
+                        imageVector = if (isCanvasVisible) {
+                            Icons.Default.Visibility
+                        } else {
+                            Icons.Default.VisibilityOff
+                        },
+                        contentDescription = if (isCanvasVisible) {
+                            "Hide drawing canvas"
+                        } else {
+                            "Show drawing canvas"
+                        },
+                    )
+                }
+                Text(
+                    text = currentCanvasName?.let { "Editing: $it" }
+                        ?: "Editing: New / unsaved canvas",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             if (selectedMode == DrawMode.POLYLINE) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DrawingColor.options.forEach { colorOption ->
@@ -71,10 +106,6 @@ fun DrawingPalette(
                     }
                 }
             }
-            Text(
-                text = currentCanvasName?.let { "Editing: $it" } ?: "Editing: New / unsaved canvas",
-                style = MaterialTheme.typography.bodySmall,
-            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -536,6 +538,7 @@ fun MapScreen(
     val activityState = rememberSaveable { mutableStateOf(MapActivityState.DEFAULT) }
     val layersSheetState = rememberModalBottomSheetState()
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
+    var isDrawingCanvasVisible by rememberSaveable { mutableStateOf(true) }
     var loadedStyleUri by remember { mutableStateOf<String?>(null) }
 
     fun cacheCurrentDraft(regionId: String? = activeRegionId) {
@@ -554,10 +557,15 @@ fun MapScreen(
         currentCanvasName = draft.name
     }
 
+    fun enterDrawSession() {
+        isDrawingCanvasVisible = true
+        activityState.value = MapActivityState.DRAW
+    }
+
     fun beginDrawingForActiveRegion() {
         val regionId = activeRegionId ?: return
         loadDraftForRegion(regionId)
-        activityState.value = MapActivityState.DRAW
+        enterDrawSession()
     }
 
     fun openCanvasPicker() {
@@ -706,7 +714,7 @@ fun MapScreen(
                     }
                 }
             }) {
-            if (loadedStyleUri == styleBuilder.uri) {
+            if (isDrawingCanvasVisible && loadedStyleUri == styleBuilder.uri) {
                 DrawingCanvasOverlay(canvasState = drawingCanvasState)
             }
 
@@ -738,7 +746,7 @@ fun MapScreen(
                     onDismiss = { activityState.value = MapActivityState.DEFAULT })
             }
         }
-        if (activityState.value == MapActivityState.DRAW && loadedStyleUri == styleBuilder.uri) {
+        if (activityState.value == MapActivityState.DRAW && isDrawingCanvasVisible && loadedStyleUri == styleBuilder.uri) {
             DrawingGestureOverlay(
                 mapView = mapView,
                 map = mapLibreMap.value,
@@ -767,6 +775,10 @@ fun MapScreen(
                     selectedColor = drawingCanvasState.selectedColor,
                     hasCanvasContent = drawingCanvasState.hasCanvasContent,
                     currentCanvasName = currentCanvasName,
+                    isCanvasVisible = isDrawingCanvasVisible,
+                    onCanvasVisibilityToggle = {
+                        isDrawingCanvasVisible = !isDrawingCanvasVisible
+                    },
                     onModeSelected = drawingCanvasState::setMode,
                     onColorSelected = drawingCanvasState::setColor,
                     onOpenCanvasPicker = { openCanvasPicker() },
@@ -789,8 +801,12 @@ fun MapScreen(
                     .padding(16.dp)
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp) // space between FABs
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    DrawingCanvasVisibilityButton(
+                        isVisible = isDrawingCanvasVisible,
+                        onClick = { isDrawingCanvasVisible = !isDrawingCanvasVisible },
+                    )
                     LayerSelectButton(
                         onClick = { showLayersSheet = true })
                     UserLocationButton(
@@ -895,7 +911,7 @@ fun MapScreen(
                         currentCanvasName = null
                         wipCanvasesByRegion[regionId] = CanvasDraft()
                         showCanvasPicker = false
-                        activityState.value = MapActivityState.DRAW
+                        enterDrawSession()
                     }
                 },
                 onOpenWipCanvas = {
@@ -903,7 +919,7 @@ fun MapScreen(
                     if (regionId != null) {
                         loadDraftForRegion(regionId)
                         showCanvasPicker = false
-                        activityState.value = MapActivityState.DRAW
+                        enterDrawSession()
                     }
                 },
                 onCanvasSelected = { savedCanvas ->
@@ -918,7 +934,7 @@ fun MapScreen(
                             drawings = savedCanvas.drawings,
                         )
                         showCanvasPicker = false
-                        activityState.value = MapActivityState.DRAW
+                        enterDrawSession()
                     }
                 },
                 onCanvasDeleteRequested = { savedCanvas ->
@@ -1267,6 +1283,26 @@ fun ExpandableMainFAB(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun DrawingCanvasVisibilityButton(
+    isVisible: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SmallFloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        containerColor = if (isVisible) MaterialTheme.colorScheme.secondary else Color.Gray,
+        contentColor = Color.White,
+    ) {
+        Icon(
+            imageVector = if (isVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+            contentDescription = if (isVisible) "Hide drawing canvas" else "Show drawing canvas",
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 
