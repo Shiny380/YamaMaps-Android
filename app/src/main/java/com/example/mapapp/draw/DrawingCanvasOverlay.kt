@@ -7,7 +7,9 @@ import org.ramani.compose.Polyline
 
 private const val ACTIVE_DRAWING_LINE_WIDTH = 4f
 private const val DRAWING_LINE_WIDTH = 4f
+private const val ACTIVE_ERASER_LINE_WIDTH = 8f
 private const val POLYGON_POINT_RADIUS = 4f
+private const val ERASER_PREVIEW_COLOR = "#D1D1D6"
 
 @Composable
 fun DrawingCanvasOverlay(
@@ -29,8 +31,16 @@ fun DrawingCanvasOverlay(
     renderDrawing(
         mode = canvasState.selectedMode,
         points = previewPoints,
-        strokeColor = canvasState.selectedColor.hex,
-        lineWidth = ACTIVE_DRAWING_LINE_WIDTH,
+        strokeColor = if (canvasState.selectedMode == DrawMode.ERASER) {
+            ERASER_PREVIEW_COLOR
+        } else {
+            canvasState.selectedColor.hex
+        },
+        lineWidth = if (canvasState.selectedMode == DrawMode.ERASER) {
+            ACTIVE_ERASER_LINE_WIDTH
+        } else {
+            ACTIVE_DRAWING_LINE_WIDTH
+        },
     )
 }
 
@@ -42,7 +52,8 @@ private fun renderDrawing(
     lineWidth: Float = DRAWING_LINE_WIDTH,
 ) {
     when (mode) {
-        DrawMode.LINE -> {
+        DrawMode.LINE,
+        DrawMode.ERASER -> {
             if (points.size >= 2) {
                 Polyline(
                     points = points.map(GeoPoint::toLatLng),

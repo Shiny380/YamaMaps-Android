@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Save
@@ -105,7 +106,7 @@ fun DrawingPalette(
                     modifier = Modifier.weight(1f),
                 )
             }
-            if (selectedMode != DrawMode.HAND) {
+            if (selectedMode != DrawMode.HAND && selectedMode != DrawMode.ERASER) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DrawingColor.options.forEach { colorOption ->
                         ColorSwatch(
@@ -142,6 +143,15 @@ fun DrawingPalette(
                 ToolTextButton("Pg", selectedMode == DrawMode.POLYGON) { onModeSelected(DrawMode.POLYGON) }
                 ToolTextButton("Rc", selectedMode == DrawMode.RECTANGLE) { onModeSelected(DrawMode.RECTANGLE) }
                 ToolTextButton("El", selectedMode == DrawMode.ELLIPSE) { onModeSelected(DrawMode.ELLIPSE) }
+                PaletteIconButton(
+                    onClick = { onModeSelected(DrawMode.ERASER) },
+                    selected = selectedMode == DrawMode.ERASER,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FormatColorReset,
+                        contentDescription = "Eraser tool",
+                    )
+                }
                 Spacer(modifier = Modifier.weight(1f))
                 if (canCompleteActiveShape) {
                     PaletteIconButton(onClick = onCompleteActiveShape) {

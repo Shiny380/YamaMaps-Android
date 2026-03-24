@@ -68,7 +68,8 @@ fun DrawingGestureOverlay(
                         true
                     }
 
-                    DrawMode.LINE -> {
+                    DrawMode.LINE,
+                    DrawMode.ERASER -> {
                         val currentMap = map ?: return@pointerInteropFilter true
                         handleFreehandLineGesture(
                             event = event,
