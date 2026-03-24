@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -133,25 +134,10 @@ fun DrawingPalette(
                         contentDescription = "Polyline drawing mode",
                     )
                 }
-                PaletteIconButton(onClick = onOpenCanvasPicker) {
-                    Icon(
-                        imageVector = Icons.Default.FolderOpen,
-                        contentDescription = "Open saved canvases",
-                    )
-                }
-                PaletteIconButton(
-                    onClick = onSave,
-                    enabled = hasCanvasContent,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Save,
-                        contentDescription = "Save canvas",
-                    )
-                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 PaletteIconButton(
                     onClick = onUndo,
@@ -171,6 +157,7 @@ fun DrawingPalette(
                         contentDescription = "Redo",
                     )
                 }
+                Box(modifier = Modifier.width(10.dp))
                 PaletteIconButton(
                     onClick = onClear,
                     enabled = hasCanvasContent,
@@ -178,6 +165,22 @@ fun DrawingPalette(
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Clear drawings",
+                    )
+                }
+                PaletteIconButton(
+                    onClick = onSave,
+                    enabled = hasCanvasContent,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Save,
+                        contentDescription = "Save canvas",
+                    )
+                }
+                Box(modifier = Modifier.width(10.dp))
+                PaletteIconButton(onClick = onOpenCanvasPicker) {
+                    Icon(
+                        imageVector = Icons.Default.FolderOpen,
+                        contentDescription = "Open saved canvases",
                     )
                 }
                 PaletteIconButton(onClick = onDone) {
