@@ -68,7 +68,17 @@ fun DrawingGestureOverlay(
                         true
                     }
 
-                    DrawMode.LINE,
+                    DrawMode.LINE -> {
+                        val currentMap = map ?: return@pointerInteropFilter true
+                        handleFreehandLineGesture(
+                            event = event,
+                            mapView = mapView,
+                            map = currentMap,
+                            canvasState = canvasState,
+                            forwardingState = forwardingState,
+                        )
+                    }
+
                     DrawMode.POLYGON -> {
                         val currentMap = map ?: return@pointerInteropFilter true
                         handleTapToAddGesture(
@@ -173,6 +183,79 @@ private fun handleTapToAddGesture(
             if (forwardingState.isDelegatingToMap) {
                 dispatchCancelToMap(mapView, event)
             }
+            forwardingState.reset()
+        }
+    }
+
+    return true
+}
+
+private fun handleFreehandLineGesture(
+    event: MotionEvent,
+    mapView: MapView,
+    map: MapLibreMap,
+    canvasState: DrawingCanvasState,
+    forwardingState: GestureForwardingState,
+): Boolean {
+    when (event.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+            forwardingState.reset()
+            projectOffset(map, event.x, event.y)?.let(canvasState::startStroke)
+        }
+
+        MotionEvent.ACTION_MOVE -> {
+            when {
+                forwardingState.isDelegatingToMap -> {
+                    forwardMotionEventToMap(mapView = mapView, event = event)
+                }
+
+                event.pointerCount == 1 -> {
+                    projectOffset(map, event.x, event.y)?.let(canvasState::appendPoint)
+                }
+            }
+        }
+
+        MotionEvent.ACTION_POINTER_DOWN -> {
+            if (event.pointerCount >= 2) {
+                canvasState.cancelActiveStroke()
+                if (!forwardingState.isDelegatingToMap) {
+                    dispatchSyntheticDownToMap(mapView, event)
+                    forwardingState.isDelegatingToMap = true
+                }
+                forwardMotionEventToMap(
+                    mapView = mapView,
+                    event = event,
+                    action = event.action,
+                )
+            }
+        }
+
+        MotionEvent.ACTION_POINTER_UP -> {
+            if (forwardingState.isDelegatingToMap) {
+                forwardMotionEventToMap(
+                    mapView = mapView,
+                    event = event,
+                    action = event.action,
+                )
+                dispatchCancelToMap(mapView, event)
+                forwardingState.isDelegatingToMap = false
+            }
+        }
+
+        MotionEvent.ACTION_UP -> {
+            if (!forwardingState.isDelegatingToMap) {
+                canvasState.finishStroke()
+            } else {
+                canvasState.cancelActiveStroke()
+            }
+            forwardingState.reset()
+        }
+
+        MotionEvent.ACTION_CANCEL -> {
+            if (forwardingState.isDelegatingToMap) {
+                dispatchCancelToMap(mapView, event)
+            }
+            canvasState.cancelActiveStroke()
             forwardingState.reset()
         }
     }

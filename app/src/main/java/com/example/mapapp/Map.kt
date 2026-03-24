@@ -90,6 +90,7 @@ import com.example.mapapp.draw.DrawingCanvasOverlay
 import com.example.mapapp.draw.DrawingCanvasState
 import com.example.mapapp.draw.DrawingGestureOverlay
 import com.example.mapapp.draw.DrawingPalette
+import com.example.mapapp.draw.DrawMode
 import com.example.mapapp.draw.SavedCanvas
 import com.example.mapapp.draw.resolveCanvasIdForSave
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
@@ -573,6 +574,9 @@ fun MapScreen(
 
     fun enterDrawSession() {
         isDrawingCanvasVisible = true
+        if (drawingCanvasState.selectedMode == DrawMode.HAND) {
+            drawingCanvasState.setMode(DrawMode.LINE)
+        }
         activityState.value = MapActivityState.DRAW
     }
 
