@@ -254,4 +254,51 @@ class DrawingCanvasStateTest {
         assertFalse(state.canUndo)
         assertFalse(state.canRedo)
     }
+
+    @Test
+    fun undo_afterCompletingLineRestoresItAsActiveStrokeForPointEditing() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.2))
+        state.finishStroke()
+
+        state.undo()
+
+        assertTrue(state.drawings.isEmpty())
+        assertEquals(
+            listOf(
+                GeoPoint(latitude = -36.0, longitude = 148.0),
+                GeoPoint(latitude = -36.1, longitude = 148.1),
+                GeoPoint(latitude = -36.2, longitude = 148.2),
+            ),
+            state.activeStroke,
+        )
+        assertTrue(state.canUndo)
+    }
+
+    @Test
+    fun undo_afterRestoringCompletedLineRemovesOnlyLastPoint() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.2))
+        state.finishStroke()
+        state.undo()
+
+        state.undo()
+
+        assertEquals(
+            listOf(
+                GeoPoint(latitude = -36.0, longitude = 148.0),
+                GeoPoint(latitude = -36.1, longitude = 148.1),
+            ),
+            state.activeStroke,
+        )
+        assertTrue(state.canRedo)
+    }
 }
