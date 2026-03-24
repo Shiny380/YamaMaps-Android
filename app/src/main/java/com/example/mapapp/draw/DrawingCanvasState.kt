@@ -47,6 +47,11 @@ data class PolylineDrawing(
     val color: DrawingColor = DrawingColor.Red,
 )
 
+data class DrawingHistorySnapshot(
+    val undoHistory: List<List<PolylineDrawing>> = emptyList(),
+    val redoHistory: List<List<PolylineDrawing>> = emptyList(),
+)
+
 class DrawingCanvasState {
     var selectedMode by mutableStateOf(DrawMode.POLYLINE)
         private set
@@ -61,6 +66,8 @@ class DrawingCanvasState {
         private set
 
     private var nextDrawingId by mutableStateOf(0L)
+    private var undoHistory by mutableStateOf(emptyList<List<PolylineDrawing>>())
+    private var redoHistory by mutableStateOf(emptyList<List<PolylineDrawing>>())
 
     val hasActiveStroke: Boolean
         get() = activeStroke.isNotEmpty()
@@ -70,6 +77,12 @@ class DrawingCanvasState {
 
     val hasCanvasContent: Boolean
         get() = hasDrawings || hasActiveStroke
+
+    val canUndo: Boolean
+        get() = undoHistory.isNotEmpty()
+
+    val canRedo: Boolean
+        get() = redoHistory.isNotEmpty()
 
     fun setMode(mode: DrawMode) {
         if (selectedMode == mode) {
@@ -108,6 +121,7 @@ class DrawingCanvasState {
             return
         }
 
+        recordHistoryBeforeMutation()
         drawings = drawings + PolylineDrawing(
             id = nextDrawingId,
             points = activeStroke,
@@ -117,31 +131,86 @@ class DrawingCanvasState {
         activeStroke = emptyList()
     }
 
+    fun undo() {
+        cancelActiveStroke()
+        val previousSnapshot = undoHistory.lastOrNull() ?: return
+        redoHistory = appendHistoryEntry(redoHistory, cloneDrawings(drawings))
+        undoHistory = undoHistory.dropLast(1)
+        applyDrawingSnapshot(previousSnapshot)
+    }
+
+    fun redo() {
+        cancelActiveStroke()
+        val nextSnapshot = redoHistory.lastOrNull() ?: return
+        undoHistory = appendHistoryEntry(undoHistory, cloneDrawings(drawings))
+        redoHistory = redoHistory.dropLast(1)
+        applyDrawingSnapshot(nextSnapshot)
+    }
+
     fun cancelActiveStroke() {
         activeStroke = emptyList()
     }
 
-    fun clear() {
-        drawings = emptyList()
+    fun clear(resetHistory: Boolean = false) {
+        val hadDrawings = drawings.isNotEmpty()
         activeStroke = emptyList()
+        if (resetHistory) {
+            drawings = emptyList()
+            nextDrawingId = 0L
+            undoHistory = emptyList()
+            redoHistory = emptyList()
+            return
+        }
+
+        if (!hadDrawings) {
+            return
+        }
+
+        recordHistoryBeforeMutation()
+        drawings = emptyList()
         nextDrawingId = 0L
     }
 
     fun loadCanvas(
         savedDrawings: List<PolylineDrawing>,
+        historySnapshot: DrawingHistorySnapshot = DrawingHistorySnapshot(),
         mode: DrawMode = DrawMode.POLYLINE,
     ) {
         selectedMode = mode
-        drawings = savedDrawings.map { drawing ->
-            drawing.copy(points = drawing.points.toList())
-        }
+        drawings = cloneDrawings(savedDrawings)
         activeStroke = emptyList()
         nextDrawingId = (savedDrawings.maxOfOrNull(PolylineDrawing::id) ?: -1L) + 1L
+        undoHistory = cloneHistory(historySnapshot.undoHistory)
+        redoHistory = cloneHistory(historySnapshot.redoHistory)
     }
 
-    fun snapshotDrawings(): List<PolylineDrawing> = drawings.map { drawing ->
+    fun snapshotDrawings(): List<PolylineDrawing> = cloneDrawings(drawings)
+    fun snapshotHistory(): DrawingHistorySnapshot = DrawingHistorySnapshot(
+        undoHistory = cloneHistory(undoHistory),
+        redoHistory = cloneHistory(redoHistory),
+    )
+
+    private fun recordHistoryBeforeMutation() {
+        undoHistory = appendHistoryEntry(undoHistory, cloneDrawings(drawings))
+        redoHistory = emptyList()
+    }
+
+    private fun applyDrawingSnapshot(snapshot: List<PolylineDrawing>) {
+        drawings = cloneDrawings(snapshot)
+        nextDrawingId = (drawings.maxOfOrNull(PolylineDrawing::id) ?: -1L) + 1L
+    }
+
+    private fun appendHistoryEntry(
+        history: List<List<PolylineDrawing>>,
+        snapshot: List<PolylineDrawing>,
+    ): List<List<PolylineDrawing>> = history + listOf(snapshot)
+
+    private fun cloneDrawings(source: List<PolylineDrawing>): List<PolylineDrawing> = source.map { drawing ->
         drawing.copy(points = drawing.points.toList())
     }
+
+    private fun cloneHistory(source: List<List<PolylineDrawing>>): List<List<PolylineDrawing>> =
+        source.map(::cloneDrawings)
 }
 
 private fun distanceMeters(first: GeoPoint, second: GeoPoint): Double {

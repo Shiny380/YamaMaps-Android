@@ -547,12 +547,26 @@ fun MapScreen(
             sourceCanvasId = currentCanvasSourceId,
             name = currentCanvasName,
             drawings = drawingCanvasState.snapshotDrawings(),
+            history = drawingCanvasState.snapshotHistory(),
         )
     }
 
+    fun snapshotCurrentDraft(
+        sourceCanvasId: String? = currentCanvasSourceId,
+        name: String? = currentCanvasName,
+    ): CanvasDraft = CanvasDraft(
+        sourceCanvasId = sourceCanvasId,
+        name = name,
+        drawings = drawingCanvasState.snapshotDrawings(),
+        history = drawingCanvasState.snapshotHistory(),
+    )
+
     fun loadDraftForRegion(regionId: String) {
         val draft = wipCanvasesByRegion[regionId] ?: CanvasDraft()
-        drawingCanvasState.loadCanvas(draft.drawings)
+        drawingCanvasState.loadCanvas(
+            savedDrawings = draft.drawings,
+            historySnapshot = draft.history,
+        )
         currentCanvasSourceId = draft.sourceCanvasId
         currentCanvasName = draft.name
     }
@@ -649,7 +663,7 @@ fun MapScreen(
         }
         refreshSavedCanvases(activeRegionId)
         activeRegionId?.let(::loadDraftForRegion) ?: run {
-            drawingCanvasState.clear()
+            drawingCanvasState.clear(resetHistory = true)
             currentCanvasSourceId = null
             currentCanvasName = null
         }
@@ -774,6 +788,8 @@ fun MapScreen(
                     selectedMode = drawingCanvasState.selectedMode,
                     selectedColor = drawingCanvasState.selectedColor,
                     hasCanvasContent = drawingCanvasState.hasCanvasContent,
+                    canUndo = drawingCanvasState.canUndo,
+                    canRedo = drawingCanvasState.canRedo,
                     currentCanvasName = currentCanvasName,
                     isCanvasVisible = isDrawingCanvasVisible,
                     onCanvasVisibilityToggle = {
@@ -786,6 +802,8 @@ fun MapScreen(
                         saveCanvasName = currentCanvasName.orEmpty()
                         showSaveCanvasDialog = true
                     },
+                    onUndo = drawingCanvasState::undo,
+                    onRedo = drawingCanvasState::redo,
                     onClear = drawingCanvasState::clear,
                     onDone = {
                         cacheCurrentDraft()
@@ -906,7 +924,7 @@ fun MapScreen(
                 onNewCanvas = {
                     val regionId = activeRegionId
                     if (regionId != null) {
-                        drawingCanvasState.clear()
+                        drawingCanvasState.clear(resetHistory = true)
                         currentCanvasSourceId = null
                         currentCanvasName = null
                         wipCanvasesByRegion[regionId] = CanvasDraft()
@@ -982,10 +1000,9 @@ fun MapScreen(
                             )
                             currentCanvasSourceId = savedCanvas.id
                             currentCanvasName = savedCanvas.name
-                            wipCanvasesByRegion[regionId] = CanvasDraft(
+                            wipCanvasesByRegion[regionId] = snapshotCurrentDraft(
                                 sourceCanvasId = savedCanvas.id,
                                 name = savedCanvas.name,
-                                drawings = savedCanvas.drawings,
                             )
                             refreshSavedCanvases(regionId)
                             showSaveCanvasDialog = false

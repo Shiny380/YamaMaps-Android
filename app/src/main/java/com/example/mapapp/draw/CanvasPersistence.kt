@@ -23,12 +23,6 @@ data class SavedCanvas(
     val drawings: List<PolylineDrawing>,
 )
 
-data class CanvasDraft(
-    val sourceCanvasId: String? = null,
-    val name: String? = null,
-    val drawings: List<PolylineDrawing> = emptyList(),
-)
-
 class CanvasRepository(
     private val context: Context,
     private val gson: Gson = Gson(),

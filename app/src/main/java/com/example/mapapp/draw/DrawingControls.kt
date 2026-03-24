@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -43,6 +45,8 @@ fun DrawingPalette(
     selectedMode: DrawMode,
     selectedColor: DrawingColor,
     hasCanvasContent: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
     currentCanvasName: String?,
     isCanvasVisible: Boolean,
     onCanvasVisibilityToggle: () -> Unit,
@@ -50,6 +54,8 @@ fun DrawingPalette(
     onColorSelected: (DrawingColor) -> Unit,
     onOpenCanvasPicker: () -> Unit,
     onSave: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onClear: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -141,6 +147,29 @@ fun DrawingPalette(
                     Icon(
                         imageVector = Icons.Default.Save,
                         contentDescription = "Save canvas",
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PaletteIconButton(
+                    onClick = onUndo,
+                    enabled = canUndo,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Undo,
+                        contentDescription = "Undo",
+                    )
+                }
+                PaletteIconButton(
+                    onClick = onRedo,
+                    enabled = canRedo,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Redo,
+                        contentDescription = "Redo",
                     )
                 }
                 PaletteIconButton(
