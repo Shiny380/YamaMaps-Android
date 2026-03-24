@@ -17,7 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Save
@@ -46,6 +46,7 @@ fun DrawingPalette(
     hasCanvasContent: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
+    canCompleteActiveShape: Boolean,
     currentCanvasName: String?,
     isCanvasVisible: Boolean,
     onCanvasVisibilityToggle: () -> Unit,
@@ -56,6 +57,7 @@ fun DrawingPalette(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onClear: () -> Unit,
+    onCompleteActiveShape: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -100,7 +102,7 @@ fun DrawingPalette(
                     modifier = Modifier.weight(1f),
                 )
             }
-            if (selectedMode == DrawMode.POLYLINE) {
+            if (selectedMode != DrawMode.HAND) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DrawingColor.options.forEach { colorOption ->
                         ColorSwatch(
@@ -124,15 +126,15 @@ fun DrawingPalette(
                         contentDescription = "Hand tool",
                     )
                 }
-                PaletteIconButton(
-                    onClick = { onModeSelected(DrawMode.POLYLINE) },
-                    selected = selectedMode == DrawMode.POLYLINE,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Polyline drawing mode",
-                    )
-                }
+                ToolTextButton("Ln", selectedMode == DrawMode.LINE) { onModeSelected(DrawMode.LINE) }
+                ToolTextButton("Pg", selectedMode == DrawMode.POLYGON) { onModeSelected(DrawMode.POLYGON) }
+                ToolTextButton("Rc", selectedMode == DrawMode.RECTANGLE) { onModeSelected(DrawMode.RECTANGLE) }
+                ToolTextButton("El", selectedMode == DrawMode.ELLIPSE) { onModeSelected(DrawMode.ELLIPSE) }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 PaletteIconButton(onClick = onOpenCanvasPicker) {
                     Icon(
                         imageVector = Icons.Default.FolderOpen,
@@ -146,6 +148,21 @@ fun DrawingPalette(
                     Icon(
                         imageVector = Icons.Default.Save,
                         contentDescription = "Save canvas",
+                    )
+                }
+                PaletteIconButton(
+                    onClick = onCompleteActiveShape,
+                    enabled = canCompleteActiveShape,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DoneAll,
+                        contentDescription = "Complete active shape",
+                    )
+                }
+                PaletteIconButton(onClick = onDone) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Done drawing",
                     )
                 }
             }
@@ -180,14 +197,19 @@ fun DrawingPalette(
                         contentDescription = "Clear drawings",
                     )
                 }
-                PaletteIconButton(onClick = onDone) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Done drawing",
-                    )
-                }
             }
         }
+    }
+}
+
+@Composable
+private fun ToolTextButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    PaletteIconButton(onClick = onClick, selected = selected) {
+        Text(text = label, style = MaterialTheme.typography.labelSmall)
     }
 }
 

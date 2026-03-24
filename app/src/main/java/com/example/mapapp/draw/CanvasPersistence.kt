@@ -20,7 +20,7 @@ data class SavedCanvas(
     val name: String,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
-    val drawings: List<PolylineDrawing>,
+    val drawings: List<MapDrawing>,
 )
 
 class CanvasRepository(
@@ -41,7 +41,7 @@ class CanvasRepository(
         regionId: String,
         canvasId: String?,
         name: String,
-        drawings: List<PolylineDrawing>,
+        drawings: List<MapDrawing>,
     ): SavedCanvas {
         val currentCanvases = loadCanvases(userId, regionId).toMutableList()
         val now = System.currentTimeMillis()

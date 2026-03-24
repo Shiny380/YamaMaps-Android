@@ -8,6 +8,6 @@ package com.example.mapapp.draw
 data class CanvasDraft(
     val sourceCanvasId: String? = null,
     val name: String? = null,
-    val drawings: List<PolylineDrawing> = emptyList(),
+    val drawings: List<MapDrawing> = emptyList(),
     val history: DrawingHistorySnapshot = DrawingHistorySnapshot(),
 )
