@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -118,6 +119,7 @@ fun DrawingPalette(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 PaletteIconButton(
                     onClick = { onModeSelected(DrawMode.HAND) },
@@ -140,6 +142,15 @@ fun DrawingPalette(
                 ToolTextButton("Pg", selectedMode == DrawMode.POLYGON) { onModeSelected(DrawMode.POLYGON) }
                 ToolTextButton("Rc", selectedMode == DrawMode.RECTANGLE) { onModeSelected(DrawMode.RECTANGLE) }
                 ToolTextButton("El", selectedMode == DrawMode.ELLIPSE) { onModeSelected(DrawMode.ELLIPSE) }
+                Spacer(modifier = Modifier.weight(1f))
+                if (canCompleteActiveShape) {
+                    PaletteIconButton(onClick = onCompleteActiveShape) {
+                        Icon(
+                            imageVector = Icons.Default.DoneAll,
+                            contentDescription = "Complete active shape",
+                        )
+                    }
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -182,15 +193,7 @@ fun DrawingPalette(
                         contentDescription = "Save canvas",
                     )
                 }
-                PaletteIconButton(
-                    onClick = onCompleteActiveShape,
-                    enabled = canCompleteActiveShape,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DoneAll,
-                        contentDescription = "Complete active shape",
-                    )
-                }
+                Spacer(modifier = Modifier.weight(1f))
                 Box(modifier = Modifier.width(10.dp))
                 PaletteIconButton(onClick = onOpenCanvasPicker) {
                     Icon(
