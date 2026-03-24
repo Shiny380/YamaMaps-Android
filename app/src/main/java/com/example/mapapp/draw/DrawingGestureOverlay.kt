@@ -142,7 +142,12 @@ private fun handlePolylineGesture(
                                 )
                             }
 
-                            hasDraggedBeyondTouchSlop(pendingStroke, event.x, event.y, touchSlop) -> {
+                            hasDraggedBeyondTouchSlop(
+                                pendingStroke,
+                                event.x,
+                                event.y,
+                                touchSlop
+                            ) -> {
                                 canvasState.startStroke(pendingStroke.mapPoint)
                                 canvasState.appendPoint(projectedPoint)
                                 forwardingState.pendingStroke = null

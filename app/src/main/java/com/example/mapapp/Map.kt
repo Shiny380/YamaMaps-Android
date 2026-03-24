@@ -56,11 +56,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -781,9 +781,11 @@ fun MapScreen(
                     onCanvasPickerClick = { openCanvasPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
                 )
+
                 MapActivityState.CREATE_REGION -> RegionSelectionFAB(
                     activityState, downloadRegionSelection
                 )
+
                 MapActivityState.DRAW -> DrawingPalette(
                     selectedMode = drawingCanvasState.selectedMode,
                     selectedColor = drawingCanvasState.selectedColor,
@@ -1561,15 +1563,15 @@ fun SaveDialog(
                     Text("Zoom:")
                     RangeSlider(
                         value = zoom, onValueChange = { range ->
-                        zoom = range
-                    }, onValueChangeFinished = {
-                        tileCount = calculateTileCount(
-                            verticesToBounds(region.vertices.value),
-                            zoom.start.toInt(),
-                            zoom.endInclusive.toInt(),
-                            tilesetsSelected
-                        )
-                    }, valueRange = 0f..16f, steps = 16
+                            zoom = range
+                        }, onValueChangeFinished = {
+                            tileCount = calculateTileCount(
+                                verticesToBounds(region.vertices.value),
+                                zoom.start.toInt(),
+                                zoom.endInclusive.toInt(),
+                                tilesetsSelected
+                            )
+                        }, valueRange = 0f..16f, steps = 16
                     )
                 }
                 Text("Tile count: ~$tileCount")

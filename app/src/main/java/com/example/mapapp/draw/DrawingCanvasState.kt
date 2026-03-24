@@ -205,9 +205,10 @@ class DrawingCanvasState {
         snapshot: List<PolylineDrawing>,
     ): List<List<PolylineDrawing>> = history + listOf(snapshot)
 
-    private fun cloneDrawings(source: List<PolylineDrawing>): List<PolylineDrawing> = source.map { drawing ->
-        drawing.copy(points = drawing.points.toList())
-    }
+    private fun cloneDrawings(source: List<PolylineDrawing>): List<PolylineDrawing> =
+        source.map { drawing ->
+            drawing.copy(points = drawing.points.toList())
+        }
 
     private fun cloneHistory(source: List<List<PolylineDrawing>>): List<List<PolylineDrawing>> =
         source.map(::cloneDrawings)
