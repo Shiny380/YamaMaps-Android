@@ -1,11 +1,13 @@
 package com.example.mapapp.draw
 
 import androidx.compose.runtime.Composable
+import org.ramani.compose.Circle
 import org.ramani.compose.Polygon
 import org.ramani.compose.Polyline
 
 private const val ACTIVE_DRAWING_LINE_WIDTH = 4f
 private const val DRAWING_LINE_WIDTH = 4f
+private const val POLYGON_POINT_RADIUS = 4f
 
 @Composable
 fun DrawingCanvasOverlay(
@@ -20,7 +22,7 @@ fun DrawingCanvasOverlay(
     }
 
     val previewPoints = canvasState.activePreviewPoints()
-    if (previewPoints.size < 2) {
+    if (previewPoints.isEmpty()) {
         return
     }
 
@@ -50,7 +52,36 @@ private fun renderDrawing(
             }
         }
 
-        DrawMode.POLYGON,
+        DrawMode.POLYGON -> {
+            val mapPoints = points.map(GeoPoint::toLatLng)
+            mapPoints.forEach { point ->
+                Circle(
+                    center = point,
+                    radius = POLYGON_POINT_RADIUS,
+                    color = strokeColor,
+                    zIndex = 2,
+                )
+            }
+
+            if (mapPoints.size >= 3) {
+                Polygon(
+                    vertices = mapPoints,
+                    fillColor = strokeColor,
+                    borderColor = strokeColor,
+                    opacity = 0.4f,
+                )
+            }
+
+            if (mapPoints.size >= 2) {
+                val borderPoints = if (mapPoints.size >= 3) mapPoints + mapPoints.first() else mapPoints
+                Polyline(
+                    points = borderPoints,
+                    color = strokeColor,
+                    lineWidth = lineWidth,
+                )
+            }
+        }
+
         DrawMode.RECTANGLE,
         DrawMode.ELLIPSE -> {
             if (points.size >= 3) {
