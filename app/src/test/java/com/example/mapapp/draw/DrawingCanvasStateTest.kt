@@ -166,4 +166,31 @@ class DrawingCanvasStateTest {
         assertFalse(state.canUndo)
         assertFalse(state.canRedo)
     }
+
+    @Test
+    fun loadCanvas_restoresUndoRedoHistoryFromSnapshot() {
+        val state = DrawingCanvasState()
+
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
+        state.finishStroke()
+        state.startStroke(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.1001, longitude = 148.1001))
+        state.finishStroke()
+        state.undo()
+
+        val historySnapshot = state.snapshotHistory()
+        val drawingsSnapshot = state.snapshotDrawings()
+
+        val restoredState = DrawingCanvasState()
+        restoredState.loadCanvas(
+            savedDrawings = drawingsSnapshot,
+            historySnapshot = historySnapshot,
+        )
+
+        assertTrue(restoredState.canUndo)
+        assertTrue(restoredState.canRedo)
+        restoredState.undo()
+        assertEquals(0, restoredState.drawings.size)
+    }
 }

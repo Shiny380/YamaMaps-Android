@@ -27,6 +27,7 @@ data class CanvasDraft(
     val sourceCanvasId: String? = null,
     val name: String? = null,
     val drawings: List<PolylineDrawing> = emptyList(),
+    val history: DrawingHistorySnapshot = DrawingHistorySnapshot(),
 )
 
 class CanvasRepository(
