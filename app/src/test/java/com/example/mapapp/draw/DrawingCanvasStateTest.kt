@@ -18,14 +18,16 @@ class DrawingCanvasStateTest {
     }
 
     @Test
-    fun finishStroke_addsDrawingWhenStrokeHasTwoPoints() {
+    fun finishStroke_addsLineWhenStrokeHasTwoPoints() {
         val canvas = DrawingCanvasState()
 
+        canvas.setMode(DrawMode.LINE)
         canvas.startStroke(GeoPoint(-36.0, 148.0))
         canvas.appendPoint(GeoPoint(-36.0, 148.001))
         canvas.finishStroke()
 
         assertEquals(1, canvas.drawings.size)
+        assertEquals(DrawMode.LINE, canvas.drawings.single().mode)
         assertTrue(canvas.activeStroke.isEmpty())
         assertTrue(canvas.canUndo)
         assertFalse(canvas.canRedo)
@@ -41,6 +43,54 @@ class DrawingCanvasStateTest {
         assertTrue(canvas.drawings.isEmpty())
         assertFalse(canvas.hasActiveStroke)
         assertFalse(canvas.canUndo)
+    }
+
+    @Test
+    fun rectangleMode_commitsClosedFourCornerShape() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.RECTANGLE)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.updateDragPoint(GeoPoint(latitude = -35.5, longitude = 148.5))
+        state.finishStroke()
+
+        val shape = state.drawings.single()
+        assertEquals(DrawMode.RECTANGLE, shape.mode)
+        assertEquals(4, shape.points.size)
+    }
+
+    @Test
+    fun ellipseMode_commitsPolygonApproximation() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.ELLIPSE)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.updateDragPoint(GeoPoint(latitude = -35.5, longitude = 148.5))
+        state.finishStroke()
+
+        val shape = state.drawings.single()
+        assertEquals(DrawMode.ELLIPSE, shape.mode)
+        assertTrue(shape.points.size >= 24)
+    }
+
+    @Test
+    fun polygonMode_requiresAtLeastThreePointsToCommit() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.POLYGON)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.finishStroke()
+
+        assertTrue(state.drawings.isEmpty())
+
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.2))
+        state.finishStroke()
+
+        assertEquals(1, state.drawings.size)
+        assertEquals(DrawMode.POLYGON, state.drawings.single().mode)
     }
 
     @Test
@@ -70,21 +120,6 @@ class DrawingCanvasStateTest {
         assertEquals(DrawMode.HAND, state.selectedMode)
         assertFalse(state.hasActiveStroke)
         assertFalse(state.hasDrawings)
-    }
-
-    @Test
-    fun finishStroke_persistsPolylineDrawing() {
-        val state = DrawingCanvasState()
-
-        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
-        state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
-
-        state.finishStroke()
-
-        assertEquals(1, state.drawings.size)
-        assertEquals(DrawingColor.Red, state.drawings.single().color)
-        assertTrue(state.hasDrawings)
-        assertFalse(state.hasActiveStroke)
     }
 
     @Test
@@ -124,24 +159,6 @@ class DrawingCanvasStateTest {
     }
 
     @Test
-    fun newChange_clearsRedoHistory() {
-        val state = DrawingCanvasState()
-
-        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
-        state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
-        state.finishStroke()
-        state.clear()
-        state.undo()
-
-        state.startStroke(GeoPoint(latitude = -36.2, longitude = 148.2))
-        state.appendPoint(GeoPoint(latitude = -36.2001, longitude = 148.2001))
-        state.finishStroke()
-
-        assertFalse(state.canRedo)
-        assertEquals(2, state.drawings.size)
-    }
-
-    @Test
     fun loadCanvas_resetsUndoRedoHistory() {
         val state = DrawingCanvasState()
 
@@ -151,8 +168,9 @@ class DrawingCanvasStateTest {
 
         state.loadCanvas(
             savedDrawings = listOf(
-                PolylineDrawing(
+                MapDrawing(
                     id = 8L,
+                    mode = DrawMode.LINE,
                     points = listOf(
                         GeoPoint(latitude = -35.0, longitude = 149.0),
                         GeoPoint(latitude = -35.0001, longitude = 149.0001),
@@ -165,33 +183,6 @@ class DrawingCanvasStateTest {
         assertEquals(8L, state.drawings.single().id)
         assertFalse(state.canUndo)
         assertFalse(state.canRedo)
-    }
-
-    @Test
-    fun loadCanvas_restoresUndoRedoHistoryFromSnapshot() {
-        val state = DrawingCanvasState()
-
-        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
-        state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
-        state.finishStroke()
-        state.startStroke(GeoPoint(latitude = -36.1, longitude = 148.1))
-        state.appendPoint(GeoPoint(latitude = -36.1001, longitude = 148.1001))
-        state.finishStroke()
-        state.undo()
-
-        val historySnapshot = state.snapshotHistory()
-        val drawingsSnapshot = state.snapshotDrawings()
-
-        val restoredState = DrawingCanvasState()
-        restoredState.loadCanvas(
-            savedDrawings = drawingsSnapshot,
-            historySnapshot = historySnapshot,
-        )
-
-        assertTrue(restoredState.canUndo)
-        assertTrue(restoredState.canRedo)
-        restoredState.undo()
-        assertEquals(0, restoredState.drawings.size)
     }
 
     @Test

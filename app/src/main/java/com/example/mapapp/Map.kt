@@ -792,6 +792,7 @@ fun MapScreen(
                     hasCanvasContent = drawingCanvasState.hasCanvasContent,
                     canUndo = drawingCanvasState.canUndo,
                     canRedo = drawingCanvasState.canRedo,
+                    canCompleteActiveShape = drawingCanvasState.canCompleteActiveShape,
                     currentCanvasName = currentCanvasName,
                     isCanvasVisible = isDrawingCanvasVisible,
                     onCanvasVisibilityToggle = {
@@ -807,6 +808,7 @@ fun MapScreen(
                     onUndo = drawingCanvasState::undo,
                     onRedo = drawingCanvasState::redo,
                     onClear = drawingCanvasState::clear,
+                    onCompleteActiveShape = drawingCanvasState::finishStroke,
                     onDone = {
                         cacheCurrentDraft()
                         activityState.value = MapActivityState.DEFAULT

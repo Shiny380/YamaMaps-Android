@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PanTool
@@ -47,6 +48,7 @@ fun DrawingPalette(
     hasCanvasContent: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
+    canCompleteActiveShape: Boolean,
     currentCanvasName: String?,
     isCanvasVisible: Boolean,
     onCanvasVisibilityToggle: () -> Unit,
@@ -57,6 +59,7 @@ fun DrawingPalette(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onClear: () -> Unit,
+    onCompleteActiveShape: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -101,7 +104,7 @@ fun DrawingPalette(
                     modifier = Modifier.weight(1f),
                 )
             }
-            if (selectedMode == DrawMode.POLYLINE) {
+            if (selectedMode != DrawMode.HAND) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DrawingColor.options.forEach { colorOption ->
                         ColorSwatch(
@@ -126,14 +129,17 @@ fun DrawingPalette(
                     )
                 }
                 PaletteIconButton(
-                    onClick = { onModeSelected(DrawMode.POLYLINE) },
-                    selected = selectedMode == DrawMode.POLYLINE,
+                    onClick = { onModeSelected(DrawMode.LINE) },
+                    selected = selectedMode == DrawMode.LINE,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Edit,
-                        contentDescription = "Polyline drawing mode",
+                        contentDescription = "Line drawing mode",
                     )
                 }
+                ToolTextButton("Pg", selectedMode == DrawMode.POLYGON) { onModeSelected(DrawMode.POLYGON) }
+                ToolTextButton("Rc", selectedMode == DrawMode.RECTANGLE) { onModeSelected(DrawMode.RECTANGLE) }
+                ToolTextButton("El", selectedMode == DrawMode.ELLIPSE) { onModeSelected(DrawMode.ELLIPSE) }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -176,6 +182,15 @@ fun DrawingPalette(
                         contentDescription = "Save canvas",
                     )
                 }
+                PaletteIconButton(
+                    onClick = onCompleteActiveShape,
+                    enabled = canCompleteActiveShape,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DoneAll,
+                        contentDescription = "Complete active shape",
+                    )
+                }
                 Box(modifier = Modifier.width(10.dp))
                 PaletteIconButton(onClick = onOpenCanvasPicker) {
                     Icon(
@@ -191,6 +206,17 @@ fun DrawingPalette(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ToolTextButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    PaletteIconButton(onClick = onClick, selected = selected) {
+        Text(text = label, style = MaterialTheme.typography.labelSmall)
     }
 }
 

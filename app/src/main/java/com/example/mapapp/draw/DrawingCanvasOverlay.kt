@@ -1,6 +1,7 @@
 package com.example.mapapp.draw
 
 import androidx.compose.runtime.Composable
+import org.ramani.compose.Polygon
 import org.ramani.compose.Polyline
 
 private const val ACTIVE_DRAWING_LINE_WIDTH = 4f
@@ -11,20 +12,63 @@ fun DrawingCanvasOverlay(
     canvasState: DrawingCanvasState,
 ) {
     canvasState.drawings.forEach { drawing ->
-        if (drawing.points.size >= 2) {
-            Polyline(
-                points = drawing.points.map(GeoPoint::toLatLng),
-                color = drawing.color.hex,
-                lineWidth = DRAWING_LINE_WIDTH,
-            )
-        }
+        renderDrawing(
+            mode = drawing.mode,
+            points = drawing.points,
+            strokeColor = drawing.color.hex,
+        )
     }
 
-    if (canvasState.activeStroke.size >= 2) {
-        Polyline(
-            points = canvasState.activeStroke.map(GeoPoint::toLatLng),
-            color = canvasState.selectedColor.hex,
-            lineWidth = ACTIVE_DRAWING_LINE_WIDTH,
-        )
+    val previewPoints = canvasState.activePreviewPoints()
+    if (previewPoints.size < 2) {
+        return
+    }
+
+    renderDrawing(
+        mode = canvasState.selectedMode,
+        points = previewPoints,
+        strokeColor = canvasState.selectedColor.hex,
+        lineWidth = ACTIVE_DRAWING_LINE_WIDTH,
+    )
+}
+
+@Composable
+private fun renderDrawing(
+    mode: DrawMode,
+    points: List<GeoPoint>,
+    strokeColor: String,
+    lineWidth: Float = DRAWING_LINE_WIDTH,
+) {
+    when (mode) {
+        DrawMode.LINE -> {
+            if (points.size >= 2) {
+                Polyline(
+                    points = points.map(GeoPoint::toLatLng),
+                    color = strokeColor,
+                    lineWidth = lineWidth,
+                )
+            }
+        }
+
+        DrawMode.POLYGON,
+        DrawMode.RECTANGLE,
+        DrawMode.ELLIPSE -> {
+            if (points.size >= 3) {
+                val mapPoints = points.map(GeoPoint::toLatLng)
+                Polygon(
+                    vertices = mapPoints,
+                    fillColor = strokeColor,
+                    borderColor = strokeColor,
+                    opacity = 0.4f,
+                )
+                Polyline(
+                    points = mapPoints + mapPoints.first(),
+                    color = strokeColor,
+                    lineWidth = lineWidth,
+                )
+            }
+        }
+
+        DrawMode.HAND -> Unit
     }
 }

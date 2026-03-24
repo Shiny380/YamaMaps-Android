@@ -5,8 +5,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import org.maplibre.android.geometry.LatLng
+import kotlin.math.cos
+import kotlin.math.sqrt
 
 private const val MIN_POINT_DISTANCE_METERS = 3.0
+private const val ELLIPSE_SEGMENTS = 48
 
 data class GeoPoint(
     val latitude: Double,
@@ -21,7 +24,10 @@ data class GeoPoint(
 
 enum class DrawMode {
     HAND,
-    POLYLINE,
+    LINE,
+    POLYGON,
+    RECTANGLE,
+    ELLIPSE,
 }
 
 data class DrawingColor(
@@ -41,33 +47,34 @@ data class DrawingColor(
     }
 }
 
-data class PolylineDrawing(
+data class MapDrawing(
     val id: Long,
+    val mode: DrawMode,
     val points: List<GeoPoint>,
     val color: DrawingColor = DrawingColor.Red,
 )
 
 data class DrawingHistorySnapshot(
-    val undoHistory: List<List<PolylineDrawing>> = emptyList(),
-    val redoHistory: List<List<PolylineDrawing>> = emptyList(),
+    val undoHistory: List<List<MapDrawing>> = emptyList(),
+    val redoHistory: List<List<MapDrawing>> = emptyList(),
 )
 
 class DrawingCanvasState {
-    var selectedMode by mutableStateOf(DrawMode.POLYLINE)
+    var selectedMode by mutableStateOf(DrawMode.LINE)
         private set
 
     var selectedColor by mutableStateOf(DrawingColor.Red)
         private set
 
-    var drawings by mutableStateOf(emptyList<PolylineDrawing>())
+    var drawings by mutableStateOf(emptyList<MapDrawing>())
         private set
 
     var activeStroke by mutableStateOf(emptyList<GeoPoint>())
         private set
 
     private var nextDrawingId by mutableStateOf(0L)
-    private var undoHistory by mutableStateOf(emptyList<List<PolylineDrawing>>())
-    private var redoHistory by mutableStateOf(emptyList<List<PolylineDrawing>>())
+    private var undoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
+    private var redoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
 
     val hasActiveStroke: Boolean
         get() = activeStroke.isNotEmpty()
@@ -83,6 +90,13 @@ class DrawingCanvasState {
 
     val canRedo: Boolean
         get() = redoHistory.isNotEmpty()
+
+    val canCompleteActiveShape: Boolean
+        get() = when (selectedMode) {
+            DrawMode.HAND -> false
+            DrawMode.LINE, DrawMode.RECTANGLE, DrawMode.ELLIPSE -> activeStroke.size >= 2
+            DrawMode.POLYGON -> activeStroke.size >= 3
+        }
 
     fun setMode(mode: DrawMode) {
         if (selectedMode == mode) {
@@ -101,6 +115,11 @@ class DrawingCanvasState {
         activeStroke = listOf(point)
     }
 
+    fun updateDragPoint(point: GeoPoint) {
+        val start = activeStroke.firstOrNull() ?: return
+        activeStroke = listOf(start, point)
+    }
+
     fun appendPoint(point: GeoPoint) {
         val lastPoint = activeStroke.lastOrNull()
         if (lastPoint == null) {
@@ -116,19 +135,34 @@ class DrawingCanvasState {
     }
 
     fun finishStroke() {
-        if (activeStroke.size < 2) {
+        val committedPoints = buildCommittedShapePoints() ?: run {
             activeStroke = emptyList()
             return
         }
 
         recordHistoryBeforeMutation()
-        drawings = drawings + PolylineDrawing(
+        drawings = drawings + MapDrawing(
             id = nextDrawingId,
-            points = activeStroke,
+            mode = selectedMode,
+            points = committedPoints,
             color = selectedColor,
         )
         nextDrawingId += 1
         activeStroke = emptyList()
+    }
+
+    fun activePreviewPoints(): List<GeoPoint> = when (selectedMode) {
+        DrawMode.RECTANGLE -> activeStroke.takeIf { it.size >= 2 }?.let {
+            rectanglePoints(it.first(), it.last())
+        } ?: emptyList()
+
+        DrawMode.ELLIPSE -> activeStroke.takeIf { it.size >= 2 }?.let {
+            ellipsePoints(it.first(), it.last())
+        } ?: emptyList()
+
+        DrawMode.POLYGON -> activeStroke
+        DrawMode.LINE -> activeStroke
+        DrawMode.HAND -> emptyList()
     }
 
     fun undo() {
@@ -172,55 +206,101 @@ class DrawingCanvasState {
     }
 
     fun loadCanvas(
-        savedDrawings: List<PolylineDrawing>,
+        savedDrawings: List<MapDrawing>,
         historySnapshot: DrawingHistorySnapshot = DrawingHistorySnapshot(),
-        mode: DrawMode = DrawMode.POLYLINE,
+        mode: DrawMode = DrawMode.LINE,
     ) {
         selectedMode = mode
         drawings = cloneDrawings(savedDrawings)
         activeStroke = emptyList()
-        nextDrawingId = (savedDrawings.maxOfOrNull(PolylineDrawing::id) ?: -1L) + 1L
+        nextDrawingId = (savedDrawings.maxOfOrNull(MapDrawing::id) ?: -1L) + 1L
         undoHistory = cloneHistory(historySnapshot.undoHistory)
         redoHistory = cloneHistory(historySnapshot.redoHistory)
     }
 
-    fun snapshotDrawings(): List<PolylineDrawing> = cloneDrawings(drawings)
+    fun snapshotDrawings(): List<MapDrawing> = cloneDrawings(drawings)
     fun snapshotHistory(): DrawingHistorySnapshot = DrawingHistorySnapshot(
         undoHistory = cloneHistory(undoHistory),
         redoHistory = cloneHistory(redoHistory),
     )
+
+    private fun buildCommittedShapePoints(): List<GeoPoint>? = when (selectedMode) {
+        DrawMode.HAND -> null
+        DrawMode.LINE -> activeStroke.takeIf { it.size >= 2 }
+        DrawMode.POLYGON -> activeStroke.takeIf { it.size >= 3 }
+        DrawMode.RECTANGLE -> activeStroke.takeIf { it.size >= 2 }?.let {
+            rectanglePoints(it.first(), it.last())
+        }
+
+        DrawMode.ELLIPSE -> activeStroke.takeIf { it.size >= 2 }?.let {
+            ellipsePoints(it.first(), it.last())
+        }
+    }
 
     private fun recordHistoryBeforeMutation() {
         undoHistory = appendHistoryEntry(undoHistory, cloneDrawings(drawings))
         redoHistory = emptyList()
     }
 
-    private fun applyDrawingSnapshot(snapshot: List<PolylineDrawing>) {
+    private fun applyDrawingSnapshot(snapshot: List<MapDrawing>) {
         drawings = cloneDrawings(snapshot)
-        nextDrawingId = (drawings.maxOfOrNull(PolylineDrawing::id) ?: -1L) + 1L
+        nextDrawingId = (drawings.maxOfOrNull(MapDrawing::id) ?: -1L) + 1L
     }
 
     private fun appendHistoryEntry(
-        history: List<List<PolylineDrawing>>,
-        snapshot: List<PolylineDrawing>,
-    ): List<List<PolylineDrawing>> = history + listOf(snapshot)
+        history: List<List<MapDrawing>>,
+        snapshot: List<MapDrawing>,
+    ): List<List<MapDrawing>> = history + listOf(snapshot)
 
-    private fun cloneDrawings(source: List<PolylineDrawing>): List<PolylineDrawing> =
+    private fun cloneDrawings(source: List<MapDrawing>): List<MapDrawing> =
         source.map { drawing ->
             drawing.copy(points = drawing.points.toList())
         }
 
-    private fun cloneHistory(source: List<List<PolylineDrawing>>): List<List<PolylineDrawing>> =
+    private fun cloneHistory(source: List<List<MapDrawing>>): List<List<MapDrawing>> =
         source.map(::cloneDrawings)
+}
+
+private fun rectanglePoints(firstCorner: GeoPoint, secondCorner: GeoPoint): List<GeoPoint> {
+    val minLatitude = minOf(firstCorner.latitude, secondCorner.latitude)
+    val maxLatitude = maxOf(firstCorner.latitude, secondCorner.latitude)
+    val minLongitude = minOf(firstCorner.longitude, secondCorner.longitude)
+    val maxLongitude = maxOf(firstCorner.longitude, secondCorner.longitude)
+
+    return listOf(
+        GeoPoint(latitude = minLatitude, longitude = minLongitude),
+        GeoPoint(latitude = minLatitude, longitude = maxLongitude),
+        GeoPoint(latitude = maxLatitude, longitude = maxLongitude),
+        GeoPoint(latitude = maxLatitude, longitude = minLongitude),
+    )
+}
+
+private fun ellipsePoints(firstCorner: GeoPoint, secondCorner: GeoPoint): List<GeoPoint> {
+    val centerLatitude = (firstCorner.latitude + secondCorner.latitude) / 2.0
+    val centerLongitude = (firstCorner.longitude + secondCorner.longitude) / 2.0
+    val radiusLatitude = kotlin.math.abs(secondCorner.latitude - firstCorner.latitude) / 2.0
+    val radiusLongitude = kotlin.math.abs(secondCorner.longitude - firstCorner.longitude) / 2.0
+
+    if (radiusLatitude == 0.0 || radiusLongitude == 0.0) {
+        return emptyList()
+    }
+
+    return (0 until ELLIPSE_SEGMENTS).map { index ->
+        val theta = (2.0 * Math.PI * index) / ELLIPSE_SEGMENTS
+        GeoPoint(
+            latitude = centerLatitude + (radiusLatitude * kotlin.math.sin(theta)),
+            longitude = centerLongitude + (radiusLongitude * cos(theta)),
+        )
+    }
 }
 
 private fun distanceMeters(first: GeoPoint, second: GeoPoint): Double {
     val latitudeMeters = (second.latitude - first.latitude) * 111_320.0
     val avgLatitudeRadians = Math.toRadians((first.latitude + second.latitude) / 2.0)
     val longitudeMeters =
-        (second.longitude - first.longitude) * 111_320.0 * kotlin.math.cos(avgLatitudeRadians)
+        (second.longitude - first.longitude) * 111_320.0 * cos(avgLatitudeRadians)
 
-    return kotlin.math.sqrt(
+    return sqrt(
         latitudeMeters * latitudeMeters + longitudeMeters * longitudeMeters
     )
 }
