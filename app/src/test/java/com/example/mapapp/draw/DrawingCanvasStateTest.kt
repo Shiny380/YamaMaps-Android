@@ -199,4 +199,45 @@ class DrawingCanvasStateTest {
         assertFalse(state.canUndo)
         assertFalse(state.canRedo)
     }
+
+    @Test
+    fun undo_inLineModeRemovesOnlyLastActivePoint() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.2))
+
+        state.undo()
+
+        assertEquals(
+            listOf(
+                GeoPoint(latitude = -36.0, longitude = 148.0),
+                GeoPoint(latitude = -36.1, longitude = 148.1),
+            ),
+            state.activeStroke,
+        )
+        assertTrue(state.canUndo)
+        assertTrue(state.canRedo)
+        assertTrue(state.drawings.isEmpty())
+    }
+
+    @Test
+    fun redo_inPolygonModeRestoresLastUndoneActivePoint() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.POLYGON)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.2))
+        state.undo()
+
+        state.redo()
+
+        assertEquals(3, state.activeStroke.size)
+        assertEquals(GeoPoint(latitude = -36.2, longitude = 148.2), state.activeStroke.last())
+        assertTrue(state.canUndo)
+        assertFalse(state.canRedo)
+    }
 }

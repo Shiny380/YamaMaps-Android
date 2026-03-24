@@ -75,6 +75,8 @@ class DrawingCanvasState {
     private var nextDrawingId by mutableStateOf(0L)
     private var undoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
     private var redoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
+    private var activeUndoHistory by mutableStateOf(emptyList<List<GeoPoint>>())
+    private var activeRedoHistory by mutableStateOf(emptyList<List<GeoPoint>>())
 
     val hasActiveStroke: Boolean
         get() = activeStroke.isNotEmpty()
@@ -86,10 +88,10 @@ class DrawingCanvasState {
         get() = hasDrawings || hasActiveStroke
 
     val canUndo: Boolean
-        get() = undoHistory.isNotEmpty()
+        get() = activeUndoHistory.isNotEmpty() || undoHistory.isNotEmpty()
 
     val canRedo: Boolean
-        get() = redoHistory.isNotEmpty()
+        get() = activeRedoHistory.isNotEmpty() || redoHistory.isNotEmpty()
 
     val canCompleteActiveShape: Boolean
         get() = when (selectedMode) {
@@ -113,6 +115,7 @@ class DrawingCanvasState {
 
     fun startStroke(point: GeoPoint) {
         activeStroke = listOf(point)
+        clearActivePointHistory()
     }
 
     fun updateDragPoint(point: GeoPoint) {
@@ -123,6 +126,7 @@ class DrawingCanvasState {
     fun appendPoint(point: GeoPoint) {
         val lastPoint = activeStroke.lastOrNull()
         if (lastPoint == null) {
+            recordPointHistoryBeforeMutation()
             activeStroke = listOf(point)
             return
         }
@@ -131,6 +135,7 @@ class DrawingCanvasState {
             return
         }
 
+        recordPointHistoryBeforeMutation()
         activeStroke = activeStroke + point
     }
 
@@ -149,6 +154,7 @@ class DrawingCanvasState {
         )
         nextDrawingId += 1
         activeStroke = emptyList()
+        clearActivePointHistory()
     }
 
     fun activePreviewPoints(): List<GeoPoint> = when (selectedMode) {
@@ -166,6 +172,14 @@ class DrawingCanvasState {
     }
 
     fun undo() {
+        if (selectedMode.usesPointUndoRedo && activeUndoHistory.isNotEmpty()) {
+            val previousStroke = activeUndoHistory.last()
+            activeRedoHistory = appendPointHistoryEntry(activeRedoHistory, activeStroke.toList())
+            activeUndoHistory = activeUndoHistory.dropLast(1)
+            activeStroke = previousStroke
+            return
+        }
+
         cancelActiveStroke()
         val previousSnapshot = undoHistory.lastOrNull() ?: return
         redoHistory = appendHistoryEntry(redoHistory, cloneDrawings(drawings))
@@ -174,6 +188,14 @@ class DrawingCanvasState {
     }
 
     fun redo() {
+        if (selectedMode.usesPointUndoRedo && activeRedoHistory.isNotEmpty()) {
+            val nextStroke = activeRedoHistory.last()
+            activeUndoHistory = appendPointHistoryEntry(activeUndoHistory, activeStroke.toList())
+            activeRedoHistory = activeRedoHistory.dropLast(1)
+            activeStroke = nextStroke
+            return
+        }
+
         cancelActiveStroke()
         val nextSnapshot = redoHistory.lastOrNull() ?: return
         undoHistory = appendHistoryEntry(undoHistory, cloneDrawings(drawings))
@@ -183,6 +205,7 @@ class DrawingCanvasState {
 
     fun cancelActiveStroke() {
         activeStroke = emptyList()
+        clearActivePointHistory()
     }
 
     fun clear(resetHistory: Boolean = false) {
@@ -193,6 +216,7 @@ class DrawingCanvasState {
             nextDrawingId = 0L
             undoHistory = emptyList()
             redoHistory = emptyList()
+            clearActivePointHistory()
             return
         }
 
@@ -213,6 +237,7 @@ class DrawingCanvasState {
         selectedMode = mode
         drawings = cloneDrawings(savedDrawings)
         activeStroke = emptyList()
+        clearActivePointHistory()
         nextDrawingId = (savedDrawings.maxOfOrNull(MapDrawing::id) ?: -1L) + 1L
         undoHistory = cloneHistory(historySnapshot.undoHistory)
         redoHistory = cloneHistory(historySnapshot.redoHistory)
@@ -252,6 +277,25 @@ class DrawingCanvasState {
         snapshot: List<MapDrawing>,
     ): List<List<MapDrawing>> = history + listOf(snapshot)
 
+    private fun recordPointHistoryBeforeMutation() {
+        if (!selectedMode.usesPointUndoRedo) {
+            return
+        }
+
+        activeUndoHistory = appendPointHistoryEntry(activeUndoHistory, activeStroke.toList())
+        activeRedoHistory = emptyList()
+    }
+
+    private fun clearActivePointHistory() {
+        activeUndoHistory = emptyList()
+        activeRedoHistory = emptyList()
+    }
+
+    private fun appendPointHistoryEntry(
+        history: List<List<GeoPoint>>,
+        snapshot: List<GeoPoint>,
+    ): List<List<GeoPoint>> = history + listOf(snapshot)
+
     private fun cloneDrawings(source: List<MapDrawing>): List<MapDrawing> =
         source.map { drawing ->
             drawing.copy(points = drawing.points.toList())
@@ -260,6 +304,9 @@ class DrawingCanvasState {
     private fun cloneHistory(source: List<List<MapDrawing>>): List<List<MapDrawing>> =
         source.map(::cloneDrawings)
 }
+
+private val DrawMode.usesPointUndoRedo: Boolean
+    get() = this == DrawMode.LINE || this == DrawMode.POLYGON
 
 private fun rectanglePoints(firstCorner: GeoPoint, secondCorner: GeoPoint): List<GeoPoint> {
     val minLatitude = minOf(firstCorner.latitude, secondCorner.latitude)
