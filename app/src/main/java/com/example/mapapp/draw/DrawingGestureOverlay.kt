@@ -209,7 +209,7 @@ private fun handleFreehandLineGesture(
                     forwardMotionEventToMap(mapView = mapView, event = event)
                 }
 
-                event.pointerCount == 1 -> {
+                event.pointerCount == 1 && !forwardingState.ignoreSinglePointerUntilUp -> {
                     projectOffset(map, event.x, event.y)?.let(canvasState::appendPoint)
                 }
             }
@@ -218,6 +218,7 @@ private fun handleFreehandLineGesture(
         MotionEvent.ACTION_POINTER_DOWN -> {
             if (event.pointerCount >= 2) {
                 canvasState.cancelActiveStroke()
+                forwardingState.ignoreSinglePointerUntilUp = true
                 if (!forwardingState.isDelegatingToMap) {
                     dispatchSyntheticDownToMap(mapView, event)
                     forwardingState.isDelegatingToMap = true
@@ -240,10 +241,11 @@ private fun handleFreehandLineGesture(
                 dispatchCancelToMap(mapView, event)
                 forwardingState.isDelegatingToMap = false
             }
+            forwardingState.ignoreSinglePointerUntilUp = true
         }
 
         MotionEvent.ACTION_UP -> {
-            if (!forwardingState.isDelegatingToMap) {
+            if (!forwardingState.isDelegatingToMap && !forwardingState.ignoreSinglePointerUntilUp) {
                 canvasState.finishStroke()
             } else {
                 canvasState.cancelActiveStroke()
