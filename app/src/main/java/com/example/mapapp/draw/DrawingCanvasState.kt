@@ -103,6 +103,16 @@ class DrawingCanvasState {
             DrawMode.POLYGON -> activeStroke.size >= 3
         }
 
+    val canCompleteLineOrPolygonShape: Boolean
+        get() = when (selectedMode) {
+            DrawMode.LINE -> activeStroke.size >= 2
+            DrawMode.POLYGON -> activeStroke.size >= 3
+            else -> false
+        }
+
+    val canCancelLineOrPolygonShape: Boolean
+        get() = (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) && hasActiveStroke
+
     fun setMode(mode: DrawMode) {
         if (selectedMode == mode) {
             return

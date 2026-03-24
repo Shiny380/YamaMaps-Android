@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
@@ -51,6 +52,7 @@ fun DrawingPalette(
     canUndo: Boolean,
     canRedo: Boolean,
     canCompleteActiveShape: Boolean,
+    canCancelActiveShape: Boolean,
     currentCanvasName: String?,
     isCanvasVisible: Boolean,
     onCanvasVisibilityToggle: () -> Unit,
@@ -61,6 +63,7 @@ fun DrawingPalette(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onClear: () -> Unit,
+    onCancelActiveShape: () -> Unit,
     onCompleteActiveShape: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -77,6 +80,37 @@ fun DrawingPalette(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (canCancelActiveShape || canCompleteActiveShape) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PaletteIconButton(
+                        onClick = onCancelActiveShape,
+                        enabled = canCancelActiveShape,
+                        containerColor = Color(0xFFD32F2F).copy(alpha = 0.2f),
+                        contentColor = Color(0xFFD32F2F),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Cancel active shape",
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    PaletteIconButton(
+                        onClick = onCompleteActiveShape,
+                        enabled = canCompleteActiveShape,
+                        containerColor = Color(0xFF2E7D32).copy(alpha = 0.2f),
+                        contentColor = Color(0xFF2E7D32),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DoneAll,
+                            contentDescription = "Complete active shape",
+                        )
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -154,14 +188,6 @@ fun DrawingPalette(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                if (canCompleteActiveShape) {
-                    PaletteIconButton(onClick = onCompleteActiveShape) {
-                        Icon(
-                            imageVector = Icons.Default.DoneAll,
-                            contentDescription = "Complete active shape",
-                        )
-                    }
-                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -240,14 +266,16 @@ private fun PaletteIconButton(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     enabled: Boolean = true,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val containerColor = when {
+    val resolvedContainerColor = containerColor ?: when {
         selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
         enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
     }
-    val contentColor = when {
+    val resolvedContentColor = contentColor ?: when {
         selected -> MaterialTheme.colorScheme.primary
         enabled -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
@@ -256,8 +284,8 @@ private fun PaletteIconButton(
     Surface(
         modifier = modifier.size(42.dp),
         shape = CircleShape,
-        color = containerColor,
-        contentColor = contentColor,
+        color = resolvedContainerColor,
+        contentColor = resolvedContentColor,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
