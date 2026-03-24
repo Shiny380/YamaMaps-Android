@@ -557,10 +557,15 @@ fun MapScreen(
         currentCanvasName = draft.name
     }
 
+    fun enterDrawSession() {
+        isDrawingCanvasVisible = true
+        activityState.value = MapActivityState.DRAW
+    }
+
     fun beginDrawingForActiveRegion() {
         val regionId = activeRegionId ?: return
         loadDraftForRegion(regionId)
-        activityState.value = MapActivityState.DRAW
+        enterDrawSession()
     }
 
     fun openCanvasPicker() {
@@ -906,7 +911,7 @@ fun MapScreen(
                         currentCanvasName = null
                         wipCanvasesByRegion[regionId] = CanvasDraft()
                         showCanvasPicker = false
-                        activityState.value = MapActivityState.DRAW
+                        enterDrawSession()
                     }
                 },
                 onOpenWipCanvas = {
@@ -914,7 +919,7 @@ fun MapScreen(
                     if (regionId != null) {
                         loadDraftForRegion(regionId)
                         showCanvasPicker = false
-                        activityState.value = MapActivityState.DRAW
+                        enterDrawSession()
                     }
                 },
                 onCanvasSelected = { savedCanvas ->
@@ -929,7 +934,7 @@ fun MapScreen(
                             drawings = savedCanvas.drawings,
                         )
                         showCanvasPicker = false
-                        activityState.value = MapActivityState.DRAW
+                        enterDrawSession()
                     }
                 },
                 onCanvasDeleteRequested = { savedCanvas ->
