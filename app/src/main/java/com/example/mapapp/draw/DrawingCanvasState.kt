@@ -47,6 +47,11 @@ data class PolylineDrawing(
     val color: DrawingColor = DrawingColor.Red,
 )
 
+data class DrawingHistorySnapshot(
+    val undoHistory: List<List<PolylineDrawing>> = emptyList(),
+    val redoHistory: List<List<PolylineDrawing>> = emptyList(),
+)
+
 class DrawingCanvasState {
     var selectedMode by mutableStateOf(DrawMode.POLYLINE)
         private set
@@ -146,9 +151,17 @@ class DrawingCanvasState {
         activeStroke = emptyList()
     }
 
-    fun clear() {
+    fun clear(resetHistory: Boolean = false) {
         val hadDrawings = drawings.isNotEmpty()
         activeStroke = emptyList()
+        if (resetHistory) {
+            drawings = emptyList()
+            nextDrawingId = 0L
+            undoHistory = emptyList()
+            redoHistory = emptyList()
+            return
+        }
+
         if (!hadDrawings) {
             return
         }
@@ -160,17 +173,22 @@ class DrawingCanvasState {
 
     fun loadCanvas(
         savedDrawings: List<PolylineDrawing>,
+        historySnapshot: DrawingHistorySnapshot = DrawingHistorySnapshot(),
         mode: DrawMode = DrawMode.POLYLINE,
     ) {
         selectedMode = mode
         drawings = cloneDrawings(savedDrawings)
         activeStroke = emptyList()
         nextDrawingId = (savedDrawings.maxOfOrNull(PolylineDrawing::id) ?: -1L) + 1L
-        undoHistory = emptyList()
-        redoHistory = emptyList()
+        undoHistory = cloneHistory(historySnapshot.undoHistory)
+        redoHistory = cloneHistory(historySnapshot.redoHistory)
     }
 
     fun snapshotDrawings(): List<PolylineDrawing> = cloneDrawings(drawings)
+    fun snapshotHistory(): DrawingHistorySnapshot = DrawingHistorySnapshot(
+        undoHistory = cloneHistory(undoHistory),
+        redoHistory = cloneHistory(redoHistory),
+    )
 
     private fun recordHistoryBeforeMutation() {
         undoHistory = appendHistoryEntry(undoHistory, cloneDrawings(drawings))
@@ -190,6 +208,9 @@ class DrawingCanvasState {
     private fun cloneDrawings(source: List<PolylineDrawing>): List<PolylineDrawing> = source.map { drawing ->
         drawing.copy(points = drawing.points.toList())
     }
+
+    private fun cloneHistory(source: List<List<PolylineDrawing>>): List<List<PolylineDrawing>> =
+        source.map(::cloneDrawings)
 }
 
 private fun distanceMeters(first: GeoPoint, second: GeoPoint): Double {

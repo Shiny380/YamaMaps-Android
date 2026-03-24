@@ -544,12 +544,16 @@ fun MapScreen(
             sourceCanvasId = currentCanvasSourceId,
             name = currentCanvasName,
             drawings = drawingCanvasState.snapshotDrawings(),
+            history = drawingCanvasState.snapshotHistory(),
         )
     }
 
     fun loadDraftForRegion(regionId: String) {
         val draft = wipCanvasesByRegion[regionId] ?: CanvasDraft()
-        drawingCanvasState.loadCanvas(draft.drawings)
+        drawingCanvasState.loadCanvas(
+            savedDrawings = draft.drawings,
+            historySnapshot = draft.history,
+        )
         currentCanvasSourceId = draft.sourceCanvasId
         currentCanvasName = draft.name
     }
@@ -641,7 +645,7 @@ fun MapScreen(
         }
         refreshSavedCanvases(activeRegionId)
         activeRegionId?.let(::loadDraftForRegion) ?: run {
-            drawingCanvasState.clear()
+            drawingCanvasState.clear(resetHistory = true)
             currentCanvasSourceId = null
             currentCanvasName = null
         }
@@ -894,7 +898,7 @@ fun MapScreen(
                 onNewCanvas = {
                     val regionId = activeRegionId
                     if (regionId != null) {
-                        drawingCanvasState.clear()
+                        drawingCanvasState.clear(resetHistory = true)
                         currentCanvasSourceId = null
                         currentCanvasName = null
                         wipCanvasesByRegion[regionId] = CanvasDraft()
