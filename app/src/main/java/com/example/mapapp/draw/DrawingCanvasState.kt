@@ -180,6 +180,10 @@ class DrawingCanvasState {
             return
         }
 
+        if (tryRestoreLastCommittedShapeToActiveStroke()) {
+            return
+        }
+
         cancelActiveStroke()
         val previousSnapshot = undoHistory.lastOrNull() ?: return
         redoHistory = appendHistoryEntry(redoHistory, cloneDrawings(drawings))
@@ -289,6 +293,27 @@ class DrawingCanvasState {
     private fun clearActivePointHistory() {
         activeUndoHistory = emptyList()
         activeRedoHistory = emptyList()
+    }
+
+    private fun tryRestoreLastCommittedShapeToActiveStroke(): Boolean {
+        if (!selectedMode.usesPointUndoRedo || activeStroke.isNotEmpty()) {
+            return false
+        }
+
+        val lastDrawing = drawings.lastOrNull() ?: return false
+        if (lastDrawing.mode != selectedMode || lastDrawing.points.size < 2) {
+            return false
+        }
+
+        recordHistoryBeforeMutation()
+        drawings = drawings.dropLast(1)
+        activeStroke = lastDrawing.points.toList()
+        activeUndoHistory = activeStroke
+            .indices
+            .drop(1)
+            .map { index -> activeStroke.take(index) }
+        activeRedoHistory = emptyList()
+        return true
     }
 
     private fun appendPointHistoryEntry(
