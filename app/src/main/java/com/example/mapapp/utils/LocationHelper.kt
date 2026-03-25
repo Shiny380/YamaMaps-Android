@@ -1,6 +1,5 @@
 package com.example.mapapp.utils
 
-import android.Manifest
 import android.Manifest.permission
 import android.app.PendingIntent
 import android.content.Context
