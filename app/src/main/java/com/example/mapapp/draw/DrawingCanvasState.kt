@@ -78,6 +78,8 @@ class DrawingCanvasState {
     private var nextDrawingId by mutableStateOf(0L)
     private var undoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
     private var redoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
+    private var activeStrokeUndoHistory by mutableStateOf(emptyList<List<GeoPoint>>())
+    private var activeStrokeRedoHistory by mutableStateOf(emptyList<List<GeoPoint>>())
 
     val hasActiveStroke: Boolean
         get() = activeStroke.isNotEmpty()
@@ -89,10 +91,10 @@ class DrawingCanvasState {
         get() = hasDrawings || hasActiveStroke
 
     val canUndo: Boolean
-        get() = undoHistory.isNotEmpty()
+        get() = undoHistory.isNotEmpty() || canUndoActiveStroke()
 
     val canRedo: Boolean
-        get() = redoHistory.isNotEmpty()
+        get() = redoHistory.isNotEmpty() || canRedoActiveStroke()
 
     val canCompleteActiveShape: Boolean
         get() = when (selectedMode) {
@@ -127,6 +129,7 @@ class DrawingCanvasState {
     }
 
     fun startStroke(point: GeoPoint) {
+        clearActiveStrokeHistory()
         activeStroke = listOf(point)
     }
 
@@ -138,6 +141,7 @@ class DrawingCanvasState {
     fun appendPoint(point: GeoPoint) {
         val lastPoint = activeStroke.lastOrNull()
         if (lastPoint == null) {
+            clearActiveStrokeHistory()
             activeStroke = listOf(point)
             return
         }
@@ -146,6 +150,11 @@ class DrawingCanvasState {
             return
         }
 
+        if (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) {
+            activeStrokeUndoHistory =
+                appendActiveStrokeHistoryEntry(activeStrokeUndoHistory, activeStroke.toList())
+            activeStrokeRedoHistory = emptyList()
+        }
         activeStroke = activeStroke + point
     }
 
@@ -170,6 +179,7 @@ class DrawingCanvasState {
         )
         nextDrawingId += 1
         activeStroke = emptyList()
+        clearActiveStrokeHistory()
     }
 
     fun activePreviewPoints(): List<GeoPoint> = when (selectedMode) {
@@ -189,7 +199,11 @@ class DrawingCanvasState {
     }
 
     fun undo() {
-        cancelActiveStroke()
+        if (undoActiveStroke()) {
+            return
+        }
+
+        clearActiveStroke()
         val previousSnapshot = undoHistory.lastOrNull() ?: return
         redoHistory = appendHistoryEntry(redoHistory, cloneDrawings(drawings))
         undoHistory = undoHistory.dropLast(1)
@@ -197,7 +211,11 @@ class DrawingCanvasState {
     }
 
     fun redo() {
-        cancelActiveStroke()
+        if (redoActiveStroke()) {
+            return
+        }
+
+        clearActiveStroke()
         val nextSnapshot = redoHistory.lastOrNull() ?: return
         undoHistory = appendHistoryEntry(undoHistory, cloneDrawings(drawings))
         redoHistory = redoHistory.dropLast(1)
@@ -205,7 +223,7 @@ class DrawingCanvasState {
     }
 
     fun cancelActiveStroke() {
-        activeStroke = emptyList()
+        clearActiveStroke()
     }
 
     fun clear(resetHistory: Boolean = false) {
@@ -216,6 +234,7 @@ class DrawingCanvasState {
             nextDrawingId = 0L
             undoHistory = emptyList()
             redoHistory = emptyList()
+            clearActiveStrokeHistory()
             return
         }
 
@@ -235,7 +254,7 @@ class DrawingCanvasState {
     ) {
         selectedMode = mode
         drawings = cloneDrawings(savedDrawings)
-        activeStroke = emptyList()
+        clearActiveStroke()
         nextDrawingId = (savedDrawings.maxOfOrNull(MapDrawing::id) ?: -1L) + 1L
         undoHistory = cloneHistory(historySnapshot.undoHistory)
         redoHistory = cloneHistory(historySnapshot.redoHistory)
@@ -297,6 +316,67 @@ class DrawingCanvasState {
 
     private fun cloneHistory(source: List<List<MapDrawing>>): List<List<MapDrawing>> =
         source.map(::cloneDrawings)
+
+    private fun undoActiveStroke(): Boolean {
+        if (selectedMode != DrawMode.LINE && selectedMode != DrawMode.POLYGON) {
+            return false
+        }
+
+        if (activeStrokeUndoHistory.isNotEmpty()) {
+            activeStrokeRedoHistory =
+                appendActiveStrokeHistoryEntry(activeStrokeRedoHistory, activeStroke.toList())
+            activeStroke = activeStrokeUndoHistory.last()
+            activeStrokeUndoHistory = activeStrokeUndoHistory.dropLast(1)
+            return true
+        }
+
+        if (activeStroke.isEmpty()) {
+            return false
+        }
+
+        activeStrokeRedoHistory =
+            appendActiveStrokeHistoryEntry(activeStrokeRedoHistory, activeStroke.toList())
+        activeStroke = emptyList()
+        return true
+    }
+
+    private fun redoActiveStroke(): Boolean {
+        if (selectedMode != DrawMode.LINE && selectedMode != DrawMode.POLYGON) {
+            return false
+        }
+
+        val nextStroke = activeStrokeRedoHistory.lastOrNull() ?: return false
+        if (activeStroke.isNotEmpty()) {
+            activeStrokeUndoHistory =
+                appendActiveStrokeHistoryEntry(activeStrokeUndoHistory, activeStroke.toList())
+        }
+        activeStrokeRedoHistory = activeStrokeRedoHistory.dropLast(1)
+        activeStroke = nextStroke
+        return true
+    }
+
+    private fun clearActiveStroke() {
+        activeStroke = emptyList()
+        clearActiveStrokeHistory()
+    }
+
+    private fun canUndoActiveStroke(): Boolean =
+        (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) &&
+            activeStroke.isNotEmpty()
+
+    private fun canRedoActiveStroke(): Boolean =
+        (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) &&
+            activeStrokeRedoHistory.isNotEmpty()
+
+    private fun clearActiveStrokeHistory() {
+        activeStrokeUndoHistory = emptyList()
+        activeStrokeRedoHistory = emptyList()
+    }
+
+    private fun appendActiveStrokeHistoryEntry(
+        history: List<List<GeoPoint>>,
+        snapshot: List<GeoPoint>,
+    ): List<List<GeoPoint>> = history + listOf(snapshot)
 }
 
 private fun rectanglePoints(firstCorner: GeoPoint, secondCorner: GeoPoint): List<GeoPoint> {

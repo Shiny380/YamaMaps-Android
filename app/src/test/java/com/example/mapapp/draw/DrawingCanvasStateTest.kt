@@ -162,6 +162,65 @@ class DrawingCanvasStateTest {
     }
 
     @Test
+    fun undo_redo_workWithinLineInProgress() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.2))
+
+        state.undo()
+        assertEquals(2, state.activeStroke.size)
+        assertTrue(state.canRedo)
+
+        state.redo()
+        assertEquals(3, state.activeStroke.size)
+    }
+
+    @Test
+    fun appendPoint_afterUndo_clearsInProgressRedoHistory() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.POLYGON)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.2))
+
+        state.undo()
+        assertTrue(state.canRedo)
+
+        state.appendPoint(GeoPoint(latitude = -36.3, longitude = 148.3))
+
+        assertFalse(state.canRedo)
+        assertEquals(3, state.activeStroke.size)
+    }
+
+    @Test
+    fun undo_pastStartOfInProgressLineFallsBackToNormalHistory() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.finishStroke()
+
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.2))
+        state.appendPoint(GeoPoint(latitude = -36.3, longitude = 148.3))
+
+        state.undo()
+        assertEquals(1, state.activeStroke.size)
+        assertEquals(1, state.drawings.size)
+
+        state.undo()
+        assertTrue(state.activeStroke.isEmpty())
+        assertEquals(1, state.drawings.size)
+
+        state.undo()
+        assertTrue(state.drawings.isEmpty())
+    }
+
+    @Test
     fun redo_reappliesUndoneDrawingState() {
         val state = DrawingCanvasState()
 
