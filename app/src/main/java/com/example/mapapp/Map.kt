@@ -87,11 +87,11 @@ import com.example.mapapp.draw.CanvasDraft
 import com.example.mapapp.draw.CanvasPickerSheet
 import com.example.mapapp.draw.CanvasRepository
 import com.example.mapapp.draw.CanvasSaveDialog
+import com.example.mapapp.draw.DrawMode
 import com.example.mapapp.draw.DrawingCanvasOverlay
 import com.example.mapapp.draw.DrawingCanvasState
 import com.example.mapapp.draw.DrawingGestureOverlay
 import com.example.mapapp.draw.DrawingPalette
-import com.example.mapapp.draw.DrawMode
 import com.example.mapapp.draw.SavedCanvas
 import com.example.mapapp.draw.resolveCanvasIdForSave
 import com.example.mapapp.ui.theme.MaplibreComposeTheme

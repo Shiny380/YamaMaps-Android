@@ -146,7 +146,13 @@ private fun handleTapToAddGesture(
                 forwardMotionEventToMap(mapView = mapView, event = event)
             } else {
                 val pending = forwardingState.pendingStroke
-                if (pending != null && hasDraggedBeyondTouchSlop(pending, event.x, event.y, touchSlop)) {
+                if (pending != null && hasDraggedBeyondTouchSlop(
+                        pending,
+                        event.x,
+                        event.y,
+                        touchSlop
+                    )
+                ) {
                     forwardingState.ignoreSinglePointerUntilUp = true
                     dispatchSyntheticDownToMap(mapView, event)
                     forwardingState.isDelegatingToMap = true

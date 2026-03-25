@@ -278,6 +278,7 @@ class DrawingCanvasState {
         DrawMode.ELLIPSE -> activeStroke.takeIf { it.size >= 2 }?.let {
             ellipsePoints(it.first(), it.last())
         }
+
         DrawMode.ERASER -> activeStroke.takeIf { it.size >= 2 }
     }
 
@@ -362,11 +363,11 @@ class DrawingCanvasState {
 
     private fun canUndoActiveStroke(): Boolean =
         (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) &&
-            activeStroke.isNotEmpty()
+                activeStroke.isNotEmpty()
 
     private fun canRedoActiveStroke(): Boolean =
         (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) &&
-            activeStrokeRedoHistory.isNotEmpty()
+                activeStrokeRedoHistory.isNotEmpty()
 
     private fun clearActiveStrokeHistory() {
         activeStrokeUndoHistory = emptyList()
@@ -464,8 +465,8 @@ private fun drawingSegments(drawing: MapDrawing): List<Pair<GeoPoint, GeoPoint>>
     }
 
     val isClosed = drawing.mode == DrawMode.POLYGON ||
-        drawing.mode == DrawMode.RECTANGLE ||
-        drawing.mode == DrawMode.ELLIPSE
+            drawing.mode == DrawMode.RECTANGLE ||
+            drawing.mode == DrawMode.ELLIPSE
 
     val edges = points.zipWithNext().toMutableList()
     if (isClosed) {
@@ -482,12 +483,13 @@ private fun pointInPolygon(point: GeoPoint, polygon: List<GeoPoint>): Boolean {
     var inside = false
     var previous = polygon.last()
     polygon.forEach { current ->
-        val intersects = ((current.latitude > point.latitude) != (previous.latitude > point.latitude)) &&
-            (point.longitude <
-                (previous.longitude - current.longitude) *
-                (point.latitude - current.latitude) /
-                (previous.latitude - current.latitude) +
-                current.longitude)
+        val intersects =
+            ((current.latitude > point.latitude) != (previous.latitude > point.latitude)) &&
+                    (point.longitude <
+                            (previous.longitude - current.longitude) *
+                            (point.latitude - current.latitude) /
+                            (previous.latitude - current.latitude) +
+                            current.longitude)
         if (intersects) {
             inside = !inside
         }
@@ -549,9 +551,9 @@ private fun segmentsIntersect(
     }
 
     return (o1 == 0 && onSegment(p1, q1, p2)) ||
-        (o2 == 0 && onSegment(p1, q2, p2)) ||
-        (o3 == 0 && onSegment(q1, p1, q2)) ||
-        (o4 == 0 && onSegment(q1, p2, q2))
+            (o2 == 0 && onSegment(p1, q2, p2)) ||
+            (o3 == 0 && onSegment(q1, p1, q2)) ||
+            (o4 == 0 && onSegment(q1, p2, q2))
 }
 
 private fun orientation(a: LocalPoint, b: LocalPoint, c: LocalPoint): Int {
@@ -564,9 +566,9 @@ private fun orientation(a: LocalPoint, b: LocalPoint, c: LocalPoint): Int {
 
 private fun onSegment(a: LocalPoint, b: LocalPoint, c: LocalPoint): Boolean =
     b.x <= maxOf(a.x, c.x) + 1e-9 &&
-        b.x + 1e-9 >= minOf(a.x, c.x) &&
-        b.y <= maxOf(a.y, c.y) + 1e-9 &&
-        b.y + 1e-9 >= minOf(a.y, c.y)
+            b.x + 1e-9 >= minOf(a.x, c.x) &&
+            b.y <= maxOf(a.y, c.y) + 1e-9 &&
+            b.y + 1e-9 >= minOf(a.y, c.y)
 
 private fun pointToSegmentDistanceSquared(
     point: LocalPoint,

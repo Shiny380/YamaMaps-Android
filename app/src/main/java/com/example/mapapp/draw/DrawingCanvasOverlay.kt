@@ -85,7 +85,8 @@ private fun renderDrawing(
             }
 
             if (mapPoints.size >= 2) {
-                val borderPoints = if (mapPoints.size >= 3) mapPoints + mapPoints.first() else mapPoints
+                val borderPoints =
+                    if (mapPoints.size >= 3) mapPoints + mapPoints.first() else mapPoints
                 Polyline(
                     points = borderPoints,
                     color = strokeColor,
