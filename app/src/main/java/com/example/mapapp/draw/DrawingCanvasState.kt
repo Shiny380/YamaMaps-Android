@@ -11,6 +11,8 @@ import kotlin.math.sqrt
 private const val MIN_POINT_DISTANCE_METERS = 3.0
 private const val ELLIPSE_SEGMENTS = 48
 private const val ERASER_HIT_RADIUS_METERS = 8.0
+private const val MAX_DRAWING_HISTORY_ENTRIES = 100
+private const val MAX_ACTIVE_STROKE_HISTORY_ENTRIES = 200
 
 data class GeoPoint(
     val latitude: Double,
@@ -98,22 +100,19 @@ class DrawingCanvasState {
 
     val canCompleteActiveShape: Boolean
         get() = when (selectedMode) {
-            DrawMode.HAND -> false
-            DrawMode.ERASER -> false
-            DrawMode.LINE, DrawMode.RECTANGLE, DrawMode.ELLIPSE -> activeStroke.size >= 2
-            DrawMode.PENCIL -> false
-            DrawMode.POLYGON -> activeStroke.size >= 3
-        }
+            DrawMode.HAND, DrawMode.ERASER, DrawMode.PENCIL, DrawMode.RECTANGLE, DrawMode.ELLIPSE ->
+                false
 
-    val canCompleteLineOrPolygonShape: Boolean
-        get() = when (selectedMode) {
             DrawMode.LINE -> activeStroke.size >= 2
             DrawMode.POLYGON -> activeStroke.size >= 3
-            else -> false
         }
 
-    val canCancelLineOrPolygonShape: Boolean
-        get() = (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) && hasActiveStroke
+    val canCancelActiveShape: Boolean
+        get() = when (selectedMode) {
+            DrawMode.LINE, DrawMode.POLYGON -> hasActiveStroke
+            DrawMode.HAND, DrawMode.PENCIL, DrawMode.RECTANGLE, DrawMode.ELLIPSE, DrawMode.ERASER ->
+                false
+        }
 
     fun setMode(mode: DrawMode) {
         if (selectedMode == mode) {
@@ -308,7 +307,7 @@ class DrawingCanvasState {
     private fun appendHistoryEntry(
         history: List<List<MapDrawing>>,
         snapshot: List<MapDrawing>,
-    ): List<List<MapDrawing>> = history + listOf(snapshot)
+    ): List<List<MapDrawing>> = (history + listOf(snapshot)).takeLast(MAX_DRAWING_HISTORY_ENTRIES)
 
     private fun cloneDrawings(source: List<MapDrawing>): List<MapDrawing> =
         source.map { drawing ->
@@ -377,7 +376,8 @@ class DrawingCanvasState {
     private fun appendActiveStrokeHistoryEntry(
         history: List<List<GeoPoint>>,
         snapshot: List<GeoPoint>,
-    ): List<List<GeoPoint>> = history + listOf(snapshot)
+    ): List<List<GeoPoint>> =
+        (history + listOf(snapshot)).takeLast(MAX_ACTIVE_STROKE_HISTORY_ENTRIES)
 }
 
 private fun rectanglePoints(firstCorner: GeoPoint, secondCorner: GeoPoint): List<GeoPoint> {

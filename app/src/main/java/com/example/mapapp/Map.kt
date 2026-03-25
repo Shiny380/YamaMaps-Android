@@ -797,8 +797,8 @@ fun MapScreen(
                     hasCanvasContent = drawingCanvasState.hasCanvasContent,
                     canUndo = drawingCanvasState.canUndo,
                     canRedo = drawingCanvasState.canRedo,
-                    canCompleteActiveShape = drawingCanvasState.canCompleteLineOrPolygonShape,
-                    canCancelActiveShape = drawingCanvasState.canCancelLineOrPolygonShape,
+                    canCompleteActiveShape = drawingCanvasState.canCompleteActiveShape,
+                    canCancelActiveShape = drawingCanvasState.canCancelActiveShape,
                     isCanvasVisible = isDrawingCanvasVisible,
                     onCanvasVisibilityToggle = {
                         isDrawingCanvasVisible = !isDrawingCanvasVisible

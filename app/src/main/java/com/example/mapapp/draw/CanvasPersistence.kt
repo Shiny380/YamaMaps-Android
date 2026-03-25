@@ -1,6 +1,7 @@
 package com.example.mapapp.draw
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import java.util.UUID
 
 private const val CANVAS_DATASTORE_NAME = "saved_canvases"
+private const val LOG_TAG = "CanvasRepository"
 
 private val Context.canvasDataStore by preferencesDataStore(name = CANVAS_DATASTORE_NAME)
 
@@ -104,7 +106,12 @@ class CanvasRepository(
 
     private fun decode(rawJson: String): List<SavedCanvas> {
         val type = object : TypeToken<List<SavedCanvas>>() {}.type
-        return gson.fromJson(rawJson, type) ?: emptyList()
+        return runCatching {
+            gson.fromJson<List<SavedCanvas>>(rawJson, type) ?: emptyList()
+        }.getOrElse {
+            Log.w(LOG_TAG, "Failed to decode saved canvases; ignoring corrupted data.", it)
+            emptyList()
+        }
     }
 
     private fun canvasKey(

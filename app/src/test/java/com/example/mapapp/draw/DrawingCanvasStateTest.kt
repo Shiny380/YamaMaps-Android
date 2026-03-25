@@ -6,6 +6,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DrawingCanvasStateTest {
+    private fun linePoint(index: Int): GeoPoint = GeoPoint(
+        latitude = -36.0 + (index * 0.001),
+        longitude = 148.0 + (index * 0.001),
+    )
+
     @Test
     fun defaultMode_isPencil() {
         val canvas = DrawingCanvasState()
@@ -277,5 +282,66 @@ class DrawingCanvasStateTest {
         assertTrue(state.drawings.isEmpty())
         assertFalse(state.canUndo)
         assertFalse(state.canRedo)
+    }
+
+    @Test
+    fun shapeActionCapabilities_areEnabledOnlyForLineAndPolygon() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        assertTrue(state.canCancelActiveShape)
+        assertFalse(state.canCompleteActiveShape)
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        assertTrue(state.canCompleteActiveShape)
+
+        state.setMode(DrawMode.POLYGON)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        assertFalse(state.canCompleteActiveShape)
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.2))
+        assertTrue(state.canCompleteActiveShape)
+
+        state.setMode(DrawMode.RECTANGLE)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.updateDragPoint(GeoPoint(latitude = -35.9, longitude = 148.1))
+        assertFalse(state.canCancelActiveShape)
+        assertFalse(state.canCompleteActiveShape)
+    }
+
+    @Test
+    fun undoHistory_isBoundedToMostRecentEntries() {
+        val state = DrawingCanvasState()
+
+        repeat(105) { index ->
+            state.startStroke(linePoint(index))
+            state.appendPoint(linePoint(index + 1))
+            state.finishStroke()
+        }
+
+        repeat(100) {
+            state.undo()
+        }
+
+        assertFalse(state.canUndo)
+        assertEquals(5, state.drawings.size)
+    }
+
+    @Test
+    fun activeStrokeHistory_isBoundedToMostRecentEntries() {
+        val state = DrawingCanvasState()
+        state.setMode(DrawMode.LINE)
+
+        repeat(205) { index ->
+            state.appendPoint(linePoint(index))
+        }
+
+        repeat(200) {
+            state.undo()
+        }
+
+        assertEquals(5, state.activeStroke.size)
+        assertTrue(state.canUndo)
+        assertTrue(state.canRedo)
     }
 }
