@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
@@ -36,6 +37,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,7 +58,6 @@ fun DrawingPalette(
     canRedo: Boolean,
     canCompleteActiveShape: Boolean,
     canCancelActiveShape: Boolean,
-    currentCanvasName: String?,
     isCanvasVisible: Boolean,
     onCanvasVisibilityToggle: () -> Unit,
     onModeSelected: (DrawMode) -> Unit,
@@ -68,6 +72,15 @@ fun DrawingPalette(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showMoreToolsMenu by remember { mutableStateOf(false) }
+    val isAdditionalToolSelected = selectedMode in setOf(
+        DrawMode.LINE,
+        DrawMode.POLYGON,
+        DrawMode.RECTANGLE,
+        DrawMode.ELLIPSE,
+        DrawMode.ERASER,
+    )
+
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
@@ -111,9 +124,20 @@ fun DrawingPalette(
                     }
                 }
             }
+            if (selectedMode != DrawMode.HAND && selectedMode != DrawMode.ERASER) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DrawingColor.options.forEach { colorOption ->
+                        ColorSwatch(
+                            color = colorOption,
+                            selected = colorOption == selectedColor,
+                            onClick = { onColorSelected(colorOption) },
+                        )
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PaletteIconButton(
@@ -133,29 +157,6 @@ fun DrawingPalette(
                         },
                     )
                 }
-                Text(
-                    text = currentCanvasName?.let { "Editing: $it" }
-                        ?: "Editing: New / unsaved canvas",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (selectedMode != DrawMode.HAND && selectedMode != DrawMode.ERASER) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DrawingColor.options.forEach { colorOption ->
-                        ColorSwatch(
-                            color = colorOption,
-                            selected = colorOption == selectedColor,
-                            onClick = { onColorSelected(colorOption) },
-                        )
-                    }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
                 PaletteIconButton(
                     onClick = { onModeSelected(DrawMode.HAND) },
                     selected = selectedMode == DrawMode.HAND,
@@ -174,20 +175,57 @@ fun DrawingPalette(
                         contentDescription = "Pencil drawing mode",
                     )
                 }
-                ToolTextButton("Ln", selectedMode == DrawMode.LINE) { onModeSelected(DrawMode.LINE) }
-                ToolTextButton("Pg", selectedMode == DrawMode.POLYGON) { onModeSelected(DrawMode.POLYGON) }
-                ToolTextButton("Rc", selectedMode == DrawMode.RECTANGLE) { onModeSelected(DrawMode.RECTANGLE) }
-                ToolTextButton("El", selectedMode == DrawMode.ELLIPSE) { onModeSelected(DrawMode.ELLIPSE) }
                 PaletteIconButton(
-                    onClick = { onModeSelected(DrawMode.ERASER) },
-                    selected = selectedMode == DrawMode.ERASER,
+                    onClick = { showMoreToolsMenu = !showMoreToolsMenu },
+                    selected = isAdditionalToolSelected,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.FormatColorReset,
-                        contentDescription = "Eraser tool",
+                        imageVector = Icons.Default.MoreHoriz,
+                        contentDescription = if (showMoreToolsMenu) {
+                            "Hide more drawing tools"
+                        } else {
+                            "Show more drawing tools"
+                        },
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
+            }
+            if (showMoreToolsMenu) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ToolTextButton("Ln", selectedMode == DrawMode.LINE) {
+                        onModeSelected(DrawMode.LINE)
+                        showMoreToolsMenu = false
+                    }
+                    ToolTextButton("Pg", selectedMode == DrawMode.POLYGON) {
+                        onModeSelected(DrawMode.POLYGON)
+                        showMoreToolsMenu = false
+                    }
+                    ToolTextButton("Rc", selectedMode == DrawMode.RECTANGLE) {
+                        onModeSelected(DrawMode.RECTANGLE)
+                        showMoreToolsMenu = false
+                    }
+                    ToolTextButton("El", selectedMode == DrawMode.ELLIPSE) {
+                        onModeSelected(DrawMode.ELLIPSE)
+                        showMoreToolsMenu = false
+                    }
+                    PaletteIconButton(
+                        onClick = {
+                            onModeSelected(DrawMode.ERASER)
+                            showMoreToolsMenu = false
+                        },
+                        selected = selectedMode == DrawMode.ERASER,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FormatColorReset,
+                            contentDescription = "Eraser tool",
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

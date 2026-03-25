@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
@@ -798,7 +799,6 @@ fun MapScreen(
                     canRedo = drawingCanvasState.canRedo,
                     canCompleteActiveShape = drawingCanvasState.canCompleteLineOrPolygonShape,
                     canCancelActiveShape = drawingCanvasState.canCancelLineOrPolygonShape,
-                    currentCanvasName = currentCanvasName,
                     isCanvasVisible = isDrawingCanvasVisible,
                     onCanvasVisibilityToggle = {
                         isDrawingCanvasVisible = !isDrawingCanvasVisible
@@ -851,21 +851,37 @@ fun MapScreen(
                 }
             }
         }
-        Box(
+        Card(
             modifier = Modifier
                 .padding(8.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    color = Color.Black.copy(alpha = 0.5f), shape = RoundedCornerShape(4.dp)
-                ), contentAlignment = Alignment.Center
+                .align(Alignment.TopCenter),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+            ),
         ) {
-            Text(
-                text = "%.5f, %.5f, %.2f".format(
-                    cameraPositionDebug.target!!.latitude,
-                    cameraPositionDebug.target!!.longitude,
-                    cameraPositionDebug.zoom!!
-                ), color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(4.dp)
-            )
+            Column(
+                modifier = Modifier.padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "%.5f, %.5f, %.2f".format(
+                        cameraPositionDebug.target!!.latitude,
+                        cameraPositionDebug.target!!.longitude,
+                        cameraPositionDebug.zoom!!
+                    ),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                )
+                if (activityState.value == MapActivityState.DRAW) {
+                    Text(
+                        text = currentCanvasName ?: "New / unsaved canvas",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
         }
 
         if (showLayersSheet) {
