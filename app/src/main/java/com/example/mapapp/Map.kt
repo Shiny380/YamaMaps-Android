@@ -119,6 +119,7 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.engine.LocationEngineCallback
+import org.maplibre.android.location.engine.LocationEngineRequest
 import org.maplibre.android.location.engine.LocationEngineResult
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
@@ -547,6 +548,38 @@ fun MapScreen(
         Log.i("MapScreen", "Location permission allowed")
     }, onFailed = { Log.w("MapScreen", "Location permission denied") })
 
+    val locationUpdateCallback = remember {
+        object : LocationEngineCallback<LocationEngineResult?> {
+            override fun onSuccess(result: LocationEngineResult?) {
+                result?.lastLocation?.let { latestLocation ->
+                    userLocation.value = latestLocation
+                }
+            }
+
+            override fun onFailure(exception: Exception) {
+                Log.w("MapScreen", "Location update error: ${exception.message}")
+            }
+        }
+    }
+
+    DisposableEffect(locationEnabled) {
+        if (!locationEnabled || !checkLocationPermissions(thisContext)) {
+            onDispose { }
+        } else {
+            val updateRequest = LocationEngineRequest.Builder(
+                locationRequestProperties.value.interval
+            ).setPriority(LocationEngineRequest.PRIORITY_HIGH_ACCURACY).build()
+            locationEngine.requestLocationUpdates(
+                updateRequest,
+                locationUpdateCallback,
+                thisContext.mainLooper
+            )
+            onDispose {
+                locationEngine.removeLocationUpdates(locationUpdateCallback)
+            }
+        }
+    }
+
     val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
     val canvasRepository = remember(thisContext) {
         CanvasRepository(thisContext.applicationContext)
@@ -901,6 +934,13 @@ fun MapScreen(
                         cameraPositionDebug.target!!.longitude,
                         cameraPositionDebug.zoom!!
                     ),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                )
+                val userBearing = userLocation.value.takeIf { it.hasBearing() }?.bearing?.toDouble()
+                val displayedBearing = userBearing ?: cameraPositionDebug.bearing ?: 0.0
+                Text(
+                    text = "${bearingToCardinal(displayedBearing)} | %.1f°".format(displayedBearing),
                     color = Color.White,
                     fontSize = 12.sp,
                 )
@@ -1750,6 +1790,18 @@ fun setNextCameraMode(
             cameraPosition.value = newCam
         }
     }
+}
+
+private fun bearingToCardinal(bearing: Double): String {
+    val normalizedBearing = ((bearing % 360.0) + 360.0) % 360.0
+    val cardinalDirections = listOf(
+        "N", "NNE", "NE", "ENE",
+        "E", "ESE", "SE", "SSE",
+        "S", "SSW", "SW", "WSW",
+        "W", "WNW", "NW", "NNW"
+    )
+    val index = ((normalizedBearing + 11.25) / 22.5).toInt() % cardinalDirections.size
+    return cardinalDirections[index]
 }
 
 fun applyLayerSettings(
