@@ -1,8 +1,13 @@
 package com.example.mapapp
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.location.Location
 import android.os.Parcelable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -119,7 +124,6 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.engine.LocationEngineCallback
-import org.maplibre.android.location.engine.LocationEngineRequest
 import org.maplibre.android.location.engine.LocationEngineResult
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
@@ -461,6 +465,7 @@ fun MapScreen(
         enablePulse = true,
         pulseColor = Color.Yellow.value.toInt(),
     )
+    val compassBearing by rememberCompassBearing()
 
     var locationEnabled by rememberSaveable { mutableStateOf(false) }
     val defaultCameraPosition = CameraPosition(
@@ -547,38 +552,6 @@ fun MapScreen(
 
         Log.i("MapScreen", "Location permission allowed")
     }, onFailed = { Log.w("MapScreen", "Location permission denied") })
-
-    val locationUpdateCallback = remember {
-        object : LocationEngineCallback<LocationEngineResult?> {
-            override fun onSuccess(result: LocationEngineResult?) {
-                result?.lastLocation?.let { latestLocation ->
-                    userLocation.value = latestLocation
-                }
-            }
-
-            override fun onFailure(exception: Exception) {
-                Log.w("MapScreen", "Location update error: ${exception.message}")
-            }
-        }
-    }
-
-    DisposableEffect(locationEnabled) {
-        if (!locationEnabled || !checkLocationPermissions(thisContext)) {
-            onDispose { }
-        } else {
-            val updateRequest = LocationEngineRequest.Builder(
-                locationRequestProperties.value.interval
-            ).setPriority(LocationEngineRequest.PRIORITY_HIGH_ACCURACY).build()
-            locationEngine.requestLocationUpdates(
-                updateRequest,
-                locationUpdateCallback,
-                thisContext.mainLooper
-            )
-            onDispose {
-                locationEngine.removeLocationUpdates(locationUpdateCallback)
-            }
-        }
-    }
 
     val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
     val canvasRepository = remember(thisContext) {
@@ -937,10 +910,8 @@ fun MapScreen(
                     color = Color.White,
                     fontSize = 12.sp,
                 )
-                val userBearing = userLocation.value.takeIf { it.hasBearing() }?.bearing?.toDouble()
-                val displayedBearing = userBearing ?: cameraPositionDebug.bearing ?: 0.0
                 Text(
-                    text = "${bearingToCardinal(displayedBearing)} | %.1f°".format(displayedBearing),
+                    text = "${bearingToCardinal(compassBearing)} | %.1f°".format(compassBearing),
                     color = Color.White,
                     fontSize = 12.sp,
                 )
@@ -1802,6 +1773,47 @@ private fun bearingToCardinal(bearing: Double): String {
     )
     val index = ((normalizedBearing + 11.25) / 22.5).toInt() % cardinalDirections.size
     return cardinalDirections[index]
+}
+
+@Composable
+private fun rememberCompassBearing(): MutableState<Double> {
+    val context = LocalContext.current
+    val compassBearing = remember { mutableStateOf(0.0) }
+
+    DisposableEffect(context) {
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val rotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        if (sensorManager == null || rotationSensor == null) {
+            onDispose { }
+        } else {
+            val rotationMatrix = FloatArray(9)
+            val orientationAngles = FloatArray(3)
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent?) {
+                    val values = event?.values ?: return
+                    SensorManager.getRotationMatrixFromVector(rotationMatrix, values)
+                    SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                    val azimuthDeg = Math.toDegrees(orientationAngles[0].toDouble())
+                    val normalized = (azimuthDeg + 360.0) % 360.0
+                    compassBearing.value = normalized
+                }
+
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+
+            sensorManager.registerListener(
+                listener,
+                rotationSensor,
+                SensorManager.SENSOR_DELAY_UI
+            )
+
+            onDispose {
+                sensorManager.unregisterListener(listener)
+            }
+        }
+    }
+
+    return compassBearing
 }
 
 fun applyLayerSettings(
