@@ -93,6 +93,8 @@ import com.example.mapapp.draw.DrawingGestureOverlay
 import com.example.mapapp.draw.DrawingPalette
 import com.example.mapapp.draw.SavedCanvas
 import com.example.mapapp.draw.resolveCanvasIdForSave
+import com.example.mapapp.ui.theme.ActiveColorPreset
+import com.example.mapapp.ui.theme.AppDarkGray
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import com.example.mapapp.utils.MapLibreFusedLocationProviderImplCustom
 import com.example.mapapp.utils.calculateTileCount
@@ -152,15 +154,24 @@ enum class ActionDockPosition {
 
 data class MapUiPreferences(
     val actionDockPosition: ActionDockPosition = ActionDockPosition.BOTTOM_RIGHT,
+    val activeColorPreset: ActiveColorPreset = ActiveColorPreset.SKY_BLUE,
 )
 
 val MapUiPreferencesSaver = listSaver<MapUiPreferences, String>(
-    save = { preferences -> listOf(preferences.actionDockPosition.name) },
+    save = { preferences ->
+        listOf(
+            preferences.actionDockPosition.name,
+            preferences.activeColorPreset.name,
+        )
+    },
     restore = { values ->
         MapUiPreferences(
             actionDockPosition = values.firstOrNull()?.let { value ->
                 ActionDockPosition.entries.firstOrNull { it.name == value }
-            } ?: ActionDockPosition.BOTTOM_RIGHT
+            } ?: ActionDockPosition.BOTTOM_RIGHT,
+            activeColorPreset = values.getOrNull(1)?.let { value ->
+                ActiveColorPreset.entries.firstOrNull { it.name == value }
+            } ?: ActiveColorPreset.SKY_BLUE,
         )
     },
 )
@@ -203,7 +214,10 @@ const val DEFAULT_MAP_STYLE = "asset://defaultstyle.json"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(user: User?, onSignOut: () -> Unit) {
-    MaplibreComposeTheme {
+    var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
+        mutableStateOf(MapUiPreferences())
+    }
+    MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
         var baseMapStyles by remember {
             mutableStateOf<List<MapStyle>?>(emptyList())
         }
@@ -211,9 +225,6 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         val offlineManager = remember { mutableStateOf<OfflineRegionManager?>(null) }
         val navController = rememberNavController()
         val startDestination = Destination.REGION_NAVIGATOR
-        var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
-            mutableStateOf(MapUiPreferences())
-        }
         var onlineRegion by remember { mutableStateOf<NavRegion?>(null) }
         var offlineRegion by remember { mutableStateOf<OfflineRegion?>(null) }
         val httpClient = remember {
@@ -309,7 +320,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(contentPadding)
-                        .background(Color.DarkGray)
+                        .background(AppDarkGray)
                         .clickable(
                             interactionSource = null, indication = null, onClick = {})
                 )
@@ -389,6 +400,11 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         onActionDockPositionChange = { newPosition ->
                             mapUiPreferences =
                                 mapUiPreferences.copy(actionDockPosition = newPosition)
+                        },
+                        activeColorPreset = mapUiPreferences.activeColorPreset,
+                        onActiveColorPresetChange = { newColorPreset ->
+                            mapUiPreferences =
+                                mapUiPreferences.copy(activeColorPreset = newColorPreset)
                         },
                         onSignOut = onSignOut,
                         modifier = Modifier.padding(contentPadding)
@@ -887,7 +903,7 @@ fun MapScreen(
                 .align(Alignment.TopCenter),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.92f),
             ),
         ) {
             Column(
@@ -1324,9 +1340,8 @@ fun MapActionDock(
 
         FloatingActionButton(
             onClick = { expanded = !expanded },
-            containerColor =
-                if (!expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = MaterialTheme.colorScheme.secondary,
+            contentColor = Color.White,
         ) {
             Icon(
                 imageVector = if (expanded) Icons.Default.Close else Icons.Default.Menu,
@@ -1347,8 +1362,8 @@ private fun DockActionButton(
     FloatingActionButton(
         onClick = { if (enabled) onClick() },
         modifier = Modifier.size(width = 180.dp, height = 44.dp),
-        containerColor = if (enabled) Color.DarkGray else Color.Gray,
-        contentColor = Color.White,
+        containerColor = MaterialTheme.colorScheme.secondary,
+        contentColor = if (enabled) Color.White else Color.LightGray,
     ) {
         Row(
             modifier = Modifier
@@ -1384,8 +1399,8 @@ fun DrawingCanvasVisibilityButton(
     SmallFloatingActionButton(
         onClick = onClick,
         modifier = modifier,
-        containerColor = if (isVisible) MaterialTheme.colorScheme.secondary else Color.Gray,
-        contentColor = Color.White,
+        containerColor = MaterialTheme.colorScheme.secondary,
+        contentColor = if (isVisible) Color.White else Color.LightGray,
     ) {
         Icon(
             imageVector = if (isVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
@@ -1399,8 +1414,6 @@ fun DrawingCanvasVisibilityButton(
 fun UserLocationButton(
     cameraModeCustom: CameraModeCustom, onClick: () -> Unit, modifier: Modifier = Modifier
 ) {
-    val containerColor =
-        if (cameraModeCustom == CameraModeCustom.NONE) Color.Gray else MaterialTheme.colorScheme.primary
     val image =
         if (cameraModeCustom == CameraModeCustom.TRACKING_COMPASS) painterResource(id = R.drawable.iconlocationlocked) else painterResource(
             id = R.drawable.iconlocation
@@ -1408,8 +1421,13 @@ fun UserLocationButton(
     SmallFloatingActionButton(
         onClick = onClick,
         modifier = modifier,
-        containerColor = containerColor,
-        contentColor = Color.White,
+        containerColor =
+            if (cameraModeCustom == CameraModeCustom.NONE) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+        contentColor = if (cameraModeCustom == CameraModeCustom.NONE) Color.LightGray else Color.White,
     ) {
         Icon(
             painter = image,

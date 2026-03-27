@@ -36,18 +36,30 @@ private val LightColorScheme =
 fun MaplibreComposeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
+    activeColorPreset: ActiveColorPreset = ActiveColorPreset.SKY_BLUE,
     content: @Composable () -> Unit
 ) {
+    val activeColor = activeColorPreset.color
     val colorScheme =
         when {
             dynamicColor -> {
                 val context = LocalContext.current
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                if (darkTheme) {
+                    dynamicDarkColorScheme(context).copy(
+                        primary = activeColor,
+                        secondary = AppDarkGray,
+                    )
+                } else {
+                    dynamicLightColorScheme(context).copy(
+                        primary = activeColor,
+                        secondary = AppDarkGray,
+                    )
+                }
             }
 
-            darkTheme -> DarkColorScheme
-            else -> LightColorScheme
+            darkTheme -> DarkColorScheme.copy(primary = activeColor, secondary = AppDarkGray)
+            else -> LightColorScheme.copy(primary = activeColor, secondary = AppDarkGray)
         }
     val view = LocalView.current
     if (!view.isInEditMode) {
