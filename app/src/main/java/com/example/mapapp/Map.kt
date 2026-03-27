@@ -405,7 +405,18 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                                 mapUiPreferences.copy(actionDockPosition = newPosition)
                             mapUiPreferences = updatedPreferences
                             coroutineScope.launch {
-                                MapUiPreferencesStore.persistPreferences(context, updatedPreferences)
+                                try {
+                                    MapUiPreferencesStore.persistPreferences(
+                                        context,
+                                        updatedPreferences,
+                                    )
+                                } catch (exception: Exception) {
+                                    Log.e(
+                                        "MapScreen",
+                                        "Failed to persist action dock preference",
+                                        exception,
+                                    )
+                                }
                             }
                         },
                         activeColorPreset = mapUiPreferences.activeColorPreset,
@@ -414,7 +425,18 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                                 mapUiPreferences.copy(activeColorPreset = newColorPreset)
                             mapUiPreferences = updatedPreferences
                             coroutineScope.launch {
-                                MapUiPreferencesStore.persistPreferences(context, updatedPreferences)
+                                try {
+                                    MapUiPreferencesStore.persistPreferences(
+                                        context,
+                                        updatedPreferences,
+                                    )
+                                } catch (exception: Exception) {
+                                    Log.e(
+                                        "MapScreen",
+                                        "Failed to persist active color preference",
+                                        exception,
+                                    )
+                                }
                             }
                         },
                         onSignOut = onSignOut,

@@ -4,12 +4,15 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.mapapp.ActionDockPosition
 import com.example.mapapp.MapUiPreferences
 import com.example.mapapp.ui.theme.ActiveColorPreset
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 private const val MAP_UI_PREFERENCES_DATASTORE_NAME = "map_ui_preferences"
@@ -23,12 +26,20 @@ object MapUiPreferencesStore {
     private val activeColorPresetKey = stringPreferencesKey("active_color_preset")
 
     fun preferencesFlow(context: Context): Flow<MapUiPreferences> {
-        return context.mapUiPreferencesDataStore.data.map { preferences ->
-            mapUiPreferencesFrom(
-                actionDockPositionName = preferences[actionDockPositionKey],
-                activeColorPresetName = preferences[activeColorPresetKey],
-            )
-        }
+        return context.mapUiPreferencesDataStore.data
+            .catch { exception ->
+                if (exception is IOException) {
+                    emit(emptyPreferences())
+                } else {
+                    throw exception
+                }
+            }
+            .map { preferences ->
+                mapUiPreferencesFrom(
+                    actionDockPositionName = preferences[actionDockPositionKey],
+                    activeColorPresetName = preferences[activeColorPresetKey],
+                )
+            }
     }
 
     suspend fun persistPreferences(context: Context, mapUiPreferences: MapUiPreferences) {
