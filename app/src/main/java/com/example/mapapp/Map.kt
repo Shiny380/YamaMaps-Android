@@ -100,6 +100,7 @@ import com.example.mapapp.ui.theme.ActiveColorPreset
 import com.example.mapapp.ui.theme.AppDarkGray
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import com.example.mapapp.utils.MapLibreFusedLocationProviderImplCustom
+import com.example.mapapp.utils.MapUiPreferencesStore
 import com.example.mapapp.utils.calculateTileCount
 import com.example.mapapp.utils.checkLocationPermissions
 import com.example.mapapp.utils.createNewPolygon
@@ -111,6 +112,7 @@ import com.example.mapapp.utils.rememberLocationPermissionLauncher
 import com.example.mapapp.utils.rotatePolygon
 import com.example.mapapp.utils.verticesToBounds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
@@ -217,9 +219,18 @@ const val DEFAULT_MAP_STYLE = "asset://defaultstyle.json"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(user: User?, onSignOut: () -> Unit) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
         mutableStateOf(MapUiPreferences())
     }
+
+    LaunchedEffect(context) {
+        MapUiPreferencesStore.preferencesFlow(context).collect { persistedPreferences ->
+            mapUiPreferences = persistedPreferences
+        }
+    }
+
     MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
         var baseMapStyles by remember {
             mutableStateOf<List<MapStyle>?>(emptyList())
@@ -391,13 +402,43 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                     SettingsScreen(
                         actionDockPosition = mapUiPreferences.actionDockPosition,
                         onActionDockPositionChange = { newPosition ->
-                            mapUiPreferences =
+                            val updatedPreferences =
                                 mapUiPreferences.copy(actionDockPosition = newPosition)
+                            mapUiPreferences = updatedPreferences
+                            coroutineScope.launch {
+                                try {
+                                    MapUiPreferencesStore.persistPreferences(
+                                        context,
+                                        updatedPreferences,
+                                    )
+                                } catch (exception: Exception) {
+                                    Log.e(
+                                        "MapScreen",
+                                        "Failed to persist action dock preference",
+                                        exception,
+                                    )
+                                }
+                            }
                         },
                         activeColorPreset = mapUiPreferences.activeColorPreset,
                         onActiveColorPresetChange = { newColorPreset ->
-                            mapUiPreferences =
+                            val updatedPreferences =
                                 mapUiPreferences.copy(activeColorPreset = newColorPreset)
+                            mapUiPreferences = updatedPreferences
+                            coroutineScope.launch {
+                                try {
+                                    MapUiPreferencesStore.persistPreferences(
+                                        context,
+                                        updatedPreferences,
+                                    )
+                                } catch (exception: Exception) {
+                                    Log.e(
+                                        "MapScreen",
+                                        "Failed to persist active color preference",
+                                        exception,
+                                    )
+                                }
+                            }
                         },
                         onSignOut = onSignOut,
                         modifier = Modifier.padding(contentPadding)
