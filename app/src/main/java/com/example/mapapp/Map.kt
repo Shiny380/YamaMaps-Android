@@ -292,7 +292,8 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
 
         Scaffold { contentPadding ->
             MapScreen(
-                offlineManager, onlineRegion, offlineRegion, baseMapStyles, {
+                offlineManager, onlineRegion, offlineRegion, baseMapStyles,
+                {
                     onlineRegion = null
                     offlineRegion = null
                 },
@@ -809,7 +810,9 @@ fun MapScreen(
                     canDraw = activeRegionId != null,
                     onCanvasPickerClick = { openCanvasPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
-                    onDownloadRegionClick = { activityState.value = MapActivityState.CREATE_REGION },
+                    onDownloadRegionClick = {
+                        activityState.value = MapActivityState.CREATE_REGION
+                    },
                 )
 
                 MapActivityState.CREATE_REGION -> RegionSelectionFAB(
@@ -1233,7 +1236,7 @@ fun MapActionDock(
     }
 
     Column(
-        horizontalAlignment = Alignment.Start,
+        horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (expanded) {
@@ -1253,18 +1256,18 @@ fun MapActionDock(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     DockActionButton(
-                        icon = Destination.REGION_NAVIGATOR.icon,
-                        label = "Regions list",
-                        onClick = { onNavigate(Destination.REGION_NAVIGATOR.route) },
-                    )
-                    DockActionButton(
                         icon = Destination.MAP.icon,
                         label = "Map",
                         onClick = { onNavigate(Destination.MAP.route) },
                     )
                     DockActionButton(
+                        icon = Destination.REGION_NAVIGATOR.icon,
+                        label = "Regions",
+                        onClick = { onNavigate(Destination.REGION_NAVIGATOR.route) },
+                    )
+                    DockActionButton(
                         icon = Destination.OFFLINE_REGIONS.icon,
-                        label = "Saved regions",
+                        label = "Offline regions",
                         onClick = { onNavigate(Destination.OFFLINE_REGIONS.route) },
                     )
                     DockActionButton(
@@ -1280,7 +1283,7 @@ fun MapActionDock(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     DockActionButton(
-                        icon = R.drawable.iconsavefolder,
+                        icon = R.drawable.iconcanvasfolder,
                         label = "Canvases",
                         enabled = canDraw,
                         onClick = {
@@ -1290,7 +1293,7 @@ fun MapActionDock(
                     )
                     DockActionButton(
                         iconVector = Icons.Default.Edit,
-                        label = "Draw mode",
+                        label = "Draw",
                         enabled = canDraw,
                         onClick = {
                             if (canDraw) {
