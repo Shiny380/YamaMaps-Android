@@ -1,8 +1,13 @@
 package com.example.mapapp
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.location.Location
 import android.os.Parcelable
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -575,6 +580,7 @@ fun MapScreen(
         enablePulse = true,
         pulseColor = Color.Yellow.value.toInt(),
     )
+    val compassBearing by rememberCompassBearing()
 
     var locationEnabled by rememberSaveable { mutableStateOf(false) }
     val defaultCameraPosition = CameraPosition(
@@ -1016,6 +1022,11 @@ fun MapScreen(
                         cameraPositionDebug.target!!.longitude,
                         cameraPositionDebug.zoom!!
                     ),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    text = "${bearingToCardinal(compassBearing)} | %.1f°".format(compassBearing),
                     color = Color.White,
                     fontSize = 12.sp,
                 )
@@ -1860,6 +1871,59 @@ fun setNextCameraMode(
             cameraPosition.value = newCam
         }
     }
+}
+
+private fun bearingToCardinal(bearing: Double): String {
+    val normalizedBearing = ((bearing % 360.0) + 360.0) % 360.0
+    val cardinalDirections = listOf(
+        "N", "NNE", "NE", "ENE",
+        "E", "ESE", "SE", "SSE",
+        "S", "SSW", "SW", "WSW",
+        "W", "WNW", "NW", "NNW"
+    )
+    val index = ((normalizedBearing + 11.25) / 22.5).toInt() % cardinalDirections.size
+    return cardinalDirections[index]
+}
+
+@Composable
+private fun rememberCompassBearing(): MutableState<Double> {
+    val context = LocalContext.current
+    val compassBearing = remember { mutableStateOf(0.0) }
+
+    DisposableEffect(context) {
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val rotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        if (sensorManager == null || rotationSensor == null) {
+            onDispose { }
+        } else {
+            val rotationMatrix = FloatArray(9)
+            val orientationAngles = FloatArray(3)
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent?) {
+                    val values = event?.values ?: return
+                    SensorManager.getRotationMatrixFromVector(rotationMatrix, values)
+                    SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                    val azimuthDeg = Math.toDegrees(orientationAngles[0].toDouble())
+                    val normalized = (azimuthDeg + 360.0) % 360.0
+                    compassBearing.value = normalized
+                }
+
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+
+            sensorManager.registerListener(
+                listener,
+                rotationSensor,
+                SensorManager.SENSOR_DELAY_UI
+            )
+
+            onDispose {
+                sensorManager.unregisterListener(listener)
+            }
+        }
+    }
+
+    return compassBearing
 }
 
 fun applyLayerSettings(

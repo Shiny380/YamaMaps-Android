@@ -23,6 +23,7 @@ import com.google.android.gms.location.LocationSettingsResponse
 import com.google.android.gms.location.Priority
 import com.google.android.gms.location.SettingsClient
 import com.google.android.gms.tasks.Task
+import java.util.concurrent.ConcurrentHashMap
 import org.maplibre.android.location.engine.LocationEngine
 import org.maplibre.android.location.engine.LocationEngineCallback
 import org.maplibre.android.location.engine.LocationEngineRequest
@@ -36,6 +37,8 @@ class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEn
 
     var fusedLocationClient: FusedLocationProviderClient =
         LocationServices.getFusedLocationProviderClient(context)
+    private val callbackRegistry =
+        ConcurrentHashMap<LocationEngineCallback<LocationEngineResult?>, LocationCallback>()
 
     @RequiresPermission(anyOf = [permission.ACCESS_COARSE_LOCATION, permission.ACCESS_FINE_LOCATION])
     @Throws(SecurityException::class)
@@ -63,14 +66,18 @@ class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEn
         val builder = LocationSettingsRequest.Builder().addLocationRequest(locationRequest)
         val client: SettingsClient = LocationServices.getSettingsClient(context)
         val task: Task<LocationSettingsResponse> = client.checkLocationSettings(builder.build())
-        task.addOnSuccessListener { locationSettingsResponse ->
+        task.addOnSuccessListener { _ ->
+            val locationCallback = object : LocationCallback() {
+                override fun onLocationResult(locationResult: LocationResult) {
+                    val engResult = LocationEngineResult.create(locationResult.lastLocation)
+                    callback.onSuccess(engResult)
+                }
+            }
+            callbackRegistry[callback] = locationCallback
             fusedLocationClient.requestLocationUpdates(
-                locationRequest, object : LocationCallback() {
-                    override fun onLocationResult(locationResult: LocationResult) {
-                        val engResult = LocationEngineResult.create(locationResult.lastLocation)
-                        callback.onSuccess(engResult)
-                    }
-                }, Looper.getMainLooper()
+                locationRequest,
+                locationCallback,
+                looper ?: Looper.getMainLooper()
             )
 
         }
@@ -97,7 +104,11 @@ class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEn
         Log.d("LOCATION", "UNIMPLEMENTED API!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!")
     }
 
-    override fun removeLocationUpdates(callback: LocationEngineCallback<LocationEngineResult?>) {}
+    override fun removeLocationUpdates(callback: LocationEngineCallback<LocationEngineResult?>) {
+        callbackRegistry.remove(callback)?.let { locationCallback ->
+            fusedLocationClient.removeLocationUpdates(locationCallback)
+        }
+    }
 
     override fun removeLocationUpdates(pendingIntent: PendingIntent?) {}
 }
