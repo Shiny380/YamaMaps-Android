@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -445,8 +446,6 @@ fun MapScreen(
     val mapLibreMap = remember { mutableStateOf<MapLibreMap?>(null) }
     val actionDockAlignment =
         if (mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT) Alignment.BottomStart else Alignment.BottomEnd
-    val utilityControlsAlignment =
-        if (mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT) Alignment.BottomEnd else Alignment.BottomStart
     val userLocation = rememberSaveable { mutableStateOf(Location(null)) }
     val locationEngine = remember { MapLibreFusedLocationProviderImplCustom(thisContext) }
     val locationRequestProperties = rememberSaveable {
@@ -820,6 +819,31 @@ fun MapScreen(
                     onDownloadRegionClick = {
                         activityState.value = MapActivityState.CREATE_REGION
                     },
+                    utilityButtons = {
+                        DrawingCanvasVisibilityButton(
+                            isVisible = isDrawingCanvasVisible,
+                            onClick = { isDrawingCanvasVisible = !isDrawingCanvasVisible },
+                        )
+                        LayerSelectButton(
+                            onClick = { showLayersSheet = true }
+                        )
+                        UserLocationButton(
+                            cameraModeCustom = cameraModeCustom.value,
+                            onClick = {
+                                if (!locationEnabled || !checkLocationPermissions(thisContext)) {
+                                    permissionLauncher.launch(locationPermissions)
+                                    return@UserLocationButton
+                                }
+
+                                setNextCameraMode(
+                                    cameraModeCustom,
+                                    cameraMode,
+                                    cameraPosition,
+                                    userLocation.value,
+                                )
+                            }
+                        )
+                    },
                 )
 
                 MapActivityState.CREATE_REGION -> RegionSelectionFAB(
@@ -855,35 +879,6 @@ fun MapScreen(
                         activityState.value = MapActivityState.DEFAULT
                     },
                 )
-            }
-        }
-        if (activityState.value != MapActivityState.DRAW) {
-            Box(
-                modifier = Modifier
-                    .align(utilityControlsAlignment)
-                    .padding(16.dp)
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    DrawingCanvasVisibilityButton(
-                        isVisible = isDrawingCanvasVisible,
-                        onClick = { isDrawingCanvasVisible = !isDrawingCanvasVisible },
-                    )
-                    LayerSelectButton(
-                        onClick = { showLayersSheet = true })
-                    UserLocationButton(
-                        cameraModeCustom = cameraModeCustom.value, onClick = {
-                            if (!locationEnabled || !checkLocationPermissions(thisContext)) {
-                                permissionLauncher.launch(locationPermissions)
-                                return@UserLocationButton
-                            }
-
-                            setNextCameraMode(
-                                cameraModeCustom, cameraMode, cameraPosition, userLocation.value
-                            )
-                        })
-                }
             }
         }
         Card(
@@ -1235,6 +1230,7 @@ fun MapActionDock(
     onCanvasPickerClick: () -> Unit,
     onDrawClick: () -> Unit,
     onDownloadRegionClick: () -> Unit,
+    utilityButtons: @Composable ColumnScope.() -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -1320,6 +1316,10 @@ fun MapActionDock(
                     )
                 }
             }
+        }
+
+        if (!expanded) {
+            utilityButtons()
         }
 
         FloatingActionButton(
