@@ -2,6 +2,7 @@ package com.example.mapapp
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import com.example.mapapp.ui.theme.ActiveColorPreset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,8 @@ import androidx.compose.ui.unit.dp
 fun SettingsScreen(
     actionDockPosition: ActionDockPosition,
     onActionDockPositionChange: (ActionDockPosition) -> Unit,
+    activeColorPreset: ActiveColorPreset,
+    onActiveColorPresetChange: (ActiveColorPreset) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -61,6 +65,24 @@ fun SettingsScreen(
                                         onActionDockPositionChange(ActionDockPosition.BOTTOM_RIGHT)
                                     },
                                 )
+                            }
+                        },
+                    )
+                }
+                item { Divider() }
+                item {
+                    ListItem(
+                        headlineContent = { Text("Active button colour") },
+                        supportingContent = {
+                            Column {
+                                Text("Also used as the app primary colour")
+                                ActiveColorPreset.entries.forEach { preset ->
+                                    FabPositionOption(
+                                        label = preset.label,
+                                        selected = activeColorPreset == preset,
+                                        onClick = { onActiveColorPresetChange(preset) },
+                                    )
+                                }
                             }
                         },
                     )
