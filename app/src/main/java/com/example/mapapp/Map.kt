@@ -210,7 +210,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         val offlineManager = remember { mutableStateOf<OfflineRegionManager?>(null) }
         val navController = rememberNavController()
         val startDestination = Destination.REGION_NAVIGATOR
-        val mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
+        var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
             mutableStateOf(MapUiPreferences())
         }
         var onlineRegion by remember { mutableStateOf<NavRegion?>(null) }
@@ -384,7 +384,13 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         navController.navigate(Destination.MAP.route)
                     }
                     SettingsScreen(
-                        onSignOut = onSignOut, modifier = Modifier.padding(contentPadding)
+                        actionDockPosition = mapUiPreferences.actionDockPosition,
+                        onActionDockPositionChange = { newPosition ->
+                            mapUiPreferences =
+                                mapUiPreferences.copy(actionDockPosition = newPosition)
+                        },
+                        onSignOut = onSignOut,
+                        modifier = Modifier.padding(contentPadding)
                     )
                 }
             }
@@ -807,6 +813,7 @@ fun MapScreen(
             when (activityState.value) {
                 MapActivityState.DEFAULT -> MapActionDock(
                     navController = navController,
+                    dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
                     canDraw = activeRegionId != null,
                     onCanvasPickerClick = { openCanvasPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
@@ -1223,6 +1230,7 @@ fun LayerSelection(
 @Composable
 fun MapActionDock(
     navController: NavController,
+    dockOnLeft: Boolean,
     canDraw: Boolean,
     onCanvasPickerClick: () -> Unit,
     onDrawClick: () -> Unit,
@@ -1236,7 +1244,7 @@ fun MapActionDock(
     }
 
     Column(
-        horizontalAlignment = Alignment.End,
+        horizontalAlignment = if (dockOnLeft) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (expanded) {
