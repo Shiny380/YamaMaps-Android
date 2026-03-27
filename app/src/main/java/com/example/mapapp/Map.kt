@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +25,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
@@ -36,7 +36,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -147,6 +146,25 @@ enum class CameraModeCustom {
     NONE, TRACKING, TRACKING_COMPASS
 }
 
+enum class ActionDockPosition {
+    BOTTOM_RIGHT, BOTTOM_LEFT
+}
+
+data class MapUiPreferences(
+    val actionDockPosition: ActionDockPosition = ActionDockPosition.BOTTOM_RIGHT,
+)
+
+val MapUiPreferencesSaver = listSaver<MapUiPreferences, String>(
+    save = { preferences -> listOf(preferences.actionDockPosition.name) },
+    restore = { values ->
+        MapUiPreferences(
+            actionDockPosition = values.firstOrNull()?.let { value ->
+                ActionDockPosition.entries.firstOrNull { it.name == value }
+            } ?: ActionDockPosition.BOTTOM_RIGHT
+        )
+    },
+)
+
 @Parcelize
 data class MapStyle(
     val id: String, val label: String
@@ -193,6 +211,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         val offlineManager = remember { mutableStateOf<OfflineRegionManager?>(null) }
         val navController = rememberNavController()
         val startDestination = Destination.REGION_NAVIGATOR
+        var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
+            mutableStateOf(MapUiPreferences())
+        }
         var onlineRegion by remember { mutableStateOf<NavRegion?>(null) }
         var offlineRegion by remember { mutableStateOf<OfflineRegion?>(null) }
         val httpClient = remember {
@@ -270,17 +291,18 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         val currentBackStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = currentBackStackEntry?.destination?.route
 
-        Scaffold(
-            floatingActionButton = {
-                ExpandableNavFAB(navController = navController)
-            },
-            floatingActionButtonPosition = FabPosition.End,
-        ) { contentPadding ->
+        Scaffold { contentPadding ->
             MapScreen(
-                offlineManager, onlineRegion, offlineRegion, baseMapStyles, {
+                offlineManager, onlineRegion, offlineRegion, baseMapStyles,
+                {
                     onlineRegion = null
                     offlineRegion = null
-                }, onSignOut, httpClient, navController, Modifier.padding(contentPadding)
+                },
+                onSignOut,
+                httpClient,
+                navController,
+                mapUiPreferences = mapUiPreferences,
+                modifier = Modifier.padding(contentPadding),
             )
             if (currentRoute != Destination.MAP.route) {
                 Box(
@@ -363,7 +385,13 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         navController.navigate(Destination.MAP.route)
                     }
                     SettingsScreen(
-                        onSignOut = onSignOut, modifier = Modifier.padding(contentPadding)
+                        actionDockPosition = mapUiPreferences.actionDockPosition,
+                        onActionDockPositionChange = { newPosition ->
+                            mapUiPreferences =
+                                mapUiPreferences.copy(actionDockPosition = newPosition)
+                        },
+                        onSignOut = onSignOut,
+                        modifier = Modifier.padding(contentPadding)
                     )
                 }
             }
@@ -383,6 +411,7 @@ fun MapScreen(
     onSignOut: () -> Unit,
     httpClient: OkHttpClient,
     navController: NavController,
+    mapUiPreferences: MapUiPreferences = MapUiPreferences(),
     modifier: Modifier = Modifier
 ) {
     val thisContext = LocalContext.current
@@ -415,6 +444,8 @@ fun MapScreen(
 
     val mapView: MapView = rememberMapViewWithLifecycle()
     val mapLibreMap = remember { mutableStateOf<MapLibreMap?>(null) }
+    val actionDockAlignment =
+        if (mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT) Alignment.BottomStart else Alignment.BottomEnd
     val userLocation = rememberSaveable { mutableStateOf(Location(null)) }
     val locationEngine = remember { MapLibreFusedLocationProviderImplCustom(thisContext) }
     val locationRequestProperties = rememberSaveable {
@@ -775,16 +806,44 @@ fun MapScreen(
         }
         Box(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
+                .align(actionDockAlignment)
                 .padding(16.dp)
-                .padding(end = 64.dp)
         ) {
             when (activityState.value) {
-                MapActivityState.DEFAULT -> ExpandableMainFAB(
-                    activityState = activityState,
+                MapActivityState.DEFAULT -> MapActionDock(
+                    navController = navController,
+                    dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
                     canDraw = activeRegionId != null,
                     onCanvasPickerClick = { openCanvasPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
+                    onDownloadRegionClick = {
+                        activityState.value = MapActivityState.CREATE_REGION
+                    },
+                    utilityButtons = {
+                        DrawingCanvasVisibilityButton(
+                            isVisible = isDrawingCanvasVisible,
+                            onClick = { isDrawingCanvasVisible = !isDrawingCanvasVisible },
+                        )
+                        LayerSelectButton(
+                            onClick = { showLayersSheet = true }
+                        )
+                        UserLocationButton(
+                            cameraModeCustom = cameraModeCustom.value,
+                            onClick = {
+                                if (!locationEnabled || !checkLocationPermissions(thisContext)) {
+                                    permissionLauncher.launch(locationPermissions)
+                                    return@UserLocationButton
+                                }
+
+                                setNextCameraMode(
+                                    cameraModeCustom,
+                                    cameraMode,
+                                    cameraPosition,
+                                    userLocation.value,
+                                )
+                            }
+                        )
+                    },
                 )
 
                 MapActivityState.CREATE_REGION -> RegionSelectionFAB(
@@ -820,35 +879,6 @@ fun MapScreen(
                         activityState.value = MapActivityState.DEFAULT
                     },
                 )
-            }
-        }
-        if (activityState.value != MapActivityState.DRAW) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(16.dp)
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    DrawingCanvasVisibilityButton(
-                        isVisible = isDrawingCanvasVisible,
-                        onClick = { isDrawingCanvasVisible = !isDrawingCanvasVisible },
-                    )
-                    LayerSelectButton(
-                        onClick = { showLayersSheet = true })
-                    UserLocationButton(
-                        cameraModeCustom = cameraModeCustom.value, onClick = {
-                            if (!locationEnabled || !checkLocationPermissions(thisContext)) {
-                                permissionLauncher.launch(locationPermissions)
-                                return@UserLocationButton
-                            }
-
-                            setNextCameraMode(
-                                cameraModeCustom, cameraMode, cameraPosition, userLocation.value
-                            )
-                        })
-                }
             }
         }
         Card(
@@ -1193,138 +1223,154 @@ fun LayerSelection(
 }
 
 @Composable
-fun ExpandableNavFAB(navController: NavController) {
-    val expanded = remember { mutableStateOf(false) }
+fun MapActionDock(
+    navController: NavController,
+    dockOnLeft: Boolean,
+    canDraw: Boolean,
+    onCanvasPickerClick: () -> Unit,
+    onDrawClick: () -> Unit,
+    onDownloadRegionClick: () -> Unit,
+    utilityButtons: @Composable ColumnScope.() -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    fun onNavigate(route: String) {
+        navController.navigate(route)
+        expanded = false
+    }
 
     Column(
-        horizontalAlignment = Alignment.End,
+        horizontalAlignment = if (dockOnLeft) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (expanded.value) {
-            FloatingActionButton(
-                onClick = {
-                    navController.navigate(Destination.REGION_NAVIGATOR.route)
-                    expanded.value = false
-                }, containerColor = Color.DarkGray, modifier = Modifier.size(48.dp)
+        if (expanded) {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                ),
             ) {
-                Icon(
-                    painter = painterResource(id = Destination.REGION_NAVIGATOR.icon),
-                    contentDescription = Destination.REGION_NAVIGATOR.contentDescription,
-                    modifier = Modifier.requiredSize(24.dp)
-                )
-            }
-            FloatingActionButton(
-                onClick = {
-                    navController.navigate(Destination.OFFLINE_REGIONS.route)
-                    expanded.value = false
-                }, containerColor = Color.DarkGray, modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = Destination.OFFLINE_REGIONS.icon),
-                    contentDescription = Destination.OFFLINE_REGIONS.contentDescription,
-                    modifier = Modifier.requiredSize(24.dp)
-                )
-            }
-            FloatingActionButton(
-                onClick = {
-                    navController.navigate(Destination.SETTINGS.route)
-                    expanded.value = false
-                }, containerColor = Color.DarkGray, modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = Destination.SETTINGS.icon),
-                    contentDescription = Destination.SETTINGS.contentDescription,
-                    modifier = Modifier.requiredSize(24.dp)
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "Navigate",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    DockActionButton(
+                        icon = Destination.MAP.icon,
+                        label = "Map",
+                        onClick = { onNavigate(Destination.MAP.route) },
+                    )
+                    DockActionButton(
+                        icon = Destination.REGION_NAVIGATOR.icon,
+                        label = "Regions",
+                        onClick = { onNavigate(Destination.REGION_NAVIGATOR.route) },
+                    )
+                    DockActionButton(
+                        icon = Destination.OFFLINE_REGIONS.icon,
+                        label = "Offline regions",
+                        onClick = { onNavigate(Destination.OFFLINE_REGIONS.route) },
+                    )
+                    DockActionButton(
+                        icon = Destination.SETTINGS.icon,
+                        label = "Settings",
+                        onClick = { onNavigate(Destination.SETTINGS.route) },
+                    )
+
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text(
+                        text = "Map tools",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    DockActionButton(
+                        icon = R.drawable.iconcanvasfolder,
+                        label = "Canvases",
+                        enabled = canDraw,
+                        onClick = {
+                            onCanvasPickerClick()
+                            expanded = false
+                        },
+                    )
+                    DockActionButton(
+                        iconVector = Icons.Default.Edit,
+                        label = "Draw",
+                        enabled = canDraw,
+                        onClick = {
+                            if (canDraw) {
+                                onDrawClick()
+                            }
+                            expanded = false
+                        },
+                    )
+                    DockActionButton(
+                        icon = R.drawable.icondownload,
+                        label = "Download region",
+                        onClick = {
+                            onDownloadRegionClick()
+                            expanded = false
+                        },
+                    )
+                }
             }
         }
 
-        // Main FAB
+        if (!expanded) {
+            utilityButtons()
+        }
+
         FloatingActionButton(
-            onClick = { expanded.value = !expanded.value },
-            containerColor = if (!expanded.value) Color.Gray else MaterialTheme.colorScheme.primary,
-            contentColor = Color.Black,
+            onClick = { expanded = !expanded },
+            containerColor =
+                if (!expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
         ) {
             Icon(
-                imageVector = if (expanded.value) Icons.Default.Close else Icons.Default.Menu,
-                contentDescription = "Navigation FAB"
+                imageVector = if (expanded) Icons.Default.Close else Icons.Default.Menu,
+                contentDescription = if (expanded) "Close action dock" else "Open action dock",
             )
         }
     }
 }
 
 @Composable
-fun ExpandableMainFAB(
-    activityState: MutableState<MapActivityState>,
-    canDraw: Boolean,
-    onCanvasPickerClick: () -> Unit,
-    onDrawClick: () -> Unit,
+private fun DockActionButton(
+    label: String,
+    icon: Int? = null,
+    iconVector: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
 ) {
-    val expanded = remember { mutableStateOf(false) }
-
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    FloatingActionButton(
+        onClick = { if (enabled) onClick() },
+        modifier = Modifier.size(width = 180.dp, height = 44.dp),
+        containerColor = if (enabled) Color.DarkGray else Color.Gray,
+        contentColor = Color.White,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (expanded.value) {
-                FloatingActionButton(
-                    onClick = {
-                        onCanvasPickerClick()
-                        expanded.value = false
-                    },
-                    containerColor = if (canDraw) Color.DarkGray else Color.Gray,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.iconsavefolder),
-                        contentDescription = "Open saved canvases",
-                        modifier = Modifier.requiredSize(24.dp)
-                    )
-                }
-                FloatingActionButton(
-                    onClick = {
-                        if (canDraw) {
-                            onDrawClick()
-                        }
-                        expanded.value = false
-                    },
-                    containerColor = if (canDraw) Color.DarkGray else Color.Gray,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Draw on map",
-                        modifier = Modifier.requiredSize(24.dp)
-                    )
-                }
-                FloatingActionButton(
-                    onClick = {
-                        activityState.value = MapActivityState.CREATE_REGION
-                        expanded.value = false
-                    },
-                    containerColor = Color.DarkGray,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.icondownload),
-                        contentDescription = "Create download region",
-                        modifier = Modifier.requiredSize(24.dp)
-                    )
-                }
-            }
-
-            // Main FAB
-            FloatingActionButton(
-                onClick = { expanded.value = !expanded.value },
-                containerColor = if (!expanded.value) Color.Gray else MaterialTheme.colorScheme.primary,
-                contentColor = Color.Black,
-            ) {
+            if (iconVector != null) {
                 Icon(
-                    imageVector = if (expanded.value) Icons.Default.Close else Icons.Default.Add,
-                    contentDescription = "Main FAB"
+                    imageVector = iconVector,
+                    contentDescription = label,
+                    modifier = Modifier.requiredSize(18.dp),
+                )
+            } else if (icon != null) {
+                Icon(
+                    painter = painterResource(id = icon),
+                    contentDescription = label,
+                    modifier = Modifier.requiredSize(18.dp),
                 )
             }
+            Text(text = label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
