@@ -41,6 +41,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
@@ -329,23 +331,6 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                 navController = navController, startDestination = startDestination.route
             ) {
                 composable(Destination.MAP.route) {}
-                composable(Destination.OFFLINE_REGIONS.route) {
-                    BackHandler {
-                        navController.navigate(Destination.MAP.route)
-                    }
-                    SavedRegionsScreen(
-                        offlineManager.value,
-                        modifier = Modifier.padding(contentPadding),
-                        onRegionClicked = { region ->
-                            if (rootNavRegion != null) {
-                                onlineRegion =
-                                    flattenRegions(rootNavRegion!!).find { it.id == region.regionId }
-                            }
-                            offlineRegion = region.layers.first()
-                            navController.navigate(Destination.MAP.route)
-                        },
-                    )
-                }
                 composable(Destination.REGION_NAVIGATOR.route) {
                     BackHandler {
                         navController.navigate(Destination.MAP.route)
@@ -369,14 +354,13 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                     } else {
                         null
                     }
-
-                    RegionNavigationList(
+                    RegionsHomeScreen(
                         modifier = Modifier.padding(contentPadding),
-                        currentRegion = regionHistory?.lastOrNull(),
                         regionHistory = regionHistory,
                         rootNavRegion = rootNavRegion,
+                        offlineManager = offlineManager.value,
                         onRefreshPulled = loadServerData,
-                        onRegionClick = { region ->
+                        onOnlineRegionClicked = { region ->
                             if (region.subRegions.isEmpty()) {
                                 onlineRegion = region
                                 navController.navigate(Destination.MAP.route)
@@ -384,12 +368,20 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                                 regionHistory?.add(region)
                             }
                         },
-                        onOpenInMap = {},
+                        onOfflineRegionClicked = { region ->
+                            if (rootNavRegion != null) {
+                                onlineRegion =
+                                    flattenRegions(rootNavRegion!!).find { it.id == region.regionId }
+                            }
+                            offlineRegion = region.layers.firstOrNull()
+                            navController.navigate(Destination.MAP.route)
+                        },
                         onBackClick = {
                             if ((regionHistory?.size ?: 0) > 1) {
                                 regionHistory?.removeLastOrNull()
                             }
-                        })
+                        },
+                    )
                 }
                 composable(Destination.SETTINGS.route) {
                     BackHandler {
@@ -410,6 +402,66 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         modifier = Modifier.padding(contentPadding)
                     )
                 }
+            }
+        }
+    }
+}
+
+private enum class RegionsHomeTab(val label: String) {
+    REGIONS("Regions"),
+    DOWNLOADED("Downloaded"),
+}
+
+@Composable
+private fun RegionsHomeScreen(
+    modifier: Modifier = Modifier,
+    regionHistory: MutableList<NavRegion>?,
+    rootNavRegion: NavRegion?,
+    offlineManager: OfflineRegionManager?,
+    onRefreshPulled: suspend () -> Unit,
+    onOnlineRegionClicked: (NavRegion) -> Unit,
+    onOfflineRegionClicked: (OfflineRegionLayerGroup) -> Unit,
+    onBackClick: () -> Unit,
+) {
+    var selectedTab by rememberSaveable { mutableStateOf(RegionsHomeTab.REGIONS.name) }
+    val currentTab = RegionsHomeTab.entries.firstOrNull { it.name == selectedTab }
+        ?: RegionsHomeTab.REGIONS
+
+    Scaffold(
+        modifier = modifier,
+        bottomBar = {
+            NavigationBar {
+                RegionsHomeTab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = currentTab == tab,
+                        onClick = { selectedTab = tab.name },
+                        icon = {},
+                        label = { Text(tab.label) },
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        when (currentTab) {
+            RegionsHomeTab.REGIONS -> {
+                RegionNavigationList(
+                    modifier = Modifier.padding(innerPadding),
+                    currentRegion = regionHistory?.lastOrNull(),
+                    regionHistory = regionHistory,
+                    rootNavRegion = rootNavRegion,
+                    onRefreshPulled = onRefreshPulled,
+                    onRegionClick = onOnlineRegionClicked,
+                    onOpenInMap = {},
+                    onBackClick = onBackClick,
+                )
+            }
+
+            RegionsHomeTab.DOWNLOADED -> {
+                SavedRegionsScreen(
+                    offlineManager = offlineManager,
+                    modifier = Modifier.padding(innerPadding),
+                    onRegionClicked = onOfflineRegionClicked,
+                )
             }
         }
     }
@@ -1286,11 +1338,6 @@ fun MapActionDock(
                         onClick = { onNavigate(Destination.REGION_NAVIGATOR.route) },
                     )
                     DockActionButton(
-                        icon = Destination.OFFLINE_REGIONS.icon,
-                        label = "Offline regions",
-                        onClick = { onNavigate(Destination.OFFLINE_REGIONS.route) },
-                    )
-                    DockActionButton(
                         icon = Destination.SETTINGS.icon,
                         label = "Settings",
                         onClick = { onNavigate(Destination.SETTINGS.route) },
@@ -1699,11 +1746,9 @@ enum class Destination(
     val route: String, val label: String, val icon: Int, val contentDescription: String
 ) {
     REGION_NAVIGATOR(
-        "region_nav", "Search", R.drawable.iconsearchlist, "Region Navigator"
+        "region_nav", "Regions", R.drawable.iconsearchlist, "Regions"
     ),
-    MAP("map", "Map", R.drawable.iconmap, "Map"), OFFLINE_REGIONS(
-        "offline_regions", "Saved", R.drawable.iconsavefolder, "Offline Regions"
-    ),
+    MAP("map", "Map", R.drawable.iconmap, "Map"),
     SETTINGS(
         "settings", "Settings", R.drawable.iconsettings, // Placeholder icon
         "Settings"
