@@ -149,6 +149,21 @@ enum class ActionDockPosition {
     BOTTOM_RIGHT, BOTTOM_LEFT
 }
 
+data class MapUiPreferences(
+    val actionDockPosition: ActionDockPosition = ActionDockPosition.BOTTOM_RIGHT,
+)
+
+val MapUiPreferencesSaver = listSaver<MapUiPreferences, String>(
+    save = { preferences -> listOf(preferences.actionDockPosition.name) },
+    restore = { values ->
+        MapUiPreferences(
+            actionDockPosition = values.firstOrNull()?.let { value ->
+                ActionDockPosition.entries.firstOrNull { it.name == value }
+            } ?: ActionDockPosition.BOTTOM_RIGHT
+        )
+    },
+)
+
 @Parcelize
 data class MapStyle(
     val id: String, val label: String
@@ -195,7 +210,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         val offlineManager = remember { mutableStateOf<OfflineRegionManager?>(null) }
         val navController = rememberNavController()
         val startDestination = Destination.REGION_NAVIGATOR
-        val actionDockPosition = ActionDockPosition.BOTTOM_RIGHT
+        val mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
+            mutableStateOf(MapUiPreferences())
+        }
         var onlineRegion by remember { mutableStateOf<NavRegion?>(null) }
         var offlineRegion by remember { mutableStateOf<OfflineRegion?>(null) }
         val httpClient = remember {
@@ -282,7 +299,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                 onSignOut,
                 httpClient,
                 navController,
-                actionDockPosition = actionDockPosition,
+                mapUiPreferences = mapUiPreferences,
                 modifier = Modifier.padding(contentPadding),
             )
             if (currentRoute != Destination.MAP.route) {
@@ -386,7 +403,7 @@ fun MapScreen(
     onSignOut: () -> Unit,
     httpClient: OkHttpClient,
     navController: NavController,
-    actionDockPosition: ActionDockPosition = ActionDockPosition.BOTTOM_RIGHT,
+    mapUiPreferences: MapUiPreferences = MapUiPreferences(),
     modifier: Modifier = Modifier
 ) {
     val thisContext = LocalContext.current
@@ -420,9 +437,9 @@ fun MapScreen(
     val mapView: MapView = rememberMapViewWithLifecycle()
     val mapLibreMap = remember { mutableStateOf<MapLibreMap?>(null) }
     val actionDockAlignment =
-        if (actionDockPosition == ActionDockPosition.BOTTOM_LEFT) Alignment.BottomStart else Alignment.BottomEnd
+        if (mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT) Alignment.BottomStart else Alignment.BottomEnd
     val utilityControlsAlignment =
-        if (actionDockPosition == ActionDockPosition.BOTTOM_LEFT) Alignment.BottomEnd else Alignment.BottomStart
+        if (mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT) Alignment.BottomEnd else Alignment.BottomStart
     val userLocation = rememberSaveable { mutableStateOf(Location(null)) }
     val locationEngine = remember { MapLibreFusedLocationProviderImplCustom(thisContext) }
     val locationRequestProperties = rememberSaveable {
