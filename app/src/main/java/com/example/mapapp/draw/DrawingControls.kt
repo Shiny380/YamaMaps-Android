@@ -1,5 +1,6 @@
 package com.example.mapapp.draw
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Save
@@ -35,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,9 +44,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.example.mapapp.R
 
 @Composable
 fun DrawingPalette(
@@ -196,34 +197,47 @@ fun DrawingPalette(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ToolTextButton("Ln", selectedMode == DrawMode.LINE) {
+                    ToolIconButton(
+                        iconResId = R.drawable.icontoolline,
+                        contentDescription = "Line tool",
+                        selected = selectedMode == DrawMode.LINE,
+                    ) {
                         onModeSelected(DrawMode.LINE)
                         showMoreToolsMenu = false
                     }
-                    ToolTextButton("Pg", selectedMode == DrawMode.POLYGON) {
+                    ToolIconButton(
+                        iconResId = R.drawable.icontoolpolygon,
+                        contentDescription = "Polygon tool",
+                        selected = selectedMode == DrawMode.POLYGON,
+                    ) {
                         onModeSelected(DrawMode.POLYGON)
                         showMoreToolsMenu = false
                     }
-                    ToolTextButton("Rc", selectedMode == DrawMode.RECTANGLE) {
+                    ToolIconButton(
+                        iconResId = R.drawable.icontoolrectangle,
+                        contentDescription = "Rectangle tool",
+                        selected = selectedMode == DrawMode.RECTANGLE,
+                    ) {
                         onModeSelected(DrawMode.RECTANGLE)
                         showMoreToolsMenu = false
                     }
-                    ToolTextButton("El", selectedMode == DrawMode.ELLIPSE) {
+                    ToolIconButton(
+                        iconResId = R.drawable.icontoolellipse,
+                        contentDescription = "Ellipse tool",
+                        selected = selectedMode == DrawMode.ELLIPSE,
+                    ) {
                         onModeSelected(DrawMode.ELLIPSE)
                         showMoreToolsMenu = false
                     }
-                    PaletteIconButton(
+                    ToolIconButton(
+                        iconResId = R.drawable.icontooleraser,
+                        contentDescription = "Eraser tool",
                         onClick = {
                             onModeSelected(DrawMode.ERASER)
                             showMoreToolsMenu = false
                         },
                         selected = selectedMode == DrawMode.ERASER,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FormatColorReset,
-                            contentDescription = "Eraser tool",
-                        )
-                    }
+                    )
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
@@ -288,13 +302,17 @@ fun DrawingPalette(
 }
 
 @Composable
-private fun ToolTextButton(
-    label: String,
+private fun ToolIconButton(
+    @DrawableRes iconResId: Int,
+    contentDescription: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     PaletteIconButton(onClick = onClick, selected = selected) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall)
+        Icon(
+            painter = painterResource(id = iconResId),
+            contentDescription = contentDescription,
+        )
     }
 }
 
