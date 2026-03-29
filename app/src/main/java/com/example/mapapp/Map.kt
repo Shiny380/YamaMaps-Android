@@ -889,7 +889,7 @@ fun MapScreen(
                 DrawingCanvasOverlay(canvasState = drawingCanvasState)
             }
 
-            if (onlineRegion != null && activityState.value == MapActivityState.CREATE_REGION) {
+            if (activityState.value == MapActivityState.CREATE_REGION) {
                 if (downloadRegionSelection.value.isEmpty()) {
                     val zoom = cameraPosition.value.zoom
                     val center = cameraPosition.value.target
@@ -910,9 +910,17 @@ fun MapScreen(
                         //  so need to do some style editing or something here
 
                         val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
-                        offlineManager.value?.createOfflineRegion(
-                            savedDownloadRegion, onlineRegion.id, styleBuilder.uri, thisContext
-                        )
+                        val regionId = activeRegionId ?: onlineRegion?.id
+                        if (regionId != null) {
+                            offlineManager.value?.createOfflineRegion(
+                                savedDownloadRegion, regionId, styleBuilder.uri, thisContext
+                            )
+                        } else {
+                            Log.w(
+                                "MapScreen",
+                                "Cannot create offline region because no active region id is available"
+                            )
+                        }
                     },
                     onDismiss = { activityState.value = MapActivityState.DEFAULT })
             }
