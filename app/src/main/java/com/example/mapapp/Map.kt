@@ -324,10 +324,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         Scaffold { contentPadding ->
             MapScreen(
                 offlineManager, onlineRegion, offlineRegion, baseMapStyles,
-                {
-                    onlineRegion = null
-                    offlineRegion = null
-                },
+                onRegionHandled = {},
                 onSignOut,
                 httpClient,
                 navController,
@@ -889,7 +886,7 @@ fun MapScreen(
                 DrawingCanvasOverlay(canvasState = drawingCanvasState)
             }
 
-            if (activityState.value == MapActivityState.CREATE_REGION) {
+            if (onlineRegion != null && activityState.value == MapActivityState.CREATE_REGION) {
                 if (downloadRegionSelection.value.isEmpty()) {
                     val zoom = cameraPosition.value.zoom
                     val center = cameraPosition.value.target
@@ -910,17 +907,9 @@ fun MapScreen(
                         //  so need to do some style editing or something here
 
                         val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
-                        val regionId = activeRegionId ?: onlineRegion?.id
-                        if (regionId != null) {
-                            offlineManager.value?.createOfflineRegion(
-                                savedDownloadRegion, regionId, styleBuilder.uri, thisContext
-                            )
-                        } else {
-                            Log.w(
-                                "MapScreen",
-                                "Cannot create offline region because no active region id is available"
-                            )
-                        }
+                        offlineManager.value?.createOfflineRegion(
+                            savedDownloadRegion, onlineRegion.id, styleBuilder.uri, thisContext
+                        )
                     },
                     onDismiss = { activityState.value = MapActivityState.DEFAULT })
             }
@@ -946,7 +935,11 @@ fun MapScreen(
                     onCanvasPickerClick = { openCanvasPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
                     onDownloadRegionClick = {
-                        activityState.value = MapActivityState.CREATE_REGION
+                        if (onlineRegion != null) {
+                            activityState.value = MapActivityState.CREATE_REGION
+                        } else {
+                            Log.w("MapScreen", "Download region is only available for online regions")
+                        }
                     },
                     utilityButtons = {
                         DrawingCanvasVisibilityButton(
