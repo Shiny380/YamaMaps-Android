@@ -324,10 +324,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         Scaffold { contentPadding ->
             MapScreen(
                 offlineManager, onlineRegion, offlineRegion, baseMapStyles,
-                {
-                    onlineRegion = null
-                    offlineRegion = null
-                },
+                onRegionHandled = {},
                 onSignOut,
                 httpClient,
                 navController,
@@ -938,7 +935,11 @@ fun MapScreen(
                     onCanvasPickerClick = { openCanvasPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
                     onDownloadRegionClick = {
-                        activityState.value = MapActivityState.CREATE_REGION
+                        if (onlineRegion != null) {
+                            activityState.value = MapActivityState.CREATE_REGION
+                        } else {
+                            Log.w("MapScreen", "Download region is only available for online regions")
+                        }
                     },
                     utilityButtons = {
                         DrawingCanvasVisibilityButton(
