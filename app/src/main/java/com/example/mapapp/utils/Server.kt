@@ -18,6 +18,11 @@ fun getAuthPasswordlessVerifyURL(): String {
     return getAuthURL() + "/signinup/code/consume"
 }
 
+fun getAuthSessionRefreshURL(): String {
+    return getAuthURL() + "/session/refresh"
+}
+
+
 fun getAvailableRegionsURL(): String {
     return getOnlineURL() + "/api/available_regions"
 }

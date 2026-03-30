@@ -88,6 +88,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.mapapp.auth.SuperTokensAuthInterceptor
+import com.example.mapapp.auth.SuperTokensRefreshAuthenticator
 import com.example.mapapp.auth.User
 import com.example.mapapp.auth.UserManager
 import com.example.mapapp.draw.CanvasDraft
@@ -121,7 +123,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
-import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONException
@@ -247,21 +248,10 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         var onlineRegion by remember { mutableStateOf<NavRegion?>(null) }
         var offlineRegion by remember { mutableStateOf<OfflineRegion?>(null) }
         val httpClient = remember {
-            OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
-                val requestBuilder = chain.request().newBuilder()
-                UserManager.getIdToken()?.let { token ->
-                    requestBuilder.addHeader("Authorization", "Bearer $token")
-                }
-                val response = chain.proceed(requestBuilder.build())
-                if (response.code == 401) {
-                    Log.w(
-                        "MapScreen",
-                        "401 Unauthorized detected by interceptor. Notifying UserManager."
-                    )
-                    UserManager.notifyUnauthorized()
-                }
-                response
-            }).build()
+            OkHttpClient.Builder()
+                .addInterceptor(SuperTokensAuthInterceptor())
+                .authenticator(SuperTokensRefreshAuthenticator())
+                .build()
         }
 
         val loadServerData: suspend () -> Unit = {
