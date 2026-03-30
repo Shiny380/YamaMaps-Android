@@ -20,6 +20,7 @@ import com.example.mapapp.auth.OtpChallenge
 import com.example.mapapp.auth.SignInProvider
 import com.example.mapapp.auth.UserManager
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
+import com.example.mapapp.utils.validateEmailAddress
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -40,6 +41,12 @@ class MainActivity : ComponentActivity() {
                 var otpChallenge by remember { mutableStateOf<OtpChallenge?>(null) }
                 var authError by remember { mutableStateOf<String?>(null) }
                 var authLoading by remember { mutableStateOf(false) }
+                val trimmedEmail = email.trim()
+                val isEmailValid = validateEmailAddress(trimmedEmail)
+                val emailError = when {
+                    otpChallenge != null || trimmedEmail.isBlank() || isEmailValid -> null
+                    else -> "Enter a valid email address"
+                }
 
                 val signOut: () -> Unit = {
                     isLoggingOut = true
@@ -55,15 +62,19 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val requestOtp: () -> Unit = {
-                    authLoading = true
-                    authError = null
-                    coroutineScope.launch {
-                        try {
-                            otpChallenge = signInProvider.requestEmailOtp(email.trim())
-                        } catch (e: Exception) {
-                            authError = e.message ?: "Unable to send one-time code"
-                        } finally {
-                            authLoading = false
+                    if (!isEmailValid) {
+                        authError = "Enter a valid email address"
+                    } else {
+                        authLoading = true
+                        authError = null
+                        coroutineScope.launch {
+                            try {
+                                otpChallenge = signInProvider.requestEmailOtp(trimmedEmail)
+                            } catch (e: Exception) {
+                                authError = e.message ?: "Unable to send one-time code"
+                            } finally {
+                                authLoading = false
+                            }
                         }
                     }
                 }
@@ -78,7 +89,7 @@ class MainActivity : ComponentActivity() {
                         coroutineScope.launch {
                             try {
                                 val signedInUser = signInProvider.verifyEmailOtp(
-                                    email = email.trim(),
+                                    email = trimmedEmail,
                                     otpCode = otpCode.trim(),
                                     challenge = challenge
                                 )
@@ -120,6 +131,8 @@ class MainActivity : ComponentActivity() {
                             LoginScreen(
                                 email = email,
                                 otpCode = otpCode,
+                                emailError = emailError,
+                                isEmailValid = isEmailValid,
                                 awaitingOtp = otpChallenge != null,
                                 isLoading = authLoading,
                                 errorMessage = authError,
