@@ -19,6 +19,7 @@ import com.example.mapapp.auth.EmailOtpSignInProvider
 import com.example.mapapp.auth.OtpChallenge
 import com.example.mapapp.auth.SignInProvider
 import com.example.mapapp.auth.UserManager
+import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -28,105 +29,107 @@ class MainActivity : ComponentActivity() {
         UserManager.init(this)
 
         setContent {
-            var user by remember { mutableStateOf(UserManager.loadUser()) }
-            var isLoggingOut by remember { mutableStateOf(false) }
-            val coroutineScope = rememberCoroutineScope()
-            val signInProvider: SignInProvider = remember { EmailOtpSignInProvider() }
+            MaplibreComposeTheme {
+                var user by remember { mutableStateOf(UserManager.loadUser()) }
+                var isLoggingOut by remember { mutableStateOf(false) }
+                val coroutineScope = rememberCoroutineScope()
+                val signInProvider: SignInProvider = remember { EmailOtpSignInProvider() }
 
-            var email by remember { mutableStateOf("") }
-            var otpCode by remember { mutableStateOf("") }
-            var otpChallenge by remember { mutableStateOf<OtpChallenge?>(null) }
-            var authError by remember { mutableStateOf<String?>(null) }
-            var authLoading by remember { mutableStateOf(false) }
+                var email by remember { mutableStateOf("") }
+                var otpCode by remember { mutableStateOf("") }
+                var otpChallenge by remember { mutableStateOf<OtpChallenge?>(null) }
+                var authError by remember { mutableStateOf<String?>(null) }
+                var authLoading by remember { mutableStateOf(false) }
 
-            val signOut: () -> Unit = {
-                isLoggingOut = true
-                signInProvider.signOut {
-                    user = null
-                    isLoggingOut = false
-                    email = ""
-                    otpCode = ""
-                    otpChallenge = null
-                    authError = null
-                    authLoading = false
-                }
-            }
-
-            val requestOtp: () -> Unit = {
-                authLoading = true
-                authError = null
-                coroutineScope.launch {
-                    try {
-                        otpChallenge = signInProvider.requestEmailOtp(email.trim())
-                    } catch (e: Exception) {
-                        authError = e.message ?: "Unable to send one-time code"
-                    } finally {
+                val signOut: () -> Unit = {
+                    isLoggingOut = true
+                    signInProvider.signOut {
+                        user = null
+                        isLoggingOut = false
+                        email = ""
+                        otpCode = ""
+                        otpChallenge = null
+                        authError = null
                         authLoading = false
                     }
                 }
-            }
 
-            val verifyOtp: () -> Unit = {
-                val challenge = otpChallenge
-                if (challenge == null) {
-                    authError = "Request a one-time code first"
-                } else {
+                val requestOtp: () -> Unit = {
                     authLoading = true
                     authError = null
                     coroutineScope.launch {
                         try {
-                            val signedInUser = signInProvider.verifyEmailOtp(
-                                email = email.trim(),
-                                otpCode = otpCode.trim(),
-                                challenge = challenge
-                            )
-                            user = signedInUser
+                            otpChallenge = signInProvider.requestEmailOtp(email.trim())
                         } catch (e: Exception) {
-                            authError = e.message ?: "Unable to verify one-time code"
+                            authError = e.message ?: "Unable to send one-time code"
                         } finally {
                             authLoading = false
                         }
                     }
                 }
-            }
 
-            val resetOtpFlow: () -> Unit = {
-                otpChallenge = null
-                otpCode = ""
-                authError = null
-            }
-
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background
-            ) {
-                when {
-                    isLoggingOut -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
+                val verifyOtp: () -> Unit = {
+                    val challenge = otpChallenge
+                    if (challenge == null) {
+                        authError = "Request a one-time code first"
+                    } else {
+                        authLoading = true
+                        authError = null
+                        coroutineScope.launch {
+                            try {
+                                val signedInUser = signInProvider.verifyEmailOtp(
+                                    email = email.trim(),
+                                    otpCode = otpCode.trim(),
+                                    challenge = challenge
+                                )
+                                user = signedInUser
+                            } catch (e: Exception) {
+                                authError = e.message ?: "Unable to verify one-time code"
+                            } finally {
+                                authLoading = false
+                            }
                         }
                     }
+                }
 
-                    user != null -> {
-                        MainScreen(user = user, onSignOut = signOut)
-                    }
+                val resetOtpFlow: () -> Unit = {
+                    otpChallenge = null
+                    otpCode = ""
+                    authError = null
+                }
 
-                    else -> {
-                        LoginScreen(
-                            email = email,
-                            otpCode = otpCode,
-                            awaitingOtp = otpChallenge != null,
-                            isLoading = authLoading,
-                            errorMessage = authError,
-                            onEmailChanged = { email = it },
-                            onOtpChanged = { otpCode = it.filter(Char::isDigit).take(8) },
-                            onSendOtpClick = requestOtp,
-                            onVerifyOtpClick = verifyOtp,
-                            onResetClick = resetOtpFlow,
-                        )
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    when {
+                        isLoggingOut -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+
+                        user != null -> {
+                            MainScreen(user = user, onSignOut = signOut)
+                        }
+
+                        else -> {
+                            LoginScreen(
+                                email = email,
+                                otpCode = otpCode,
+                                awaitingOtp = otpChallenge != null,
+                                isLoading = authLoading,
+                                errorMessage = authError,
+                                onEmailChanged = { email = it },
+                                onOtpChanged = { otpCode = it.filter(Char::isDigit).take(8) },
+                                onSendOtpClick = requestOtp,
+                                onVerifyOtpClick = verifyOtp,
+                                onResetClick = resetOtpFlow,
+                            )
+                        }
                     }
                 }
             }
