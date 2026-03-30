@@ -11,11 +11,11 @@ fun getAuthURL(): String {
 }
 
 fun getAuthPasswordlessStartURL(): String {
-    return getAuthURL() + "/passwordless/start"
+    return getAuthURL() + "/signinup/code"
 }
 
 fun getAuthPasswordlessVerifyURL(): String {
-    return getAuthURL() + "/passwordless/verify"
+    return getAuthURL() + "/signinup/code/consume"
 }
 
 fun getAvailableRegionsURL(): String {
