@@ -1,7 +1,8 @@
 package com.example.mapapp.auth
 
 import android.util.Log
-import com.example.mapapp.utils.getAuthURL
+import com.example.mapapp.utils.getAuthPasswordlessStartURL
+import com.example.mapapp.utils.getAuthPasswordlessVerifyURL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -10,46 +11,79 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-suspend fun authenticateWithServer(
-    idToken: String,
-    onSuccess: (String) -> Unit,
-    onFailure: (Exception) -> Unit
-) {
-    withContext(Dispatchers.IO) {
-        try {
-            val client = OkHttpClient()
-            val request = Request.Builder()
-                .url(getAuthURL())
-                .addHeader("Authorization", "Bearer $idToken")
-                .post("".toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
+private const val JSON_MEDIA_TYPE = "application/json; charset=utf-8"
 
-            Log.d("Auth", "PROVIDER TOKEN: $idToken")
+private val authClient = OkHttpClient()
 
-            client.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    val responseBody = response.body?.string()
-//                    Log.d("Auth", "Server response: $responseBody")
-                    if (responseBody != null) {
-                        val responseJson = JSONObject(responseBody)
-                        if (responseJson.has("token")) {
-                            val jwt = responseJson.getString("token")
-                            Log.d("Auth", "Extracted JWT: $jwt")
-                            onSuccess(jwt)
-                        } else {
-                            onFailure(Exception("Response body does not contain 'token' field."))
-                        }
-                    } else {
-                        onFailure(Exception("Empty response body"))
-                    }
-                } else {
-                    onFailure(Exception("Authentication failed with code: ${response.code}"))
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("Auth", "Error during authentication", e)
-            onFailure(e)
+suspend fun requestPasswordlessEmailOtp(email: String): OtpChallenge = withContext(Dispatchers.IO) {
+    val payload = JSONObject().apply {
+        put("email", email)
+    }
+
+    val request = Request.Builder()
+        .url(getAuthPasswordlessStartURL())
+        .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
+        .build()
+
+    authClient.newCall(request).execute().use { response ->
+        val responseBody = response.body?.string().orEmpty()
+        if (!response.isSuccessful) {
+            throw Exception("OTP start failed with code: ${response.code}")
         }
+
+        val responseJson = JSONObject(responseBody)
+        val challengeId = responseJson.optString("challengeId")
+            .ifBlank { responseJson.optString("flowId") }
+            .ifBlank { responseJson.optString("deviceId") }
+
+        if (challengeId.isBlank()) {
+            throw Exception("OTP start response missing challenge identifier")
+        }
+
+        OtpChallenge(challengeId = challengeId, email = email)
     }
 }
 
+suspend fun verifyPasswordlessEmailOtp(
+    email: String,
+    otpCode: String,
+    challenge: OtpChallenge
+): User = withContext(Dispatchers.IO) {
+    val payload = JSONObject().apply {
+        put("email", email)
+        put("otp", otpCode)
+        put("code", otpCode)
+        put("challengeId", challenge.challengeId)
+        put("flowId", challenge.challengeId)
+        put("deviceId", challenge.challengeId)
+    }
+
+    val request = Request.Builder()
+        .url(getAuthPasswordlessVerifyURL())
+        .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
+        .build()
+
+    authClient.newCall(request).execute().use { response ->
+        val responseBody = response.body?.string().orEmpty()
+        if (!response.isSuccessful) {
+            throw Exception("OTP verification failed with code: ${response.code}")
+        }
+
+        val responseJson = JSONObject(responseBody)
+        val jwt = responseJson.optString("token")
+        if (jwt.isBlank()) {
+            throw Exception("Verification response missing token")
+        }
+
+        val userJson = responseJson.optJSONObject("user")
+        val user = User(
+            id = userJson?.optString("id").orEmpty().ifBlank { email },
+            displayName = userJson?.optString("displayName")?.ifBlank { null },
+            email = userJson?.optString("email")?.ifBlank { email } ?: email,
+            idToken = jwt
+        )
+
+        Log.d("Auth", "Passwordless auth success for ${user.email}")
+        user
+    }
+}

@@ -1,15 +1,12 @@
 package com.example.mapapp.auth
 
-import android.content.Context
-import androidx.credentials.GetCredentialResponse
-
 interface SignInProvider {
-    suspend fun signIn(context: Context, isAuto: Boolean): GetCredentialResponse
+    suspend fun requestEmailOtp(email: String): OtpChallenge
+    suspend fun verifyEmailOtp(email: String, otpCode: String, challenge: OtpChallenge): User
     fun signOut(onSuccess: () -> Unit)
-    suspend fun handleSignInResult(
-        result: GetCredentialResponse,
-        onSuccess: (User) -> Unit,
-        onFailure: (Exception) -> Unit
-    )
 }
 
+data class OtpChallenge(
+    val challengeId: String,
+    val email: String
+)
