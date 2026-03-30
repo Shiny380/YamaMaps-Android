@@ -32,15 +32,22 @@ suspend fun requestPasswordlessEmailOtp(email: String): OtpChallenge = withConte
         }
 
         val responseJson = JSONObject(responseBody)
-        val challengeId = responseJson.optString("challengeId")
+        val deviceId = responseJson.optString("deviceId")
+            .ifBlank { responseJson.optString("challengeId") }
             .ifBlank { responseJson.optString("flowId") }
-            .ifBlank { responseJson.optString("deviceId") }
+        val preAuthSessionId = responseJson.optString("preAuthSessionId")
+            .ifBlank { responseJson.optString("flowId") }
+            .ifBlank { responseJson.optString("challengeId") }
 
-        if (challengeId.isBlank()) {
+        if (deviceId.isBlank() || preAuthSessionId.isBlank()) {
             throw Exception("OTP start response missing challenge identifier")
         }
 
-        OtpChallenge(challengeId = challengeId, email = email)
+        OtpChallenge(
+            deviceId = deviceId,
+            preAuthSessionId = preAuthSessionId,
+            email = email
+        )
     }
 }
 
@@ -53,9 +60,9 @@ suspend fun verifyPasswordlessEmailOtp(
         put("email", email)
         put("otp", otpCode)
         put("code", otpCode)
-        put("challengeId", challenge.challengeId)
-        put("flowId", challenge.challengeId)
-        put("deviceId", challenge.challengeId)
+        put("deviceId", challenge.deviceId)
+        put("preAuthSessionId", challenge.preAuthSessionId)
+        put("userInputCode", otpCode)
     }
 
     val request = Request.Builder()

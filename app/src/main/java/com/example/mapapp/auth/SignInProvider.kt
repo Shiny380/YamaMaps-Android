@@ -7,6 +7,7 @@ interface SignInProvider {
 }
 
 data class OtpChallenge(
-    val challengeId: String,
+    val deviceId: String,
+    val preAuthSessionId: String,
     val email: String
 )
