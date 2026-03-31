@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,7 +21,9 @@ import com.example.mapapp.auth.OtpChallenge
 import com.example.mapapp.auth.SignInProvider
 import com.example.mapapp.auth.UserManager
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
+import com.example.mapapp.utils.MapUiPreferencesStore
 import com.example.mapapp.utils.validateEmailAddress
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -30,7 +33,15 @@ class MainActivity : ComponentActivity() {
         UserManager.init(this)
 
         setContent {
-            MaplibreComposeTheme {
+            var mapUiPreferences by remember { mutableStateOf(MapUiPreferences()) }
+
+            LaunchedEffect(Unit) {
+                MapUiPreferencesStore.preferencesFlow(this@MainActivity).collect { persistedPreferences ->
+                    mapUiPreferences = persistedPreferences
+                }
+            }
+
+            MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
                 var user by remember { mutableStateOf(UserManager.loadUser()) }
                 var isLoggingOut by remember { mutableStateOf(false) }
                 val coroutineScope = rememberCoroutineScope()
