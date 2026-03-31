@@ -83,7 +83,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -244,7 +243,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         var rootNavRegion by remember { mutableStateOf<NavRegion?>(null) }
         val offlineManager = remember { mutableStateOf<OfflineRegionManager?>(null) }
         val navController = rememberNavController()
-        val startDestination = Destination.REGION_NAVIGATOR
+        val startDestination = Destination.MAIN_MENU
         var onlineRegion by remember { mutableStateOf<NavRegion?>(null) }
         var offlineRegion by remember { mutableStateOf<OfflineRegion?>(null) }
         val httpClient = remember {
@@ -310,6 +309,29 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         // Persist region history
         val currentBackStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = currentBackStackEntry?.destination?.route
+        var selectedMainMenuTab by rememberSaveable { mutableStateOf(MainMenuTab.REGIONS.name) }
+        var mapReturnTab by rememberSaveable { mutableStateOf(MainMenuTab.REGIONS.name) }
+        val regionHistory = if (rootNavRegion != null) {
+            rememberSaveable(
+                rootNavRegion?.id,
+                saver = listSaver(
+                    save = { history -> history.map { it.name } },
+                    restore = { names ->
+                        val allRegions = flattenRegions(rootNavRegion!!)
+                        val restored = names.mapNotNull { name ->
+                            allRegions.find { it.name == name }
+                        }
+                        if (restored.isEmpty()) mutableStateListOf(rootNavRegion!!) else mutableStateListOf(
+                            *restored.toTypedArray()
+                        )
+                    }
+                )
+            ) {
+                mutableStateListOf(rootNavRegion!!)
+            }
+        } else {
+            null
+        }
 
         Scaffold { contentPadding ->
             MapScreen(
@@ -318,7 +340,16 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                 user = user,
                 onSignOut,
                 httpClient,
-                navController,
+                onBackToMainMenu = {
+                    selectedMainMenuTab = mapReturnTab
+                    navController.navigate(Destination.MAIN_MENU.route) {
+                        popUpTo(Destination.MAP.route) {
+                            inclusive = true
+                        }
+                        launchSingleTop = true
+                    }
+                },
+                backNavigationEnabled = currentRoute == Destination.MAP.route,
                 mapUiPreferences = mapUiPreferences,
                 modifier = Modifier.padding(contentPadding),
             )
@@ -336,31 +367,11 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                 navController = navController, startDestination = startDestination.route
             ) {
                 composable(Destination.MAP.route) {}
-                composable(Destination.REGION_NAVIGATOR.route) {
-                    BackHandler {
-                        navController.navigate(Destination.MAP.route)
-                    }
-                    val regionHistory = if (rootNavRegion != null) {
-                        rememberSaveable(
-                            rootNavRegion?.id,
-                            saver = listSaver(
-                                save = { history -> history.map { it.name } },
-                                restore = { names ->
-                                    val allRegions = flattenRegions(rootNavRegion!!)
-                                    val restored =
-                                        names.mapNotNull { name -> allRegions.find { it.name == name } }
-                                    if (restored.isEmpty()) mutableStateListOf(rootNavRegion!!) else mutableStateListOf(
-                                        *restored.toTypedArray()
-                                    )
-                                })
-                        ) {
-                            mutableStateListOf(rootNavRegion!!)
-                        }
-                    } else {
-                        null
-                    }
-                    RegionsHomeScreen(
+                composable(Destination.MAIN_MENU.route) {
+                    MainMenuScreen(
                         modifier = Modifier.padding(contentPadding),
+                        selectedTab = selectedMainMenuTab,
+                        onSelectedTabChange = { selectedMainMenuTab = it },
                         regionHistory = regionHistory,
                         rootNavRegion = rootNavRegion,
                         offlineManager = offlineManager.value,
@@ -368,7 +379,10 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         onOnlineRegionClicked = { region ->
                             if (region.subRegions.isEmpty()) {
                                 onlineRegion = region
-                                navController.navigate(Destination.MAP.route)
+                                mapReturnTab = MainMenuTab.REGIONS.name
+                                navController.navigate(Destination.MAP.route) {
+                                    launchSingleTop = true
+                                }
                             } else {
                                 regionHistory?.add(region)
                             }
@@ -379,20 +393,16 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                                     flattenRegions(rootNavRegion!!).find { it.id == region.regionId }
                             }
                             offlineRegion = region.layers.firstOrNull()
-                            navController.navigate(Destination.MAP.route)
+                            mapReturnTab = MainMenuTab.DOWNLOADED.name
+                            navController.navigate(Destination.MAP.route) {
+                                launchSingleTop = true
+                            }
                         },
                         onBackClick = {
                             if ((regionHistory?.size ?: 0) > 1) {
                                 regionHistory?.removeLastOrNull()
                             }
                         },
-                    )
-                }
-                composable(Destination.SETTINGS.route) {
-                    BackHandler {
-                        navController.navigate(Destination.MAP.route)
-                    }
-                    SettingsScreen(
                         actionDockPosition = mapUiPreferences.actionDockPosition,
                         onActionDockPositionChange = { newPosition ->
                             val updatedPreferences =
@@ -434,7 +444,6 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                             }
                         },
                         onSignOut = onSignOut,
-                        modifier = Modifier.padding(contentPadding)
                     )
                 }
             }
@@ -442,14 +451,17 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
     }
 }
 
-private enum class RegionsHomeTab(val label: String) {
+private enum class MainMenuTab(val label: String) {
     REGIONS("Regions"),
     DOWNLOADED("Downloaded"),
+    SETTINGS("Settings"),
 }
 
 @Composable
-private fun RegionsHomeScreen(
+private fun MainMenuScreen(
     modifier: Modifier = Modifier,
+    selectedTab: String,
+    onSelectedTabChange: (String) -> Unit,
     regionHistory: MutableList<NavRegion>?,
     rootNavRegion: NavRegion?,
     offlineManager: OfflineRegionManager?,
@@ -457,19 +469,23 @@ private fun RegionsHomeScreen(
     onOnlineRegionClicked: (NavRegion) -> Unit,
     onOfflineRegionClicked: (OfflineRegionLayerGroup) -> Unit,
     onBackClick: () -> Unit,
+    actionDockPosition: ActionDockPosition,
+    onActionDockPositionChange: (ActionDockPosition) -> Unit,
+    activeColorPreset: ActiveColorPreset,
+    onActiveColorPresetChange: (ActiveColorPreset) -> Unit,
+    onSignOut: () -> Unit,
 ) {
-    var selectedTab by rememberSaveable { mutableStateOf(RegionsHomeTab.REGIONS.name) }
-    val currentTab = RegionsHomeTab.entries.firstOrNull { it.name == selectedTab }
-        ?: RegionsHomeTab.REGIONS
+    val currentTab = MainMenuTab.entries.firstOrNull { it.name == selectedTab }
+        ?: MainMenuTab.REGIONS
 
     Scaffold(
         modifier = modifier,
         bottomBar = {
             NavigationBar {
-                RegionsHomeTab.entries.forEach { tab ->
+                MainMenuTab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = currentTab == tab,
-                        onClick = { selectedTab = tab.name },
+                        onClick = { onSelectedTabChange(tab.name) },
                         icon = {},
                         label = { Text(tab.label) },
                         colors = NavigationBarItemDefaults.colors(
@@ -483,7 +499,7 @@ private fun RegionsHomeScreen(
         },
     ) { innerPadding ->
         when (currentTab) {
-            RegionsHomeTab.REGIONS -> {
+            MainMenuTab.REGIONS -> {
                 RegionNavigationList(
                     modifier = Modifier.padding(innerPadding),
                     currentRegion = regionHistory?.lastOrNull(),
@@ -496,11 +512,22 @@ private fun RegionsHomeScreen(
                 )
             }
 
-            RegionsHomeTab.DOWNLOADED -> {
+            MainMenuTab.DOWNLOADED -> {
                 SavedRegionsScreen(
                     offlineManager = offlineManager,
                     modifier = Modifier.padding(innerPadding),
                     onRegionClicked = onOfflineRegionClicked,
+                )
+            }
+
+            MainMenuTab.SETTINGS -> {
+                SettingsScreen(
+                    actionDockPosition = actionDockPosition,
+                    onActionDockPositionChange = onActionDockPositionChange,
+                    activeColorPreset = activeColorPreset,
+                    onActiveColorPresetChange = onActiveColorPresetChange,
+                    onSignOut = onSignOut,
+                    modifier = Modifier.padding(innerPadding),
                 )
             }
         }
@@ -519,10 +546,14 @@ fun MapScreen(
     user: User?,
     onSignOut: () -> Unit,
     httpClient: OkHttpClient,
-    navController: NavController,
+    onBackToMainMenu: () -> Unit,
+    backNavigationEnabled: Boolean = true,
     mapUiPreferences: MapUiPreferences = MapUiPreferences(),
     modifier: Modifier = Modifier
 ) {
+    BackHandler(enabled = backNavigationEnabled) {
+        onBackToMainMenu()
+    }
     val thisContext = LocalContext.current
     DisposableEffect(onSignOut) {
         UserManager.addUnauthorizedListener(onSignOut)
@@ -922,9 +953,11 @@ fun MapScreen(
         ) {
             when (activityState.value) {
                 MapActivityState.DEFAULT -> MapActionDock(
-                    navController = navController,
                     dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
                     canDraw = activeRegionId != null,
+                    onMainMenuClick = {
+                        onBackToMainMenu()
+                    },
                     onCanvasPickerClick = { openCanvasPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
                     onDownloadRegionClick = {
@@ -1373,20 +1406,15 @@ fun LayerSelection(
 
 @Composable
 fun MapActionDock(
-    navController: NavController,
     dockOnLeft: Boolean,
     canDraw: Boolean,
+    onMainMenuClick: () -> Unit,
     onCanvasPickerClick: () -> Unit,
     onDrawClick: () -> Unit,
     onDownloadRegionClick: () -> Unit,
     utilityButtons: @Composable ColumnScope.() -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-
-    fun onNavigate(route: String) {
-        navController.navigate(route)
-        expanded = false
-    }
 
     Column(
         horizontalAlignment = if (dockOnLeft) Alignment.Start else Alignment.End,
@@ -1403,28 +1431,14 @@ fun MapActionDock(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = "Navigate",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     DockActionButton(
-                        icon = Destination.MAP.icon,
-                        label = "Map",
-                        onClick = { onNavigate(Destination.MAP.route) },
+                        icon = R.drawable.iconsearchlist,
+                        label = "Main menu",
+                        onClick = {
+                            onMainMenuClick()
+                            expanded = false
+                        },
                     )
-                    DockActionButton(
-                        icon = Destination.REGION_NAVIGATOR.icon,
-                        label = "Regions",
-                        onClick = { onNavigate(Destination.REGION_NAVIGATOR.route) },
-                    )
-                    DockActionButton(
-                        icon = Destination.SETTINGS.icon,
-                        label = "Settings",
-                        onClick = { onNavigate(Destination.SETTINGS.route) },
-                    )
-
-                    Spacer(modifier = Modifier.size(4.dp))
                     Text(
                         text = "Map tools",
                         style = MaterialTheme.typography.labelLarge,
@@ -1826,14 +1840,10 @@ fun SaveDialog(
 enum class Destination(
     val route: String, val label: String, val icon: Int, val contentDescription: String
 ) {
-    REGION_NAVIGATOR(
-        "region_nav", "Regions", R.drawable.iconsearchlist, "Regions"
+    MAIN_MENU(
+        "main_menu", "Menu", R.drawable.iconsearchlist, "Main menu"
     ),
     MAP("map", "Map", R.drawable.iconmap, "Map"),
-    SETTINGS(
-        "settings", "Settings", R.drawable.iconsettings, // Placeholder icon
-        "Settings"
-    ),
 }
 
 fun getBoundsFromOfflineRegion(region: OfflineRegionLayerGroup): LatLngBounds {
