@@ -110,12 +110,14 @@ import com.example.mapapp.utils.MapUiPreferencesStore
 import com.example.mapapp.utils.calculateTileCount
 import com.example.mapapp.utils.checkLocationPermissions
 import com.example.mapapp.utils.createNewPolygon
+import com.example.mapapp.utils.buildFilteredStyleJson
 import com.example.mapapp.utils.getAvailableRegionsURL
 import com.example.mapapp.utils.getBaseStylesURL
 import com.example.mapapp.utils.getStyleURL
 import com.example.mapapp.utils.locationPermissions
 import com.example.mapapp.utils.rememberLocationPermissionLauncher
 import com.example.mapapp.utils.rotatePolygon
+import com.example.mapapp.utils.saveOfflineStyleJson
 import com.example.mapapp.utils.verticesToBounds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
@@ -715,6 +717,7 @@ fun MapScreen(
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var isDrawingCanvasVisible by rememberSaveable { mutableStateOf(true) }
     var loadedStyleUri by remember { mutableStateOf<String?>(null) }
+    var loadedStyleJson by remember { mutableStateOf<String?>(null) }
 
     fun cacheCurrentDraft(regionId: String? = activeRegionId) {
         regionId ?: return
@@ -887,6 +890,7 @@ fun MapScreen(
             httpClient = httpClient,
             onStyleLoaded = { loadedStyle ->
                 loadedStyleUri = loadedStyle.uri ?: styleBuilder.uri
+                loadedStyleJson = loadedStyle.json
                 mapView.getMapAsync { map ->
                     map.getStyle { style ->
                         if (style.uri != DEFAULT_MAP_STYLE) {
@@ -925,12 +929,19 @@ fun MapScreen(
                     startZoom,
                     tileSettings,
                     onSave = { selectedTilesets ->
-                        // TODO: this selectedTilesets list now represents which tilesets needs to be visible or not
-                        //  so need to do some style editing or something here
-
                         val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
+                        val selectedSourceIds = selectedTilesets.map { it.id }
+                        val filteredStyleUri = loadedStyleJson?.let { styleJson ->
+                            buildFilteredStyleJson(styleJson, selectedSourceIds.toSet())?.let {
+                                saveOfflineStyleJson(thisContext, onlineRegion.id, it)
+                            }
+                        } ?: styleBuilder.uri
                         offlineManager.value?.createOfflineRegion(
-                            savedDownloadRegion, onlineRegion.id, styleBuilder.uri, thisContext
+                            region = savedDownloadRegion,
+                            regionId = onlineRegion.id,
+                            styleUri = filteredStyleUri,
+                            context = thisContext,
+                            selectedSourceIds = selectedSourceIds
                         )
                     },
                     onDismiss = { activityState.value = MapActivityState.DEFAULT })

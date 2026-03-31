@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.mapapp.utils.validCoordinates
 import com.example.mapapp.utils.verticesToBounds
+import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -173,6 +174,7 @@ class OfflineRegionManager(context: Context) {
         regionId: String,
         styleUri: String,
         context: Context,
+        selectedSourceIds: List<String> = emptyList(),
         onCreate: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
@@ -206,19 +208,22 @@ class OfflineRegionManager(context: Context) {
         )
         val currRegionGroup = regions.last()
 
-        val metadata = """
-                {
-                    "region_id": "$regionId",
-                    "user_label": "${region.userLabel}",
-                    "url": "$styleUri",
-                    "bounds": {
-                        "latN": ${bounds.latitudeNorth},
-                        "lonE": ${bounds.longitudeEast},
-                        "latS": ${bounds.latitudeSouth},
-                        "lonW": ${bounds.longitudeWest}
-                    }
+        val metadataObj = JSONObject().apply {
+            put("region_id", regionId)
+            put("user_label", region.userLabel)
+            put("url", styleUri)
+            put("selected_source_ids", JSONArray(selectedSourceIds))
+            put(
+                "bounds",
+                JSONObject().apply {
+                    put("latN", bounds.latitudeNorth)
+                    put("lonE", bounds.longitudeEast)
+                    put("latS", bounds.latitudeSouth)
+                    put("lonW", bounds.longitudeWest)
                 }
-            """.trimIndent().toByteArray()
+            )
+        }
+        val metadata = metadataObj.toString().toByteArray()
 
         val definition = OfflineTilePyramidRegionDefinition(
             styleUri,
@@ -472,4 +477,3 @@ fun OfflineRegionGroupItem(
         }
     }
 }
-

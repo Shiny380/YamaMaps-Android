@@ -1,0 +1,95 @@
+package com.example.mapapp.utils
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+private const val OFFLINE_STYLE_DIR = "offline_styles"
+
+fun buildFilteredStyleJson(
+    styleJson: String,
+    selectedSourceIds: Set<String>
+): String? {
+    if (selectedSourceIds.isEmpty()) {
+        return null
+    }
+
+    val root = JSONObject(styleJson)
+    val originalSources = root.optJSONObject("sources") ?: return null
+
+    val filteredSources = JSONObject()
+    val allowedSourceIds = mutableSetOf<String>()
+    for (sourceId in selectedSourceIds) {
+        if (originalSources.has(sourceId)) {
+            filteredSources.put(sourceId, originalSources.get(sourceId))
+            allowedSourceIds.add(sourceId)
+        }
+    }
+    if (allowedSourceIds.isEmpty()) {
+        return null
+    }
+
+    root.put("sources", filteredSources)
+
+    val originalLayers = root.optJSONArray("layers") ?: JSONArray()
+    val filteredLayers = JSONArray()
+    val keptLayerIds = mutableSetOf<String>()
+    for (i in 0 until originalLayers.length()) {
+        val layer = originalLayers.optJSONObject(i) ?: continue
+        val sourceId = layer.optString("source")
+        val keep = sourceId.isEmpty() || allowedSourceIds.contains(sourceId)
+        if (keep) {
+            filteredLayers.put(layer)
+            layer.optString("id").takeIf { it.isNotBlank() }?.let(keptLayerIds::add)
+        }
+    }
+    root.put("layers", filteredLayers)
+
+    val layerGroups = root.optJSONObject("layer-groups")
+    if (layerGroups != null) {
+        val filteredGroups = JSONObject()
+        val keys = layerGroups.keys()
+        while (keys.hasNext()) {
+            val groupId = keys.next()
+            val group = layerGroups.optJSONObject(groupId) ?: continue
+            val groupLayers = group.optJSONArray("layers") ?: continue
+
+            val newGroupLayers = JSONArray()
+            for (idx in 0 until groupLayers.length()) {
+                val layerId = groupLayers.optString(idx)
+                if (keptLayerIds.contains(layerId)) {
+                    newGroupLayers.put(layerId)
+                }
+            }
+
+            if (newGroupLayers.length() > 0) {
+                val newGroup = JSONObject(group.toString())
+                newGroup.put("layers", newGroupLayers)
+                filteredGroups.put(groupId, newGroup)
+            }
+        }
+        root.put("layer-groups", filteredGroups)
+    }
+
+    return root.toString()
+}
+
+fun saveOfflineStyleJson(
+    context: Context,
+    regionId: String,
+    styleJson: String
+): String {
+    val dir = File(context.filesDir, OFFLINE_STYLE_DIR)
+    if (!dir.exists()) {
+        dir.mkdirs()
+    }
+
+    val sanitizedRegionId = regionId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+    val timePart = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+    val file = File(dir, "${sanitizedRegionId}_$timePart.json")
+    file.writeText(styleJson)
+    return file.toURI().toString()
+}
