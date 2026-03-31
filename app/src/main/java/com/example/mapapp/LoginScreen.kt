@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 fun LoginScreen(
     email: String,
     otpCode: String,
-    emailError: String?,
     isEmailValid: Boolean,
     awaitingOtp: Boolean,
     isLoading: Boolean,
@@ -54,23 +53,12 @@ fun LoginScreen(
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Email") },
             singleLine = true,
-            isError = emailError != null,
             enabled = !awaitingOtp && !isLoading,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Done
             )
         )
-
-        emailError?.let {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = it,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
