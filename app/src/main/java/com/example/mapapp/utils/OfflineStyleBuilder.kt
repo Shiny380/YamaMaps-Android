@@ -1,6 +1,7 @@
 package com.example.mapapp.utils
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -8,12 +9,14 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 private const val OFFLINE_STYLE_DIR = "offline_styles"
+private const val TAG = "OfflineStyleBuilder"
 
 fun buildFilteredStyleJson(
     styleJson: String,
     selectedSourceIds: Set<String>
 ): String? {
     if (selectedSourceIds.isEmpty()) {
+        Log.w(TAG, "buildFilteredStyleJson called with no selected sources")
         return null
     }
 
@@ -28,7 +31,12 @@ fun buildFilteredStyleJson(
             allowedSourceIds.add(sourceId)
         }
     }
+    val missingSourceIds = selectedSourceIds - allowedSourceIds
+    if (missingSourceIds.isNotEmpty()) {
+        Log.w(TAG, "Selected sources missing from style: $missingSourceIds")
+    }
     if (allowedSourceIds.isEmpty()) {
+        Log.w(TAG, "None of the selected sources are present in the loaded style")
         return null
     }
 

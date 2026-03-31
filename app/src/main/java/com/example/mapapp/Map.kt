@@ -931,11 +931,18 @@ fun MapScreen(
                     onSave = { selectedTilesets ->
                         val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
                         val selectedSourceIds = selectedTilesets.map { it.id }
+                        Log.d("MapScreen", "Selected tilesets for offline region: $selectedSourceIds")
                         val filteredStyleUri = loadedStyleJson?.let { styleJson ->
                             buildFilteredStyleJson(styleJson, selectedSourceIds.toSet())?.let {
+                                Log.d("MapScreen", "Filtered style json for offline region: $it")
                                 saveOfflineStyleJson(thisContext, onlineRegion.id, it)
                             }
-                        } ?: styleBuilder.uri
+                        }
+                        if (filteredStyleUri == null) {
+                            // TODO: display error to user
+                            error("Unable to create filtered style URI for offline region ${onlineRegion.id}")
+                        }
+                        Log.d("MapScreen", "Offline region style URI: $filteredStyleUri")
                         offlineManager.value?.createOfflineRegion(
                             region = savedDownloadRegion,
                             regionId = onlineRegion.id,
