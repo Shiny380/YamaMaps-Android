@@ -660,7 +660,7 @@ fun MapScreen(
         CanvasRepository(thisContext.applicationContext)
     }
     val coroutineScope = rememberCoroutineScope()
-    val currentUser = remember { UserManager.loadUser() }
+    val currentUserId = user?.id
     // Freehand strokes can grow without bound, so keep them out of the saved-state Bundle.
     val drawingCanvasState = remember {
         DrawingCanvasState()
@@ -737,7 +737,7 @@ fun MapScreen(
     }
 
     suspend fun refreshSavedCanvases(regionId: String?) {
-        val userId = currentUser?.id
+        val userId = currentUserId
         if (regionId == null || userId == null) {
             savedCanvases = emptyList()
             return
@@ -1130,7 +1130,7 @@ fun MapScreen(
                 },
                 onCanvasDeleteRequested = { savedCanvas ->
                     val regionId = activeRegionId
-                    val userId = currentUser?.id
+                    val userId = currentUserId
                     if (regionId != null && userId != null) {
                         coroutineScope.launch {
                             canvasRepository.deleteCanvas(
@@ -1155,7 +1155,7 @@ fun MapScreen(
                 onDismiss = { showSaveCanvasDialog = false },
                 onConfirm = {
                     val regionId = activeRegionId
-                    val userId = currentUser?.id
+                    val userId = currentUserId
                     val requestedName = saveCanvasName.trim()
                     if (regionId != null && userId != null && requestedName.isNotEmpty()) {
                         val drawingsToSave = drawingCanvasState.snapshotDrawings()
