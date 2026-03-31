@@ -88,6 +88,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.mapapp.auth.SuperTokensAuthInterceptor
+import com.example.mapapp.auth.SuperTokensRefreshAuthenticator
 import com.example.mapapp.auth.User
 import com.example.mapapp.auth.UserManager
 import com.example.mapapp.draw.CanvasDraft
@@ -121,7 +123,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
-import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONException
@@ -247,21 +248,10 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         var onlineRegion by remember { mutableStateOf<NavRegion?>(null) }
         var offlineRegion by remember { mutableStateOf<OfflineRegion?>(null) }
         val httpClient = remember {
-            OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
-                val requestBuilder = chain.request().newBuilder()
-                UserManager.getIdToken()?.let { token ->
-                    requestBuilder.addHeader("Authorization", "Bearer $token")
-                }
-                val response = chain.proceed(requestBuilder.build())
-                if (response.code == 401) {
-                    Log.w(
-                        "MapScreen",
-                        "401 Unauthorized detected by interceptor. Notifying UserManager."
-                    )
-                    UserManager.notifyUnauthorized()
-                }
-                response
-            }).build()
+            OkHttpClient.Builder()
+                .addInterceptor(SuperTokensAuthInterceptor())
+                .authenticator(SuperTokensRefreshAuthenticator())
+                .build()
         }
 
         val loadServerData: suspend () -> Unit = {
@@ -325,6 +315,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
             MapScreen(
                 offlineManager, onlineRegion, offlineRegion, baseMapStyles,
                 onRegionHandled = {},
+                user = user,
                 onSignOut,
                 httpClient,
                 navController,
@@ -525,6 +516,7 @@ fun MapScreen(
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
     onRegionHandled: () -> Unit,
+    user: User?,
     onSignOut: () -> Unit,
     httpClient: OkHttpClient,
     navController: NavController,
@@ -670,7 +662,7 @@ fun MapScreen(
         CanvasRepository(thisContext.applicationContext)
     }
     val coroutineScope = rememberCoroutineScope()
-    val currentUser = remember { UserManager.loadUser() }
+    val currentUserId = user?.id
     // Freehand strokes can grow without bound, so keep them out of the saved-state Bundle.
     val drawingCanvasState = remember {
         DrawingCanvasState()
@@ -747,7 +739,7 @@ fun MapScreen(
     }
 
     suspend fun refreshSavedCanvases(regionId: String?) {
-        val userId = currentUser?.id
+        val userId = currentUserId
         if (regionId == null || userId == null) {
             savedCanvases = emptyList()
             return
@@ -1140,7 +1132,7 @@ fun MapScreen(
                 },
                 onCanvasDeleteRequested = { savedCanvas ->
                     val regionId = activeRegionId
-                    val userId = currentUser?.id
+                    val userId = currentUserId
                     if (regionId != null && userId != null) {
                         coroutineScope.launch {
                             canvasRepository.deleteCanvas(
@@ -1165,7 +1157,7 @@ fun MapScreen(
                 onDismiss = { showSaveCanvasDialog = false },
                 onConfirm = {
                     val regionId = activeRegionId
-                    val userId = currentUser?.id
+                    val userId = currentUserId
                     val requestedName = saveCanvasName.trim()
                     if (regionId != null && userId != null && requestedName.isNotEmpty()) {
                         val drawingsToSave = drawingCanvasState.snapshotDrawings()

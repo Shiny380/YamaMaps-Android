@@ -10,6 +10,19 @@ fun getAuthURL(): String {
     return getOnlineURL() + "/auth"
 }
 
+fun getAuthPasswordlessStartURL(): String {
+    return getAuthURL() + "/signinup/code"
+}
+
+fun getAuthPasswordlessVerifyURL(): String {
+    return getAuthURL() + "/signinup/code/consume"
+}
+
+fun getAuthSessionRefreshURL(): String {
+    return getAuthURL() + "/session/refresh"
+}
+
+
 fun getAvailableRegionsURL(): String {
     return getOnlineURL() + "/api/available_regions"
 }
@@ -25,7 +38,3 @@ fun getBaseStylesURL(id: String): String {
 fun getStyleURL(id: String): String {
     return getOnlineURL() + getMapApiPrefix() + "/styles/$id/style.json"
 }
-
-//fun getStyleURLBase(): String {
-//    return getStyleURL("terrain")
-//}
