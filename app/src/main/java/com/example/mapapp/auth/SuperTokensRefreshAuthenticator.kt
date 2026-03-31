@@ -39,21 +39,24 @@ class SuperTokensRefreshAuthenticator : Authenticator {
                     .build()
             }
 
-            val refreshedTokens = refreshSession(refreshToken)
-            if (refreshedTokens == null) {
-                UserManager.signOut()
-                UserManager.notifyUnauthorized()
-                return null
-            }
+            return when (val refreshResult = refreshSession(refreshToken)) {
+                is RefreshResult.Success -> response.request.newBuilder()
+                    .header("Authorization", "Bearer ${refreshResult.tokens.accessToken}")
+                    .header(ST_AUTH_MODE_HEADER, ST_AUTH_MODE_HEADER_VALUE)
+                    .build()
 
-            return response.request.newBuilder()
-                .header("Authorization", "Bearer ${refreshedTokens.accessToken}")
-                .header(ST_AUTH_MODE_HEADER, ST_AUTH_MODE_HEADER_VALUE)
-                .build()
+                RefreshResult.InvalidRefreshToken -> {
+                    UserManager.signOut()
+                    UserManager.notifyUnauthorized()
+                    null
+                }
+
+                RefreshResult.TransientFailure -> null
+            }
         }
     }
 
-    private fun refreshSession(refreshToken: String): SessionTokens? {
+    private fun refreshSession(refreshToken: String): RefreshResult {
         val request = Request.Builder()
             .url(getAuthSessionRefreshURL())
             .post("{}".toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
@@ -64,7 +67,11 @@ class SuperTokensRefreshAuthenticator : Authenticator {
         return refreshClient.newCall(request).execute().use { refreshResponse ->
             if (!refreshResponse.isSuccessful) {
                 Log.w(AUTH_TAG, "Session refresh failed with code ${refreshResponse.code}")
-                return@use null
+                return@use if (refreshResponse.code == 401 || refreshResponse.code == 403) {
+                    RefreshResult.InvalidRefreshToken
+                } else {
+                    RefreshResult.TransientFailure
+                }
             }
 
             val refreshedTokens = extractSessionTokens(
@@ -74,12 +81,19 @@ class SuperTokensRefreshAuthenticator : Authenticator {
 
             if (refreshedTokens == null) {
                 Log.w(AUTH_TAG, "Session refresh succeeded but no access token was returned")
-                return@use null
+                return@use RefreshResult.TransientFailure
             }
 
             UserManager.saveTokens(refreshedTokens)
-            refreshedTokens
+            RefreshResult.Success(refreshedTokens)
         }
+    }
+
+
+    private sealed interface RefreshResult {
+        data class Success(val tokens: SessionTokens) : RefreshResult
+        data object InvalidRefreshToken : RefreshResult
+        data object TransientFailure : RefreshResult
     }
 
     private fun responseCount(response: Response): Int {
