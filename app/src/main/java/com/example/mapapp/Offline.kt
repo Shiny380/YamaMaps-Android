@@ -200,6 +200,8 @@ class OfflineRegionManager(context: Context) {
             TAG,
             "Creating offline region: ${region.userLabel}, ${region.minZoom}, ${region.maxZoom}, $bounds"
         )
+        Log.d(TAG, "Selected tilesets for offline region ${region.userLabel}: $selectedSourceIds")
+        Log.d(TAG, "Style URI for offline region ${region.userLabel}: $styleUri")
 
         regions.add(
             OfflineRegionLayerGroup(
