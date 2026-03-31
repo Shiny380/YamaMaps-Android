@@ -914,6 +914,7 @@ fun MapScreen(
                 enabled = true,
             )
         }
+        CenterMapTargetIndicator()
         Box(
             modifier = Modifier
                 .align(actionDockAlignment)
@@ -1187,6 +1188,35 @@ fun MapScreen(
             )
         }
     }
+}
+
+@Composable
+private fun CenterMapTargetIndicator() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        val crossColor = Color.Black.copy(alpha = 0.88f)
+        val armLength = 18.dp
+        val armThickness = 2.dp
+
+        CenterCrossArm(
+            modifier = Modifier
+                .size(width = armLength, height = armThickness)
+                .background(crossColor)
+        )
+        CenterCrossArm(
+            modifier = Modifier
+                .size(width = armThickness, height = armLength)
+                .background(crossColor)
+        )
+    }
+}
+
+@Composable
+private fun CenterCrossArm(modifier: Modifier) {
+    Box(modifier = modifier)
 }
 
 fun parseStyleJson(
