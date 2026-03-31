@@ -954,6 +954,7 @@ fun MapScreen(
                 MapActivityState.DEFAULT -> MapActionDock(
                     dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
                     canDraw = activeRegionId != null,
+                    canDownloadRegion = onlineRegion != null,
                     onMainMenuClick = {
                         onBackToMainMenu()
                     },
@@ -1407,6 +1408,7 @@ fun LayerSelection(
 fun MapActionDock(
     dockOnLeft: Boolean,
     canDraw: Boolean,
+    canDownloadRegion: Boolean,
     onMainMenuClick: () -> Unit,
     onCanvasPickerClick: () -> Unit,
     onDrawClick: () -> Unit,
@@ -1466,6 +1468,7 @@ fun MapActionDock(
                     DockActionButton(
                         icon = R.drawable.icondownload,
                         label = "Download region",
+                        enabled = canDownloadRegion,
                         onClick = {
                             onDownloadRegionClick()
                             expanded = false
