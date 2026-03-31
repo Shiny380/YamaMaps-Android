@@ -43,10 +43,6 @@ class MainActivity : ComponentActivity() {
                 var authLoading by remember { mutableStateOf(false) }
                 val trimmedEmail = email.trim()
                 val isEmailValid = validateEmailAddress(trimmedEmail)
-                val emailError = when {
-                    otpChallenge != null || trimmedEmail.isBlank() || isEmailValid -> null
-                    else -> "Enter a valid email address"
-                }
 
                 val signOut: () -> Unit = {
                     isLoggingOut = true
@@ -131,7 +127,6 @@ class MainActivity : ComponentActivity() {
                             LoginScreen(
                                 email = email,
                                 otpCode = otpCode,
-                                emailError = emailError,
                                 isEmailValid = isEmailValid,
                                 awaitingOtp = otpChallenge != null,
                                 isLoading = authLoading,
