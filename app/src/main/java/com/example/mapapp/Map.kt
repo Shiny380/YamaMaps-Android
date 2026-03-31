@@ -3,6 +3,7 @@ package com.example.mapapp
 import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
+import android.net.Uri
 import android.os.Parcelable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -150,6 +151,8 @@ import org.ramani.compose.MapLibre
 import org.ramani.compose.Polygon
 import org.ramani.compose.UiSettings
 import org.ramani.compose.rememberMapViewWithLifecycle
+import java.io.File
+import java.net.URI
 
 
 enum class MapActivityState {
@@ -221,6 +224,7 @@ data class TilesetEnabled(val tileSource: TileSource, var enabled: Boolean)
 
 const val MAP_LAYER_NAME_BASE = "base"
 const val DEFAULT_MAP_STYLE = "asset://defaultstyle.json"
+private const val MAP_SCREEN_TAG = "MapScreen"
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -814,9 +818,14 @@ fun MapScreen(
     LaunchedEffect(offlineRegion, regionNavigationNonce) {
         offlineRegion?.let {
             org.maplibre.android.MapLibre.setConnected(false)
+            Log.d(
+                "MapScreen",
+                "Switching to offline region id=${it.id}, styleUrl=${it.definition.styleURL}, bounds=${it.definition.bounds}"
+            )
             runCatching {
                 JSONObject(String(it.metadata))
             }.getOrNull()?.let { metadata ->
+                Log.d("MapScreen", "Offline region metadata: $metadata")
                 activeRegionId = metadata.optString("region_id").ifBlank { activeRegionId }
                 if (activeRegionName == null) {
                     activeRegionName = metadata.optString("user_label").ifBlank { null }
@@ -872,7 +881,6 @@ fun MapScreen(
         }
     }
 
-
     Box(
         modifier = modifier.fillMaxSize()
     ) {
@@ -889,17 +897,21 @@ fun MapScreen(
             uiSettings = drawUiSettings,
             httpClient = httpClient,
             onStyleLoaded = { loadedStyle ->
-                loadedStyleUri = loadedStyle.uri ?: styleBuilder.uri
+                loadedStyleUri = loadedStyle.uri
                 loadedStyleJson = loadedStyle.json
                 mapView.getMapAsync { map ->
                     map.getStyle { style ->
+                        Log.d(
+                            MAP_SCREEN_TAG,
+                            "map.getStyle callback: style.uri=${style.uri}, isDefault=${style.uri == DEFAULT_MAP_STYLE}"
+                        )
                         if (style.uri != DEFAULT_MAP_STYLE) {
                             if (baseMapStyles != null && (currentMapStyle == null || getStyleURL(
                                     currentMapStyle!!.id
                                 ) != style.uri)
                             ) {
                                 currentMapStyle =
-                                    baseMapStyles!!.find { getStyleURL(it.id) == style.uri }
+                                    baseMapStyles.find { getStyleURL(it.id) == style.uri }
                             }
                             val pair = parseStyleJson(style)
                             tileSettings = pair.first

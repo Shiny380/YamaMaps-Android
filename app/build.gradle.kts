@@ -83,7 +83,7 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.4")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
 
-    implementation("org.ramani-maps:ramani-maplibre:0.9.2")
+    implementation("org.ramani-maps:ramani-maplibre:0.10.0")
     implementation("org.maplibre.gl:android-plugin-offline-v9:3.0.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.10.1")

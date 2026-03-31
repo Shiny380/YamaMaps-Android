@@ -1,6 +1,7 @@
 package com.example.mapapp.utils
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,9 +45,16 @@ fun buildFilteredStyleJson(
 
     val originalLayers = root.optJSONArray("layers") ?: JSONArray()
     val filteredLayers = JSONArray()
-    val keptLayerIds = mutableSetOf<String>()
+    val allLayers = mutableListOf<JSONObject>()
+    val allLayerIds = mutableSetOf<String>()
     for (i in 0 until originalLayers.length()) {
         val layer = originalLayers.optJSONObject(i) ?: continue
+        allLayers.add(layer)
+        layer.optString("id").takeIf { it.isNotBlank() }?.let(allLayerIds::add)
+    }
+
+    val keptLayerIds = mutableSetOf<String>()
+    for (layer in allLayers) {
         val sourceId = layer.optString("source")
         val keep = sourceId.isEmpty() || allowedSourceIds.contains(sourceId)
         if (keep) {
@@ -54,7 +62,26 @@ fun buildFilteredStyleJson(
             layer.optString("id").takeIf { it.isNotBlank() }?.let(keptLayerIds::add)
         }
     }
-    root.put("layers", filteredLayers)
+
+    val sanitizedLayers = JSONArray()
+    val removedRefLayers = mutableListOf<String>()
+    for (i in 0 until filteredLayers.length()) {
+        val layer = filteredLayers.optJSONObject(i) ?: continue
+        val layerId = layer.optString("id")
+        val refLayerId = layer.optString("ref")
+        if (refLayerId.isNotBlank() && !keptLayerIds.contains(refLayerId)) {
+            removedRefLayers += if (layerId.isNotBlank()) "$layerId -> $refLayerId" else "(unnamed) -> $refLayerId"
+            continue
+        }
+        sanitizedLayers.put(layer)
+    }
+    if (removedRefLayers.isNotEmpty()) {
+        Log.w(
+            TAG,
+            "Removing ${removedRefLayers.size} layers with dangling ref targets after filtering: $removedRefLayers"
+        )
+    }
+    root.put("layers", sanitizedLayers)
 
     val layerGroups = root.optJSONObject("layer-groups")
     if (layerGroups != null) {
@@ -82,6 +109,11 @@ fun buildFilteredStyleJson(
         root.put("layer-groups", filteredGroups)
     }
 
+    Log.d(
+        TAG,
+        "Filtered style summary: keptSources=${allowedSourceIds.size}/${originalSources.length()}, " +
+            "keptLayers=${sanitizedLayers.length()}/${allLayers.size}, selectedSources=$selectedSourceIds"
+    )
     return root.toString()
 }
 
@@ -99,5 +131,5 @@ fun saveOfflineStyleJson(
     val timePart = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
     val file = File(dir, "${sanitizedRegionId}_$timePart.json")
     file.writeText(styleJson)
-    return file.toURI().toString()
+    return Uri.fromFile(file).toString()
 }
