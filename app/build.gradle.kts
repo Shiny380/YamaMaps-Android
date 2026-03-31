@@ -72,4 +72,5 @@ dependencies {
     implementation("org.maplibre.gl:android-plugin-offline-v9:3.0.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.10.1")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 }

@@ -15,6 +15,11 @@ private const val JSON_MEDIA_TYPE = "application/json; charset=utf-8"
 
 private val authClient = OkHttpClient()
 
+data class PasswordlessVerifyResult(
+    val user: User,
+    val tokens: SessionTokens
+)
+
 suspend fun requestPasswordlessEmailOtp(email: String): OtpChallenge = withContext(Dispatchers.IO) {
     val payload = JSONObject().apply {
         put("email", email)
@@ -22,6 +27,7 @@ suspend fun requestPasswordlessEmailOtp(email: String): OtpChallenge = withConte
 
     val request = Request.Builder()
         .url(getAuthPasswordlessStartURL())
+        .header(ST_AUTH_MODE_HEADER, ST_AUTH_MODE_HEADER_VALUE)
         .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
         .build()
 
@@ -55,7 +61,7 @@ suspend fun verifyPasswordlessEmailOtp(
     email: String,
     otpCode: String,
     challenge: OtpChallenge
-): User = withContext(Dispatchers.IO) {
+): PasswordlessVerifyResult = withContext(Dispatchers.IO) {
     val payload = JSONObject().apply {
         put("email", email)
         put("otp", otpCode)
@@ -67,6 +73,7 @@ suspend fun verifyPasswordlessEmailOtp(
 
     val request = Request.Builder()
         .url(getAuthPasswordlessVerifyURL())
+        .header(ST_AUTH_MODE_HEADER, ST_AUTH_MODE_HEADER_VALUE)
         .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
         .build()
 
@@ -76,21 +83,19 @@ suspend fun verifyPasswordlessEmailOtp(
             throw Exception("OTP verification failed with code: ${response.code}")
         }
 
-        val responseJson = JSONObject(responseBody)
-        val jwt = responseJson.optString("token")
-        if (jwt.isBlank()) {
-            throw Exception("Verification response missing token")
-        }
+        val tokens = extractSessionTokens(response.headers)
+            ?: throw Exception("Verification response missing st-access-token header")
 
+        val responseJson = JSONObject(responseBody)
         val userJson = responseJson.optJSONObject("user")
         val user = User(
             id = userJson?.optString("id").orEmpty().ifBlank { email },
             displayName = userJson?.optString("displayName")?.ifBlank { null },
             email = userJson?.optString("email")?.ifBlank { email } ?: email,
-            idToken = jwt
+            idToken = tokens.accessToken
         )
 
         Log.d("Auth", "Passwordless auth success for ${user.email}")
-        user
+        PasswordlessVerifyResult(user = user, tokens = tokens)
     }
 }
