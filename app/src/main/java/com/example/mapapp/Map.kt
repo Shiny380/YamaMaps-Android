@@ -10,7 +10,6 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.Log
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -311,6 +310,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         val currentBackStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = currentBackStackEntry?.destination?.route
         var selectedMainMenuTab by rememberSaveable { mutableStateOf(MainMenuTab.REGIONS.name) }
+        var mapReturnTab by rememberSaveable { mutableStateOf(MainMenuTab.REGIONS.name) }
         val regionHistory = if (rootNavRegion != null) {
             rememberSaveable(
                 rootNavRegion?.id,
@@ -341,7 +341,13 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                 onSignOut,
                 httpClient,
                 onBackToMainMenu = {
-                    navController.popBackStack()
+                    selectedMainMenuTab = mapReturnTab
+                    navController.navigate(Destination.MAIN_MENU.route) {
+                        popUpTo(Destination.MAP.route) {
+                            inclusive = true
+                        }
+                        launchSingleTop = true
+                    }
                 },
                 backNavigationEnabled = currentRoute == Destination.MAP.route,
                 mapUiPreferences = mapUiPreferences,
@@ -373,6 +379,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         onOnlineRegionClicked = { region ->
                             if (region.subRegions.isEmpty()) {
                                 onlineRegion = region
+                                mapReturnTab = MainMenuTab.REGIONS.name
                                 navController.navigate(Destination.MAP.route) {
                                     launchSingleTop = true
                                 }
@@ -386,6 +393,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                                     flattenRegions(rootNavRegion!!).find { it.id == region.regionId }
                             }
                             offlineRegion = region.layers.firstOrNull()
+                            mapReturnTab = MainMenuTab.DOWNLOADED.name
                             navController.navigate(Destination.MAP.route) {
                                 launchSingleTop = true
                             }
@@ -546,7 +554,6 @@ fun MapScreen(
     BackHandler(enabled = backNavigationEnabled) {
         onBackToMainMenu()
     }
-    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val thisContext = LocalContext.current
     DisposableEffect(onSignOut) {
         UserManager.addUnauthorizedListener(onSignOut)
@@ -948,11 +955,7 @@ fun MapScreen(
                     dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
                     canDraw = activeRegionId != null,
                     onMainMenuClick = {
-                        if (backNavigationEnabled) {
-                            backDispatcher?.onBackPressed() ?: onBackToMainMenu()
-                        } else {
-                            onBackToMainMenu()
-                        }
+                        onBackToMainMenu()
                     },
                     onCanvasPickerClick = { openCanvasPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
