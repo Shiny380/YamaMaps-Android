@@ -338,7 +338,11 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                 composable(Destination.MAP.route) {}
                 composable(Destination.REGION_NAVIGATOR.route) {
                     BackHandler {
-                        navController.navigate(Destination.MAP.route)
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Destination.MAP.route) {
+                                launchSingleTop = true
+                            }
+                        }
                     }
                     val regionHistory = if (rootNavRegion != null) {
                         rememberSaveable(
@@ -359,83 +363,129 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                     } else {
                         null
                     }
-                    RegionsHomeScreen(
-                        modifier = Modifier.padding(contentPadding),
-                        regionHistory = regionHistory,
-                        rootNavRegion = rootNavRegion,
-                        offlineManager = offlineManager.value,
-                        onRefreshPulled = loadServerData,
-                        onOnlineRegionClicked = { region ->
-                            if (region.subRegions.isEmpty()) {
-                                onlineRegion = region
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        RegionsHomeScreen(
+                            modifier = Modifier.padding(contentPadding),
+                            regionHistory = regionHistory,
+                            rootNavRegion = rootNavRegion,
+                            offlineManager = offlineManager.value,
+                            onRefreshPulled = loadServerData,
+                            onOnlineRegionClicked = { region ->
+                                if (region.subRegions.isEmpty()) {
+                                    onlineRegion = region
+                                    navController.navigate(Destination.MAP.route)
+                                } else {
+                                    regionHistory?.add(region)
+                                }
+                            },
+                            onOfflineRegionClicked = { region ->
+                                if (rootNavRegion != null) {
+                                    onlineRegion =
+                                        flattenRegions(rootNavRegion!!).find { it.id == region.regionId }
+                                }
+                                offlineRegion = region.layers.firstOrNull()
                                 navController.navigate(Destination.MAP.route)
-                            } else {
-                                regionHistory?.add(region)
-                            }
-                        },
-                        onOfflineRegionClicked = { region ->
-                            if (rootNavRegion != null) {
-                                onlineRegion =
-                                    flattenRegions(rootNavRegion!!).find { it.id == region.regionId }
-                            }
-                            offlineRegion = region.layers.firstOrNull()
-                            navController.navigate(Destination.MAP.route)
-                        },
-                        onBackClick = {
-                            if ((regionHistory?.size ?: 0) > 1) {
-                                regionHistory?.removeLastOrNull()
-                            }
-                        },
-                    )
+                            },
+                            onBackClick = {
+                                if ((regionHistory?.size ?: 0) > 1) {
+                                    regionHistory?.removeLastOrNull()
+                                }
+                            },
+                        )
+                        MapActionDock(
+                            navController = navController,
+                            dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
+                            canDraw = false,
+                            onCanvasPickerClick = {},
+                            onDrawClick = {},
+                            onDownloadRegionClick = {},
+                            showMapTools = false,
+                            modifier = Modifier
+                                .align(
+                                    if (mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT) {
+                                        Alignment.BottomStart
+                                    } else {
+                                        Alignment.BottomEnd
+                                    }
+                                )
+                                .padding(16.dp),
+                            utilityButtons = {},
+                        )
+                    }
                 }
                 composable(Destination.SETTINGS.route) {
                     BackHandler {
-                        navController.navigate(Destination.MAP.route)
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Destination.MAP.route) {
+                                launchSingleTop = true
+                            }
+                        }
                     }
-                    SettingsScreen(
-                        actionDockPosition = mapUiPreferences.actionDockPosition,
-                        onActionDockPositionChange = { newPosition ->
-                            val updatedPreferences =
-                                mapUiPreferences.copy(actionDockPosition = newPosition)
-                            mapUiPreferences = updatedPreferences
-                            coroutineScope.launch {
-                                try {
-                                    MapUiPreferencesStore.persistPreferences(
-                                        context,
-                                        updatedPreferences,
-                                    )
-                                } catch (exception: Exception) {
-                                    Log.e(
-                                        "MapScreen",
-                                        "Failed to persist action dock preference",
-                                        exception,
-                                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        SettingsScreen(
+                            actionDockPosition = mapUiPreferences.actionDockPosition,
+                            onActionDockPositionChange = { newPosition ->
+                                val updatedPreferences =
+                                    mapUiPreferences.copy(actionDockPosition = newPosition)
+                                mapUiPreferences = updatedPreferences
+                                coroutineScope.launch {
+                                    try {
+                                        MapUiPreferencesStore.persistPreferences(
+                                            context,
+                                            updatedPreferences,
+                                        )
+                                    } catch (exception: Exception) {
+                                        Log.e(
+                                            "MapScreen",
+                                            "Failed to persist action dock preference",
+                                            exception,
+                                        )
+                                    }
                                 }
-                            }
-                        },
-                        activeColorPreset = mapUiPreferences.activeColorPreset,
-                        onActiveColorPresetChange = { newColorPreset ->
-                            val updatedPreferences =
-                                mapUiPreferences.copy(activeColorPreset = newColorPreset)
-                            mapUiPreferences = updatedPreferences
-                            coroutineScope.launch {
-                                try {
-                                    MapUiPreferencesStore.persistPreferences(
-                                        context,
-                                        updatedPreferences,
-                                    )
-                                } catch (exception: Exception) {
-                                    Log.e(
-                                        "MapScreen",
-                                        "Failed to persist active color preference",
-                                        exception,
-                                    )
+                            },
+                            activeColorPreset = mapUiPreferences.activeColorPreset,
+                            onActiveColorPresetChange = { newColorPreset ->
+                                val updatedPreferences =
+                                    mapUiPreferences.copy(activeColorPreset = newColorPreset)
+                                mapUiPreferences = updatedPreferences
+                                coroutineScope.launch {
+                                    try {
+                                        MapUiPreferencesStore.persistPreferences(
+                                            context,
+                                            updatedPreferences,
+                                        )
+                                    } catch (exception: Exception) {
+                                        Log.e(
+                                            "MapScreen",
+                                            "Failed to persist active color preference",
+                                            exception,
+                                        )
+                                    }
                                 }
-                            }
-                        },
-                        onSignOut = onSignOut,
-                        modifier = Modifier.padding(contentPadding)
-                    )
+                            },
+                            onSignOut = onSignOut,
+                            modifier = Modifier.padding(contentPadding)
+                        )
+                        MapActionDock(
+                            navController = navController,
+                            dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
+                            canDraw = false,
+                            onCanvasPickerClick = {},
+                            onDrawClick = {},
+                            onDownloadRegionClick = {},
+                            showMapTools = false,
+                            modifier = Modifier
+                                .align(
+                                    if (mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT) {
+                                        Alignment.BottomStart
+                                    } else {
+                                        Alignment.BottomEnd
+                                    }
+                                )
+                                .padding(16.dp),
+                            utilityButtons = {},
+                        )
+                    }
                 }
             }
         }
@@ -933,6 +983,7 @@ fun MapScreen(
                             Log.w("MapScreen", "Download region is only available for online regions")
                         }
                     },
+                    modifier = Modifier,
                     utilityButtons = {
                         DrawingCanvasVisibilityButton(
                             isVisible = isDrawingCanvasVisible,
@@ -1349,16 +1400,23 @@ fun MapActionDock(
     onCanvasPickerClick: () -> Unit,
     onDrawClick: () -> Unit,
     onDownloadRegionClick: () -> Unit,
+    showMapTools: Boolean = true,
+    modifier: Modifier = Modifier,
     utilityButtons: @Composable ColumnScope.() -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
     fun onNavigate(route: String) {
-        navController.navigate(route)
+        if (navController.currentDestination?.route != route) {
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
+        }
         expanded = false
     }
 
     Column(
+        modifier = modifier,
         horizontalAlignment = if (dockOnLeft) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1394,45 +1452,47 @@ fun MapActionDock(
                         onClick = { onNavigate(Destination.SETTINGS.route) },
                     )
 
-                    Spacer(modifier = Modifier.size(4.dp))
-                    Text(
-                        text = "Map tools",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    DockActionButton(
-                        icon = R.drawable.iconcanvasfolder,
-                        label = "Canvases",
-                        enabled = canDraw,
-                        onClick = {
-                            onCanvasPickerClick()
-                            expanded = false
-                        },
-                    )
-                    DockActionButton(
-                        iconVector = Icons.Default.Edit,
-                        label = "Draw",
-                        enabled = canDraw,
-                        onClick = {
-                            if (canDraw) {
-                                onDrawClick()
-                            }
-                            expanded = false
-                        },
-                    )
-                    DockActionButton(
-                        icon = R.drawable.icondownload,
-                        label = "Download region",
-                        onClick = {
-                            onDownloadRegionClick()
-                            expanded = false
-                        },
-                    )
+                    if (showMapTools) {
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text(
+                            text = "Map tools",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        DockActionButton(
+                            icon = R.drawable.iconcanvasfolder,
+                            label = "Canvases",
+                            enabled = canDraw,
+                            onClick = {
+                                onCanvasPickerClick()
+                                expanded = false
+                            },
+                        )
+                        DockActionButton(
+                            iconVector = Icons.Default.Edit,
+                            label = "Draw",
+                            enabled = canDraw,
+                            onClick = {
+                                if (canDraw) {
+                                    onDrawClick()
+                                }
+                                expanded = false
+                            },
+                        )
+                        DockActionButton(
+                            icon = R.drawable.icondownload,
+                            label = "Download region",
+                            onClick = {
+                                onDownloadRegionClick()
+                                expanded = false
+                            },
+                        )
+                    }
                 }
             }
         }
 
-        if (!expanded) {
+        if (!expanded && showMapTools) {
             utilityButtons()
         }
 
