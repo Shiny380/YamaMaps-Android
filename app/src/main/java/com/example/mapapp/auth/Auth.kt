@@ -91,8 +91,7 @@ suspend fun verifyPasswordlessEmailOtp(
         val user = User(
             id = userJson?.optString("id").orEmpty().ifBlank { email },
             displayName = userJson?.optString("displayName")?.ifBlank { null },
-            email = userJson?.optString("email")?.ifBlank { email } ?: email,
-            idToken = tokens.accessToken
+            email = userJson?.optString("email")?.ifBlank { email } ?: email
         )
 
         Log.d("Auth", "Passwordless auth success for ${user.email}")

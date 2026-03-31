@@ -32,8 +32,6 @@ object UserManager {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
-
-        migrateLegacyTokenIfNeeded()
     }
 
     fun addUnauthorizedListener(listener: () -> Unit) {
@@ -97,12 +95,4 @@ object UserManager {
             .apply()
     }
 
-    private fun migrateLegacyTokenIfNeeded() {
-        if (getAccessToken() != null) {
-            return
-        }
-
-        val legacyToken = loadUser()?.idToken?.takeIf { it.isNotBlank() } ?: return
-        saveTokens(SessionTokens(accessToken = legacyToken))
-    }
 }
