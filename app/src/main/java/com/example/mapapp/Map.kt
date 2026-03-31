@@ -10,6 +10,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -342,6 +343,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                 onBackToMainMenu = {
                     navController.popBackStack()
                 },
+                backNavigationEnabled = currentRoute == Destination.MAP.route,
                 mapUiPreferences = mapUiPreferences,
                 modifier = Modifier.padding(contentPadding),
             )
@@ -358,11 +360,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
             NavHost(
                 navController = navController, startDestination = startDestination.route
             ) {
-                composable(Destination.MAP.route) {
-                    BackHandler {
-                        navController.popBackStack()
-                    }
-                }
+                composable(Destination.MAP.route) {}
                 composable(Destination.MAIN_MENU.route) {
                     MainMenuScreen(
                         modifier = Modifier.padding(contentPadding),
@@ -541,12 +539,14 @@ fun MapScreen(
     onSignOut: () -> Unit,
     httpClient: OkHttpClient,
     onBackToMainMenu: () -> Unit,
+    backNavigationEnabled: Boolean = true,
     mapUiPreferences: MapUiPreferences = MapUiPreferences(),
     modifier: Modifier = Modifier
 ) {
-    BackHandler {
+    BackHandler(enabled = backNavigationEnabled) {
         onBackToMainMenu()
     }
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val thisContext = LocalContext.current
     DisposableEffect(onSignOut) {
         UserManager.addUnauthorizedListener(onSignOut)
@@ -947,7 +947,13 @@ fun MapScreen(
                 MapActivityState.DEFAULT -> MapActionDock(
                     dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
                     canDraw = activeRegionId != null,
-                    onMainMenuClick = onBackToMainMenu,
+                    onMainMenuClick = {
+                        if (backNavigationEnabled) {
+                            backDispatcher?.onBackPressed() ?: onBackToMainMenu()
+                        } else {
+                            onBackToMainMenu()
+                        }
+                    },
                     onCanvasPickerClick = { openCanvasPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
                     onDownloadRegionClick = {
