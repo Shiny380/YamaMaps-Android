@@ -8,6 +8,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.first
+import java.security.MessageDigest
 import java.util.UUID
 
 private const val CANVAS_DATASTORE_NAME = "saved_canvases"
@@ -35,7 +36,9 @@ class CanvasRepository(
     ): List<SavedCanvas> {
         val preferences = context.canvasDataStore.data.first()
         val serialized = preferences[canvasKey(userId, regionId)] ?: return emptyList()
-        return decode(serialized).sortedByDescending(SavedCanvas::updatedAtEpochMs)
+        return decode(serialized)
+            .filter { it.userId == userId && it.regionId == regionId }
+            .sortedByDescending(SavedCanvas::updatedAtEpochMs)
     }
 
     suspend fun saveCanvas(
@@ -117,7 +120,10 @@ class CanvasRepository(
     private fun canvasKey(
         userId: String,
         regionId: String,
-    ) = stringPreferencesKey("saved_canvas_${sanitize(userId)}_${sanitize(regionId)}")
+    ) = stringPreferencesKey("saved_canvas_${stableKeyPart(userId)}_${stableKeyPart(regionId)}")
 
-    private fun sanitize(value: String): String = value.replace(Regex("[^A-Za-z0-9_]"), "_")
+    private fun stableKeyPart(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+        return digest.joinToString(separator = "") { byte -> "%02x".format(byte) }
+    }
 }
