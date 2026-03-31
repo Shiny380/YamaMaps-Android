@@ -315,6 +315,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
             MapScreen(
                 offlineManager, onlineRegion, offlineRegion, baseMapStyles,
                 onRegionHandled = {},
+                user = user,
                 onSignOut,
                 httpClient,
                 navController,
@@ -515,6 +516,7 @@ fun MapScreen(
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
     onRegionHandled: () -> Unit,
+    user: User?,
     onSignOut: () -> Unit,
     httpClient: OkHttpClient,
     navController: NavController,
