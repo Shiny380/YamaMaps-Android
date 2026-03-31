@@ -311,6 +311,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         val currentRoute = currentBackStackEntry?.destination?.route
         var selectedMainMenuTab by rememberSaveable { mutableStateOf(MainMenuTab.REGIONS.name) }
         var mapReturnTab by rememberSaveable { mutableStateOf(MainMenuTab.REGIONS.name) }
+        var regionNavigationNonce by rememberSaveable { mutableIntStateOf(0) }
         val regionHistory = if (rootNavRegion != null) {
             rememberSaveable(
                 rootNavRegion?.id,
@@ -336,7 +337,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
         Scaffold { contentPadding ->
             MapScreen(
                 offlineManager, onlineRegion, offlineRegion, baseMapStyles,
-                onRegionHandled = {},
+                regionNavigationNonce = regionNavigationNonce,
                 user = user,
                 onSignOut,
                 httpClient,
@@ -378,7 +379,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         onRefreshPulled = loadServerData,
                         onOnlineRegionClicked = { region ->
                             if (region.subRegions.isEmpty()) {
+                                offlineRegion = null
                                 onlineRegion = region
+                                regionNavigationNonce += 1
                                 mapReturnTab = MainMenuTab.REGIONS.name
                                 navController.navigate(Destination.MAP.route) {
                                     launchSingleTop = true
@@ -388,11 +391,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                             }
                         },
                         onOfflineRegionClicked = { region ->
-                            if (rootNavRegion != null) {
-                                onlineRegion =
-                                    flattenRegions(rootNavRegion!!).find { it.id == region.regionId }
-                            }
+                            onlineRegion = null
                             offlineRegion = region.layers.firstOrNull()
+                            regionNavigationNonce += 1
                             mapReturnTab = MainMenuTab.DOWNLOADED.name
                             navController.navigate(Destination.MAP.route) {
                                 launchSingleTop = true
@@ -542,7 +543,7 @@ fun MapScreen(
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
-    onRegionHandled: () -> Unit,
+    regionNavigationNonce: Int,
     user: User?,
     onSignOut: () -> Unit,
     httpClient: OkHttpClient,
@@ -794,7 +795,7 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(onlineRegion) {
+    LaunchedEffect(onlineRegion, regionNavigationNonce) {
         onlineRegion?.let {
             org.maplibre.android.MapLibre.setConnected(true)
             activeRegionId = it.id
@@ -804,11 +805,10 @@ fun MapScreen(
                 styleBuilder = Style.Builder().fromUri(newStyleUri)
             }
             setMapToRegion(mapView, onlineRegion.bounds)
-            onRegionHandled()
         }
     }
 
-    LaunchedEffect(offlineRegion) {
+    LaunchedEffect(offlineRegion, regionNavigationNonce) {
         offlineRegion?.let {
             org.maplibre.android.MapLibre.setConnected(false)
             runCatching {
@@ -829,7 +829,6 @@ fun MapScreen(
                     setMapToRegion(mapView, it)
                 }
             }
-            onRegionHandled()
         }
     }
 
