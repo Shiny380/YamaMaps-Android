@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.mapapp.auth.User
 import com.example.mapapp.auth.EmailOtpSignInProvider
 import com.example.mapapp.auth.OtpChallenge
 import com.example.mapapp.auth.SignInProvider
@@ -116,6 +117,21 @@ class MainActivity : ComponentActivity() {
                     authError = null
                 }
 
+                val skipLoginTemporarily: () -> Unit = {
+                    val fallbackEmail = trimmedEmail.ifBlank { "temporary.user@local.test" }
+                    val fakeUser = User(
+                        id = "temporary-skip-user",
+                        displayName = "Temporary User",
+                        email = fallbackEmail
+                    )
+                    UserManager.saveUser(fakeUser)
+                    user = fakeUser
+                    authError = null
+                    authLoading = false
+                    otpChallenge = null
+                    otpCode = ""
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -147,6 +163,8 @@ class MainActivity : ComponentActivity() {
                                 onSendOtpClick = requestOtp,
                                 onVerifyOtpClick = verifyOtp,
                                 onResetClick = resetOtpFlow,
+                                showTemporarySkipLogin = BuildConfig.ENABLE_TEMPORARY_LOGIN_SKIP,
+                                onTemporarySkipLoginClick = skipLoginTemporarily,
                             )
                         }
                     }

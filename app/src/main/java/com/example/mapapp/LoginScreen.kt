@@ -33,6 +33,8 @@ fun LoginScreen(
     onSendOtpClick: () -> Unit,
     onVerifyOtpClick: () -> Unit,
     onResetClick: () -> Unit,
+    showTemporarySkipLogin: Boolean,
+    onTemporarySkipLoginClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -101,6 +103,17 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Send one-time code")
+            }
+        }
+
+        if (showTemporarySkipLogin) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = onTemporarySkipLoginClick,
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Skip login (temporary)")
             }
         }
 

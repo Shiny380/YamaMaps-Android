@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("kotlin-parcelize")
+}
+
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use(::load)
+    }
 }
 
 android {
@@ -18,7 +27,13 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        buildConfigField("String", "SERVER_URL", "\"http://127.0.0.1:8080\"")
+        val serverUrl = localProperties
+            .getProperty("serverUrl", "http://127.0.0.1:8080")
+            .replace("\"", "\\\"")
+        buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
+        val enableTemporaryLoginSkip = localProperties
+            .getProperty("enableTemporaryLoginSkip", "false")
+        buildConfigField("boolean", "ENABLE_TEMPORARY_LOGIN_SKIP", enableTemporaryLoginSkip)
     }
 
     buildTypes {
