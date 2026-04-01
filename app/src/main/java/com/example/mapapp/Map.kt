@@ -586,7 +586,8 @@ fun MapScreen(
         currentMapStyle?.let { mapStyle ->
             val newStyleUri = getStyleURL(mapStyle.id)
             if (styleBuilder.uri != newStyleUri) {
-                styleBuilder = Style.Builder().fromUri(newStyleUri)
+                // TODO: fix this behaviour for offline styles
+//                styleBuilder = Style.Builder().fromUri(newStyleUri)
             }
         }
     }
