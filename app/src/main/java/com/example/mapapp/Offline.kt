@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.mapapp.utils.getStyleIdFromURL
 import com.example.mapapp.utils.validCoordinates
 import com.example.mapapp.utils.verticesToBounds
 import org.json.JSONArray
@@ -173,6 +174,7 @@ class OfflineRegionManager(context: Context) {
         region: RegionSelection,
         regionId: String,
         styleUri: String,
+        styleId: String? = getStyleIdFromURL(styleUri),
         context: Context,
         selectedSourceIds: List<String> = emptyList(),
         onCreate: () -> Unit = {},
@@ -214,6 +216,7 @@ class OfflineRegionManager(context: Context) {
             put("region_id", regionId)
             put("user_label", region.userLabel)
             put("url", styleUri)
+            put("style_id", styleId ?: JSONObject.NULL)
             put("selected_source_ids", JSONArray(selectedSourceIds))
             put(
                 "bounds",

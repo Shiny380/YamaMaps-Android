@@ -38,3 +38,16 @@ fun getBaseStylesURL(id: String): String {
 fun getStyleURL(id: String): String {
     return getOnlineURL() + getMapApiPrefix() + "/styles/$id/style.json"
 }
+
+fun getStyleIdFromURL(styleUrl: String?): String? {
+    if (styleUrl.isNullOrBlank()) return null
+    val marker = "/styles/"
+    val markerIndex = styleUrl.indexOf(marker)
+    if (markerIndex < 0) return null
+
+    val startIndex = markerIndex + marker.length
+    val endIndex = styleUrl.indexOf("/style.json", startIndex)
+    if (endIndex <= startIndex) return null
+
+    return styleUrl.substring(startIndex, endIndex).takeIf { it.isNotBlank() }
+}

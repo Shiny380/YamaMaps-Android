@@ -114,6 +114,7 @@ import com.example.mapapp.utils.createNewPolygon
 import com.example.mapapp.utils.buildFilteredStyleJson
 import com.example.mapapp.utils.getAvailableRegionsURL
 import com.example.mapapp.utils.getBaseStylesURL
+import com.example.mapapp.utils.getStyleIdFromURL
 import com.example.mapapp.utils.getStyleURL
 import com.example.mapapp.utils.locationPermissions
 import com.example.mapapp.utils.rememberLocationPermissionLauncher
@@ -576,6 +577,7 @@ fun MapScreen(
         )
     }
     var currentMapStyle by remember { mutableStateOf<MapStyle?>(null) }
+    var offlineRegionStyleId by remember { mutableStateOf<String?>(null) }
 
     var tileSettings by rememberSaveable { mutableStateOf(emptyMap<String, TileSource>()) }
     var layerGroups by rememberSaveable { mutableStateOf(emptyMap<String, LayerGroup>()) }
@@ -807,6 +809,7 @@ fun MapScreen(
             org.maplibre.android.MapLibre.setConnected(true)
             activeRegionId = it.id
             activeRegionName = it.name
+            offlineRegionStyleId = null
             val newStyleUri = getStyleURL(baseMapStyles!!.last().id)
             if (styleBuilder.uri != newStyleUri) {
                 styleBuilder = Style.Builder().fromUri(newStyleUri)
@@ -818,6 +821,7 @@ fun MapScreen(
     LaunchedEffect(offlineRegion, regionNavigationNonce) {
         offlineRegion?.let {
             org.maplibre.android.MapLibre.setConnected(false)
+            offlineRegionStyleId = null
             Log.d(
                 "MapScreen",
                 "Switching to offline region id=${it.id}, styleUrl=${it.definition.styleURL}, bounds=${it.definition.bounds}"
@@ -830,6 +834,7 @@ fun MapScreen(
                 if (activeRegionName == null) {
                     activeRegionName = metadata.optString("user_label").ifBlank { null }
                 }
+                offlineRegionStyleId = metadata.optString("style_id").ifBlank { null }
             }
             val newStyleUri = offlineRegion.definition.styleURL
             if (newStyleUri != null && styleBuilder.uri != newStyleUri) {
@@ -906,12 +911,14 @@ fun MapScreen(
                             "map.getStyle callback: style.uri=${style.uri}, isDefault=${style.uri == DEFAULT_MAP_STYLE}"
                         )
                         if (style.uri != DEFAULT_MAP_STYLE) {
-                            if (baseMapStyles != null && (currentMapStyle == null || getStyleURL(
-                                    currentMapStyle!!.id
-                                ) != style.uri)
-                            ) {
+                            if (baseMapStyles != null) {
+                                val resolvedStyleId = if (offlineRegion != null) {
+                                    offlineRegionStyleId
+                                } else {
+                                    getStyleIdFromURL(style.uri)
+                                }
                                 currentMapStyle =
-                                    baseMapStyles.find { getStyleURL(it.id) == style.uri }
+                                    baseMapStyles.find { it.id == resolvedStyleId }
                             }
                             val pair = parseStyleJson(style)
                             tileSettings = pair.first
@@ -959,6 +966,7 @@ fun MapScreen(
                             region = savedDownloadRegion,
                             regionId = onlineRegion.id,
                             styleUri = filteredStyleUri,
+                            styleId = currentMapStyle?.id ?: getStyleIdFromURL(loadedStyleUri),
                             context = thisContext,
                             selectedSourceIds = selectedSourceIds
                         )
