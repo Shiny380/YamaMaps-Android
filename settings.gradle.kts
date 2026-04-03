@@ -21,5 +21,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "MapApp"
 include(":app")
-
-includeBuild("/home/dan/Projects/map/ramani-maps/ramani-maplibre")

@@ -3,7 +3,7 @@
 ## Project Structure & Module Organization
 `MapApp` is a single-module Android app. Application code lives in `app/src/main/java/com/example/mapapp`, with auth code under `auth/`, shared helpers under `utils/`, and Compose theme files under `ui/theme/`. Resources and packaged assets live in `app/src/main/res` and `app/src/main/assets`. Local JVM tests belong in `app/src/test`, and device/emulator tests belong in `app/src/androidTest`.
 
-The project uses Gradle Kotlin DSL: root configuration is in `build.gradle.kts`, `settings.gradle.kts`, and `gradle/libs.versions.toml`. `settings.gradle.kts` also includes a local composite build for `ramani-maplibre`, so keep that dependency path valid when setting up a new machine.
+The project uses Gradle Kotlin DSL: root configuration is in `build.gradle.kts`, `settings.gradle.kts`, and `gradle/libs.versions.toml`.
 
 ## Build, Test, and Development Commands
 Run commands from the repository root:
@@ -31,14 +31,14 @@ Recent commits use short, imperative summaries such as `redo nav and improve lay
 `app/build.gradle.kts` reads `google.server.clientId` from `local.properties`; keep machine-specific secrets there and out of version control. The default `SERVER_URL` points to `http://127.0.0.1:8080`, and `reverse-tcp.sh` is available for local device-to-host networking.
 
 ## Preferred Specialists
-When delegation is available, prefer these repo-local skills for focused work. They live under `.codex/skills/` and should be invoked by explicit repo-relative path.
+When delegation is available, prefer these repo-local skills for focused work. They live under `.agents/skills/` and should be invoked by explicit repo-relative path.
 
-- `android-compose-ui-expert` at `.codex/skills/android-compose-ui-expert` for Jetpack Compose, resources, theming, accessibility, and UI/UX tasks.
-- `maplibre-ramani-expert` at `.codex/skills/maplibre-ramani-expert` for MapLibre Android, the Ramani wrapper, styles, layers, offline maps, and map behavior.
-- `mapapp-project-architect` at `.codex/skills/mapapp-project-architect` for feature placement, package boundaries, refactors, and repository structure decisions.
+- `android-compose-ui-expert` at `.agents/skills/android-compose-ui-expert` for Jetpack Compose, resources, theming, accessibility, and UI/UX tasks.
+- `maplibre-ramani-expert` at `.agents/skills/maplibre-ramani-expert` for MapLibre Android, the Ramani wrapper, styles, layers, offline maps, and map behavior.
+- `mapapp-project-architect` at `.agents/skills/mapapp-project-architect` for feature placement, package boundaries, refactors, and repository structure decisions.
 
 When using them, be explicit in the prompt. Examples:
 
-- `Use $android-compose-ui-expert at .codex/skills/android-compose-ui-expert to handle this screen redesign.`
-- `Use $maplibre-ramani-expert at .codex/skills/maplibre-ramani-expert to debug this offline map issue.`
-- `Use $mapapp-project-architect at .codex/skills/mapapp-project-architect to decide where this feature should live before coding.`
+- `Use $android-compose-ui-expert at .agents/skills/android-compose-ui-expert to handle this screen redesign.`
+- `Use $maplibre-ramani-expert at .agents/skills/maplibre-ramani-expert to debug this offline map issue.`
+- `Use $mapapp-project-architect at .agents/skills/mapapp-project-architect to decide where this feature should live before coding.`

@@ -3,6 +3,7 @@ package com.example.mapapp
 import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
+import android.net.Uri
 import android.os.Parcelable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -110,12 +111,15 @@ import com.example.mapapp.utils.MapUiPreferencesStore
 import com.example.mapapp.utils.calculateTileCount
 import com.example.mapapp.utils.checkLocationPermissions
 import com.example.mapapp.utils.createNewPolygon
+import com.example.mapapp.utils.buildFilteredStyleJson
 import com.example.mapapp.utils.getAvailableRegionsURL
 import com.example.mapapp.utils.getBaseStylesURL
+import com.example.mapapp.utils.getStyleIdFromURL
 import com.example.mapapp.utils.getStyleURL
 import com.example.mapapp.utils.locationPermissions
 import com.example.mapapp.utils.rememberLocationPermissionLauncher
 import com.example.mapapp.utils.rotatePolygon
+import com.example.mapapp.utils.saveOfflineStyleJson
 import com.example.mapapp.utils.verticesToBounds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
@@ -148,6 +152,8 @@ import org.ramani.compose.MapLibre
 import org.ramani.compose.Polygon
 import org.ramani.compose.UiSettings
 import org.ramani.compose.rememberMapViewWithLifecycle
+import java.io.File
+import java.net.URI
 
 
 enum class MapActivityState {
@@ -219,6 +225,7 @@ data class TilesetEnabled(val tileSource: TileSource, var enabled: Boolean)
 
 const val MAP_LAYER_NAME_BASE = "base"
 const val DEFAULT_MAP_STYLE = "asset://defaultstyle.json"
+private const val MAP_SCREEN_TAG = "MapScreen"
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -570,6 +577,7 @@ fun MapScreen(
         )
     }
     var currentMapStyle by remember { mutableStateOf<MapStyle?>(null) }
+    var offlineRegionStyleId by remember { mutableStateOf<String?>(null) }
 
     var tileSettings by rememberSaveable { mutableStateOf(emptyMap<String, TileSource>()) }
     var layerGroups by rememberSaveable { mutableStateOf(emptyMap<String, LayerGroup>()) }
@@ -578,7 +586,8 @@ fun MapScreen(
         currentMapStyle?.let { mapStyle ->
             val newStyleUri = getStyleURL(mapStyle.id)
             if (styleBuilder.uri != newStyleUri) {
-                styleBuilder = Style.Builder().fromUri(newStyleUri)
+                // TODO: fix this behaviour for offline styles
+//                styleBuilder = Style.Builder().fromUri(newStyleUri)
             }
         }
     }
@@ -715,6 +724,7 @@ fun MapScreen(
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var isDrawingCanvasVisible by rememberSaveable { mutableStateOf(true) }
     var loadedStyleUri by remember { mutableStateOf<String?>(null) }
+    var loadedStyleJson by remember { mutableStateOf<String?>(null) }
 
     fun cacheCurrentDraft(regionId: String? = activeRegionId) {
         regionId ?: return
@@ -800,6 +810,7 @@ fun MapScreen(
             org.maplibre.android.MapLibre.setConnected(true)
             activeRegionId = it.id
             activeRegionName = it.name
+            offlineRegionStyleId = null
             val newStyleUri = getStyleURL(baseMapStyles!!.last().id)
             if (styleBuilder.uri != newStyleUri) {
                 styleBuilder = Style.Builder().fromUri(newStyleUri)
@@ -811,13 +822,20 @@ fun MapScreen(
     LaunchedEffect(offlineRegion, regionNavigationNonce) {
         offlineRegion?.let {
             org.maplibre.android.MapLibre.setConnected(false)
+            offlineRegionStyleId = null
+            Log.d(
+                "MapScreen",
+                "Switching to offline region id=${it.id}, styleUrl=${it.definition.styleURL}, bounds=${it.definition.bounds}"
+            )
             runCatching {
                 JSONObject(String(it.metadata))
             }.getOrNull()?.let { metadata ->
+                Log.d("MapScreen", "Offline region metadata: $metadata")
                 activeRegionId = metadata.optString("region_id").ifBlank { activeRegionId }
                 if (activeRegionName == null) {
                     activeRegionName = metadata.optString("user_label").ifBlank { null }
                 }
+                offlineRegionStyleId = metadata.optString("style_id").ifBlank { null }
             }
             val newStyleUri = offlineRegion.definition.styleURL
             if (newStyleUri != null && styleBuilder.uri != newStyleUri) {
@@ -869,7 +887,6 @@ fun MapScreen(
         }
     }
 
-
     Box(
         modifier = modifier.fillMaxSize()
     ) {
@@ -886,16 +903,23 @@ fun MapScreen(
             uiSettings = drawUiSettings,
             httpClient = httpClient,
             onStyleLoaded = { loadedStyle ->
-                loadedStyleUri = loadedStyle.uri ?: styleBuilder.uri
+                loadedStyleUri = loadedStyle.uri
+                loadedStyleJson = loadedStyle.json
                 mapView.getMapAsync { map ->
                     map.getStyle { style ->
+                        Log.d(
+                            MAP_SCREEN_TAG,
+                            "map.getStyle callback: style.uri=${style.uri}, isDefault=${style.uri == DEFAULT_MAP_STYLE}"
+                        )
                         if (style.uri != DEFAULT_MAP_STYLE) {
-                            if (baseMapStyles != null && (currentMapStyle == null || getStyleURL(
-                                    currentMapStyle!!.id
-                                ) != style.uri)
-                            ) {
+                            if (baseMapStyles != null) {
+                                val resolvedStyleId = if (offlineRegion != null) {
+                                    offlineRegionStyleId
+                                } else {
+                                    getStyleIdFromURL(style.uri)
+                                }
                                 currentMapStyle =
-                                    baseMapStyles!!.find { getStyleURL(it.id) == style.uri }
+                                    baseMapStyles.find { it.id == resolvedStyleId }
                             }
                             val pair = parseStyleJson(style)
                             tileSettings = pair.first
@@ -925,12 +949,35 @@ fun MapScreen(
                     startZoom,
                     tileSettings,
                     onSave = { selectedTilesets ->
-                        // TODO: this selectedTilesets list now represents which tilesets needs to be visible or not
-                        //  so need to do some style editing or something here
-
                         val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
+                        val selectedSourceIds = selectedTilesets.map { it.id }
+                        Log.d("MapScreen", "Selected tilesets for offline region: $selectedSourceIds")
+                        val styleUriForOffline = if (BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE) {
+                            val filteredStyleUri = loadedStyleJson?.let { styleJson ->
+                                buildFilteredStyleJson(styleJson, selectedSourceIds.toSet())?.let {
+                                    Log.d("MapScreen", "Filtered style json for offline region: $it")
+                                    saveOfflineStyleJson(thisContext, onlineRegion.id, it)
+                                }
+                            }
+                            if (filteredStyleUri == null) {
+                                // TODO: display error to user
+                                error("Unable to create filtered style URI for offline region ${onlineRegion.id}")
+                            }
+                            filteredStyleUri
+                        } else {
+                            loadedStyleUri ?: styleBuilder.uri
+                        }
+                        Log.d(
+                            "MapScreen",
+                            "Offline region style URI: $styleUriForOffline (useFilteredFile=${BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE})"
+                        )
                         offlineManager.value?.createOfflineRegion(
-                            savedDownloadRegion, onlineRegion.id, styleBuilder.uri, thisContext
+                            region = savedDownloadRegion,
+                            regionId = onlineRegion.id,
+                            styleUri = styleUriForOffline,
+                            styleId = currentMapStyle?.id ?: getStyleIdFromURL(loadedStyleUri),
+                            context = thisContext,
+                            selectedSourceIds = selectedSourceIds
                         )
                     },
                     onDismiss = { activityState.value = MapActivityState.DEFAULT })
