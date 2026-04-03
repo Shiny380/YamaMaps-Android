@@ -345,7 +345,10 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
 
         Scaffold { contentPadding ->
             MapScreen(
-                offlineManager, onlineRegion, offlineRegion, baseMapStyles,
+                offlineManager = offlineManager,
+                onlineRegion = onlineRegion,
+                offlineRegion = offlineRegion,
+                baseMapStyles = baseMapStyles,
                 regionNavigationNonce = regionNavigationNonce,
                 user = user,
                 onSignOut,
@@ -646,13 +649,11 @@ fun MapScreen(
     DisposableEffect(mapView) {
         mapView.getMapAsync { map ->
             mapLibreMap.value = map
-            if (cameraPosition.value == defaultCameraPosition) {
-                val offlineManTmp = OfflineRegionManager(thisContext)
-                offlineManTmp.initOfflineRegions(onLoaded = { offlineRegions ->
-                    offlineManager.value = offlineManTmp
-                })
+            if (offlineManager.value == null) {
+                offlineManager.value = OfflineRegionManager(thisContext.applicationContext).also { manager ->
+                    manager.initOfflineRegions()
+                }
             }
-
             map.addOnCameraIdleListener {
                 if (cameraModeCustom.value == CameraModeCustom.TRACKING && map.cameraPosition.target!!.latitude != userLocation.value.latitude) cameraModeCustom.value =
                     CameraModeCustom.NONE

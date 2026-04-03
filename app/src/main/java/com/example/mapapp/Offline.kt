@@ -108,15 +108,21 @@ class OfflineRegionManager(context: Context) {
     private val TAG = "OfflineRegMan"
 
     private var offlineManager: OfflineManager = OfflineManager.getInstance(context)
+    private var isLoadingRegions = false
 
     var regions = mutableStateListOf<OfflineRegionLayerGroup>()
 
     fun initOfflineRegions(onLoaded: (List<OfflineRegionLayerGroup>) -> Unit = {}) {
-        offlineManager.clearAmbientCache(null)
         if (!regions.isEmpty()) {
             Log.w(TAG, "unnecessary call to initOfflineRegions")
+            onLoaded(regions)
             return
         }
+        if (isLoadingRegions) {
+            Log.d(TAG, "initOfflineRegions already in progress")
+            return
+        }
+        isLoadingRegions = true
         offlineManager.listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
             override fun onList(offlineRegions: Array<OfflineRegion>?) {
                 val mlRegions = offlineRegions?.toList().orEmpty()
@@ -160,10 +166,12 @@ class OfflineRegionManager(context: Context) {
                         regionGroup.layers.add(reg)
                     }
                 }
+                isLoadingRegions = false
                 onLoaded(regions)
             }
 
             override fun onError(error: String) {
+                isLoadingRegions = false
                 Log.e(TAG, "Failed to list offline regions: $error")
             }
         })
