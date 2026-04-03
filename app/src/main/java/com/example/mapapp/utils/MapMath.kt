@@ -148,3 +148,22 @@ fun verticesToBounds(vertices: List<LatLng>): LatLngBounds {
         latSouth = vertices.minOf { it.latitude },
         lonWest = vertices.minOf { it.longitude })
 }
+
+fun isCoordinateInsideBounds(
+    latitude: Double,
+    longitude: Double,
+    bounds: LatLngBounds
+): Boolean {
+    val isLatitudeInside = latitude in bounds.latitudeSouth..bounds.latitudeNorth
+    if (!isLatitudeInside) {
+        return false
+    }
+
+    val west = bounds.longitudeWest
+    val east = bounds.longitudeEast
+    return if (west <= east) {
+        longitude in west..east
+    } else {
+        longitude >= west || longitude <= east
+    }
+}
