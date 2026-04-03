@@ -952,21 +952,29 @@ fun MapScreen(
                         val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
                         val selectedSourceIds = selectedTilesets.map { it.id }
                         Log.d("MapScreen", "Selected tilesets for offline region: $selectedSourceIds")
-                        val filteredStyleUri = loadedStyleJson?.let { styleJson ->
-                            buildFilteredStyleJson(styleJson, selectedSourceIds.toSet())?.let {
-                                Log.d("MapScreen", "Filtered style json for offline region: $it")
-                                saveOfflineStyleJson(thisContext, onlineRegion.id, it)
+                        val styleUriForOffline = if (BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE) {
+                            val filteredStyleUri = loadedStyleJson?.let { styleJson ->
+                                buildFilteredStyleJson(styleJson, selectedSourceIds.toSet())?.let {
+                                    Log.d("MapScreen", "Filtered style json for offline region: $it")
+                                    saveOfflineStyleJson(thisContext, onlineRegion.id, it)
+                                }
                             }
+                            if (filteredStyleUri == null) {
+                                // TODO: display error to user
+                                error("Unable to create filtered style URI for offline region ${onlineRegion.id}")
+                            }
+                            filteredStyleUri
+                        } else {
+                            loadedStyleUri ?: styleBuilder.uri
                         }
-                        if (filteredStyleUri == null) {
-                            // TODO: display error to user
-                            error("Unable to create filtered style URI for offline region ${onlineRegion.id}")
-                        }
-                        Log.d("MapScreen", "Offline region style URI: $filteredStyleUri")
+                        Log.d(
+                            "MapScreen",
+                            "Offline region style URI: $styleUriForOffline (useFilteredFile=${BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE})"
+                        )
                         offlineManager.value?.createOfflineRegion(
                             region = savedDownloadRegion,
                             regionId = onlineRegion.id,
-                            styleUri = filteredStyleUri,
+                            styleUri = styleUriForOffline,
                             styleId = currentMapStyle?.id ?: getStyleIdFromURL(loadedStyleUri),
                             context = thisContext,
                             selectedSourceIds = selectedSourceIds
