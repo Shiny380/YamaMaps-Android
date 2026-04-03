@@ -34,6 +34,12 @@ android {
         val enableTemporaryLoginSkip = localProperties
             .getProperty("enableTemporaryLoginSkip", "false")
         buildConfigField("boolean", "ENABLE_TEMPORARY_LOGIN_SKIP", enableTemporaryLoginSkip)
+        // Temporary compatibility switch for offline-region style handling.
+        // false => use online style URL directly (legacy behavior).
+        // true  => filter style JSON and save to local file before download.
+        val useOfflineFilteredStyleFile = localProperties
+            .getProperty("useOfflineFilteredStyleFile", "false")
+        buildConfigField("boolean", "USE_OFFLINE_FILTERED_STYLE_FILE", useOfflineFilteredStyleFile)
     }
 
     buildTypes {
