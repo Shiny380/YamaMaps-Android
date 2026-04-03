@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -98,41 +97,37 @@ fun parseNavRegion(json: JSONObject): NavRegion? {
 fun RegionNavigationList(
     modifier: Modifier = Modifier,
     currentRegion: NavRegion?,
-    regionHistory: MutableList<NavRegion>?,
+    regionHistoryCount: Int,
     rootNavRegion: NavRegion? = null,
+    isLoading: Boolean = false,
     onRefreshPulled: suspend () -> Unit = {},
     onRegionClick: (NavRegion) -> Unit = {},
     onOpenInMap: (NavRegion) -> Unit = {},
     onBackClick: () -> Unit = {},
 ) {
-    var isLoadingData by remember { mutableStateOf(true) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(refreshTrigger) {
-        isLoadingData = true
-        onRefreshPulled()
-        isLoadingData = false
+        if (refreshTrigger > 0) {
+            onRefreshPulled()
+        }
     }
 
-    regionHistory?.let {
-        BackHandler(enabled = regionHistory.size > 1) {
-            onBackClick()
-        }
+    BackHandler(enabled = regionHistoryCount > 1) {
+        onBackClick()
     }
     Scaffold(
         modifier = modifier, topBar = {
             TopAppBar(title = { Text(currentRegion?.name ?: "") }, navigationIcon = {
-                regionHistory?.size?.let {
-                    if (it > 1) { // Show back button only if not at root
-                        IconButton(onClick = onBackClick) {
-                            Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")
-                        }
+                if (regionHistoryCount > 1) {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")
                     }
                 }
             })
         }) { padding ->
 
-        if (isLoadingData && rootNavRegion == null) {
+        if (isLoading && rootNavRegion == null) {
             Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
@@ -140,7 +135,7 @@ fun RegionNavigationList(
             val pullRefreshState = rememberPullToRefreshState()
             PullToRefreshBox(
                 state = pullRefreshState,
-                isRefreshing = isLoadingData,
+                isRefreshing = isLoading,
                 onRefresh = { refreshTrigger++ },
             ) {
                 Column(
