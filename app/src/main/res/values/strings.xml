@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">MapApp</string>
+    <string name="location_outside_region_tracking_disabled">Your location is outside the selected region. Location tracking turned off.</string>
+    <string name="location_unavailable">Unable to get your current location.</string>
 </resources>

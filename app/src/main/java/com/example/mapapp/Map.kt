@@ -10,6 +10,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -114,6 +115,7 @@ import com.example.mapapp.utils.createNewPolygon
 import com.example.mapapp.utils.buildFilteredStyleJson
 import com.example.mapapp.utils.getAvailableRegionsURL
 import com.example.mapapp.utils.getBaseStylesURL
+import com.example.mapapp.utils.isCoordinateInsideBounds
 import com.example.mapapp.utils.getStyleIdFromURL
 import com.example.mapapp.utils.getStyleURL
 import com.example.mapapp.utils.locationPermissions
@@ -623,6 +625,23 @@ fun MapScreen(
     val cameraModeCustom = rememberSaveable { mutableStateOf(CameraModeCustom.NONE) }
     val cameraMode = rememberSaveable { mutableIntStateOf(CameraMode.NONE) }
     val renderMode = rememberSaveable { mutableIntStateOf(RenderMode.COMPASS) }
+    fun resetLocationTrackingState() {
+        cameraModeCustom.value = CameraModeCustom.NONE
+        cameraMode.intValue = CameraMode.NONE
+        locationEnabled = false
+    }
+    fun getActiveRegionBounds(): LatLngBounds? = onlineRegion?.bounds ?: offlineRegion?.definition?.bounds
+    fun isUserLocationInsideActiveRegion(location: Location): Boolean {
+        val bounds = getActiveRegionBounds() ?: return true
+        return isCoordinateInsideBounds(location.latitude, location.longitude, bounds)
+    }
+    fun notifyLocationOutsideRegion() {
+        Toast.makeText(
+            thisContext,
+            thisContext.getString(R.string.location_outside_region_tracking_disabled),
+            Toast.LENGTH_SHORT
+        ).show()
+    }
 
     DisposableEffect(mapView) {
         mapView.getMapAsync { map ->
@@ -664,6 +683,11 @@ fun MapScreen(
                 result?.lastLocation?.let { newLocation ->
                     Log.d("MapScreen", "Last location: $newLocation")
                     userLocation.value = newLocation
+                    if (!isUserLocationInsideActiveRegion(newLocation)) {
+                        notifyLocationOutsideRegion()
+                        resetLocationTrackingState()
+                        return
+                    }
                     setNextCameraMode(
                         cameraModeCustom, cameraMode, cameraPosition, userLocation.value
                     )
@@ -692,6 +716,12 @@ fun MapScreen(
 
             override fun onFailure(exception: Exception) {
                 Log.d("MapScreen", "Last location error: ${exception.message}")
+                resetLocationTrackingState()
+                Toast.makeText(
+                    thisContext,
+                    thisContext.getString(R.string.location_unavailable),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         })
 
@@ -1030,6 +1060,11 @@ fun MapScreen(
                                     return@UserLocationButton
                                 }
 
+                                if (!isUserLocationInsideActiveRegion(userLocation.value)) {
+                                    notifyLocationOutsideRegion()
+                                    resetLocationTrackingState()
+                                    return@UserLocationButton
+                                }
                                 setNextCameraMode(
                                     cameraModeCustom,
                                     cameraMode,
