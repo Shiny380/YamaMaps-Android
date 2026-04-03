@@ -44,7 +44,7 @@ data class MapUiState(
     val rootNavRegion: NavRegion? = null,
     val selectedMainMenuTab: String = "REGIONS",
     val mapReturnTab: String = "REGIONS",
-    val regionHistoryNames: List<String> = emptyList(),
+    val regionHistoryRegionIds: List<String> = emptyList(),
     val selectedOnlineRegionRef: SelectedOnlineRegionRef? = null,
     val selectedOfflineRegionRef: SelectedOfflineRegionRef? = null,
     val regionNavigationNonce: Int = 0,
@@ -70,7 +70,7 @@ class MapViewModel(
         MapUiState(
             selectedMainMenuTab = savedStateHandle[KEY_SELECTED_MAIN_TAB] ?: "REGIONS",
             mapReturnTab = savedStateHandle[KEY_MAP_RETURN_TAB] ?: "REGIONS",
-            regionHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList(),
+            regionHistoryRegionIds = savedStateHandle[KEY_REGION_HISTORY_REGION_IDS] ?: emptyList(),
             selectedOnlineRegionRef = (savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] as String?)
                 ?.let { SelectedOnlineRegionRef(it) },
             selectedOfflineRegionRef = (savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] as String?)
@@ -159,10 +159,10 @@ class MapViewModel(
                 it.copy(
                     baseMapStyles = styles,
                     rootNavRegion = parsedRegion,
-                    regionHistoryNames = if (it.regionHistoryNames.isEmpty() && parsedRegion != null) {
-                        listOf(parsedRegion.name)
+                    regionHistoryRegionIds = if (it.regionHistoryRegionIds.isEmpty() && parsedRegion != null) {
+                        listOf(parsedRegion.id)
                     } else {
-                        it.regionHistoryNames
+                        it.regionHistoryRegionIds
                     },
                     isLoading = false,
                     error = null,
@@ -201,9 +201,9 @@ class MapViewModel(
     }
 
     private fun onNavigateToSubRegion(region: NavRegion) {
-        val updated = _uiState.value.regionHistoryNames + region.name
-        savedStateHandle[KEY_REGION_HISTORY_NAMES] = updated
-        _uiState.update { it.copy(regionHistoryNames = updated) }
+        val updated = _uiState.value.regionHistoryRegionIds + region.id
+        savedStateHandle[KEY_REGION_HISTORY_REGION_IDS] = updated
+        _uiState.update { it.copy(regionHistoryRegionIds = updated) }
     }
 
     fun onOfflineRegionClicked(region: OfflineRegionLayerGroup) {
@@ -221,19 +221,19 @@ class MapViewModel(
     }
 
     fun onRegionBackClick() {
-        val current = _uiState.value.regionHistoryNames
+        val current = _uiState.value.regionHistoryRegionIds
         if (current.size <= 1) return
         val updated = current.dropLast(1)
-        savedStateHandle[KEY_REGION_HISTORY_NAMES] = updated
-        _uiState.update { it.copy(regionHistoryNames = updated) }
+        savedStateHandle[KEY_REGION_HISTORY_REGION_IDS] = updated
+        _uiState.update { it.copy(regionHistoryRegionIds = updated) }
     }
 
     fun resolveCurrentRegion(): NavRegion? {
         val root = _uiState.value.rootNavRegion ?: return null
-        val history = _uiState.value.regionHistoryNames
+        val history = _uiState.value.regionHistoryRegionIds
         if (history.isEmpty()) return root
         val all = flattenRegions(root)
-        return all.find { it.name == history.last() } ?: root
+        return all.find { it.id == history.last() } ?: root
     }
 
     fun resolveSelectedOnlineRegion(): NavRegion? {
@@ -286,7 +286,7 @@ class MapViewModel(
         private const val TAG = "MapViewModel"
         private const val KEY_SELECTED_MAIN_TAB = "selected_main_tab"
         private const val KEY_MAP_RETURN_TAB = "map_return_tab"
-        private const val KEY_REGION_HISTORY_NAMES = "region_history_names"
+        private const val KEY_REGION_HISTORY_REGION_IDS = "region_history_region_ids"
         private const val KEY_SELECTED_ONLINE_REGION_ID = "selected_online_region_id"
         private const val KEY_SELECTED_OFFLINE_REGION_ID = "selected_offline_region_id"
         private const val KEY_SELECTED_OFFLINE_LAYER_ID = "selected_offline_layer_id"
