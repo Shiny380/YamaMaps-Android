@@ -16,15 +16,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.example.mapapp.auth.User
 import com.example.mapapp.auth.EmailOtpSignInProvider
 import com.example.mapapp.auth.OtpChallenge
 import com.example.mapapp.auth.SignInProvider
+import com.example.mapapp.auth.User
 import com.example.mapapp.auth.UserManager
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import com.example.mapapp.utils.MapUiPreferencesStore
 import com.example.mapapp.utils.validateEmailAddress
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -37,9 +36,10 @@ class MainActivity : ComponentActivity() {
             var mapUiPreferences by remember { mutableStateOf(MapUiPreferences()) }
 
             LaunchedEffect(Unit) {
-                MapUiPreferencesStore.preferencesFlow(this@MainActivity).collect { persistedPreferences ->
-                    mapUiPreferences = persistedPreferences
-                }
+                MapUiPreferencesStore.preferencesFlow(this@MainActivity)
+                    .collect { persistedPreferences ->
+                        mapUiPreferences = persistedPreferences
+                    }
             }
 
             MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {

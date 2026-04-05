@@ -15,14 +15,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
-import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.offline.OfflineRegion
 
 
@@ -68,14 +66,19 @@ class MapViewModel(
     private fun resolveRegionPathNames(root: NavRegion, historyNames: List<String>): List<String> {
         val resolved = mutableListOf(root.name)
         var current = root
-        val segments = if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
+        val segments =
+            if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
 
         for (segment in segments) {
             val next = current.subRegions.firstOrNull { it.name == segment }
             if (next == null) {
                 Log.w(
                     TAG,
-                    "Could not resolve region path segment=\"$segment\" from current=${current.name}; history=${formatRegionPath(historyNames)}"
+                    "Could not resolve region path segment=\"$segment\" from current=${current.name}; history=${
+                        formatRegionPath(
+                            historyNames
+                        )
+                    }"
                 )
                 break
             }
@@ -88,14 +91,19 @@ class MapViewModel(
 
     private fun resolveRegionPath(root: NavRegion, historyNames: List<String>): NavRegion {
         var current = root
-        val segments = if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
+        val segments =
+            if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
 
         for (segment in segments) {
             val next = current.subRegions.firstOrNull { it.name == segment }
             if (next == null) {
                 Log.w(
                     TAG,
-                    "Could not resolve current region segment=\"$segment\" from current=${current.name}; history=${formatRegionPath(historyNames)}"
+                    "Could not resolve current region segment=\"$segment\" from current=${current.name}; history=${
+                        formatRegionPath(
+                            historyNames
+                        )
+                    }"
                 )
                 return current
             }
@@ -107,14 +115,19 @@ class MapViewModel(
     private fun resolveRegionHistory(root: NavRegion, historyNames: List<String>): List<NavRegion> {
         val resolved = mutableListOf(root)
         var current = root
-        val segments = if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
+        val segments =
+            if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
 
         for (segment in segments) {
             val next = current.subRegions.firstOrNull { it.name == segment }
             if (next == null) {
                 Log.w(
                     TAG,
-                    "Could not resolve region history segment=\"$segment\" from current=${current.name}; history=${formatRegionPath(historyNames)}"
+                    "Could not resolve region history segment=\"$segment\" from current=${current.name}; history=${
+                        formatRegionPath(
+                            historyNames
+                        )
+                    }"
                 )
                 break
             }
@@ -192,7 +205,7 @@ class MapViewModel(
         _uiState.update { it.copy(isLoading = true, error = null) }
         try {
             val (styles, parsedRegion) = withContext(Dispatchers.IO) {
-                val stylesRequest = Request.Builder().url(getBaseStylesURL("")) .build()
+                val stylesRequest = Request.Builder().url(getBaseStylesURL("")).build()
                 val styles = httpClient.newCall(stylesRequest).execute().use { response ->
                     if (!response.isSuccessful) {
                         throw Exception("Failed to fetch base map styles: ${response.code}")
@@ -224,7 +237,8 @@ class MapViewModel(
             }
             _uiState.update {
                 val restoredHistoryNames = parsedRegion?.let { root ->
-                    val savedHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList<String>()
+                    val savedHistoryNames =
+                        savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList<String>()
                     resolveRegionPathNames(root, savedHistoryNames)
                 }.orEmpty()
                 val restoredHistory = parsedRegion?.let { root ->

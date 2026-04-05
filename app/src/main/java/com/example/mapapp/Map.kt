@@ -2,13 +2,12 @@ package com.example.mapapp
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.location.Location
-import android.net.Uri
-import android.os.Parcelable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.Location
+import android.os.Parcelable
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -62,11 +61,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -88,8 +87,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.mapapp.auth.SuperTokensAuthInterceptor
-import com.example.mapapp.auth.SuperTokensRefreshAuthenticator
 import com.example.mapapp.auth.User
 import com.example.mapapp.auth.UserManager
 import com.example.mapapp.draw.CanvasDraft
@@ -107,27 +104,20 @@ import com.example.mapapp.ui.theme.AppDarkGray
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import com.example.mapapp.utils.MapLibreFusedLocationProviderImplCustom
 import com.example.mapapp.utils.MapUiPreferencesStore
+import com.example.mapapp.utils.buildFilteredStyleJson
 import com.example.mapapp.utils.calculateTileCount
 import com.example.mapapp.utils.checkLocationPermissions
 import com.example.mapapp.utils.createNewPolygon
-import com.example.mapapp.utils.buildFilteredStyleJson
-import com.example.mapapp.utils.getAvailableRegionsURL
-import com.example.mapapp.utils.getBaseStylesURL
-import com.example.mapapp.utils.isCoordinateInsideBounds
 import com.example.mapapp.utils.getStyleIdFromURL
 import com.example.mapapp.utils.getStyleURL
+import com.example.mapapp.utils.isCoordinateInsideBounds
 import com.example.mapapp.utils.locationPermissions
 import com.example.mapapp.utils.rememberLocationPermissionLauncher
 import com.example.mapapp.utils.rotatePolygon
 import com.example.mapapp.utils.saveOfflineStyleJson
 import com.example.mapapp.utils.verticesToBounds
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONException
 import org.json.JSONObject
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -152,8 +142,6 @@ import org.ramani.compose.MapLibre
 import org.ramani.compose.Polygon
 import org.ramani.compose.UiSettings
 import org.ramani.compose.rememberMapViewWithLifecycle
-import java.io.File
-import java.net.URI
 
 
 enum class MapActivityState {
@@ -305,7 +293,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                             mapViewModel.onOnlineRegionClicked(region)
                             if (region.subRegions.isEmpty()) {
                                 mapViewModel.onMapReturnTabChange(MainMenuTab.REGIONS.name)
-                                navController.navigate(Destination.MAP.route) { launchSingleTop = true }
+                                navController.navigate(Destination.MAP.route) {
+                                    launchSingleTop = true
+                                }
                             }
                         },
                         onOfflineRegionClicked = { region ->
@@ -318,25 +308,41 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         onBackClick = mapViewModel::onRegionBackClick,
                         actionDockPosition = mapUiPreferences.actionDockPosition,
                         onActionDockPositionChange = { newPosition ->
-                            val updatedPreferences = mapUiPreferences.copy(actionDockPosition = newPosition)
+                            val updatedPreferences =
+                                mapUiPreferences.copy(actionDockPosition = newPosition)
                             mapUiPreferences = updatedPreferences
                             coroutineScope.launch {
                                 try {
-                                    MapUiPreferencesStore.persistPreferences(context, updatedPreferences)
+                                    MapUiPreferencesStore.persistPreferences(
+                                        context,
+                                        updatedPreferences
+                                    )
                                 } catch (exception: Exception) {
-                                    Log.e("MapScreen", "Failed to persist action dock preference", exception)
+                                    Log.e(
+                                        "MapScreen",
+                                        "Failed to persist action dock preference",
+                                        exception
+                                    )
                                 }
                             }
                         },
                         activeColorPreset = mapUiPreferences.activeColorPreset,
                         onActiveColorPresetChange = { newColorPreset ->
-                            val updatedPreferences = mapUiPreferences.copy(activeColorPreset = newColorPreset)
+                            val updatedPreferences =
+                                mapUiPreferences.copy(activeColorPreset = newColorPreset)
                             mapUiPreferences = updatedPreferences
                             coroutineScope.launch {
                                 try {
-                                    MapUiPreferencesStore.persistPreferences(context, updatedPreferences)
+                                    MapUiPreferencesStore.persistPreferences(
+                                        context,
+                                        updatedPreferences
+                                    )
                                 } catch (exception: Exception) {
-                                    Log.e("MapScreen", "Failed to persist active color preference", exception)
+                                    Log.e(
+                                        "MapScreen",
+                                        "Failed to persist active color preference",
+                                        exception
+                                    )
                                 }
                             }
                         },
@@ -530,11 +536,15 @@ fun MapScreen(
         cameraMode.intValue = CameraMode.NONE
         locationEnabled = false
     }
-    fun getActiveRegionBounds(): LatLngBounds? = onlineRegion?.bounds ?: offlineRegion?.definition?.bounds
+
+    fun getActiveRegionBounds(): LatLngBounds? =
+        onlineRegion?.bounds ?: offlineRegion?.definition?.bounds
+
     fun isUserLocationInsideActiveRegion(location: Location): Boolean {
         val bounds = getActiveRegionBounds() ?: return true
         return isCoordinateInsideBounds(location.latitude, location.longitude, bounds)
     }
+
     fun notifyLocationOutsideRegion() {
         Toast.makeText(
             thisContext,
@@ -636,7 +646,11 @@ fun MapScreen(
     var showCanvasPicker by rememberSaveable { mutableStateOf(false) }
     var showSaveCanvasDialog by rememberSaveable { mutableStateOf(false) }
     var saveCanvasName by rememberSaveable { mutableStateOf("") }
-    var lastHandledRegionNavigationNonce by rememberSaveable { mutableIntStateOf(regionNavigationNonce) }
+    var lastHandledRegionNavigationNonce by rememberSaveable {
+        mutableIntStateOf(
+            regionNavigationNonce
+        )
+    }
     var skipDraftRestoreForNextRegionLoad by rememberSaveable { mutableStateOf(false) }
 
     val activityState = rememberSaveable { mutableStateOf(uiState.mapSessionState.activityState) }
@@ -646,7 +660,12 @@ fun MapScreen(
     var loadedStyleUri by remember { mutableStateOf<String?>(null) }
     var loadedStyleJson by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(cameraPosition.value, currentStyleUri, activityState.value, isDrawingCanvasVisible) {
+    LaunchedEffect(
+        cameraPosition.value,
+        currentStyleUri,
+        activityState.value,
+        isDrawingCanvasVisible
+    ) {
         mapViewModel.updateMapSession { session ->
             session.copy(
                 cameraLat = cameraPosition.value.target?.latitude,
@@ -940,11 +959,17 @@ fun MapScreen(
                     onSave = { selectedTilesets ->
                         val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
                         val selectedSourceIds = selectedTilesets.map { it.id }
-                        Log.d("MapScreen", "Selected tilesets for offline region: $selectedSourceIds")
+                        Log.d(
+                            "MapScreen",
+                            "Selected tilesets for offline region: $selectedSourceIds"
+                        )
                         val styleUriForOffline = if (BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE) {
                             val filteredStyleUri = loadedStyleJson?.let { styleJson ->
                                 buildFilteredStyleJson(styleJson, selectedSourceIds.toSet())?.let {
-                                    Log.d("MapScreen", "Filtered style json for offline region: $it")
+                                    Log.d(
+                                        "MapScreen",
+                                        "Filtered style json for offline region: $it"
+                                    )
                                     saveOfflineStyleJson(thisContext, onlineRegion.id, it)
                                 }
                             }
@@ -999,7 +1024,10 @@ fun MapScreen(
                         if (onlineRegion != null) {
                             activityState.value = MapActivityState.CREATE_REGION
                         } else {
-                            Log.w("MapScreen", "Download region is only available for online regions")
+                            Log.w(
+                                "MapScreen",
+                                "Download region is only available for online regions"
+                            )
                         }
                     },
                     utilityButtons = {
@@ -1251,10 +1279,11 @@ fun MapScreen(
                             )
                             drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
                             drawingCanvasSession.currentCanvasName = savedCanvas.name
-                            drawingCanvasSession.wipCanvasesByRegion[regionId] = snapshotCurrentDraft(
-                                sourceCanvasId = savedCanvas.id,
-                                name = savedCanvas.name,
-                            )
+                            drawingCanvasSession.wipCanvasesByRegion[regionId] =
+                                snapshotCurrentDraft(
+                                    sourceCanvasId = savedCanvas.id,
+                                    name = savedCanvas.name,
+                                )
                             refreshSavedCanvases(regionId)
                             showSaveCanvasDialog = false
                         }

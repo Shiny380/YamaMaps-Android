@@ -112,7 +112,7 @@ fun buildFilteredStyleJson(
     Log.d(
         TAG,
         "Filtered style summary: keptSources=${allowedSourceIds.size}/${originalSources.length()}, " +
-            "keptLayers=${sanitizedLayers.length()}/${allLayers.size}, selectedSources=$selectedSourceIds"
+                "keptLayers=${sanitizedLayers.length()}/${allLayers.size}, selectedSources=$selectedSourceIds"
     )
     return root.toString()
 }
