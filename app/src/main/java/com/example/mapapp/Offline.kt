@@ -47,6 +47,7 @@ import com.example.mapapp.utils.validCoordinates
 import com.example.mapapp.utils.verticesToBounds
 import org.json.JSONArray
 import org.json.JSONObject
+import org.maplibre.android.MapLibre
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.offline.OfflineManager
@@ -106,8 +107,16 @@ data class OfflineRegionLayerGroup(
 class OfflineRegionManager(context: Context) {
 
     private val TAG = "OfflineRegMan"
+    private val appContext = context.applicationContext
 
-    private var offlineManager: OfflineManager = OfflineManager.getInstance(context)
+    init {
+        // OfflineManager depends on MapLibre singleton initialization.
+        MapLibre.getInstance(appContext)
+    }
+
+    private val offlineManager: OfflineManager by lazy {
+        OfflineManager.getInstance(appContext)
+    }
 
     var regions = mutableStateListOf<OfflineRegionLayerGroup>()
 
@@ -268,10 +277,12 @@ class OfflineRegionManager(context: Context) {
                     })
                     offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
                     currRegionGroup.layers.add(offlineRegion)
+                    onCreate()
                 }
 
                 override fun onError(error: String) {
                     Log.e(TAG, "Failed to create offline region: $error")
+                    onError(error)
                 }
             })
 
@@ -327,9 +338,11 @@ fun getStylePathFromUrl(urlString: String): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedRegionsScreen(
-    offlineManager: OfflineRegionManager?,
+    regions: List<OfflineRegionLayerGroup>,
     modifier: Modifier = Modifier,
-    onRegionClicked: (OfflineRegionLayerGroup) -> Unit
+    onRegionClicked: (OfflineRegionLayerGroup) -> Unit,
+    onRegionDeleted: (OfflineRegionLayerGroup) -> Unit,
+    onLayerDeleted: (OfflineRegion, OfflineRegionLayerGroup) -> Unit,
 ) {
 
     Scaffold(
@@ -344,7 +357,7 @@ fun SavedRegionsScreen(
                 .clickable(
                     interactionSource = null, indication = null, onClick = {})
         ) {
-            if (offlineManager == null || offlineManager.regions.isEmpty()) {
+            if (regions.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center
                 ) {
@@ -357,16 +370,12 @@ fun SavedRegionsScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(offlineManager.regions) { regionGroup ->
+                    items(regions) { regionGroup ->
                         OfflineRegionGroupItem(
                             regionGroup,
                             onClick = { onRegionClicked(regionGroup) },
-                            onRegionDeleted = {
-                                offlineManager.deleteOfflineRegionGroup(regionGroup)
-                            },
-                            onLayerDeleted = { layer ->
-                                offlineManager.deleteOfflineRegionLayer(layer, regionGroup)
-                            })
+                            onRegionDeleted = { onRegionDeleted(regionGroup) },
+                            onLayerDeleted = { layer -> onLayerDeleted(layer, regionGroup) })
                     }
                 }
             }

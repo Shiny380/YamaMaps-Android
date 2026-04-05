@@ -23,11 +23,11 @@ import com.google.android.gms.location.LocationSettingsResponse
 import com.google.android.gms.location.Priority
 import com.google.android.gms.location.SettingsClient
 import com.google.android.gms.tasks.Task
-import java.util.concurrent.ConcurrentHashMap
 import org.maplibre.android.location.engine.LocationEngine
 import org.maplibre.android.location.engine.LocationEngineCallback
 import org.maplibre.android.location.engine.LocationEngineRequest
 import org.maplibre.android.location.engine.LocationEngineResult
+import java.util.concurrent.ConcurrentHashMap
 
 class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEngine {
 

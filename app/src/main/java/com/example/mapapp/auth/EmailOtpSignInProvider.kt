@@ -6,7 +6,11 @@ class EmailOtpSignInProvider : SignInProvider {
         return requestPasswordlessEmailOtp(email)
     }
 
-    override suspend fun verifyEmailOtp(email: String, otpCode: String, challenge: OtpChallenge): User {
+    override suspend fun verifyEmailOtp(
+        email: String,
+        otpCode: String,
+        challenge: OtpChallenge
+    ): User {
         val result = verifyPasswordlessEmailOtp(email, otpCode, challenge)
         UserManager.saveUser(result.user)
         UserManager.saveTokens(result.tokens)

@@ -10,10 +10,10 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.mapapp.ActionDockPosition
 import com.example.mapapp.MapUiPreferences
 import com.example.mapapp.ui.theme.ActiveColorPreset
-import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private const val MAP_UI_PREFERENCES_DATASTORE_NAME = "map_ui_preferences"
 
