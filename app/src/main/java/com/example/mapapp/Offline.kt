@@ -47,6 +47,7 @@ import com.example.mapapp.utils.validCoordinates
 import com.example.mapapp.utils.verticesToBounds
 import org.json.JSONArray
 import org.json.JSONObject
+import org.maplibre.android.MapLibre
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.offline.OfflineManager
@@ -106,8 +107,16 @@ data class OfflineRegionLayerGroup(
 class OfflineRegionManager(context: Context) {
 
     private val TAG = "OfflineRegMan"
+    private val appContext = context.applicationContext
 
-    private var offlineManager: OfflineManager = OfflineManager.getInstance(context)
+    init {
+        // OfflineManager depends on MapLibre singleton initialization.
+        MapLibre.getInstance(appContext)
+    }
+
+    private val offlineManager: OfflineManager by lazy {
+        OfflineManager.getInstance(appContext)
+    }
 
     var regions = mutableStateListOf<OfflineRegionLayerGroup>()
 
