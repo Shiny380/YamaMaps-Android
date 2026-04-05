@@ -472,7 +472,7 @@ fun MapScreen(
     // Start from the safe local default. Explicit region selection will switch to the required
     // remote/offline style, which avoids reintroducing duplicate initial remote style loads.
     var currentStyleUri by rememberSaveable {
-        mutableStateOf(DEFAULT_MAP_STYLE)
+        mutableStateOf(uiState.mapSessionState.styleUri ?: DEFAULT_MAP_STYLE)
     }
     val styleBuilder = remember(currentStyleUri) {
         Style.Builder().fromUri(currentStyleUri)
@@ -487,8 +487,7 @@ fun MapScreen(
         currentMapStyle?.let { mapStyle ->
             val newStyleUri = getStyleURL(mapStyle.id)
             if (currentStyleUri != newStyleUri) {
-                // TODO: fix this behaviour for offline styles
-//                currentStyleUri = newStyleUri
+                currentStyleUri = newStyleUri
             }
         }
     }
@@ -752,9 +751,9 @@ fun MapScreen(
             activeRegionId = it.id
             activeRegionName = it.name
             offlineRegionStyleId = null
-            val newStyleUri = getStyleURL(baseMapStyles!!.last().id)
-            if (currentStyleUri != newStyleUri) {
-                currentStyleUri = newStyleUri
+            val fallbackStyleUri = getStyleURL(baseMapStyles!!.last().id)
+            if (currentStyleUri == DEFAULT_MAP_STYLE) {
+                currentStyleUri = fallbackStyleUri
             }
             setMapToRegion(mapView, onlineRegion.bounds)
         }
@@ -778,9 +777,9 @@ fun MapScreen(
                 }
                 offlineRegionStyleId = metadata.optString("style_id").ifBlank { null }
             }
-            val newStyleUri = offlineRegion.definition.styleURL
-            if (newStyleUri != null && currentStyleUri != newStyleUri) {
-                currentStyleUri = newStyleUri
+            val fallbackStyleUri = offlineRegion.definition.styleURL
+            if (currentStyleUri == DEFAULT_MAP_STYLE && fallbackStyleUri != null) {
+                currentStyleUri = fallbackStyleUri
             }
             mapView.getMapAsync { map ->
                 map.setOfflineRegionDefinition(offlineRegion.definition)
@@ -1141,6 +1140,10 @@ fun MapScreen(
                 selectedBaseMap = currentMapStyle,
                 onBaseMapSelected = { newStyle ->
                     currentMapStyle = newStyle
+                    val newStyleUri = getStyleURL(newStyle.id)
+                    if (currentStyleUri != newStyleUri) {
+                        currentStyleUri = newStyleUri
+                    }
                 })
         }
         if (showCanvasPicker) {
