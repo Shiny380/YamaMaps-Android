@@ -7,6 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.example.mapapp.auth.SuperTokensAuthInterceptor
 import com.example.mapapp.auth.SuperTokensRefreshAuthenticator
+import com.example.mapapp.draw.DrawingCanvasSessionState
 import com.example.mapapp.utils.getAvailableRegionsURL
 import com.example.mapapp.utils.getBaseStylesURL
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,7 @@ class MapViewModel(
     application: Application,
     private val savedStateHandle: SavedStateHandle,
 ) : AndroidViewModel(application) {
+    val drawingCanvasSession = DrawingCanvasSessionState()
 
     private fun formatRegionPath(pathNames: List<String>): String =
         pathNames.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }

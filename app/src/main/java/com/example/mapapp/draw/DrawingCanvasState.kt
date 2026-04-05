@@ -246,6 +246,12 @@ class DrawingCanvasState {
         nextDrawingId = 0L
     }
 
+    fun resetToDefaults(resetHistory: Boolean = true) {
+        selectedMode = DrawMode.PENCIL
+        selectedColor = DrawingColor.Red
+        clear(resetHistory = resetHistory)
+    }
+
     fun loadCanvas(
         savedDrawings: List<MapDrawing>,
         historySnapshot: DrawingHistorySnapshot = DrawingHistorySnapshot(),

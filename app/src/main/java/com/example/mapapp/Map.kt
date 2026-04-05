@@ -70,7 +70,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -99,7 +98,6 @@ import com.example.mapapp.draw.CanvasRepository
 import com.example.mapapp.draw.CanvasSaveDialog
 import com.example.mapapp.draw.DrawMode
 import com.example.mapapp.draw.DrawingCanvasOverlay
-import com.example.mapapp.draw.DrawingCanvasState
 import com.example.mapapp.draw.DrawingGestureOverlay
 import com.example.mapapp.draw.DrawingPalette
 import com.example.mapapp.draw.SavedCanvas
@@ -629,20 +627,17 @@ fun MapScreen(
     }
     val coroutineScope = rememberCoroutineScope()
     val currentUserId = user?.id
-    // Freehand strokes can grow without bound, so keep them out of the saved-state Bundle.
-    val drawingCanvasState = remember {
-        DrawingCanvasState()
-    }
-    val wipCanvasesByRegion = remember { mutableStateMapOf<String, CanvasDraft>() }
+    // Freehand strokes can grow without bound, so keep them in the ViewModel rather than the Bundle.
+    val drawingCanvasSession = mapViewModel.drawingCanvasSession
+    val drawingCanvasState = drawingCanvasSession.canvasState
     var savedCanvases by remember { mutableStateOf<List<SavedCanvas>>(emptyList()) }
     var activeRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeRegionName by rememberSaveable { mutableStateOf<String?>(null) }
-    var loadedCanvasRegionId by remember { mutableStateOf<String?>(null) }
-    var currentCanvasSourceId by rememberSaveable { mutableStateOf<String?>(null) }
-    var currentCanvasName by rememberSaveable { mutableStateOf<String?>(null) }
     var showCanvasPicker by rememberSaveable { mutableStateOf(false) }
     var showSaveCanvasDialog by rememberSaveable { mutableStateOf(false) }
     var saveCanvasName by rememberSaveable { mutableStateOf("") }
+    var lastHandledRegionNavigationNonce by rememberSaveable { mutableIntStateOf(regionNavigationNonce) }
+    var skipDraftRestoreForNextRegionLoad by rememberSaveable { mutableStateOf(false) }
 
     val activityState = rememberSaveable { mutableStateOf(uiState.mapSessionState.activityState) }
     val layersSheetState = rememberModalBottomSheetState()
@@ -668,32 +663,19 @@ fun MapScreen(
 
     fun cacheCurrentDraft(regionId: String? = activeRegionId) {
         regionId ?: return
-        wipCanvasesByRegion[regionId] = CanvasDraft(
-            sourceCanvasId = currentCanvasSourceId,
-            name = currentCanvasName,
-            drawings = drawingCanvasState.snapshotDrawings(),
-            history = drawingCanvasState.snapshotHistory(),
-        )
+        drawingCanvasSession.cacheCurrentDraft(regionId)
     }
 
     fun snapshotCurrentDraft(
-        sourceCanvasId: String? = currentCanvasSourceId,
-        name: String? = currentCanvasName,
-    ): CanvasDraft = CanvasDraft(
+        sourceCanvasId: String? = drawingCanvasSession.currentCanvasSourceId,
+        name: String? = drawingCanvasSession.currentCanvasName,
+    ): CanvasDraft = drawingCanvasSession.snapshotCurrentDraft(
         sourceCanvasId = sourceCanvasId,
         name = name,
-        drawings = drawingCanvasState.snapshotDrawings(),
-        history = drawingCanvasState.snapshotHistory(),
     )
 
     fun loadDraftForRegion(regionId: String) {
-        val draft = wipCanvasesByRegion[regionId] ?: CanvasDraft()
-        drawingCanvasState.loadCanvas(
-            savedDrawings = draft.drawings,
-            historySnapshot = draft.history,
-        )
-        currentCanvasSourceId = draft.sourceCanvasId
-        currentCanvasName = draft.name
+        drawingCanvasSession.loadDraftForRegion(regionId)
     }
 
     fun enterDrawSession() {
@@ -710,12 +692,24 @@ fun MapScreen(
         enterDrawSession()
     }
 
+    fun resetDrawingSessionForRegionOpen() {
+        cacheCurrentDraft(drawingCanvasSession.loadedCanvasRegionId)
+        drawingCanvasState.cancelActiveStroke()
+        drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+        drawingCanvasState.resetToDefaults(resetHistory = true)
+        activityState.value = MapActivityState.DEFAULT
+        isDrawingCanvasVisible = uiState.mapSessionState.isDrawingCanvasVisible
+        showCanvasPicker = false
+        showSaveCanvasDialog = false
+        skipDraftRestoreForNextRegionLoad = true
+    }
+
     fun openCanvasPicker() {
         val regionId = activeRegionId ?: return
         if (activityState.value == MapActivityState.DRAW) {
             cacheCurrentDraft()
-        } else if (!wipCanvasesByRegion.containsKey(regionId)) {
-            wipCanvasesByRegion[regionId] = CanvasDraft()
+        } else {
+            drawingCanvasSession.wipCanvasesByRegion.putIfAbsent(regionId, CanvasDraft())
         }
         showCanvasPicker = true
     }
@@ -733,20 +727,32 @@ fun MapScreen(
         regionId: String,
         deletedCanvasId: String,
     ) {
-        val existingDraft = wipCanvasesByRegion[regionId]
+        val existingDraft = drawingCanvasSession.wipCanvasesByRegion[regionId]
         if (existingDraft?.sourceCanvasId == deletedCanvasId) {
-            wipCanvasesByRegion[regionId] = existingDraft.copy(sourceCanvasId = null)
+            drawingCanvasSession.wipCanvasesByRegion[regionId] =
+                existingDraft.copy(sourceCanvasId = null)
         }
 
-        if (activeRegionId == regionId && currentCanvasSourceId == deletedCanvasId) {
-            currentCanvasSourceId = null
-            val activeDraft = wipCanvasesByRegion[regionId]
-            currentCanvasName = activeDraft?.name ?: currentCanvasName
+        if (activeRegionId == regionId && drawingCanvasSession.currentCanvasSourceId == deletedCanvasId) {
+            drawingCanvasSession.currentCanvasSourceId = null
+            val activeDraft = drawingCanvasSession.wipCanvasesByRegion[regionId]
+            drawingCanvasSession.currentCanvasName =
+                activeDraft?.name ?: drawingCanvasSession.currentCanvasName
+        }
+    }
+
+    DisposableEffect(activeRegionId) {
+        onDispose {
+            cacheCurrentDraft(activeRegionId)
         }
     }
 
     LaunchedEffect(onlineRegion, regionNavigationNonce) {
         onlineRegion?.let {
+            if (regionNavigationNonce != lastHandledRegionNavigationNonce) {
+                resetDrawingSessionForRegionOpen()
+                lastHandledRegionNavigationNonce = regionNavigationNonce
+            }
             org.maplibre.android.MapLibre.setConnected(true)
             activeRegionId = it.id
             activeRegionName = it.name
@@ -761,6 +767,10 @@ fun MapScreen(
 
     LaunchedEffect(offlineRegion, regionNavigationNonce) {
         offlineRegion?.let {
+            if (regionNavigationNonce != lastHandledRegionNavigationNonce) {
+                resetDrawingSessionForRegionOpen()
+                lastHandledRegionNavigationNonce = regionNavigationNonce
+            }
             org.maplibre.android.MapLibre.setConnected(false)
             offlineRegionStyleId = null
             Log.d(
@@ -790,18 +800,26 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(activeRegionId) {
-        if (loadedCanvasRegionId != activeRegionId) {
-            cacheCurrentDraft(loadedCanvasRegionId)
+    LaunchedEffect(activeRegionId, regionNavigationNonce) {
+        val regionId = activeRegionId
+        val didRegionChange = drawingCanvasSession.loadedCanvasRegionId != activeRegionId
+        val shouldSkipDraftRestore = skipDraftRestoreForNextRegionLoad
+        if (didRegionChange) {
+            cacheCurrentDraft(drawingCanvasSession.loadedCanvasRegionId)
             drawingCanvasState.cancelActiveStroke()
         }
-        refreshSavedCanvases(activeRegionId)
-        activeRegionId?.let(::loadDraftForRegion) ?: run {
-            drawingCanvasState.clear(resetHistory = true)
-            currentCanvasSourceId = null
-            currentCanvasName = null
+        refreshSavedCanvases(regionId)
+        if (regionId == null) {
+            drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+        } else if (didRegionChange) {
+            if (!shouldSkipDraftRestore) {
+                loadDraftForRegion(regionId)
+            }
         }
-        loadedCanvasRegionId = activeRegionId
+        drawingCanvasSession.loadedCanvasRegionId = regionId
+        if (shouldSkipDraftRestore) {
+            skipDraftRestoreForNextRegionLoad = false
+        }
     }
 
     val drawUiSettings = remember {
@@ -1036,7 +1054,7 @@ fun MapScreen(
                     onColorSelected = drawingCanvasState::setColor,
                     onOpenCanvasPicker = { openCanvasPicker() },
                     onSave = {
-                        saveCanvasName = currentCanvasName.orEmpty()
+                        saveCanvasName = drawingCanvasSession.currentCanvasName.orEmpty()
                         showSaveCanvasDialog = true
                     },
                     onUndo = drawingCanvasState::undo,
@@ -1081,7 +1099,7 @@ fun MapScreen(
                 )
                 if (activityState.value == MapActivityState.DRAW) {
                     Text(
-                        text = currentCanvasName ?: "New / unsaved canvas",
+                        text = drawingCanvasSession.currentCanvasName ?: "New / unsaved canvas",
                         color = Color.White,
                         fontSize = 12.sp,
                     )
@@ -1149,20 +1167,18 @@ fun MapScreen(
         if (showCanvasPicker) {
             CanvasPickerSheet(
                 canvases = savedCanvases,
-                currentCanvasId = currentCanvasSourceId,
+                currentCanvasId = drawingCanvasSession.currentCanvasSourceId,
                 regionName = activeRegionName,
                 hasWipCanvas = activeRegionId?.let { regionId ->
-                    val draft = wipCanvasesByRegion[regionId]
+                    val draft = drawingCanvasSession.wipCanvasesByRegion[regionId]
                     draft?.drawings?.isNotEmpty() == true || draft?.sourceCanvasId != null
                 } == true,
                 onDismiss = { showCanvasPicker = false },
                 onNewCanvas = {
                     val regionId = activeRegionId
                     if (regionId != null) {
-                        drawingCanvasState.clear(resetHistory = true)
-                        currentCanvasSourceId = null
-                        currentCanvasName = null
-                        wipCanvasesByRegion[regionId] = CanvasDraft()
+                        drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+                        drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft()
                         showCanvasPicker = false
                         enterDrawSession()
                     }
@@ -1179,9 +1195,9 @@ fun MapScreen(
                     val regionId = activeRegionId
                     if (regionId != null) {
                         drawingCanvasState.loadCanvas(savedCanvas.drawings)
-                        currentCanvasSourceId = savedCanvas.id
-                        currentCanvasName = savedCanvas.name
-                        wipCanvasesByRegion[regionId] = CanvasDraft(
+                        drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
+                        drawingCanvasSession.currentCanvasName = savedCanvas.name
+                        drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft(
                             sourceCanvasId = savedCanvas.id,
                             name = savedCanvas.name,
                             drawings = savedCanvas.drawings,
@@ -1226,16 +1242,16 @@ fun MapScreen(
                                 userId = userId,
                                 regionId = regionId,
                                 canvasId = resolveCanvasIdForSave(
-                                    currentCanvasId = currentCanvasSourceId,
-                                    currentCanvasName = currentCanvasName,
+                                    currentCanvasId = drawingCanvasSession.currentCanvasSourceId,
+                                    currentCanvasName = drawingCanvasSession.currentCanvasName,
                                     requestedName = requestedName,
                                 ),
                                 name = requestedName,
                                 drawings = drawingsToSave,
                             )
-                            currentCanvasSourceId = savedCanvas.id
-                            currentCanvasName = savedCanvas.name
-                            wipCanvasesByRegion[regionId] = snapshotCurrentDraft(
+                            drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
+                            drawingCanvasSession.currentCanvasName = savedCanvas.name
+                            drawingCanvasSession.wipCanvasesByRegion[regionId] = snapshotCurrentDraft(
                                 sourceCanvasId = savedCanvas.id,
                                 name = savedCanvas.name,
                             )
