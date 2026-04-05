@@ -99,6 +99,7 @@ class MapViewModel(
         }
     }
 
+
     fun loadServerDataIfNeeded() {
         val current = _uiState.value
         if (current.baseMapStyles.isNotEmpty() && current.rootNavRegion != null) return
