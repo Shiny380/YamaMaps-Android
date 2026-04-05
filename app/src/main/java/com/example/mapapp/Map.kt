@@ -469,11 +469,13 @@ fun MapScreen(
 
     val uiState by mapViewModel.uiState.collectAsState()
 
-    // fetch the available styles from server
-    var styleBuilder by remember(uiState.mapSessionState.styleUri) {
-        mutableStateOf(
-            Style.Builder().fromUri(uiState.mapSessionState.styleUri ?: DEFAULT_MAP_STYLE)
-        )
+    // Start from the safe local default. Explicit region selection will switch to the required
+    // remote/offline style, which avoids reintroducing duplicate initial remote style loads.
+    var currentStyleUri by rememberSaveable {
+        mutableStateOf(DEFAULT_MAP_STYLE)
+    }
+    val styleBuilder = remember(currentStyleUri) {
+        Style.Builder().fromUri(currentStyleUri)
     }
     var currentMapStyle by remember { mutableStateOf<MapStyle?>(null) }
     var offlineRegionStyleId by remember { mutableStateOf<String?>(null) }
@@ -484,9 +486,9 @@ fun MapScreen(
     LaunchedEffect(currentMapStyle) {
         currentMapStyle?.let { mapStyle ->
             val newStyleUri = getStyleURL(mapStyle.id)
-            if (styleBuilder.uri != newStyleUri) {
+            if (currentStyleUri != newStyleUri) {
                 // TODO: fix this behaviour for offline styles
-//                styleBuilder = Style.Builder().fromUri(newStyleUri)
+//                currentStyleUri = newStyleUri
             }
         }
     }
@@ -650,7 +652,7 @@ fun MapScreen(
     var loadedStyleUri by remember { mutableStateOf<String?>(null) }
     var loadedStyleJson by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(cameraPosition.value, styleBuilder.uri, activityState.value, isDrawingCanvasVisible) {
+    LaunchedEffect(cameraPosition.value, currentStyleUri, activityState.value, isDrawingCanvasVisible) {
         mapViewModel.updateMapSession { session ->
             session.copy(
                 cameraLat = cameraPosition.value.target?.latitude,
@@ -658,7 +660,7 @@ fun MapScreen(
                 cameraZoom = cameraPosition.value.zoom,
                 cameraBearing = cameraPosition.value.bearing,
                 cameraTilt = cameraPosition.value.tilt,
-                styleUri = styleBuilder.uri,
+                styleUri = currentStyleUri,
                 activityState = activityState.value,
                 isDrawingCanvasVisible = isDrawingCanvasVisible,
             )
@@ -751,8 +753,8 @@ fun MapScreen(
             activeRegionName = it.name
             offlineRegionStyleId = null
             val newStyleUri = getStyleURL(baseMapStyles!!.last().id)
-            if (styleBuilder.uri != newStyleUri) {
-                styleBuilder = Style.Builder().fromUri(newStyleUri)
+            if (currentStyleUri != newStyleUri) {
+                currentStyleUri = newStyleUri
             }
             setMapToRegion(mapView, onlineRegion.bounds)
         }
@@ -777,8 +779,8 @@ fun MapScreen(
                 offlineRegionStyleId = metadata.optString("style_id").ifBlank { null }
             }
             val newStyleUri = offlineRegion.definition.styleURL
-            if (newStyleUri != null && styleBuilder.uri != newStyleUri) {
-                styleBuilder = Style.Builder().fromUri(newStyleUri)
+            if (newStyleUri != null && currentStyleUri != newStyleUri) {
+                currentStyleUri = newStyleUri
             }
             mapView.getMapAsync { map ->
                 map.setOfflineRegionDefinition(offlineRegion.definition)
@@ -842,32 +844,63 @@ fun MapScreen(
             uiSettings = drawUiSettings,
             httpClient = mapViewModel.getHttpClient(),
             onStyleLoaded = { loadedStyle ->
-                loadedStyleUri = loadedStyle.uri
-                loadedStyleJson = loadedStyle.json
-                mapView.getMapAsync { map ->
-                    map.getStyle { style ->
-                        Log.d(
+                val styleUri = runCatching { loadedStyle.uri }
+                    .onFailure { exception ->
+                        Log.w(
                             MAP_SCREEN_TAG,
-                            "map.getStyle callback: style.uri=${style.uri}, isDefault=${style.uri == DEFAULT_MAP_STYLE}"
+                            "Ignoring stale style callback while current request=$currentStyleUri",
+                            exception,
                         )
-                        if (style.uri != DEFAULT_MAP_STYLE) {
-                            if (baseMapStyles != null) {
-                                val resolvedStyleId = if (offlineRegion != null) {
-                                    offlineRegionStyleId
-                                } else {
-                                    getStyleIdFromURL(style.uri)
-                                }
-                                currentMapStyle =
-                                    baseMapStyles.find { it.id == resolvedStyleId }
-                            }
-                            val pair = parseStyleJson(style)
+                    }
+                    .getOrNull() ?: return@MapLibre
+
+                if (styleUri != currentStyleUri) {
+                    Log.d(
+                        MAP_SCREEN_TAG,
+                        "Ignoring outdated style callback for $styleUri while current request=$currentStyleUri"
+                    )
+                    return@MapLibre
+                }
+
+                loadedStyleUri = styleUri
+                loadedStyleJson = runCatching { loadedStyle.json }
+                    .onFailure { exception ->
+                        Log.w(
+                            MAP_SCREEN_TAG,
+                            "Failed to read style json for $styleUri; treating callback as stale",
+                            exception,
+                        )
+                    }
+                    .getOrNull()
+
+                Log.d(
+                    MAP_SCREEN_TAG,
+                    "onStyleLoaded: style.uri=$styleUri, isDefault=${styleUri == DEFAULT_MAP_STYLE}"
+                )
+                if (styleUri != DEFAULT_MAP_STYLE) {
+                    if (baseMapStyles != null) {
+                        val resolvedStyleId = if (offlineRegion != null) {
+                            offlineRegionStyleId
+                        } else {
+                            getStyleIdFromURL(styleUri)
+                        }
+                        currentMapStyle = baseMapStyles.find { it.id == resolvedStyleId }
+                    }
+                    runCatching { parseStyleJson(loadedStyle) }
+                        .onSuccess { pair ->
                             tileSettings = pair.first
                             layerGroups = pair.second
                         }
-                    }
+                        .onFailure { exception ->
+                            Log.w(
+                                MAP_SCREEN_TAG,
+                                "Failed to parse loaded style for $styleUri; ignoring stale callback",
+                                exception,
+                            )
+                        }
                 }
             }) {
-            if (isDrawingCanvasVisible && loadedStyleUri == styleBuilder.uri) {
+            if (isDrawingCanvasVisible && loadedStyleUri == currentStyleUri) {
                 DrawingCanvasOverlay(canvasState = drawingCanvasState)
             }
 
@@ -904,7 +937,7 @@ fun MapScreen(
                             }
                             filteredStyleUri
                         } else {
-                            loadedStyleUri ?: styleBuilder.uri
+                            loadedStyleUri ?: currentStyleUri
                         }
                         Log.d(
                             "MapScreen",
@@ -921,7 +954,7 @@ fun MapScreen(
                     onDismiss = { activityState.value = MapActivityState.DEFAULT })
             }
         }
-        if (activityState.value == MapActivityState.DRAW && isDrawingCanvasVisible && loadedStyleUri == styleBuilder.uri) {
+        if (activityState.value == MapActivityState.DRAW && isDrawingCanvasVisible && loadedStyleUri == currentStyleUri) {
             DrawingGestureOverlay(
                 mapView = mapView,
                 map = mapLibreMap.value,
