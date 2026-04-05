@@ -62,7 +62,7 @@ fun flattenRegions(region: NavRegion): List<NavRegion> {
 }
 
 fun parseNavRegion(json: JSONObject): NavRegion? {
-    // id can be empty
+    // tile_id is optional; hierarchy navigation uses names.
     val id = json.optString("tile_id")
     val name = json.optString("name")
     if (name.isEmpty()) {
@@ -106,6 +106,8 @@ fun RegionNavigationList(
     onBackClick: () -> Unit = {},
 ) {
     var refreshTrigger by remember { mutableIntStateOf(0) }
+    val displayRegion = currentRegion ?: rootNavRegion
+    val visibleRegions = displayRegion?.subRegions ?: emptyList()
 
     LaunchedEffect(refreshTrigger) {
         if (refreshTrigger > 0) {
@@ -118,7 +120,7 @@ fun RegionNavigationList(
     }
     Scaffold(
         modifier = modifier, topBar = {
-            TopAppBar(title = { Text(currentRegion?.name ?: "") }, navigationIcon = {
+            TopAppBar(title = { Text(displayRegion?.name ?: "") }, navigationIcon = {
                 if (regionHistoryCount > 1) {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")
@@ -164,7 +166,7 @@ fun RegionNavigationList(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(currentRegion?.subRegions ?: emptyList()) { region ->
+                    items(visibleRegions) { region ->
                         NavRegionItem(
                             region, onClick = onRegionClick, onOpenIn = onOpenInMap
                         )

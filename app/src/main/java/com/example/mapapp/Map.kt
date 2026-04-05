@@ -70,7 +70,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -257,7 +256,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
 
-    val currentRegion = mapViewModel.resolveCurrentRegion()
+    val currentRegion = uiState.regionHistory.lastOrNull() ?: uiState.rootNavRegion
     val selectedOnlineRegion = mapViewModel.resolveSelectedOnlineRegion()
     val selectedOfflineRegion = mapViewModel.resolveSelectedOfflineRegion()
 
@@ -299,7 +298,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         selectedTab = uiState.selectedMainMenuTab,
                         onSelectedTabChange = mapViewModel::onSelectedMainTabChange,
                         currentRegion = currentRegion,
-                        regionHistoryRegionIds = uiState.regionHistoryRegionIds,
+                        regionHistoryCount = uiState.regionHistoryNames.size,
                         rootNavRegion = uiState.rootNavRegion,
                         offlineRegions = uiState.offlineRegions,
                         isLoading = uiState.isLoading,
@@ -363,7 +362,7 @@ private fun MainMenuScreen(
     selectedTab: String,
     onSelectedTabChange: (String) -> Unit,
     currentRegion: NavRegion?,
-    regionHistoryRegionIds: List<String>,
+    regionHistoryCount: Int,
     rootNavRegion: NavRegion?,
     offlineRegions: List<OfflineRegionLayerGroup>,
     isLoading: Boolean,
@@ -407,7 +406,7 @@ private fun MainMenuScreen(
                 RegionNavigationList(
                     modifier = Modifier.padding(innerPadding),
                     currentRegion = currentRegion,
-                    regionHistoryCount = regionHistoryRegionIds.size,
+                    regionHistoryCount = regionHistoryCount,
                     isLoading = isLoading,
                     rootNavRegion = rootNavRegion,
                     onRefreshPulled = onRefreshPulled,

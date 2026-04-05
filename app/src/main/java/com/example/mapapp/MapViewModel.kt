@@ -44,7 +44,8 @@ data class MapUiState(
     val rootNavRegion: NavRegion? = null,
     val selectedMainMenuTab: String = "REGIONS",
     val mapReturnTab: String = "REGIONS",
-    val regionHistoryRegionIds: List<String> = emptyList(),
+    val regionHistoryNames: List<String> = emptyList(),
+    val regionHistory: List<NavRegion> = emptyList(),
     val selectedOnlineRegionRef: SelectedOnlineRegionRef? = null,
     val selectedOfflineRegionRef: SelectedOfflineRegionRef? = null,
     val regionNavigationNonce: Int = 0,
@@ -59,6 +60,69 @@ class MapViewModel(
     private val savedStateHandle: SavedStateHandle,
 ) : AndroidViewModel(application) {
 
+    private fun formatRegionPath(pathNames: List<String>): String =
+        pathNames.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
+
+    private fun resolveRegionPathNames(root: NavRegion, historyNames: List<String>): List<String> {
+        val resolved = mutableListOf(root.name)
+        var current = root
+        val segments = if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
+
+        for (segment in segments) {
+            val next = current.subRegions.firstOrNull { it.name == segment }
+            if (next == null) {
+                Log.w(
+                    TAG,
+                    "Could not resolve region path segment=\"$segment\" from current=${current.name}; history=${formatRegionPath(historyNames)}"
+                )
+                break
+            }
+            resolved += next.name
+            current = next
+        }
+
+        return resolved
+    }
+
+    private fun resolveRegionPath(root: NavRegion, historyNames: List<String>): NavRegion {
+        var current = root
+        val segments = if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
+
+        for (segment in segments) {
+            val next = current.subRegions.firstOrNull { it.name == segment }
+            if (next == null) {
+                Log.w(
+                    TAG,
+                    "Could not resolve current region segment=\"$segment\" from current=${current.name}; history=${formatRegionPath(historyNames)}"
+                )
+                return current
+            }
+            current = next
+        }
+        return current
+    }
+
+    private fun resolveRegionHistory(root: NavRegion, historyNames: List<String>): List<NavRegion> {
+        val resolved = mutableListOf(root)
+        var current = root
+        val segments = if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
+
+        for (segment in segments) {
+            val next = current.subRegions.firstOrNull { it.name == segment }
+            if (next == null) {
+                Log.w(
+                    TAG,
+                    "Could not resolve region history segment=\"$segment\" from current=${current.name}; history=${formatRegionPath(historyNames)}"
+                )
+                break
+            }
+            resolved += next
+            current = next
+        }
+
+        return resolved
+    }
+
     private val httpClient = OkHttpClient.Builder()
         .addInterceptor(SuperTokensAuthInterceptor())
         .authenticator(SuperTokensRefreshAuthenticator())
@@ -70,7 +134,7 @@ class MapViewModel(
         MapUiState(
             selectedMainMenuTab = savedStateHandle[KEY_SELECTED_MAIN_TAB] ?: "REGIONS",
             mapReturnTab = savedStateHandle[KEY_MAP_RETURN_TAB] ?: "REGIONS",
-            regionHistoryRegionIds = savedStateHandle[KEY_REGION_HISTORY_REGION_IDS] ?: emptyList(),
+            regionHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList(),
             selectedOnlineRegionRef = (savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] as String?)
                 ?.let { SelectedOnlineRegionRef(it) },
             selectedOfflineRegionRef = (savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] as String?)
@@ -157,14 +221,21 @@ class MapViewModel(
                 styles to parsedRegion
             }
             _uiState.update {
+                val restoredHistoryNames = parsedRegion?.let { root ->
+                    val savedHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList<String>()
+                    resolveRegionPathNames(root, savedHistoryNames)
+                }.orEmpty()
+                val restoredHistory = parsedRegion?.let { root ->
+                    resolveRegionHistory(root, restoredHistoryNames)
+                }.orEmpty()
+                if (parsedRegion != null) {
+                    savedStateHandle[KEY_REGION_HISTORY_NAMES] = restoredHistoryNames
+                }
                 it.copy(
                     baseMapStyles = styles,
                     rootNavRegion = parsedRegion,
-                    regionHistoryRegionIds = if (it.regionHistoryRegionIds.isEmpty() && parsedRegion != null) {
-                        listOf(parsedRegion.id)
-                    } else {
-                        it.regionHistoryRegionIds
-                    },
+                    regionHistoryNames = restoredHistoryNames,
+                    regionHistory = restoredHistory,
                     isLoading = false,
                     error = null,
                 )
@@ -189,6 +260,11 @@ class MapViewModel(
             onNavigateToSubRegion(region)
             return
         }
+        // Leaf regions without tile_id are browseable but not mappable.
+        if (region.id.isBlank()) {
+            Log.w(TAG, "Ignoring leaf region without tile_id: name=${region.name}")
+            return
+        }
         savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = region.id
         savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
         savedStateHandle[KEY_SELECTED_OFFLINE_LAYER_ID] = null
@@ -202,9 +278,11 @@ class MapViewModel(
     }
 
     private fun onNavigateToSubRegion(region: NavRegion) {
-        val updated = _uiState.value.regionHistoryRegionIds + region.id
-        savedStateHandle[KEY_REGION_HISTORY_REGION_IDS] = updated
-        _uiState.update { it.copy(regionHistoryRegionIds = updated) }
+        val updated = _uiState.value.regionHistoryNames + region.name
+        val root = _uiState.value.rootNavRegion
+        val resolvedHistory = root?.let { resolveRegionHistory(it, updated) }.orEmpty()
+        savedStateHandle[KEY_REGION_HISTORY_NAMES] = updated
+        _uiState.update { it.copy(regionHistoryNames = updated, regionHistory = resolvedHistory) }
     }
 
     fun onOfflineRegionClicked(region: OfflineRegionLayerGroup) {
@@ -222,19 +300,19 @@ class MapViewModel(
     }
 
     fun onRegionBackClick() {
-        val current = _uiState.value.regionHistoryRegionIds
+        val current = _uiState.value.regionHistoryNames
         if (current.size <= 1) return
         val updated = current.dropLast(1)
-        savedStateHandle[KEY_REGION_HISTORY_REGION_IDS] = updated
-        _uiState.update { it.copy(regionHistoryRegionIds = updated) }
+        val root = _uiState.value.rootNavRegion
+        val resolvedHistory = root?.let { resolveRegionHistory(it, updated) }.orEmpty()
+        savedStateHandle[KEY_REGION_HISTORY_NAMES] = updated
+        _uiState.update { it.copy(regionHistoryNames = updated, regionHistory = resolvedHistory) }
     }
 
     fun resolveCurrentRegion(): NavRegion? {
         val root = _uiState.value.rootNavRegion ?: return null
-        val history = _uiState.value.regionHistoryRegionIds
-        if (history.isEmpty()) return root
-        val all = flattenRegions(root)
-        return all.find { it.id == history.last() } ?: root
+        val historyNames = _uiState.value.regionHistoryNames
+        return resolveRegionPath(root, historyNames)
     }
 
     fun resolveSelectedOnlineRegion(): NavRegion? {
@@ -287,7 +365,7 @@ class MapViewModel(
         private const val TAG = "MapViewModel"
         private const val KEY_SELECTED_MAIN_TAB = "selected_main_tab"
         private const val KEY_MAP_RETURN_TAB = "map_return_tab"
-        private const val KEY_REGION_HISTORY_REGION_IDS = "region_history_region_ids"
+        private const val KEY_REGION_HISTORY_NAMES = "region_history_names"
         private const val KEY_SELECTED_ONLINE_REGION_ID = "selected_online_region_id"
         private const val KEY_SELECTED_OFFLINE_REGION_ID = "selected_offline_region_id"
         private const val KEY_SELECTED_OFFLINE_LAYER_ID = "selected_offline_layer_id"
