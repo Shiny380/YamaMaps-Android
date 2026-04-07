@@ -33,7 +33,7 @@ data class MapSessionState(
     val cameraZoom: Double? = null,
     val cameraBearing: Double? = null,
     val cameraTilt: Double? = null,
-    val styleUri: String? = null,
+    val onlineStyleId: String? = null,
     val activityState: MapActivityState = MapActivityState.DEFAULT,
     val isDrawingCanvasVisible: Boolean = true,
 )
@@ -159,6 +159,9 @@ class MapViewModel(
                         layerId = savedStateHandle[KEY_SELECTED_OFFLINE_LAYER_ID],
                     )
                 },
+            mapSessionState = MapSessionState(
+                onlineStyleId = savedStateHandle[KEY_ONLINE_STYLE_ID],
+            ),
         )
     )
     val uiState: StateFlow<MapUiState> = _uiState.asStateFlow()
@@ -375,6 +378,15 @@ class MapViewModel(
         _uiState.update { it.copy(mapSessionState = transform(it.mapSessionState)) }
     }
 
+    fun setOnlineStyleId(styleId: String?) {
+        savedStateHandle[KEY_ONLINE_STYLE_ID] = styleId
+        _uiState.update {
+            it.copy(
+                mapSessionState = it.mapSessionState.copy(onlineStyleId = styleId)
+            )
+        }
+    }
+
     fun getHttpClient(): OkHttpClient = httpClient
 
     companion object {
@@ -385,5 +397,6 @@ class MapViewModel(
         private const val KEY_SELECTED_ONLINE_REGION_ID = "selected_online_region_id"
         private const val KEY_SELECTED_OFFLINE_REGION_ID = "selected_offline_region_id"
         private const val KEY_SELECTED_OFFLINE_LAYER_ID = "selected_offline_layer_id"
+        private const val KEY_ONLINE_STYLE_ID = "online_style_id"
     }
 }
