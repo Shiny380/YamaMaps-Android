@@ -117,4 +117,71 @@ class MapStyleStateResolutionTest {
         assertTrue(updated.tileSettings.isEmpty())
         assertTrue(updated.layerGroups.isEmpty())
     }
+
+    @Test
+    fun resolveDefaultSelectedSourcesForOfflineDownload_selectsSourcesFromVisibleGroups() {
+        val roadsSource = TileSource(
+            id = "roads",
+            label = "Roads",
+            isRaster = false,
+            layers = mutableListOf(LayerProps("roads-main")),
+        )
+        val placesSource = TileSource(
+            id = "places",
+            label = "Places",
+            isRaster = false,
+            layers = mutableListOf(LayerProps("places-label")),
+        )
+        val hiddenGroup = LayerGroup(
+            id = "hidden-group",
+            label = "Hidden Group",
+            layers = mutableListOf(LayerProps("places-label")),
+            visible = false,
+        )
+        val visibleGroup = LayerGroup(
+            id = "transport",
+            label = "Transport",
+            layers = mutableListOf(LayerProps("roads-main")),
+            visible = true,
+        )
+
+        val selected = resolveDefaultSelectedSourcesForOfflineDownload(
+            tileSources = mapOf("roads" to roadsSource, "places" to placesSource),
+            layerGroups = mapOf("hidden" to hiddenGroup, "transport" to visibleGroup),
+        )
+
+        assertEquals(setOf("roads"), selected)
+    }
+
+    @Test
+    fun resolveDefaultSelectedSourcesForOfflineDownload_fallsBackToNameMatching() {
+        val roadsSource = TileSource(
+            id = "road_network",
+            label = "Road Network",
+            isRaster = false,
+            layers = mutableListOf(LayerProps("roads-main")),
+        )
+        val terrainSource = TileSource(
+            id = "terrain",
+            label = "Terrain",
+            isRaster = false,
+            layers = mutableListOf(LayerProps("terrain-fill")),
+        )
+        val visibleGroupWithoutLayerMatch = LayerGroup(
+            id = "roads",
+            label = "Roads Overlay",
+            layers = mutableListOf(LayerProps("layer-not-in-source-map")),
+            visible = true,
+        )
+
+        val selected = resolveDefaultSelectedSourcesForOfflineDownload(
+            tileSources = mapOf(
+                "road_network" to roadsSource,
+                "terrain" to terrainSource,
+            ),
+            layerGroups = mapOf("roads" to visibleGroupWithoutLayerMatch),
+        )
+
+        assertEquals(setOf("road_network"), selected)
+    }
 }

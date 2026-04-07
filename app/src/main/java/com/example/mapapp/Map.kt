@@ -1121,6 +1121,7 @@ fun MapScreen(
                     downloadRegionSelection,
                     startZoom,
                     tileSettings,
+                    layerGroups,
                     onSave = { selectedTilesets ->
                         val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
                         val selectedSourceIds = selectedTilesets.map { it.id }
@@ -1611,6 +1612,58 @@ fun parseStyleJson(
     return Pair(tileSources, layerGroups)
 }
 
+fun resolveDefaultSelectedSourcesForOfflineDownload(
+    tileSources: Map<String, TileSource>,
+    layerGroups: Map<String, LayerGroup>,
+): Set<String> {
+    if (tileSources.isEmpty() || layerGroups.isEmpty()) return emptySet()
+
+    val sourceByLayerId = buildMap {
+        tileSources.forEach { (sourceId, source) ->
+            source.layers.forEach { layer -> put(layer.id, sourceId) }
+        }
+    }
+    val visibleGroups = layerGroups.values.filter { it.visible }
+    if (visibleGroups.isEmpty()) return emptySet()
+
+    val selectedSources = mutableSetOf<String>()
+    visibleGroups.forEach { group ->
+        group.layers.forEach { layer ->
+            sourceByLayerId[layer.id]?.let(selectedSources::add)
+        }
+    }
+
+    if (selectedSources.isNotEmpty()) return selectedSources
+
+    val normalizedSources = tileSources.mapValues { (_, source) ->
+        normalizeSelectionTokens(source.id, source.label)
+    }
+    visibleGroups.forEach { group ->
+        val groupTokens = normalizeSelectionTokens(group.id, group.label)
+        normalizedSources.forEach { (sourceId, sourceTokens) ->
+            val hasMatch = groupTokens.any { token ->
+                sourceTokens.any { sourceToken ->
+                    token == sourceToken ||
+                            token.contains(sourceToken) ||
+                            sourceToken.contains(token)
+                }
+            }
+            if (hasMatch) selectedSources.add(sourceId)
+        }
+    }
+
+    return selectedSources
+}
+
+private fun normalizeSelectionTokens(vararg values: String): Set<String> = values
+    .flatMap { value ->
+        value.lowercase()
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .split(" ")
+            .filter { it.length > 2 }
+    }
+    .toSet()
+
 data class LayerGroupItem(
     val source: LayerGroup, val content: @Composable () -> Unit
 )
@@ -1901,6 +1954,7 @@ fun DownloadRegionSelector(
     region: MutableState<RememberRegionSelection>,
     startZoom: Int,
     tilesets: Map<String, TileSource>,
+    layerGroups: Map<String, LayerGroup>,
     onSave: (List<TileSource>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1937,6 +1991,7 @@ fun DownloadRegionSelector(
             region.value,
             startZoom,
             tilesets,
+            layerGroups,
             onSave = { name, minZoom, maxZoom, selectedTilesets ->
                 region.value.userLabel = name
                 region.value.minZoom.value = minZoom
@@ -1956,6 +2011,7 @@ fun SaveDialog(
     region: RememberRegionSelection,
     startZoom: Int,
     tileSets: Map<String, TileSource>,
+    layerGroups: Map<String, LayerGroup>,
     onSave: (String, Double, Double, List<TileSource>) -> Unit,
     onBack: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -1963,9 +2019,18 @@ fun SaveDialog(
     var name by remember { mutableStateOf("") }
     var zoom by remember { mutableStateOf(startZoom.toFloat()..16f) }
 
+    val defaultSelectedSourceIds = remember(tileSets, layerGroups) {
+        resolveDefaultSelectedSourcesForOfflineDownload(tileSets, layerGroups)
+    }
+
     var tilesetsSelected by remember {
         mutableStateOf(
-            tileSets.map { tileset -> TilesetEnabled(tileset.value, false) })
+            tileSets.map { tileset ->
+                TilesetEnabled(
+                    tileSource = tileset.value,
+                    enabled = defaultSelectedSourceIds.contains(tileset.key),
+                )
+            })
     }
 
     var tileCount by remember {
