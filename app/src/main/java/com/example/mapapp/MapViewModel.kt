@@ -25,7 +25,7 @@ import org.maplibre.android.offline.OfflineRegion
 
 
 data class SelectedOnlineRegionRef(val regionId: String)
-data class SelectedOfflineRegionRef(val regionId: String, val layerId: Long?)
+data class SelectedOfflineRegionRef(val offlineRegionId: Long)
 
 data class MapSessionState(
     val cameraLat: Double? = null,
@@ -48,7 +48,7 @@ data class MapUiState(
     val selectedOnlineRegionRef: SelectedOnlineRegionRef? = null,
     val selectedOfflineRegionRef: SelectedOfflineRegionRef? = null,
     val regionNavigationNonce: Int = 0,
-    val offlineRegions: List<OfflineRegionLayerGroup> = emptyList(),
+    val offlineRegions: List<OfflineRegionItem> = emptyList(),
     val mapSessionState: MapSessionState = MapSessionState(),
     val isLoading: Boolean = false,
     val error: String? = null,
@@ -152,13 +152,8 @@ class MapViewModel(
             regionHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList(),
             selectedOnlineRegionRef = (savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] as String?)
                 ?.let { SelectedOnlineRegionRef(it) },
-            selectedOfflineRegionRef = (savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] as String?)
-                ?.let { regionId ->
-                    SelectedOfflineRegionRef(
-                        regionId = regionId,
-                        layerId = savedStateHandle[KEY_SELECTED_OFFLINE_LAYER_ID],
-                    )
-                },
+            selectedOfflineRegionRef = (savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] as? Long)
+                ?.let { SelectedOfflineRegionRef(it) },
             mapSessionState = MapSessionState(
                 onlineStyleId = savedStateHandle[KEY_ONLINE_STYLE_ID],
             ),
@@ -175,8 +170,8 @@ class MapViewModel(
 
     private fun observeOfflineRegions() {
         viewModelScope.launch {
-            offlineRepository.groupedRegions.collect { groups ->
-                _uiState.update { it.copy(offlineRegions = groups) }
+            offlineRepository.offlineRegions.collect { regions ->
+                _uiState.update { it.copy(offlineRegions = regions) }
             }
         }
     }
@@ -286,7 +281,6 @@ class MapViewModel(
         }
         savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = region.id
         savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
-        savedStateHandle[KEY_SELECTED_OFFLINE_LAYER_ID] = null
         _uiState.update {
             it.copy(
                 selectedOnlineRegionRef = SelectedOnlineRegionRef(region.id),
@@ -304,15 +298,14 @@ class MapViewModel(
         _uiState.update { it.copy(regionHistoryNames = updated, regionHistory = resolvedHistory) }
     }
 
-    fun onOfflineRegionClicked(region: OfflineRegionLayerGroup) {
-        val layerId = region.layers.firstOrNull()?.id
-        savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = region.regionId
-        savedStateHandle[KEY_SELECTED_OFFLINE_LAYER_ID] = layerId
+    fun onOfflineRegionClicked(region: OfflineRegionItem) {
+        val offlineRegionId = region.offlineRegion.id
+        savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = offlineRegionId
         savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
         _uiState.update {
             it.copy(
                 selectedOnlineRegionRef = null,
-                selectedOfflineRegionRef = SelectedOfflineRegionRef(region.regionId, layerId),
+                selectedOfflineRegionRef = SelectedOfflineRegionRef(offlineRegionId),
                 regionNavigationNonce = it.regionNavigationNonce + 1,
             )
         }
@@ -343,9 +336,8 @@ class MapViewModel(
     fun resolveSelectedOfflineRegion(): OfflineRegion? {
         val ref = _uiState.value.selectedOfflineRegionRef ?: return null
         return _uiState.value.offlineRegions
-            .firstOrNull { it.regionId == ref.regionId }
-            ?.layers
-            ?.firstOrNull { layer -> ref.layerId == null || layer.id == ref.layerId }
+            .firstOrNull { region -> region.offlineRegion.id == ref.offlineRegionId }
+            ?.offlineRegion
     }
 
     fun createOfflineRegion(
@@ -366,12 +358,8 @@ class MapViewModel(
         )
     }
 
-    fun deleteOfflineRegionGroup(region: OfflineRegionLayerGroup) {
-        offlineRepository.deleteRegionGroup(region)
-    }
-
-    fun deleteOfflineRegionLayer(layer: OfflineRegion, region: OfflineRegionLayerGroup) {
-        offlineRepository.deleteRegionLayer(layer, region)
+    fun deleteOfflineRegion(region: OfflineRegionItem) {
+        offlineRepository.deleteRegion(region)
     }
 
     fun updateMapSession(transform: (MapSessionState) -> MapSessionState) {
@@ -396,7 +384,6 @@ class MapViewModel(
         private const val KEY_REGION_HISTORY_NAMES = "region_history_names"
         private const val KEY_SELECTED_ONLINE_REGION_ID = "selected_online_region_id"
         private const val KEY_SELECTED_OFFLINE_REGION_ID = "selected_offline_region_id"
-        private const val KEY_SELECTED_OFFLINE_LAYER_ID = "selected_offline_layer_id"
         private const val KEY_ONLINE_STYLE_ID = "online_style_id"
     }
 }

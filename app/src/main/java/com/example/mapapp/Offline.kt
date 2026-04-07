@@ -6,19 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -58,6 +53,7 @@ import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
 import java.net.URL
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 
 // TODO: remove and avoid this approach and just copy the entire data object to update the UI
@@ -97,11 +93,11 @@ data class RegionSelection(val rememberRegionSelection: RememberRegionSelection)
     }
 }
 
-data class OfflineRegionLayerGroup(
-    val regionId: String,
+data class OfflineRegionItem(
+    val id: String,
     val userLabel: String,
     val bounds: LatLngBounds,
-    var layers: MutableList<OfflineRegion>
+    val offlineRegion: OfflineRegion,
 )
 
 class OfflineRegionManager(context: Context) {
@@ -118,9 +114,9 @@ class OfflineRegionManager(context: Context) {
         OfflineManager.getInstance(appContext)
     }
 
-    var regions = mutableStateListOf<OfflineRegionLayerGroup>()
+    var regions = mutableStateListOf<OfflineRegionItem>()
 
-    fun initOfflineRegions(onLoaded: (List<OfflineRegionLayerGroup>) -> Unit = {}) {
+    fun initOfflineRegions(onLoaded: (List<OfflineRegionItem>) -> Unit = {}) {
         offlineManager.clearAmbientCache(null)
         if (!regions.isEmpty()) {
             Log.w(TAG, "unnecessary call to initOfflineRegions")
@@ -131,7 +127,7 @@ class OfflineRegionManager(context: Context) {
                 val mlRegions = offlineRegions?.toList().orEmpty()
                 for (reg in mlRegions) {
                     val json = JSONObject(String(reg.metadata))
-                    val regionId = try {
+                    val downloadId = try {
                         json.optString("region_id")
                     } catch (_: Exception) {
                         Log.e(TAG, "Error getting region_id")
@@ -158,16 +154,14 @@ class OfflineRegionManager(context: Context) {
 
                     Log.d(TAG, "EXISTING OFFLINE REGION: ${reg.id}, ${reg.metadata}")
 
-                    val regionGroup = regions.find { it.userLabel == userLabel }
-                    if (regionGroup == null) {
-                        regions.add(
-                            OfflineRegionLayerGroup(
-                                regionId, userLabel, bounds, mutableStateListOf(reg)
-                            )
+                    regions.add(
+                        OfflineRegionItem(
+                            id = downloadId,
+                            userLabel = userLabel,
+                            bounds = bounds,
+                            offlineRegion = reg,
                         )
-                    } else {
-                        regionGroup.layers.add(reg)
-                    }
+                    )
                 }
                 onLoaded(regions)
             }
@@ -178,7 +172,6 @@ class OfflineRegionManager(context: Context) {
         })
     }
 
-    // First style is considered the base style for linking extra layers
     fun createOfflineRegion(
         region: RegionSelection,
         regionId: String,
@@ -207,22 +200,17 @@ class OfflineRegionManager(context: Context) {
                 LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH:mm"))
             region.userLabel = "${regionId}_$timeString"
         }
+        val downloadId = UUID.randomUUID().toString()
         Log.d(
             TAG,
-            "Creating offline region: ${region.userLabel}, ${region.minZoom}, ${region.maxZoom}, $bounds"
+            "Creating offline region: ${region.userLabel}, $downloadId, ${region.minZoom}, ${region.maxZoom}, $bounds"
         )
         Log.d(TAG, "Selected tilesets for offline region ${region.userLabel}: $selectedSourceIds")
         Log.d(TAG, "Style URI for offline region ${region.userLabel}: $styleUri")
 
-        regions.add(
-            OfflineRegionLayerGroup(
-                regionId, region.userLabel, bounds, mutableStateListOf()
-            )
-        )
-        val currRegionGroup = regions.last()
-
         val metadataObj = JSONObject().apply {
-            put("region_id", regionId)
+            put("region_id", downloadId)
+            put("source_region_id", regionId)
             put("user_label", region.userLabel)
             put("url", styleUri)
             put("style_id", styleId ?: JSONObject.NULL)
@@ -276,7 +264,14 @@ class OfflineRegionManager(context: Context) {
                         }
                     })
                     offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
-                    currRegionGroup.layers.add(offlineRegion)
+                    regions.add(
+                        OfflineRegionItem(
+                            id = downloadId,
+                            userLabel = region.userLabel,
+                            bounds = bounds,
+                            offlineRegion = offlineRegion,
+                        )
+                    )
                     onCreate()
                 }
 
@@ -288,45 +283,17 @@ class OfflineRegionManager(context: Context) {
 
     }
 
-    fun deleteOfflineRegionGroup(regionGroup: OfflineRegionLayerGroup) {
-        val layers = regionGroup.layers
-        for (layer in layers) {
-            deleteOfflineRegionLayerPriv(layer, regionGroup)
-        }
-        updateRemovedRegionList(regionGroup)
-    }
-
-    fun deleteOfflineRegionLayer(
-        layer: OfflineRegion, regionGroup: OfflineRegionLayerGroup
-    ) {
-        deleteOfflineRegionLayerPriv(layer, regionGroup)
-        if (regionGroup.layers.size == 1) {
-            updateRemovedRegionList(regionGroup)
-        } else {
-            updateRemovedRegionLayer(layer, regionGroup)
-        }
-    }
-
-    private fun deleteOfflineRegionLayerPriv(
-        layer: OfflineRegion, regionGroup: OfflineRegionLayerGroup
-    ) {
-        layer.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
+    fun deleteOfflineRegion(region: OfflineRegionItem) {
+        region.offlineRegion.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
             override fun onDelete() {
-                Log.i(TAG, "Region ${regionGroup.userLabel} layer ${layer.id} deleted")
+                Log.i(TAG, "Region ${region.userLabel} deleted")
             }
 
             override fun onError(error: String) {
-                Log.e(TAG, "Region ${regionGroup.userLabel} layer ${layer.id} delete $error")
+                Log.e(TAG, "Region ${region.userLabel} delete $error")
             }
         })
-    }
-
-    fun updateRemovedRegionList(region: OfflineRegionLayerGroup) {
         regions.remove(region)
-    }
-
-    fun updateRemovedRegionLayer(layer: OfflineRegion, region: OfflineRegionLayerGroup) {
-        region.layers.remove(layer)
     }
 }
 
@@ -338,11 +305,10 @@ fun getStylePathFromUrl(urlString: String): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedRegionsScreen(
-    regions: List<OfflineRegionLayerGroup>,
+    regions: List<OfflineRegionItem>,
     modifier: Modifier = Modifier,
-    onRegionClicked: (OfflineRegionLayerGroup) -> Unit,
-    onRegionDeleted: (OfflineRegionLayerGroup) -> Unit,
-    onLayerDeleted: (OfflineRegion, OfflineRegionLayerGroup) -> Unit,
+    onRegionClicked: (OfflineRegionItem) -> Unit,
+    onRegionDeleted: (OfflineRegionItem) -> Unit,
 ) {
 
     Scaffold(
@@ -370,12 +336,12 @@ fun SavedRegionsScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    items(regions) { regionGroup ->
-                        OfflineRegionGroupItem(
-                            regionGroup,
-                            onClick = { onRegionClicked(regionGroup) },
-                            onRegionDeleted = { onRegionDeleted(regionGroup) },
-                            onLayerDeleted = { layer -> onLayerDeleted(layer, regionGroup) })
+                    items(regions) { region ->
+                        OfflineRegionItemCard(
+                            region,
+                            onClick = { onRegionClicked(region) },
+                            onRegionDeleted = { onRegionDeleted(region) },
+                        )
                     }
                 }
             }
@@ -384,15 +350,11 @@ fun SavedRegionsScreen(
 }
 
 @Composable
-fun OfflineRegionGroupItem(
-    region: OfflineRegionLayerGroup,
+fun OfflineRegionItemCard(
+    region: OfflineRegionItem,
     onClick: () -> Unit,
     onRegionDeleted: () -> Unit,
-    onLayerDeleted: (OfflineRegion) -> Unit
 ) {
-    var expandedMainMenu by remember { mutableStateOf(false) }
-    var expandedLayers by remember { mutableStateOf(false) }
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -403,89 +365,27 @@ fun OfflineRegionGroupItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Start,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = { expandedLayers = !expandedLayers }) {
-                        Icon(
-                            imageVector = if (expandedLayers) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Expand/Collapse",
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Text(region.userLabel, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.weight(1f))
-                    Box {
-                        IconButton(onClick = { expandedMainMenu = !expandedMainMenu }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
-                        }
-                        DropdownMenu(
-                            expanded = expandedMainMenu,
-                            onDismissRequest = { expandedMainMenu = false }) {
-                            DropdownMenuItem(text = { Text("Delete") }, onClick = {
-                                expandedMainMenu = false
-                                onRegionDeleted()
-                            })
-                        }
-                    }
+            Text(region.userLabel, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.weight(1f))
+            var expandedMenu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { expandedMenu = !expandedMenu }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More options")
                 }
-                if (expandedLayers) {
-//                    Spacer(Modifier.height(4.dp))
-//                    Text(
-//                        "Zoom: ${region.layers[0].definition.minZoom.toInt()} - ${region.layers[0].definition.maxZoom.toInt()}",
-//                        style = MaterialTheme.typography.bodySmall
-//                    )
-
-                    Column(Modifier.padding(start = 16.dp)) {
-                        Text("Layers")
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 300.dp)
-                                .padding(start = 16.dp),
-//                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            items(region.layers) { layer ->
-                                val metaDataJson = JSONObject(String(layer.metadata))
-                                val layerName = metaDataJson.optString("layer", "Unnamed layer")
-                                if (layerName == MAP_LAYER_NAME_BASE) return@items
-                                var expandedLayerMenu by remember { mutableStateOf(false) }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-//                                Spacer(Modifier.width(24.dp))
-                                    Text(layerName, style = MaterialTheme.typography.titleMedium)
-                                    Box {
-                                        IconButton(onClick = {
-                                            expandedLayerMenu = !expandedLayerMenu
-                                        }) {
-                                            Icon(
-                                                Icons.Default.MoreVert,
-                                                contentDescription = "More options"
-                                            )
-                                        }
-                                        DropdownMenu(
-                                            expanded = expandedLayerMenu,
-                                            onDismissRequest = { expandedLayerMenu = false }) {
-                                            DropdownMenuItem(text = { Text("Delete") }, onClick = {
-                                                expandedLayerMenu = false
-                                                onLayerDeleted(layer)
-                                            })
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                DropdownMenu(
+                    expanded = expandedMenu,
+                    onDismissRequest = { expandedMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Delete") },
+                        onClick = {
+                            expandedMenu = false
+                            onRegionDeleted()
+                        },
+                    )
                 }
             }
         }

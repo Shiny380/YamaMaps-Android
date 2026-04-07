@@ -4,15 +4,14 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.maplibre.android.offline.OfflineRegion
 
 class OfflineRegionsRepository(private val appContext: Context) {
     private val offlineRegionManager: OfflineRegionManager by lazy {
         OfflineRegionManager(appContext)
     }
 
-    private val _groupedRegions = MutableStateFlow<List<OfflineRegionLayerGroup>>(emptyList())
-    val groupedRegions: StateFlow<List<OfflineRegionLayerGroup>> = _groupedRegions.asStateFlow()
+    private val _offlineRegions = MutableStateFlow<List<OfflineRegionItem>>(emptyList())
+    val offlineRegions: StateFlow<List<OfflineRegionItem>> = _offlineRegions.asStateFlow()
 
     @Volatile
     private var initialized = false
@@ -22,7 +21,7 @@ class OfflineRegionsRepository(private val appContext: Context) {
         synchronized(this) {
             if (initialized) return
             offlineRegionManager.initOfflineRegions { loaded ->
-                _groupedRegions.value = loaded.toList()
+                _offlineRegions.value = loaded.toList()
             }
             initialized = true
         }
@@ -45,22 +44,16 @@ class OfflineRegionsRepository(private val appContext: Context) {
             context = appContext,
             selectedSourceIds = selectedSourceIds,
             onCreate = {
-                _groupedRegions.value = offlineRegionManager.regions.toList()
+                _offlineRegions.value = offlineRegionManager.regions.toList()
             },
             onError = onError,
         )
-        _groupedRegions.value = offlineRegionManager.regions.toList()
+        _offlineRegions.value = offlineRegionManager.regions.toList()
     }
 
-    fun deleteRegionGroup(regionGroup: OfflineRegionLayerGroup) {
+    fun deleteRegion(region: OfflineRegionItem) {
         initializeIfNeeded()
-        offlineRegionManager.deleteOfflineRegionGroup(regionGroup)
-        _groupedRegions.value = offlineRegionManager.regions.toList()
-    }
-
-    fun deleteRegionLayer(layer: OfflineRegion, regionGroup: OfflineRegionLayerGroup) {
-        initializeIfNeeded()
-        offlineRegionManager.deleteOfflineRegionLayer(layer, regionGroup)
-        _groupedRegions.value = offlineRegionManager.regions.toList()
+        offlineRegionManager.deleteOfflineRegion(region)
+        _offlineRegions.value = offlineRegionManager.regions.toList()
     }
 }

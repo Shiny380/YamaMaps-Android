@@ -281,6 +281,11 @@ fun resolveOfflineStyleSelection(
     )
 }
 
+fun resolveDefaultStyleSelection(): ResolvedStyleSelection = ResolvedStyleSelection(
+    styleId = null,
+    styleUri = DEFAULT_MAP_STYLE,
+)
+
 fun StyleStateBucket.withRequestedStyle(selection: ResolvedStyleSelection): StyleStateBucket {
     if (requestedStyleUri == selection.styleUri) {
         return if (selectedStyleId == selection.styleId) {
@@ -412,8 +417,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                             mapViewModel.onMapReturnTabChange(MainMenuTab.DOWNLOADED.name)
                             navController.navigate(Destination.MAP.route) { launchSingleTop = true }
                         },
-                        onDeleteOfflineRegionGroup = mapViewModel::deleteOfflineRegionGroup,
-                        onDeleteOfflineRegionLayer = mapViewModel::deleteOfflineRegionLayer,
+                        onDeleteOfflineRegion = mapViewModel::deleteOfflineRegion,
                         onBackClick = mapViewModel::onRegionBackClick,
                         actionDockPosition = mapUiPreferences.actionDockPosition,
                         onActionDockPositionChange = { newPosition ->
@@ -477,13 +481,12 @@ private fun MainMenuScreen(
     currentRegion: NavRegion?,
     regionHistoryCount: Int,
     rootNavRegion: NavRegion?,
-    offlineRegions: List<OfflineRegionLayerGroup>,
+    offlineRegions: List<OfflineRegionItem>,
     isLoading: Boolean,
     onRefreshPulled: suspend () -> Unit,
     onOnlineRegionClicked: (NavRegion) -> Unit,
-    onOfflineRegionClicked: (OfflineRegionLayerGroup) -> Unit,
-    onDeleteOfflineRegionGroup: (OfflineRegionLayerGroup) -> Unit,
-    onDeleteOfflineRegionLayer: (OfflineRegion, OfflineRegionLayerGroup) -> Unit,
+    onOfflineRegionClicked: (OfflineRegionItem) -> Unit,
+    onDeleteOfflineRegion: (OfflineRegionItem) -> Unit,
     onBackClick: () -> Unit,
     actionDockPosition: ActionDockPosition,
     onActionDockPositionChange: (ActionDockPosition) -> Unit,
@@ -534,8 +537,7 @@ private fun MainMenuScreen(
                     regions = offlineRegions,
                     modifier = Modifier.padding(innerPadding),
                     onRegionClicked = onOfflineRegionClicked,
-                    onRegionDeleted = onDeleteOfflineRegionGroup,
-                    onLayerDeleted = onDeleteOfflineRegionLayer,
+                    onRegionDeleted = onDeleteOfflineRegion,
                 )
             }
 
@@ -585,23 +587,32 @@ fun MapScreen(
     var onlineStyleState by remember {
         mutableStateOf(
             StyleStateBucket().withRequestedStyle(
-                resolveOnlineStyleSelection(
-                    baseMapStyles = baseMapStyles.orEmpty(),
-                    preferredStyleId = uiState.mapSessionState.onlineStyleId,
-                )
+                if (onlineRegion != null) {
+                    resolveOnlineStyleSelection(
+                        baseMapStyles = baseMapStyles.orEmpty(),
+                        preferredStyleId = uiState.mapSessionState.onlineStyleId,
+                    )
+                } else {
+                    resolveDefaultStyleSelection()
+                }
             )
         )
     }
     var offlineStyleState by remember { mutableStateOf(StyleStateBucket()) }
     val activeMode = if (offlineRegion != null) MapMode.OFFLINE else MapMode.ONLINE
+    val activeRegionIdentity = when (activeMode) {
+        MapMode.ONLINE -> onlineRegion?.id
+        MapMode.OFFLINE -> offlineRegion?.id
+    }
     val activeStyleState = when (activeMode) {
         MapMode.ONLINE -> onlineStyleState
         MapMode.OFFLINE -> offlineStyleState
     }
     val currentStyleUri = activeStyleState.requestedStyleUri
-    val styleBuilder = remember(currentStyleUri) {
-        Style.Builder().fromUri(currentStyleUri)
-    }
+    val styleBuilder =
+        remember(activeMode, activeRegionIdentity, regionNavigationNonce, currentStyleUri) {
+            Style.Builder().fromUri(currentStyleUri)
+        }
     val currentMapStyle = resolveBaseMapChoice(
         baseMapStyles = baseMapStyles.orEmpty(),
         styleId = activeStyleState.selectedStyleId,
@@ -789,7 +800,12 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(baseMapStyles, uiState.mapSessionState.onlineStyleId) {
+    LaunchedEffect(baseMapStyles, uiState.mapSessionState.onlineStyleId, onlineRegion?.id) {
+        if (onlineRegion == null) {
+            onlineStyleState = StyleStateBucket().withRequestedStyle(resolveDefaultStyleSelection())
+            return@LaunchedEffect
+        }
+
         val resolvedOnlineSelection = resolveOnlineStyleSelection(
             baseMapStyles = baseMapStyles.orEmpty(),
             preferredStyleId = uiState.mapSessionState.onlineStyleId,
@@ -883,7 +899,7 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(onlineRegion, regionNavigationNonce) {
+    LaunchedEffect(onlineRegion?.id, regionNavigationNonce) {
         onlineRegion?.let {
             if (regionNavigationNonce != lastHandledRegionNavigationNonce) {
                 resetDrawingSessionForRegionOpen()
@@ -892,18 +908,17 @@ fun MapScreen(
             org.maplibre.android.MapLibre.setConnected(true)
             activeRegionId = it.id
             activeRegionName = it.name
-            onlineStyleState = onlineStyleState.withRequestedStyle(
+            onlineStyleState = StyleStateBucket().withRequestedStyle(
                 resolveOnlineStyleSelection(
                     baseMapStyles = baseMapStyles.orEmpty(),
-                    preferredStyleId = onlineStyleState.selectedStyleId
-                        ?: uiState.mapSessionState.onlineStyleId,
+                    preferredStyleId = uiState.mapSessionState.onlineStyleId,
                 )
             )
             setMapToRegion(mapView, onlineRegion.bounds)
         }
     }
 
-    LaunchedEffect(offlineRegion, regionNavigationNonce) {
+    LaunchedEffect(offlineRegion?.id, regionNavigationNonce) {
         offlineRegion?.let {
             if (regionNavigationNonce != lastHandledRegionNavigationNonce) {
                 resetDrawingSessionForRegionOpen()
@@ -918,7 +933,7 @@ fun MapScreen(
             val metadata = parseOfflineRegionMetadata(metadataJson)
             activeRegionId = metadata.regionId ?: activeRegionId
             activeRegionName = metadata.userLabel ?: activeRegionName
-            offlineStyleState = offlineStyleState.withRequestedStyle(
+            offlineStyleState = StyleStateBucket().withRequestedStyle(
                 resolveOfflineStyleSelection(
                     styleUri = offlineRegion.definition.styleURL,
                     metadataJson = metadataJson,
@@ -1061,7 +1076,7 @@ fun MapScreen(
                             parsedTileSettings = parsedTileSettings,
                             parsedLayerGroups = parsedLayerGroups,
                         )
-                        if (uiState.mapSessionState.onlineStyleId != resolvedStyleId) {
+                        if (onlineRegion != null && uiState.mapSessionState.onlineStyleId != resolvedStyleId) {
                             mapViewModel.setOnlineStyleId(resolvedStyleId)
                         }
                     }
@@ -2080,23 +2095,6 @@ enum class Destination(
         "main_menu", "Menu", R.drawable.iconsearchlist, "Main menu"
     ),
     MAP("map", "Map", R.drawable.iconmap, "Map"),
-}
-
-fun getBoundsFromOfflineRegion(region: OfflineRegionLayerGroup): LatLngBounds {
-    val base = region.layers[0]
-    val bounds = try {
-        val json = JSONObject(String(base.metadata))
-        val centerObj = json.optJSONObject("bounds")
-        val latN = centerObj?.optDouble("latN", 0.0)
-        val lonE = centerObj?.optDouble("lonE", 0.0)
-        val latS = centerObj?.optDouble("latS", 0.0)
-        val lonW = centerObj?.optDouble("lonW", 0.0)
-        LatLngBounds.from(latN!!, lonE!!, latS!!, lonW!!)
-    } catch (e: Exception) {
-        Log.w("MapScreen", "Error setting map center: ${e.message}")
-        LatLngBounds.from(0.0, 0.0, 0.0, 0.0)
-    }
-    return bounds
 }
 
 fun setMapToRegion(mapView: MapView, bounds: LatLngBounds) {
