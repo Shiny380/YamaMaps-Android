@@ -133,6 +133,7 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.offline.OfflineRegion
 import org.maplibre.android.style.layers.PropertyFactory
+import org.ramani.compose.CameraMotionType
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.Circle
 import org.ramani.compose.LocationPriority
@@ -914,7 +915,11 @@ fun MapScreen(
                     preferredStyleId = uiState.mapSessionState.onlineStyleId,
                 )
             )
-            setMapToRegion(mapView, onlineRegion.bounds)
+            setMapToRegion(
+                mapView = mapView,
+                bounds = onlineRegion.bounds,
+                cameraPosition = cameraPosition,
+            )
         }
     }
 
@@ -942,7 +947,11 @@ fun MapScreen(
             mapView.getMapAsync { map ->
                 map.setOfflineRegionDefinition(offlineRegion.definition)
                 offlineRegion.definition.bounds?.let {
-                    setMapToRegion(mapView, it)
+                    setMapToRegion(
+                        mapView = mapView,
+                        bounds = it,
+                        cameraPosition = cameraPosition,
+                    )
                 }
             }
         }
@@ -2097,7 +2106,11 @@ enum class Destination(
     MAP("map", "Map", R.drawable.iconmap, "Map"),
 }
 
-fun setMapToRegion(mapView: MapView, bounds: LatLngBounds) {
+fun setMapToRegion(
+    mapView: MapView,
+    bounds: LatLngBounds,
+    cameraPosition: MutableState<CameraPosition>,
+) {
     mapView.getMapAsync { map ->
         map.setLatLngBoundsForCameraTarget(bounds)
         map.setMinZoomPreference(1.0)
@@ -2107,6 +2120,14 @@ fun setMapToRegion(mapView: MapView, bounds: LatLngBounds) {
             )
         )
         map.setMinZoomPreference(map.cameraPosition.zoom)
+        cameraPosition.value = CameraPosition(
+            target = map.cameraPosition.target,
+            zoom = map.cameraPosition.zoom,
+            tilt = map.cameraPosition.tilt,
+            bearing = map.cameraPosition.bearing,
+            motionType = CameraMotionType.INSTANT,
+            animationDurationMs = 0,
+        )
     }
 }
 
