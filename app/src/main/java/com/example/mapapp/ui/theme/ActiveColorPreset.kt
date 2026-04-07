@@ -10,3 +10,5 @@ enum class ActiveColorPreset(val label: String, val color: Color) {
     DARK_ORANGE("Dark orange", Color(0xFFEF6C00)),
     RED("Red", Color(0xFFC62828)),
 }
+
+val DefaultActiveColorPreset = ActiveColorPreset.TEAL

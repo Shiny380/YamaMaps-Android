@@ -1,6 +1,8 @@
 package com.example.mapapp
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -29,17 +32,22 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.mapapp.utils.getStyleIdFromURL
 import com.example.mapapp.utils.validCoordinates
 import com.example.mapapp.utils.verticesToBounds
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.MapLibre
@@ -98,6 +106,7 @@ data class OfflineRegionItem(
     val userLabel: String,
     val bounds: LatLngBounds,
     val offlineRegion: OfflineRegion,
+    val downloadPercent: Int? = null,
 )
 
 class OfflineRegionManager(context: Context) {
@@ -113,12 +122,78 @@ class OfflineRegionManager(context: Context) {
     private val offlineManager: OfflineManager by lazy {
         OfflineManager.getInstance(appContext)
     }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val _regions = MutableStateFlow<List<OfflineRegionItem>>(emptyList())
+    val regions: StateFlow<List<OfflineRegionItem>> = _regions.asStateFlow()
 
-    var regions = mutableStateListOf<OfflineRegionItem>()
+    private fun calculateProgressPercent(status: OfflineRegionStatus): Int {
+        if (status.requiredResourceCount <= 0) return 0
+        return ((100L * status.completedResourceCount) / status.requiredResourceCount).toInt()
+            .coerceIn(0, 100)
+    }
 
-    fun initOfflineRegions(onLoaded: (List<OfflineRegionItem>) -> Unit = {}) {
+    private fun updateRegionProgress(downloadId: String, percent: Int?) {
+        val updateBlock = {
+            _regions.update { currentRegions ->
+                currentRegions.map { region ->
+                    if (region.id == downloadId) region.copy(downloadPercent = percent) else region
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            updateBlock()
+        } else {
+            mainHandler.post { updateBlock() }
+        }
+    }
+
+    private fun refreshRegionProgress(
+        offlineRegion: OfflineRegion,
+        downloadId: String
+    ) {
+        offlineRegion.getStatus(object : OfflineRegion.OfflineRegionStatusCallback {
+            override fun onStatus(status: OfflineRegionStatus?) {
+                val progress = status?.let(::calculateProgressPercent) ?: return
+                Log.d(TAG, "Initial progress for $downloadId: $progress%")
+                updateRegionProgress(downloadId, progress.takeUnless { it >= 100 })
+            }
+
+            override fun onError(error: String?) {
+                Log.e(TAG, "Failed to fetch status for $downloadId: $error")
+            }
+        })
+    }
+
+    private fun attachProgressObserver(
+        offlineRegion: OfflineRegion,
+        downloadId: String,
+        userLabel: String
+    ) {
+        offlineRegion.setObserver(object : OfflineRegion.OfflineRegionObserver {
+            override fun onStatusChanged(status: OfflineRegionStatus) {
+                val progress = calculateProgressPercent(status)
+                Log.d(TAG, "Progress for $downloadId: $progress%")
+                updateRegionProgress(downloadId, progress.takeUnless { it >= 100 })
+
+                if (status.isComplete) {
+                    Log.d(TAG, "Region ${offlineRegion.id} $userLabel download complete!")
+                }
+            }
+
+            override fun onError(error: OfflineRegionError) {
+                Log.e(TAG, "Region error for $downloadId: ${error.message}")
+            }
+
+            override fun mapboxTileCountLimitExceeded(limit: Long) {
+                Log.w(TAG, "Tile count limit exceeded for $downloadId: $limit")
+            }
+        })
+
+    }
+
+    fun initOfflineRegions() {
         offlineManager.clearAmbientCache(null)
-        if (!regions.isEmpty()) {
+        if (_regions.value.isNotEmpty()) {
             Log.w(TAG, "unnecessary call to initOfflineRegions")
             return
         }
@@ -154,16 +229,26 @@ class OfflineRegionManager(context: Context) {
 
                     Log.d(TAG, "EXISTING OFFLINE REGION: ${reg.id}, ${reg.metadata}")
 
-                    regions.add(
-                        OfflineRegionItem(
+                    _regions.update {
+                        it + OfflineRegionItem(
                             id = downloadId,
                             userLabel = userLabel,
                             bounds = bounds,
                             offlineRegion = reg,
+                            downloadPercent = null,
                         )
+                    }
+                    attachProgressObserver(
+                        offlineRegion = reg,
+                        downloadId = downloadId,
+                        userLabel = userLabel
                     )
+                    refreshRegionProgress(
+                        offlineRegion = reg,
+                        downloadId = downloadId
+                    )
+                    reg.setDownloadState(OfflineRegion.STATE_ACTIVE)
                 }
-                onLoaded(regions)
             }
 
             override fun onError(error: String) {
@@ -179,7 +264,6 @@ class OfflineRegionManager(context: Context) {
         styleId: String? = getStyleIdFromURL(styleUri),
         context: Context,
         selectedSourceIds: List<String> = emptyList(),
-        onCreate: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
         val bounds = verticesToBounds(region.vertices)
@@ -238,41 +322,25 @@ class OfflineRegionManager(context: Context) {
         offlineManager.createOfflineRegion(
             definition, metadata, object : OfflineManager.CreateOfflineRegionCallback {
                 override fun onCreate(offlineRegion: OfflineRegion) {
-                    // Track progress
-                    offlineRegion.setObserver(object : OfflineRegion.OfflineRegionObserver {
-
-                        override fun onStatusChanged(status: OfflineRegionStatus) {
-                            val progress =
-                                if (status.requiredResourceCount >= 0) (100.0 * status.completedResourceCount / status.requiredResourceCount)
-                                else 0.0
-                            Log.d(TAG, "Progress: $progress%")
-
-                            if (status.isComplete) {
-                                Log.d(
-                                    TAG,
-                                    "Region ${offlineRegion.id} ${region.userLabel} download complete!"
-                                )
-                            }
-                        }
-
-                        override fun onError(error: OfflineRegionError) {
-                            Log.e(TAG, "Region error: ${error.message}")
-                        }
-
-                        override fun mapboxTileCountLimitExceeded(limit: Long) {
-                            Log.w(TAG, "Tile count limit exceeded: $limit")
-                        }
-                    })
-                    offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
-                    regions.add(
-                        OfflineRegionItem(
+                    _regions.update {
+                        it + OfflineRegionItem(
                             id = downloadId,
                             userLabel = region.userLabel,
                             bounds = bounds,
                             offlineRegion = offlineRegion,
+                            downloadPercent = null,
                         )
+                    }
+                    attachProgressObserver(
+                        offlineRegion = offlineRegion,
+                        downloadId = downloadId,
+                        userLabel = region.userLabel
                     )
-                    onCreate()
+                    refreshRegionProgress(
+                        offlineRegion = offlineRegion,
+                        downloadId = downloadId
+                    )
+                    offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
                 }
 
                 override fun onError(error: String) {
@@ -293,7 +361,9 @@ class OfflineRegionManager(context: Context) {
                 Log.e(TAG, "Region ${region.userLabel} delete $error")
             }
         })
-        regions.remove(region)
+        _regions.update { currentRegions ->
+            currentRegions.filterNot { it.id == region.id }
+        }
     }
 }
 
@@ -364,12 +434,35 @@ fun OfflineRegionItemCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 8.dp),
+                .padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(region.userLabel, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier.weight(0.4f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = region.userLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                region.downloadPercent?.let { downloadPercent ->
+                    Text(
+                        text = "$downloadPercent%",
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.End
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
             var expandedMenu by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { expandedMenu = !expandedMenu }) {

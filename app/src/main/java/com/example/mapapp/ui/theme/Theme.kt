@@ -37,7 +37,7 @@ fun MaplibreComposeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     // Dynamic color is available on Android 12+
     dynamicColor: Boolean = false,
-    activeColorPreset: ActiveColorPreset = ActiveColorPreset.SKY_BLUE,
+    activeColorPreset: ActiveColorPreset = DefaultActiveColorPreset,
     content: @Composable () -> Unit
 ) {
     val activeColor = activeColorPreset.color

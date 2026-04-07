@@ -101,6 +101,7 @@ import com.example.mapapp.draw.SavedCanvas
 import com.example.mapapp.draw.resolveCanvasIdForSave
 import com.example.mapapp.ui.theme.ActiveColorPreset
 import com.example.mapapp.ui.theme.AppDarkGray
+import com.example.mapapp.ui.theme.DefaultActiveColorPreset
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import com.example.mapapp.utils.MapLibreFusedLocationProviderImplCustom
 import com.example.mapapp.utils.MapUiPreferencesStore
@@ -159,7 +160,7 @@ enum class ActionDockPosition {
 
 data class MapUiPreferences(
     val actionDockPosition: ActionDockPosition = ActionDockPosition.BOTTOM_RIGHT,
-    val activeColorPreset: ActiveColorPreset = ActiveColorPreset.SKY_BLUE,
+    val activeColorPreset: ActiveColorPreset = DefaultActiveColorPreset,
 )
 
 val MapUiPreferencesSaver = listSaver<MapUiPreferences, String>(
@@ -176,7 +177,7 @@ val MapUiPreferencesSaver = listSaver<MapUiPreferences, String>(
             } ?: ActionDockPosition.BOTTOM_RIGHT,
             activeColorPreset = values.getOrNull(1)?.let { value ->
                 ActiveColorPreset.entries.firstOrNull { it.name == value }
-            } ?: ActiveColorPreset.SKY_BLUE,
+            } ?: DefaultActiveColorPreset,
         )
     },
 )
@@ -234,7 +235,7 @@ data class OfflineRegionMetadata(
 
 data class StyleStateBucket(
     val selectedStyleId: String? = null,
-    val requestedStyleUri: String = DEFAULT_MAP_STYLE,
+    val requestedStyleUri: String? = DEFAULT_MAP_STYLE,
     val loadedStyleUri: String? = null,
     val loadedStyleJson: String? = null,
     val tileSettings: Map<String, TileSource> = emptyMap(),
@@ -259,14 +260,16 @@ fun parseOfflineRegionMetadata(metadataJson: String?): OfflineRegionMetadata {
 fun resolveOnlineStyleSelection(
     baseMapStyles: List<MapStyle>,
     preferredStyleId: String?,
-): ResolvedStyleSelection {
-    val resolvedStyleId = preferredStyleId?.takeIf { styleId ->
-        baseMapStyles.any { it.id == styleId }
-    } ?: baseMapStyles.firstOrNull()?.id
+): ResolvedStyleSelection? {
+    val resolvedStyleId = when {
+        preferredStyleId != null && baseMapStyles.isEmpty() -> preferredStyleId
+        preferredStyleId != null && baseMapStyles.any { style -> style.id == preferredStyleId } -> preferredStyleId
+        else -> baseMapStyles.firstOrNull()?.id
+    } ?: return null
 
     return ResolvedStyleSelection(
         styleId = resolvedStyleId,
-        styleUri = resolvedStyleId?.let(::getStyleURL) ?: DEFAULT_MAP_STYLE,
+        styleUri = getStyleURL(resolvedStyleId),
     )
 }
 
@@ -305,6 +308,14 @@ fun StyleStateBucket.withRequestedStyle(selection: ResolvedStyleSelection): Styl
         layerGroups = emptyMap(),
     )
 }
+
+fun StyleStateBucket.clearRequestedStyle(): StyleStateBucket = copy(
+    requestedStyleUri = null,
+    loadedStyleUri = null,
+    loadedStyleJson = null,
+    tileSettings = emptyMap(),
+    layerGroups = emptyMap(),
+)
 
 fun StyleStateBucket.withLoadedStyle(
     styleUri: String,
@@ -363,32 +374,32 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
 
     MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
         Scaffold { contentPadding ->
-            MapScreen(
-                mapViewModel = mapViewModel,
-                onlineRegion = selectedOnlineRegion,
-                offlineRegion = selectedOfflineRegion,
-                baseMapStyles = uiState.baseMapStyles,
-                regionNavigationNonce = uiState.regionNavigationNonce,
-                user = user,
-                onSignOut = onSignOut,
-                onBackToMainMenu = {
-                    mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
-                    navController.navigate(Destination.MAIN_MENU.route) {
-                        popUpTo(Destination.MAP.route) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                },
-                backNavigationEnabled = currentRoute == Destination.MAP.route,
-                mapUiPreferences = mapUiPreferences,
-                modifier = Modifier.padding(contentPadding),
-            )
-            if (currentRoute != Destination.MAP.route) {
+            if (currentRoute == Destination.MAP.route) {
+                MapScreen(
+                    mapViewModel = mapViewModel,
+                    onlineRegion = selectedOnlineRegion,
+                    offlineRegion = selectedOfflineRegion,
+                    baseMapStyles = uiState.baseMapStyles,
+                    regionNavigationNonce = uiState.regionNavigationNonce,
+                    user = user,
+                    onSignOut = onSignOut,
+                    onBackToMainMenu = {
+                        mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
+                        navController.navigate(Destination.MAIN_MENU.route) {
+                            popUpTo(Destination.MAP.route) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    backNavigationEnabled = true,
+                    mapUiPreferences = mapUiPreferences,
+                    modifier = Modifier.padding(contentPadding),
+                )
+            } else {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(contentPadding)
                         .background(AppDarkGray)
-                        .clickable(interactionSource = null, indication = null, onClick = {})
                 )
             }
             NavHost(navController = navController, startDestination = startDestination.route) {
@@ -587,32 +598,26 @@ fun MapScreen(
 
     var onlineStyleState by remember {
         mutableStateOf(
-            StyleStateBucket().withRequestedStyle(
-                if (onlineRegion != null) {
-                    resolveOnlineStyleSelection(
-                        baseMapStyles = baseMapStyles.orEmpty(),
-                        preferredStyleId = uiState.mapSessionState.onlineStyleId,
-                    )
-                } else {
-                    resolveDefaultStyleSelection()
-                }
-            )
+            if (onlineRegion != null) {
+                resolveOnlineStyleSelection(
+                    baseMapStyles = baseMapStyles.orEmpty(),
+                    preferredStyleId = uiState.mapSessionState.onlineStyleId,
+                )?.let { StyleStateBucket().withRequestedStyle(it) } ?: StyleStateBucket()
+            } else {
+                StyleStateBucket()
+            }
         )
     }
     var offlineStyleState by remember { mutableStateOf(StyleStateBucket()) }
     val activeMode = if (offlineRegion != null) MapMode.OFFLINE else MapMode.ONLINE
-    val activeRegionIdentity = when (activeMode) {
-        MapMode.ONLINE -> onlineRegion?.id
-        MapMode.OFFLINE -> offlineRegion?.id
-    }
     val activeStyleState = when (activeMode) {
         MapMode.ONLINE -> onlineStyleState
         MapMode.OFFLINE -> offlineStyleState
     }
     val currentStyleUri = activeStyleState.requestedStyleUri
     val styleBuilder =
-        remember(activeMode, activeRegionIdentity, regionNavigationNonce, currentStyleUri) {
-            Style.Builder().fromUri(currentStyleUri)
+        remember(activeMode, currentStyleUri) {
+            currentStyleUri?.let { Style.Builder().fromUri(it) }
         }
     val currentMapStyle = resolveBaseMapChoice(
         baseMapStyles = baseMapStyles.orEmpty(),
@@ -803,7 +808,7 @@ fun MapScreen(
 
     LaunchedEffect(baseMapStyles, uiState.mapSessionState.onlineStyleId, onlineRegion?.id) {
         if (onlineRegion == null) {
-            onlineStyleState = StyleStateBucket().withRequestedStyle(resolveDefaultStyleSelection())
+            onlineStyleState = onlineStyleState.clearRequestedStyle()
             return@LaunchedEffect
         }
 
@@ -811,7 +816,8 @@ fun MapScreen(
             baseMapStyles = baseMapStyles.orEmpty(),
             preferredStyleId = uiState.mapSessionState.onlineStyleId,
         )
-        onlineStyleState = onlineStyleState.withRequestedStyle(resolvedOnlineSelection)
+        onlineStyleState = resolvedOnlineSelection?.let(onlineStyleState::withRequestedStyle)
+            ?: onlineStyleState.clearRequestedStyle()
     }
 
     fun cacheCurrentDraft(regionId: String? = activeRegionId) {
@@ -909,12 +915,6 @@ fun MapScreen(
             org.maplibre.android.MapLibre.setConnected(true)
             activeRegionId = it.id
             activeRegionName = it.name
-            onlineStyleState = StyleStateBucket().withRequestedStyle(
-                resolveOnlineStyleSelection(
-                    baseMapStyles = baseMapStyles.orEmpty(),
-                    preferredStyleId = uiState.mapSessionState.onlineStyleId,
-                )
-            )
             setMapToRegion(
                 mapView = mapView,
                 bounds = onlineRegion.bounds,
@@ -1005,167 +1005,178 @@ fun MapScreen(
     Box(
         modifier = modifier.fillMaxSize()
     ) {
-        MapLibre(
-            modifier = Modifier.fillMaxSize(),
-            mapView = mapView,
-            styleBuilder = styleBuilder,
-            cameraPosition = cameraPosition.value,
-            locationRequestProperties = locationRequestProperties.value,
-            locationStyling = locationStyling,
-            userLocation = userLocation,
-            cameraMode = cameraMode,
-            renderMode = renderMode.intValue,
-            uiSettings = drawUiSettings,
-            httpClient = mapViewModel.getHttpClient(),
-            onStyleLoaded = { loadedStyle ->
-                val styleUri = runCatching { loadedStyle.uri }
-                    .onFailure { exception ->
-                        Log.w(
-                            MAP_SCREEN_TAG,
-                            "Ignoring stale style callback while current request=$currentStyleUri",
-                            exception,
-                        )
-                    }
-                    .getOrNull() ?: return@MapLibre
-
-                if (styleUri != currentStyleUri) {
-                    Log.d(
-                        MAP_SCREEN_TAG,
-                        "Ignoring outdated style callback for $styleUri while current request=$currentStyleUri"
-                    )
-                    return@MapLibre
-                }
-
-                val styleJson = runCatching { loadedStyle.json }
-                    .onFailure { exception ->
-                        Log.w(
-                            MAP_SCREEN_TAG,
-                            "Failed to read style json for $styleUri; treating callback as stale",
-                            exception,
-                        )
-                    }
-                    .getOrNull()
-
-                Log.d(
-                    MAP_SCREEN_TAG,
-                    "onStyleLoaded: style.uri=$styleUri, isDefault=${styleUri == DEFAULT_MAP_STYLE}"
-                )
-                var parsedTileSettings = emptyMap<String, TileSource>()
-                var parsedLayerGroups = emptyMap<String, LayerGroup>()
-                if (styleUri != DEFAULT_MAP_STYLE) {
-                    runCatching { parseStyleJson(loadedStyle) }
-                        .onSuccess { pair ->
-                            parsedTileSettings = pair.first
-                            parsedLayerGroups = pair.second
-                        }
+        if (styleBuilder != null) {
+            MapLibre(
+                modifier = Modifier.fillMaxSize(),
+                mapView = mapView,
+                styleBuilder = styleBuilder,
+                cameraPosition = cameraPosition.value,
+                locationRequestProperties = locationRequestProperties.value,
+                locationStyling = locationStyling,
+                userLocation = userLocation,
+                cameraMode = cameraMode,
+                renderMode = renderMode.intValue,
+                uiSettings = drawUiSettings,
+                httpClient = mapViewModel.getHttpClient(),
+                onStyleLoaded = { loadedStyle ->
+                    val styleUri = runCatching { loadedStyle.uri }
                         .onFailure { exception ->
                             Log.w(
                                 MAP_SCREEN_TAG,
-                                "Failed to parse loaded style for $styleUri; ignoring stale callback",
+                                "Ignoring stale style callback while current request=$currentStyleUri",
                                 exception,
                             )
                         }
-                }
+                        .getOrNull() ?: return@MapLibre
 
-                val resolvedStyleId = when (activeMode) {
-                    MapMode.ONLINE -> getStyleIdFromURL(styleUri)
-                        ?: onlineStyleState.selectedStyleId
-
-                    MapMode.OFFLINE -> offlineStyleState.selectedStyleId ?: getStyleIdFromURL(
-                        styleUri
-                    )
-                }
-
-                when (activeMode) {
-                    MapMode.ONLINE -> {
-                        onlineStyleState = onlineStyleState.withLoadedStyle(
-                            styleUri = styleUri,
-                            styleJson = styleJson,
-                            styleId = resolvedStyleId,
-                            parsedTileSettings = parsedTileSettings,
-                            parsedLayerGroups = parsedLayerGroups,
-                        )
-                        if (onlineRegion != null && uiState.mapSessionState.onlineStyleId != resolvedStyleId) {
-                            mapViewModel.setOnlineStyleId(resolvedStyleId)
-                        }
-                    }
-
-                    MapMode.OFFLINE -> {
-                        offlineStyleState = offlineStyleState.withLoadedStyle(
-                            styleUri = styleUri,
-                            styleJson = styleJson,
-                            styleId = resolvedStyleId,
-                            parsedTileSettings = parsedTileSettings,
-                            parsedLayerGroups = parsedLayerGroups,
-                        )
-                    }
-                }
-            }) {
-            if (isDrawingCanvasVisible && activeStyleState.loadedStyleUri == currentStyleUri) {
-                DrawingCanvasOverlay(canvasState = drawingCanvasState)
-            }
-
-            if (onlineRegion != null && activityState.value == MapActivityState.CREATE_REGION) {
-                if (downloadRegionSelection.value.isEmpty()) {
-                    val zoom = cameraPosition.value.zoom
-                    val center = cameraPosition.value.target
-                    downloadRegionSelection.value.vertices.value =
-                        createNewPolygon(center!!, zoom!!)
-                }
-                val startZoom by remember {
-                    mutableIntStateOf(
-                        cameraPosition.value.zoom?.toInt() ?: 10
-                    )
-                }
-                DownloadRegionSelector(
-                    downloadRegionSelection,
-                    startZoom,
-                    tileSettings,
-                    layerGroups,
-                    onSave = { selectedTilesets ->
-                        val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
-                        val selectedSourceIds = selectedTilesets.map { it.id }
+                    if (styleUri != currentStyleUri) {
                         Log.d(
-                            "MapScreen",
-                            "Selected tilesets for offline region: $selectedSourceIds"
+                            MAP_SCREEN_TAG,
+                            "Ignoring outdated style callback for $styleUri while current request=$currentStyleUri"
                         )
-                        val styleUriForOffline = if (BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE) {
-                            val filteredStyleUri =
-                                onlineStyleState.loadedStyleJson?.let { styleJson ->
-                                    buildFilteredStyleJson(
-                                        styleJson,
-                                        selectedSourceIds.toSet()
-                                    )?.let {
-                                        Log.d(
-                                            "MapScreen",
-                                            "Filtered style json for offline region: $it"
-                                        )
-                                        saveOfflineStyleJson(thisContext, onlineRegion.id, it)
-                                    }
-                                }
-                            if (filteredStyleUri == null) {
-                                // TODO: display error to user
-                                error("Unable to create filtered style URI for offline region ${onlineRegion.id}")
+                        return@MapLibre
+                    }
+
+                    val styleJson = runCatching { loadedStyle.json }
+                        .onFailure { exception ->
+                            Log.w(
+                                MAP_SCREEN_TAG,
+                                "Failed to read style json for $styleUri; treating callback as stale",
+                                exception,
+                            )
+                        }
+                        .getOrNull()
+
+                    Log.d(
+                        MAP_SCREEN_TAG,
+                        "onStyleLoaded: style.uri=$styleUri, isDefault=${styleUri == DEFAULT_MAP_STYLE}"
+                    )
+                    var parsedTileSettings = emptyMap<String, TileSource>()
+                    var parsedLayerGroups = emptyMap<String, LayerGroup>()
+                    if (styleUri != DEFAULT_MAP_STYLE) {
+                        runCatching { parseStyleJson(loadedStyle) }
+                            .onSuccess { pair ->
+                                parsedTileSettings = pair.first
+                                parsedLayerGroups = pair.second
                             }
-                            filteredStyleUri
-                        } else {
-                            onlineStyleState.loadedStyleUri ?: onlineStyleState.requestedStyleUri
+                            .onFailure { exception ->
+                                Log.w(
+                                    MAP_SCREEN_TAG,
+                                    "Failed to parse loaded style for $styleUri; ignoring stale callback",
+                                    exception,
+                                )
+                            }
+                    }
+
+                    val resolvedStyleId = when (activeMode) {
+                        MapMode.ONLINE -> getStyleIdFromURL(styleUri)
+                            ?: onlineStyleState.selectedStyleId
+
+                        MapMode.OFFLINE -> offlineStyleState.selectedStyleId ?: getStyleIdFromURL(
+                            styleUri
+                        )
+                    }
+
+                    when (activeMode) {
+                        MapMode.ONLINE -> {
+                            onlineStyleState = onlineStyleState.withLoadedStyle(
+                                styleUri = styleUri,
+                                styleJson = styleJson,
+                                styleId = resolvedStyleId,
+                                parsedTileSettings = parsedTileSettings,
+                                parsedLayerGroups = parsedLayerGroups,
+                            )
+                            if (onlineRegion != null && uiState.mapSessionState.onlineStyleId != resolvedStyleId) {
+                                mapViewModel.setOnlineStyleId(resolvedStyleId)
+                            }
                         }
-                        Log.d(
-                            "MapScreen",
-                            "Offline region style URI: $styleUriForOffline (useFilteredFile=${BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE})"
+
+                        MapMode.OFFLINE -> {
+                            offlineStyleState = offlineStyleState.withLoadedStyle(
+                                styleUri = styleUri,
+                                styleJson = styleJson,
+                                styleId = resolvedStyleId,
+                                parsedTileSettings = parsedTileSettings,
+                                parsedLayerGroups = parsedLayerGroups,
+                            )
+                        }
+                    }
+                }) {
+                if (isDrawingCanvasVisible && activeStyleState.loadedStyleUri == currentStyleUri) {
+                    DrawingCanvasOverlay(canvasState = drawingCanvasState)
+                }
+
+                if (onlineRegion != null && activityState.value == MapActivityState.CREATE_REGION) {
+                    if (downloadRegionSelection.value.isEmpty()) {
+                        val zoom = cameraPosition.value.zoom
+                        val center = cameraPosition.value.target
+                        downloadRegionSelection.value.vertices.value =
+                            createNewPolygon(center!!, zoom!!)
+                    }
+                    val startZoom by remember {
+                        mutableIntStateOf(
+                            cameraPosition.value.zoom?.toInt() ?: 10
                         )
-                        mapViewModel.createOfflineRegion(
-                            region = savedDownloadRegion,
-                            regionId = onlineRegion.id,
-                            styleUri = styleUriForOffline,
-                            styleId = onlineStyleState.selectedStyleId
-                                ?: getStyleIdFromURL(onlineStyleState.loadedStyleUri),
-                            selectedSourceIds = selectedSourceIds
-                        )
-                    },
-                    onDismiss = { activityState.value = MapActivityState.DEFAULT })
+                    }
+                    DownloadRegionSelector(
+                        downloadRegionSelection,
+                        startZoom,
+                        tileSettings,
+                        layerGroups,
+                        onSave = { selectedTilesets ->
+                            val savedDownloadRegion = RegionSelection(downloadRegionSelection.value)
+                            val selectedSourceIds = selectedTilesets.map { it.id }
+                            Log.d(
+                                "MapScreen",
+                                "Selected tilesets for offline region: $selectedSourceIds"
+                            )
+                            val styleUriForOffline =
+                                if (BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE) {
+                                    val filteredStyleUri =
+                                        onlineStyleState.loadedStyleJson?.let { styleJson ->
+                                            buildFilteredStyleJson(
+                                                styleJson,
+                                                selectedSourceIds.toSet()
+                                            )?.let {
+                                                Log.d(
+                                                    "MapScreen",
+                                                    "Filtered style json for offline region: $it"
+                                                )
+                                                saveOfflineStyleJson(
+                                                    thisContext,
+                                                    onlineRegion.id,
+                                                    it
+                                                )
+                                            }
+                                        }
+                                    if (filteredStyleUri == null) {
+                                        // TODO: display error to user
+                                        error("Unable to create filtered style URI for offline region ${onlineRegion.id}")
+                                    }
+                                    filteredStyleUri
+                                } else {
+                                    onlineStyleState.loadedStyleUri
+                                        ?: onlineStyleState.requestedStyleUri
+                                        ?: error("Online style URI unavailable for offline region ${onlineRegion.id}")
+                                }
+                            Log.d(
+                                "MapScreen",
+                                "Offline region style URI: $styleUriForOffline (useFilteredFile=${BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE})"
+                            )
+                            mapViewModel.createOfflineRegion(
+                                region = savedDownloadRegion,
+                                regionId = onlineRegion.id,
+                                styleUri = styleUriForOffline,
+                                styleId = onlineStyleState.selectedStyleId
+                                    ?: getStyleIdFromURL(onlineStyleState.loadedStyleUri),
+                                selectedSourceIds = selectedSourceIds
+                            )
+                        },
+                        onDismiss = { activityState.value = MapActivityState.DEFAULT })
+                }
             }
+        } else {
+            Box(modifier = Modifier.fillMaxSize())
         }
         if (activityState.value == MapActivityState.DRAW && isDrawingCanvasVisible && activeStyleState.loadedStyleUri == currentStyleUri) {
             DrawingGestureOverlay(
@@ -1368,8 +1379,10 @@ fun MapScreen(
                             baseMapStyles = baseMapStyles.orEmpty(),
                             preferredStyleId = newStyle.id,
                         )
-                        onlineStyleState = onlineStyleState.withRequestedStyle(selection)
-                        mapViewModel.setOnlineStyleId(selection.styleId)
+                        if (selection != null) {
+                            onlineStyleState = onlineStyleState.withRequestedStyle(selection)
+                            mapViewModel.setOnlineStyleId(selection.styleId)
+                        }
                     }
                 })
         }
@@ -1790,7 +1803,12 @@ fun MapActionDock(
         }
 
         if (!expanded) {
-            utilityButtons()
+            Column(
+                horizontalAlignment = if (dockOnLeft) Alignment.Start else Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                utilityButtons()
+            }
         }
 
         FloatingActionButton(

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.mapapp.ActionDockPosition
 import com.example.mapapp.MapUiPreferences
 import com.example.mapapp.ui.theme.ActiveColorPreset
+import com.example.mapapp.ui.theme.DefaultActiveColorPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -58,7 +59,7 @@ object MapUiPreferencesStore {
                 ?: ActionDockPosition.BOTTOM_RIGHT
         val activeColorPreset =
             ActiveColorPreset.entries.firstOrNull { it.name == activeColorPresetName }
-                ?: ActiveColorPreset.SKY_BLUE
+                ?: DefaultActiveColorPreset
 
         return MapUiPreferences(
             actionDockPosition = actionDockPosition,
