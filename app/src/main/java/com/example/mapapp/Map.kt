@@ -235,7 +235,7 @@ data class OfflineRegionMetadata(
 
 data class StyleStateBucket(
     val selectedStyleId: String? = null,
-    val requestedStyleUri: String? = DEFAULT_MAP_STYLE,
+    val requestedStyleUri: String? = null,
     val loadedStyleUri: String? = null,
     val loadedStyleJson: String? = null,
     val tileSettings: Map<String, TileSource> = emptyMap(),
@@ -288,6 +288,10 @@ fun resolveOfflineStyleSelection(
 fun resolveDefaultStyleSelection(): ResolvedStyleSelection = ResolvedStyleSelection(
     styleId = null,
     styleUri = DEFAULT_MAP_STYLE,
+)
+
+fun emptyOnlineStyleBucket(): StyleStateBucket = StyleStateBucket(
+    requestedStyleUri = null,
 )
 
 fun StyleStateBucket.withRequestedStyle(selection: ResolvedStyleSelection): StyleStateBucket {
@@ -413,7 +417,8 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         regionHistoryCount = uiState.regionHistoryNames.size,
                         rootNavRegion = uiState.rootNavRegion,
                         offlineRegions = uiState.offlineRegions,
-                        isLoading = uiState.isLoading,
+                        isLoadingInitial = uiState.isLoadingInitial,
+                        isRefreshingRegions = uiState.isRefreshingRegions,
                         onRefreshPulled = { mapViewModel.refreshServerData() },
                         onOnlineRegionClicked = { region ->
                             mapViewModel.onOnlineRegionClicked(region)
@@ -494,7 +499,8 @@ private fun MainMenuScreen(
     regionHistoryCount: Int,
     rootNavRegion: NavRegion?,
     offlineRegions: List<OfflineRegionItem>,
-    isLoading: Boolean,
+    isLoadingInitial: Boolean,
+    isRefreshingRegions: Boolean,
     onRefreshPulled: suspend () -> Unit,
     onOnlineRegionClicked: (NavRegion) -> Unit,
     onOfflineRegionClicked: (OfflineRegionItem) -> Unit,
@@ -535,7 +541,8 @@ private fun MainMenuScreen(
                     modifier = Modifier.padding(innerPadding),
                     currentRegion = currentRegion,
                     regionHistoryCount = regionHistoryCount,
-                    isLoading = isLoading,
+                    isLoadingInitial = isLoadingInitial,
+                    isRefreshing = isRefreshingRegions,
                     rootNavRegion = rootNavRegion,
                     onRefreshPulled = onRefreshPulled,
                     onRegionClick = onOnlineRegionClicked,
@@ -602,7 +609,8 @@ fun MapScreen(
                 resolveOnlineStyleSelection(
                     baseMapStyles = baseMapStyles.orEmpty(),
                     preferredStyleId = uiState.mapSessionState.onlineStyleId,
-                )?.let { StyleStateBucket().withRequestedStyle(it) } ?: StyleStateBucket()
+                )?.let { emptyOnlineStyleBucket().withRequestedStyle(it) }
+                    ?: emptyOnlineStyleBucket()
             } else {
                 StyleStateBucket()
             }

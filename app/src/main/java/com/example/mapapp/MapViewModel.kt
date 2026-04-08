@@ -8,6 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.mapapp.auth.SuperTokensAuthInterceptor
 import com.example.mapapp.auth.SuperTokensRefreshAuthenticator
 import com.example.mapapp.draw.DrawingCanvasSessionState
+import com.example.mapapp.utils.AvailableRegionsStore
+import com.example.mapapp.utils.BaseMapStylesStore
+import com.example.mapapp.utils.MapSessionStore
 import com.example.mapapp.utils.getAvailableRegionsURL
 import com.example.mapapp.utils.getBaseStylesURL
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
 import org.maplibre.android.offline.OfflineRegion
 
 
@@ -50,7 +52,8 @@ data class MapUiState(
     val regionNavigationNonce: Int = 0,
     val offlineRegions: List<OfflineRegionItem> = emptyList(),
     val mapSessionState: MapSessionState = MapSessionState(),
-    val isLoading: Boolean = false,
+    val isLoadingInitial: Boolean = false,
+    val isRefreshingRegions: Boolean = false,
     val error: String? = null,
 )
 
@@ -138,12 +141,21 @@ class MapViewModel(
         return resolved
     }
 
-    private val httpClient = OkHttpClient.Builder()
-        .addInterceptor(SuperTokensAuthInterceptor())
-        .authenticator(SuperTokensRefreshAuthenticator())
-        .build()
-
+    private val httpClient = buildHttpClient()
     private val offlineRepository = OfflineRegionsRepository(application.applicationContext)
+    private val baseMapStylesRepository = BaseMapStylesRepository(
+        store = BaseMapStylesStore(application.applicationContext),
+        fetchBaseMapStylesJson = {
+            fetchBaseMapStylesJson(httpClient)
+        },
+    )
+    private val availableRegionsRepository = AvailableRegionsRepository(
+        store = AvailableRegionsStore(application.applicationContext),
+        fetchAvailableRegionsJson = {
+            fetchAvailableRegionsJson(httpClient)
+        },
+    )
+    private val mapSessionStore = MapSessionStore(application.applicationContext)
 
     private val _uiState = MutableStateFlow(
         MapUiState(
@@ -200,62 +212,96 @@ class MapViewModel(
         if (!force && current.baseMapStyles.isNotEmpty() && current.rootNavRegion != null) {
             return
         }
-        _uiState.update { it.copy(isLoading = true, error = null) }
-        try {
-            val (styles, parsedRegion) = withContext(Dispatchers.IO) {
-                val stylesRequest = Request.Builder().url(getBaseStylesURL("")).build()
-                val styles = httpClient.newCall(stylesRequest).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        throw Exception("Failed to fetch base map styles: ${response.code}")
-                    }
-                    val body = response.body?.string()
-                        ?: throw Exception("Empty response body for base map styles")
-                    val jsonArray = org.json.JSONArray(body)
-                    List(jsonArray.length()) { i ->
-                        val jsonObject = jsonArray.getJSONObject(i)
-                        MapStyle(jsonObject.getString("id"), jsonObject.getString("name"))
-                    }
+        if (!force) {
+            if (current.baseMapStyles.isEmpty()) {
+                val cachedStyles = withContext(Dispatchers.IO) {
+                    baseMapStylesRepository.loadCachedStyles()
                 }
-
-                val parsedRegion = try {
-                    val regionsRequest = Request.Builder().url(getAvailableRegionsURL()).build()
-                    httpClient.newCall(regionsRequest).execute().use { response ->
-                        if (!response.isSuccessful) {
-                            throw Exception("Failed to fetch available_regions: ${response.code}")
-                        }
-                        val body = response.body?.string()
-                            ?: throw Exception("Empty response body for available_regions")
-                        parseNavRegion(JSONObject(body))
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to load available regions", e)
-                    null
+                if (cachedStyles.isNotEmpty()) {
+                    _uiState.update { it.copy(baseMapStyles = cachedStyles) }
                 }
-                styles to parsedRegion
             }
-            _uiState.update {
-                val restoredHistoryNames = parsedRegion?.let { root ->
-                    val savedHistoryNames =
-                        savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList<String>()
-                    resolveRegionPathNames(root, savedHistoryNames)
-                }.orEmpty()
-                val restoredHistory = parsedRegion?.let { root ->
-                    resolveRegionHistory(root, restoredHistoryNames)
-                }.orEmpty()
-                if (parsedRegion != null) {
-                    savedStateHandle[KEY_REGION_HISTORY_NAMES] = restoredHistoryNames
+            if (current.mapSessionState.onlineStyleId == null) {
+                val cachedOnlineStyleId = withContext(Dispatchers.IO) {
+                    mapSessionStore.loadSelectedOnlineStyleId()
                 }
-                it.copy(
-                    baseMapStyles = styles,
-                    rootNavRegion = parsedRegion,
-                    regionHistoryNames = restoredHistoryNames,
-                    regionHistory = restoredHistory,
-                    isLoading = false,
-                    error = null,
-                )
+                if (cachedOnlineStyleId != null) {
+                    applyOnlineStyleId(cachedOnlineStyleId)
+                }
+            }
+            if (current.rootNavRegion == null) {
+                val cachedRegion = withContext(Dispatchers.IO) {
+                    availableRegionsRepository.loadCachedRegions()
+                }
+                if (cachedRegion != null) {
+                    applyRootNavRegion(cachedRegion)
+                }
+            }
+        }
+        _uiState.update {
+            it.copy(
+                isLoadingInitial = it.rootNavRegion == null,
+                isRefreshingRegions = true,
+                error = null,
+            )
+        }
+        var stylesError: Exception? = null
+        val styles = try {
+            withContext(Dispatchers.IO) {
+                baseMapStylesRepository.refreshStyles()
             }
         } catch (e: Exception) {
-            _uiState.update { it.copy(isLoading = false, error = e.message ?: "Failed to load") }
+            Log.e(TAG, "Failed to load base map styles", e)
+            stylesError = e
+            _uiState.value.baseMapStyles
+        }
+        val refreshedRegion = try {
+            withContext(Dispatchers.IO) {
+                availableRegionsRepository.refreshRegions()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load available regions", e)
+            null
+        }
+        refreshedRegion?.let(::applyRootNavRegion)
+        val hasRegions = refreshedRegion != null || _uiState.value.rootNavRegion != null
+        _uiState.update {
+            it.copy(
+                baseMapStyles = styles,
+                isLoadingInitial = false,
+                isRefreshingRegions = false,
+                error = when {
+                    !hasRegions -> "Failed to load available regions"
+                    styles.isEmpty() && stylesError != null -> stylesError?.message
+                    else -> null
+                },
+            )
+        }
+    }
+
+    private fun applyRootNavRegion(root: NavRegion) {
+        val savedHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList<String>()
+        val restoredHistoryNames = resolveRegionPathNames(root, savedHistoryNames)
+        val restoredHistory = resolveRegionHistory(root, restoredHistoryNames)
+        val flattened = flattenRegions(root)
+        val selectedOnlineRegionId = savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] as String?
+        val selectedOnlineRegionRef = selectedOnlineRegionId
+            ?.takeIf { targetId -> flattened.any { region -> region.id == targetId } }
+            ?.let(::SelectedOnlineRegionRef)
+
+        if (selectedOnlineRegionId != null && selectedOnlineRegionRef == null) {
+            savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
+        }
+        savedStateHandle[KEY_REGION_HISTORY_NAMES] = restoredHistoryNames
+
+        _uiState.update {
+            it.copy(
+                rootNavRegion = root,
+                regionHistoryNames = restoredHistoryNames,
+                regionHistory = restoredHistory,
+                selectedOnlineRegionRef = selectedOnlineRegionRef,
+                error = null,
+            )
         }
     }
 
@@ -367,6 +413,13 @@ class MapViewModel(
     }
 
     fun setOnlineStyleId(styleId: String?) {
+        applyOnlineStyleId(styleId)
+        viewModelScope.launch(Dispatchers.IO) {
+            mapSessionStore.saveSelectedOnlineStyleId(styleId)
+        }
+    }
+
+    private fun applyOnlineStyleId(styleId: String?) {
         savedStateHandle[KEY_ONLINE_STYLE_ID] = styleId
         _uiState.update {
             it.copy(
@@ -385,5 +438,34 @@ class MapViewModel(
         private const val KEY_SELECTED_ONLINE_REGION_ID = "selected_online_region_id"
         private const val KEY_SELECTED_OFFLINE_REGION_ID = "selected_offline_region_id"
         private const val KEY_ONLINE_STYLE_ID = "online_style_id"
+
+        private fun buildHttpClient(): OkHttpClient {
+            return OkHttpClient.Builder()
+                .addInterceptor(SuperTokensAuthInterceptor())
+                .authenticator(SuperTokensRefreshAuthenticator())
+                .build()
+        }
+
+        private suspend fun fetchBaseMapStylesJson(httpClient: OkHttpClient): String {
+            val stylesRequest = Request.Builder().url(getBaseStylesURL("")).build()
+            return httpClient.newCall(stylesRequest).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw Exception("Failed to fetch base map styles: ${response.code}")
+                }
+                response.body?.string()
+                    ?: throw Exception("Empty response body for base map styles")
+            }
+        }
+
+        private suspend fun fetchAvailableRegionsJson(httpClient: OkHttpClient): String {
+            val regionsRequest = Request.Builder().url(getAvailableRegionsURL()).build()
+            return httpClient.newCall(regionsRequest).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw Exception("Failed to fetch available_regions: ${response.code}")
+                }
+                response.body?.string()
+                    ?: throw Exception("Empty response body for available_regions")
+            }
+        }
     }
 }

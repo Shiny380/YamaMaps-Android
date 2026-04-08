@@ -99,7 +99,8 @@ fun RegionNavigationList(
     currentRegion: NavRegion?,
     regionHistoryCount: Int,
     rootNavRegion: NavRegion? = null,
-    isLoading: Boolean = false,
+    isLoadingInitial: Boolean = false,
+    isRefreshing: Boolean = false,
     onRefreshPulled: suspend () -> Unit = {},
     onRegionClick: (NavRegion) -> Unit = {},
     onOpenInMap: (NavRegion) -> Unit = {},
@@ -128,16 +129,16 @@ fun RegionNavigationList(
                 }
             })
         }) { padding ->
+        val pullRefreshState = rememberPullToRefreshState()
 
-        if (isLoading && rootNavRegion == null) {
+        if (isLoadingInitial && rootNavRegion == null) {
             Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
         } else if (rootNavRegion == null) {
-            val pullRefreshState = rememberPullToRefreshState()
             PullToRefreshBox(
                 state = pullRefreshState,
-                isRefreshing = isLoading,
+                isRefreshing = isRefreshing,
                 onRefresh = { refreshTrigger++ },
             ) {
                 Column(
@@ -153,23 +154,29 @@ fun RegionNavigationList(
                 }
             }
         } else {
-            Box(
-                modifier = Modifier
-                    .padding(padding)
-                    .background(Color.DarkGray)
-                    .clickable(
-                        interactionSource = null, indication = null, onClick = {})
+            PullToRefreshBox(
+                state = pullRefreshState,
+                isRefreshing = isRefreshing,
+                onRefresh = { refreshTrigger++ },
             ) {
-                LazyColumn(
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(padding)
+                        .background(Color.DarkGray)
+                        .clickable(
+                            interactionSource = null, indication = null, onClick = {})
                 ) {
-                    items(visibleRegions) { region ->
-                        NavRegionItem(
-                            region, onClick = onRegionClick, onOpenIn = onOpenInMap
-                        )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(visibleRegions) { region ->
+                            NavRegionItem(
+                                region, onClick = onRegionClick, onOpenIn = onOpenInMap
+                            )
+                        }
                     }
                 }
             }

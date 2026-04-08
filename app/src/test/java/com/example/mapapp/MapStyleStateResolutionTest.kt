@@ -1,6 +1,7 @@
 package com.example.mapapp
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -10,15 +11,11 @@ class MapStyleStateResolutionTest {
 
     @Test
     fun resolveOnlineStyleSelection_prefersSavedStyleId() {
-        val styles = listOf(
-            MapStyle("topographic", "Topographic"),
-            MapStyle("satellite", "Satellite"),
-        )
+        val resolved = resolveOnlineStyleSelection(emptyList(), preferredStyleId = "satellite")
 
-        val resolved = resolveOnlineStyleSelection(styles, preferredStyleId = "satellite")
-
-        assertEquals("satellite", resolved.styleId)
-        assertEquals("satellite", com.example.mapapp.utils.getStyleIdFromURL(resolved.styleUri))
+        assertNotNull(resolved)
+        assertEquals("satellite", resolved?.styleId)
+        assertEquals("satellite", com.example.mapapp.utils.getStyleIdFromURL(resolved?.styleUri))
     }
 
     @Test
@@ -30,8 +27,16 @@ class MapStyleStateResolutionTest {
 
         val resolved = resolveOnlineStyleSelection(styles, preferredStyleId = null)
 
-        assertEquals("topographic", resolved.styleId)
-        assertEquals("topographic", com.example.mapapp.utils.getStyleIdFromURL(resolved.styleUri))
+        assertNotNull(resolved)
+        assertEquals("topographic", resolved?.styleId)
+        assertEquals("topographic", com.example.mapapp.utils.getStyleIdFromURL(resolved?.styleUri))
+    }
+
+    @Test
+    fun resolveOnlineStyleSelection_returnsNull_whenNoCachedStylesAndNoSavedStyleId() {
+        val resolved = resolveOnlineStyleSelection(emptyList(), preferredStyleId = null)
+
+        assertNull(resolved)
     }
 
     @Test
@@ -116,6 +121,18 @@ class MapStyleStateResolutionTest {
         assertNull(updated.loadedStyleJson)
         assertTrue(updated.tileSettings.isEmpty())
         assertTrue(updated.layerGroups.isEmpty())
+    }
+
+    @Test
+    fun emptyOnlineStyleBucket_startsWithoutDefaultMapStyle() {
+        val bucket = emptyOnlineStyleBucket()
+
+        assertNull(bucket.requestedStyleUri)
+        assertNull(bucket.selectedStyleId)
+        assertNull(bucket.loadedStyleUri)
+        assertNull(bucket.loadedStyleJson)
+        assertTrue(bucket.tileSettings.isEmpty())
+        assertTrue(bucket.layerGroups.isEmpty())
     }
 
     @Test
