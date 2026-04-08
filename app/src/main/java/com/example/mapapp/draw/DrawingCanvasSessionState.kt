@@ -14,6 +14,7 @@ class DrawingCanvasSessionState {
     val wipCanvasesByRegion = mutableStateMapOf<String, CanvasDraft>()
 
     var loadedCanvasRegionId by mutableStateOf<String?>(null)
+    var lastOpenedMapRegionKey by mutableStateOf<String?>(null)
     var currentCanvasSourceId by mutableStateOf<String?>(null)
     var currentCanvasName by mutableStateOf<String?>(null)
 

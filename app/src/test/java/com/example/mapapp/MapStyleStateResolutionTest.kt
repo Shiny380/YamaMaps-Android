@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.maplibre.android.geometry.LatLngBounds
 
 class MapStyleStateResolutionTest {
 
@@ -71,6 +72,128 @@ class MapStyleStateResolutionTest {
         )
 
         assertNull(resolved.styleId)
+    }
+
+    @Test
+    fun parseOfflineRegionMetadata_readsSourceRegionId() {
+        val metadata = parseOfflineRegionMetadata(
+            """{"region_id":"download-1","source_region_id":"kosciuszko","user_label":"My region","style_id":"satellite"}""",
+        )
+
+        assertEquals("download-1", metadata.regionId)
+        assertEquals("kosciuszko", metadata.sourceRegionId)
+        assertEquals("My region", metadata.userLabel)
+        assertEquals("satellite", metadata.styleId)
+    }
+
+    @Test
+    fun parseOfflineRegionMetadata_allowsMissingSourceRegionId() {
+        val metadata = parseOfflineRegionMetadata("""{"region_id":"download-1"}""")
+
+        assertEquals("download-1", metadata.regionId)
+        assertNull(metadata.sourceRegionId)
+    }
+
+    @Test
+    fun resolveCanvasRegionId_prefersOnlineRegionId() {
+        val onlineRegion = NavRegion(
+            id = "kosciuszko",
+            name = "Kosciuszko",
+            bounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+        )
+
+        val resolved = resolveCanvasRegionId(
+            onlineRegion = onlineRegion,
+            offlineMetadata = OfflineRegionMetadata(sourceRegionId = "ignored-offline-source"),
+        )
+
+        assertEquals("kosciuszko", resolved)
+    }
+
+    @Test
+    fun resolveCanvasRegionId_usesOfflineSourceRegionId() {
+        val resolved = resolveCanvasRegionId(
+            onlineRegion = null,
+            offlineMetadata = OfflineRegionMetadata(
+                regionId = "download-1",
+                sourceRegionId = "kosciuszko",
+            ),
+        )
+
+        assertEquals("kosciuszko", resolved)
+    }
+
+    @Test
+    fun resolveCanvasRegionId_returnsNullWithoutCanonicalSource() {
+        val resolved = resolveCanvasRegionId(
+            onlineRegion = null,
+            offlineMetadata = OfflineRegionMetadata(regionId = "download-1"),
+        )
+
+        assertNull(resolved)
+    }
+
+    @Test
+    fun resolveOnlineMapOpenKey_returnsOnlineScopedId() {
+        val region = NavRegion(
+            id = "kosciuszko",
+            name = "Kosciuszko",
+            bounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+        )
+
+        val resolved = resolveOnlineMapOpenKey(region)
+
+        assertEquals("online:kosciuszko", resolved)
+    }
+
+    @Test
+    fun resolveOfflineMapOpenKey_usesOfflineRegionMetadataId() {
+        val resolved = resolveOfflineMapOpenKey(
+            offlineRegion = null,
+            offlineMetadata = OfflineRegionMetadata(regionId = "my-downloaded-region"),
+        )
+
+        assertEquals("offline:my-downloaded-region", resolved)
+    }
+
+    @Test
+    fun shouldDiscardWipForRegionOpen_returnsFalse_forInitialOpen() {
+        val shouldDiscard = shouldDiscardWipForRegionOpen(
+            previousMapOpenKey = null,
+            nextMapOpenKey = "online:kosciuszko",
+        )
+
+        assertEquals(false, shouldDiscard)
+    }
+
+    @Test
+    fun shouldDiscardWipForRegionOpen_returnsFalse_forSameConcreteRegion() {
+        val shouldDiscard = shouldDiscardWipForRegionOpen(
+            previousMapOpenKey = "online:kosciuszko",
+            nextMapOpenKey = "online:kosciuszko",
+        )
+
+        assertEquals(false, shouldDiscard)
+    }
+
+    @Test
+    fun shouldDiscardWipForRegionOpen_returnsTrue_whenSwitchingOnlineToOfflineSameSource() {
+        val shouldDiscard = shouldDiscardWipForRegionOpen(
+            previousMapOpenKey = "online:kosciuszko",
+            nextMapOpenKey = "offline:my-downloaded-region",
+        )
+
+        assertEquals(true, shouldDiscard)
+    }
+
+    @Test
+    fun shouldDiscardWipForRegionOpen_returnsTrue_whenSwitchingBetweenOfflineRegions() {
+        val shouldDiscard = shouldDiscardWipForRegionOpen(
+            previousMapOpenKey = "offline:download-a",
+            nextMapOpenKey = "offline:download-b",
+        )
+
+        assertEquals(true, shouldDiscard)
     }
 
     @Test

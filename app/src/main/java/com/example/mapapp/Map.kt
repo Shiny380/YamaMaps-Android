@@ -79,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -230,6 +231,7 @@ data class ResolvedStyleSelection(
 
 data class OfflineRegionMetadata(
     val regionId: String? = null,
+    val sourceRegionId: String? = null,
     val userLabel: String? = null,
     val styleId: String? = null,
 )
@@ -253,10 +255,33 @@ fun parseOfflineRegionMetadata(metadataJson: String?): OfflineRegionMetadata {
 
     return OfflineRegionMetadata(
         regionId = extractString("region_id"),
+        sourceRegionId = extractString("source_region_id"),
         userLabel = extractString("user_label"),
         styleId = extractString("style_id"),
     )
 }
+
+fun resolveCanvasRegionId(
+    onlineRegion: NavRegion?,
+    offlineMetadata: OfflineRegionMetadata?,
+): String? = onlineRegion?.id ?: offlineMetadata?.sourceRegionId
+
+fun resolveOnlineMapOpenKey(region: NavRegion?): String? =
+    region?.id?.takeIf { it.isNotBlank() }?.let { "online:$it" }
+
+fun resolveOfflineMapOpenKey(
+    offlineRegion: OfflineRegion?,
+    offlineMetadata: OfflineRegionMetadata?,
+): String? = (offlineMetadata?.regionId ?: offlineRegion?.id?.toString())
+    ?.takeIf { it.isNotBlank() }
+    ?.let { "offline:$it" }
+
+fun shouldDiscardWipForRegionOpen(
+    previousMapOpenKey: String?,
+    nextMapOpenKey: String?,
+): Boolean = previousMapOpenKey != null &&
+        nextMapOpenKey != null &&
+        previousMapOpenKey != nextMapOpenKey
 
 fun resolveOnlineStyleSelection(
     baseMapStyles: List<MapStyle>,
@@ -290,6 +315,11 @@ fun resolveDefaultStyleSelection(): ResolvedStyleSelection = ResolvedStyleSelect
     styleId = null,
     styleUri = DEFAULT_MAP_STYLE,
 )
+
+private fun Color.toRamaniColorString(): String {
+    val rgb = toArgb() and 0x00FFFFFF
+    return String.format("#%06X", rgb)
+}
 
 fun emptyOnlineStyleBucket(): StyleStateBucket = StyleStateBucket(
     requestedStyleUri = null,
@@ -787,15 +817,12 @@ fun MapScreen(
     val drawingCanvasState = drawingCanvasSession.canvasState
     var savedCanvases by remember { mutableStateOf<List<SavedCanvas>>(emptyList()) }
     var activeRegionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeCanvasRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeRegionName by rememberSaveable { mutableStateOf<String?>(null) }
     var showCanvasPicker by rememberSaveable { mutableStateOf(false) }
     var showSaveCanvasDialog by rememberSaveable { mutableStateOf(false) }
     var saveCanvasName by rememberSaveable { mutableStateOf("") }
-    var lastHandledRegionNavigationNonce by rememberSaveable {
-        mutableIntStateOf(
-            regionNavigationNonce
-        )
-    }
+    var pendingDiscardedCanvasRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var skipDraftRestoreForNextRegionLoad by rememberSaveable { mutableStateOf(false) }
 
     val activityState = rememberSaveable { mutableStateOf(uiState.mapSessionState.activityState) }
@@ -835,7 +862,7 @@ fun MapScreen(
             ?: onlineStyleState.clearRequestedStyle()
     }
 
-    fun cacheCurrentDraft(regionId: String? = activeRegionId) {
+    fun cacheCurrentDraft(regionId: String? = activeCanvasRegionId) {
         regionId ?: return
         drawingCanvasSession.cacheCurrentDraft(regionId)
     }
@@ -861,15 +888,25 @@ fun MapScreen(
     }
 
     fun beginDrawingForActiveRegion() {
-        val regionId = activeRegionId ?: return
+        val regionId = activeCanvasRegionId ?: return
         loadDraftForRegion(regionId)
         enterDrawSession()
     }
 
-    fun resetDrawingSessionForRegionOpen() {
-        cacheCurrentDraft(drawingCanvasSession.loadedCanvasRegionId)
+    fun resetDrawingSessionForRegionOpen(discardCurrentDraft: Boolean) {
+        val loadedRegionId = drawingCanvasSession.loadedCanvasRegionId
+        if (discardCurrentDraft) {
+            loadedRegionId?.let {
+                drawingCanvasSession.wipCanvasesByRegion.remove(it)
+                pendingDiscardedCanvasRegionId = it
+            }
+        } else {
+            cacheCurrentDraft(loadedRegionId)
+            pendingDiscardedCanvasRegionId = null
+        }
         drawingCanvasState.cancelActiveStroke()
         drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+        drawingCanvasSession.loadedCanvasRegionId = null
         drawingCanvasState.resetToDefaults(resetHistory = true)
         activityState.value = MapActivityState.DEFAULT
         isDrawingCanvasVisible = uiState.mapSessionState.isDrawingCanvasVisible
@@ -879,7 +916,7 @@ fun MapScreen(
     }
 
     fun openCanvasPicker() {
-        val regionId = activeRegionId ?: return
+        val regionId = activeCanvasRegionId ?: return
         if (activityState.value == MapActivityState.DRAW) {
             cacheCurrentDraft()
         } else {
@@ -907,7 +944,7 @@ fun MapScreen(
                 existingDraft.copy(sourceCanvasId = null)
         }
 
-        if (activeRegionId == regionId && drawingCanvasSession.currentCanvasSourceId == deletedCanvasId) {
+        if (activeCanvasRegionId == regionId && drawingCanvasSession.currentCanvasSourceId == deletedCanvasId) {
             drawingCanvasSession.currentCanvasSourceId = null
             val activeDraft = drawingCanvasSession.wipCanvasesByRegion[regionId]
             drawingCanvasSession.currentCanvasName =
@@ -915,20 +952,31 @@ fun MapScreen(
         }
     }
 
-    DisposableEffect(activeRegionId) {
+    DisposableEffect(activeCanvasRegionId) {
         onDispose {
-            cacheCurrentDraft(activeRegionId)
+            cacheCurrentDraft(activeCanvasRegionId)
         }
     }
 
     LaunchedEffect(onlineRegion?.id, regionNavigationNonce) {
         onlineRegion?.let {
-            if (regionNavigationNonce != lastHandledRegionNavigationNonce) {
-                resetDrawingSessionForRegionOpen()
-                lastHandledRegionNavigationNonce = regionNavigationNonce
+            val nextMapOpenKey = resolveOnlineMapOpenKey(it)
+            if (shouldDiscardWipForRegionOpen(
+                    previousMapOpenKey = drawingCanvasSession.lastOpenedMapRegionKey,
+                    nextMapOpenKey = nextMapOpenKey,
+                )
+            ) {
+                resetDrawingSessionForRegionOpen(
+                    discardCurrentDraft = true,
+                )
             }
+            drawingCanvasSession.lastOpenedMapRegionKey = nextMapOpenKey
             org.maplibre.android.MapLibre.setConnected(true)
             activeRegionId = it.id
+            activeCanvasRegionId = resolveCanvasRegionId(
+                onlineRegion = it,
+                offlineMetadata = null,
+            )
             activeRegionName = it.name
             setMapToRegion(
                 mapView = mapView,
@@ -940,19 +988,33 @@ fun MapScreen(
 
     LaunchedEffect(offlineRegion?.id, regionNavigationNonce) {
         offlineRegion?.let {
-            if (regionNavigationNonce != lastHandledRegionNavigationNonce) {
-                resetDrawingSessionForRegionOpen()
-                lastHandledRegionNavigationNonce = regionNavigationNonce
+            val metadataJson = runCatching { String(it.metadata) }.getOrNull()
+            val metadata = parseOfflineRegionMetadata(metadataJson)
+            val nextMapOpenKey = resolveOfflineMapOpenKey(
+                offlineRegion = it,
+                offlineMetadata = metadata,
+            )
+            if (shouldDiscardWipForRegionOpen(
+                    previousMapOpenKey = drawingCanvasSession.lastOpenedMapRegionKey,
+                    nextMapOpenKey = nextMapOpenKey,
+                )
+            ) {
+                resetDrawingSessionForRegionOpen(
+                    discardCurrentDraft = true,
+                )
             }
+            drawingCanvasSession.lastOpenedMapRegionKey = nextMapOpenKey
             org.maplibre.android.MapLibre.setConnected(false)
             Log.d(
                 "MapScreen",
                 "Switching to offline region id=${it.id}, styleUrl=${it.definition.styleURL}, bounds=${it.definition.bounds}"
             )
-            val metadataJson = runCatching { String(it.metadata) }.getOrNull()
-            val metadata = parseOfflineRegionMetadata(metadataJson)
-            activeRegionId = metadata.regionId ?: activeRegionId
-            activeRegionName = metadata.userLabel ?: activeRegionName
+            activeRegionId = metadata.regionId ?: it.id.toString()
+            activeCanvasRegionId = resolveCanvasRegionId(
+                onlineRegion = null,
+                offlineMetadata = metadata,
+            )
+            activeRegionName = metadata.userLabel ?: "Offline region"
             offlineStyleState = StyleStateBucket().withRequestedStyle(
                 resolveOfflineStyleSelection(
                     styleUri = offlineRegion.definition.styleURL,
@@ -972,9 +1034,12 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(activeRegionId, regionNavigationNonce) {
-        val regionId = activeRegionId
-        val didRegionChange = drawingCanvasSession.loadedCanvasRegionId != activeRegionId
+    LaunchedEffect(activeCanvasRegionId, regionNavigationNonce) {
+        val regionId = activeCanvasRegionId
+        if (regionId != null && pendingDiscardedCanvasRegionId == regionId) {
+            drawingCanvasSession.wipCanvasesByRegion.remove(regionId)
+        }
+        val didRegionChange = drawingCanvasSession.loadedCanvasRegionId != activeCanvasRegionId
         val shouldSkipDraftRestore = skipDraftRestoreForNextRegionLoad
         if (didRegionChange) {
             cacheCurrentDraft(drawingCanvasSession.loadedCanvasRegionId)
@@ -991,6 +1056,9 @@ fun MapScreen(
         drawingCanvasSession.loadedCanvasRegionId = regionId
         if (shouldSkipDraftRestore) {
             skipDraftRestoreForNextRegionLoad = false
+        }
+        if (pendingDiscardedCanvasRegionId == regionId) {
+            pendingDiscardedCanvasRegionId = null
         }
     }
 
@@ -1136,6 +1204,7 @@ fun MapScreen(
                     DownloadRegionSelector(
                         downloadRegionSelection,
                         startZoom,
+                        mapUiPreferences.activeColorPreset.color.toRamaniColorString(),
                         tileSettings,
                         layerGroups,
                         onSave = { selectedTilesets ->
@@ -1420,13 +1489,13 @@ fun MapScreen(
                 canvases = savedCanvases,
                 currentCanvasId = drawingCanvasSession.currentCanvasSourceId,
                 regionName = activeRegionName,
-                hasWipCanvas = activeRegionId?.let { regionId ->
+                hasWipCanvas = activeCanvasRegionId?.let { regionId ->
                     val draft = drawingCanvasSession.wipCanvasesByRegion[regionId]
                     draft?.drawings?.isNotEmpty() == true || draft?.sourceCanvasId != null
                 } == true,
                 onDismiss = { showCanvasPicker = false },
                 onNewCanvas = {
-                    val regionId = activeRegionId
+                    val regionId = activeCanvasRegionId
                     if (regionId != null) {
                         drawingCanvasSession.clearActiveCanvas(resetHistory = true)
                         drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft()
@@ -1435,7 +1504,7 @@ fun MapScreen(
                     }
                 },
                 onOpenWipCanvas = {
-                    val regionId = activeRegionId
+                    val regionId = activeCanvasRegionId
                     if (regionId != null) {
                         loadDraftForRegion(regionId)
                         showCanvasPicker = false
@@ -1443,7 +1512,7 @@ fun MapScreen(
                     }
                 },
                 onCanvasSelected = { savedCanvas ->
-                    val regionId = activeRegionId
+                    val regionId = activeCanvasRegionId
                     if (regionId != null) {
                         drawingCanvasState.loadCanvas(savedCanvas.drawings)
                         drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
@@ -1458,7 +1527,7 @@ fun MapScreen(
                     }
                 },
                 onCanvasDeleteRequested = { savedCanvas ->
-                    val regionId = activeRegionId
+                    val regionId = activeCanvasRegionId
                     val userId = currentUserId
                     if (regionId != null && userId != null) {
                         coroutineScope.launch {
@@ -1483,7 +1552,7 @@ fun MapScreen(
                 onCanvasNameChange = { saveCanvasName = it },
                 onDismiss = { showSaveCanvasDialog = false },
                 onConfirm = {
-                    val regionId = activeRegionId
+                    val regionId = activeCanvasRegionId
                     val userId = currentUserId
                     val requestedName = saveCanvasName.trim()
                     if (regionId != null && userId != null && requestedName.isNotEmpty()) {
@@ -2000,6 +2069,7 @@ fun RegionSelectionFAB(
 fun DownloadRegionSelector(
     region: MutableState<RememberRegionSelection>,
     startZoom: Int,
+    selectionColor: String,
     tilesets: Map<String, TileSource>,
     layerGroups: Map<String, LayerGroup>,
     onSave: (List<TileSource>) -> Unit,
@@ -2009,7 +2079,7 @@ fun DownloadRegionSelector(
         Circle(
             center = vertex,
             radius = 10.0F,
-            color = "Blue",
+            color = selectionColor,
             zIndex = 1,
             isDraggable = true,
             onCenterDragged = { newCenter ->
@@ -2021,9 +2091,9 @@ fun DownloadRegionSelector(
         vertices = region.value.vertices.value,
         azimuth = 1.9f,
         isDraggable = true,
-//        draggerImageId = R.drawable.icondrag,
-        fillColor = "Red",
-        borderColor = "Red",
+        draggerImageId = R.drawable.icondrag_bitmap,
+        fillColor = selectionColor,
+        borderColor = selectionColor,
         opacity = 0.2f,
         onCenterChanged = { newCenter -> region.value.center.value = newCenter },
         onVerticesChanged = { newVertices -> region.value.vertices.value = newVertices },
