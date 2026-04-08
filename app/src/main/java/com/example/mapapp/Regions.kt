@@ -99,6 +99,7 @@ fun RegionNavigationList(
     currentRegion: NavRegion?,
     regionHistoryCount: Int,
     rootNavRegion: NavRegion? = null,
+    hasServerConnectionIssue: Boolean = false,
     isLoadingInitial: Boolean = false,
     isRefreshing: Boolean = false,
     onRefreshPulled: suspend () -> Unit = {},
@@ -131,51 +132,81 @@ fun RegionNavigationList(
         }) { padding ->
         val pullRefreshState = rememberPullToRefreshState()
 
-        if (isLoadingInitial && rootNavRegion == null) {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        } else if (rootNavRegion == null) {
-            PullToRefreshBox(
-                state = pullRefreshState,
-                isRefreshing = isRefreshing,
-                onRefresh = { refreshTrigger++ },
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("Error loading map configuration.")
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("Pull down to refresh")
-                }
-            }
-        } else {
-            PullToRefreshBox(
-                state = pullRefreshState,
-                isRefreshing = isRefreshing,
-                onRefresh = { refreshTrigger++ },
-            ) {
+        Box(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+        ) {
+            if (isLoadingInitial && rootNavRegion == null) {
                 Box(
                     modifier = Modifier
-                        .padding(padding)
-                        .background(Color.DarkGray)
-                        .clickable(
-                            interactionSource = null, indication = null, onClick = {})
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    LazyColumn(
+                    CircularProgressIndicator()
+                }
+            } else if (rootNavRegion == null) {
+                PullToRefreshBox(
+                    modifier = Modifier
+                        .fillMaxSize(),
+                    state = pullRefreshState,
+                    isRefreshing = isRefreshing,
+                    onRefresh = { refreshTrigger++ },
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        items(visibleRegions) { region ->
-                            NavRegionItem(
-                                region, onClick = onRegionClick, onOpenIn = onOpenInMap
+                        if (hasServerConnectionIssue) {
+                            ConnectionStatusBanner(
+                                translucent = false,
+                                modifier = Modifier.fillMaxWidth(),
                             )
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text("Error loading map configuration.")
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Pull down to refresh")
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            } else {
+                PullToRefreshBox(
+                    modifier = Modifier
+                        .fillMaxSize(),
+                    state = pullRefreshState,
+                    isRefreshing = isRefreshing,
+                    onRefresh = { refreshTrigger++ },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .background(Color.DarkGray)
+                            .clickable(
+                                interactionSource = null, indication = null, onClick = {})
+                    ) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (hasServerConnectionIssue) {
+                                item {
+                                    ConnectionStatusBanner(
+                                        translucent = false,
+                                        modifier = Modifier.padding(bottom = 4.dp),
+                                    )
+                                }
+                            }
+                            items(visibleRegions) { region ->
+                                NavRegionItem(
+                                    region, onClick = onRegionClick, onOpenIn = onOpenInMap
+                                )
+                            }
                         }
                     }
                 }

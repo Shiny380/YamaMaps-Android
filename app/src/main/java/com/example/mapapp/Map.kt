@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -384,6 +385,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                     onlineRegion = selectedOnlineRegion,
                     offlineRegion = selectedOfflineRegion,
                     baseMapStyles = uiState.baseMapStyles,
+                    hasServerConnectionIssue = uiState.hasServerConnectionIssue,
                     regionNavigationNonce = uiState.regionNavigationNonce,
                     user = user,
                     onSignOut = onSignOut,
@@ -417,6 +419,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         regionHistoryCount = uiState.regionHistoryNames.size,
                         rootNavRegion = uiState.rootNavRegion,
                         offlineRegions = uiState.offlineRegions,
+                        hasServerConnectionIssue = uiState.hasServerConnectionIssue,
                         isLoadingInitial = uiState.isLoadingInitial,
                         isRefreshingRegions = uiState.isRefreshingRegions,
                         onRefreshPulled = { mapViewModel.refreshServerData() },
@@ -499,6 +502,7 @@ private fun MainMenuScreen(
     regionHistoryCount: Int,
     rootNavRegion: NavRegion?,
     offlineRegions: List<OfflineRegionItem>,
+    hasServerConnectionIssue: Boolean,
     isLoadingInitial: Boolean,
     isRefreshingRegions: Boolean,
     onRefreshPulled: suspend () -> Unit,
@@ -541,6 +545,7 @@ private fun MainMenuScreen(
                     modifier = Modifier.padding(innerPadding),
                     currentRegion = currentRegion,
                     regionHistoryCount = regionHistoryCount,
+                    hasServerConnectionIssue = hasServerConnectionIssue,
                     isLoadingInitial = isLoadingInitial,
                     isRefreshing = isRefreshingRegions,
                     rootNavRegion = rootNavRegion,
@@ -582,6 +587,7 @@ fun MapScreen(
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
+    hasServerConnectionIssue: Boolean,
     regionNavigationNonce: Int,
     user: User?,
     onSignOut: () -> Unit,
@@ -618,6 +624,7 @@ fun MapScreen(
     }
     var offlineStyleState by remember { mutableStateOf(StyleStateBucket()) }
     val activeMode = if (offlineRegion != null) MapMode.OFFLINE else MapMode.ONLINE
+    val shouldShowConnectionBanner = hasServerConnectionIssue && onlineRegion != null
     val activeStyleState = when (activeMode) {
         MapMode.ONLINE -> onlineStyleState
         MapMode.OFFLINE -> offlineStyleState
@@ -1289,7 +1296,12 @@ fun MapScreen(
         }
         Card(
             modifier = Modifier
-                .padding(8.dp)
+                .padding(
+                    top = if (shouldShowConnectionBanner) 36.dp else 8.dp,
+                    start = 8.dp,
+                    end = 8.dp,
+                    bottom = 8.dp
+                )
                 .align(Alignment.TopCenter),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(
@@ -1323,6 +1335,15 @@ fun MapScreen(
                     )
                 }
             }
+        }
+        if (shouldShowConnectionBanner) {
+            ConnectionStatusBanner(
+                translucent = true,
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .align(Alignment.TopCenter),
+            )
         }
 
         if (showLayersSheet) {

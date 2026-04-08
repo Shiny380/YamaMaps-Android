@@ -11,8 +11,11 @@ import com.example.mapapp.draw.DrawingCanvasSessionState
 import com.example.mapapp.utils.AvailableRegionsStore
 import com.example.mapapp.utils.BaseMapStylesStore
 import com.example.mapapp.utils.MapSessionStore
+import com.example.mapapp.utils.ServerConnectionMonitor
+import com.example.mapapp.utils.ServerConnectionTrackingInterceptor
 import com.example.mapapp.utils.getAvailableRegionsURL
 import com.example.mapapp.utils.getBaseStylesURL
+import com.example.mapapp.utils.getOnlineURL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +55,7 @@ data class MapUiState(
     val regionNavigationNonce: Int = 0,
     val offlineRegions: List<OfflineRegionItem> = emptyList(),
     val mapSessionState: MapSessionState = MapSessionState(),
+    val hasServerConnectionIssue: Boolean = false,
     val isLoadingInitial: Boolean = false,
     val isRefreshingRegions: Boolean = false,
     val error: String? = null,
@@ -169,6 +173,7 @@ class MapViewModel(
             mapSessionState = MapSessionState(
                 onlineStyleId = savedStateHandle[KEY_ONLINE_STYLE_ID],
             ),
+            hasServerConnectionIssue = serverConnectionMonitor.hasConnectionIssue.value,
         )
     )
     val uiState: StateFlow<MapUiState> = _uiState.asStateFlow()
@@ -176,8 +181,17 @@ class MapViewModel(
     private var bootstrapFetchJob: Job? = null
 
     init {
+        observeServerConnection()
         observeOfflineRegions()
         offlineRepository.initializeIfNeeded()
+    }
+
+    private fun observeServerConnection() {
+        viewModelScope.launch {
+            serverConnectionMonitor.hasConnectionIssue.collect { hasConnectionIssue ->
+                _uiState.update { it.copy(hasServerConnectionIssue = hasConnectionIssue) }
+            }
+        }
     }
 
     private fun observeOfflineRegions() {
@@ -438,10 +452,12 @@ class MapViewModel(
         private const val KEY_SELECTED_ONLINE_REGION_ID = "selected_online_region_id"
         private const val KEY_SELECTED_OFFLINE_REGION_ID = "selected_offline_region_id"
         private const val KEY_ONLINE_STYLE_ID = "online_style_id"
+        private val serverConnectionMonitor = ServerConnectionMonitor(getOnlineURL())
 
         private fun buildHttpClient(): OkHttpClient {
             return OkHttpClient.Builder()
                 .addInterceptor(SuperTokensAuthInterceptor())
+                .addInterceptor(ServerConnectionTrackingInterceptor(serverConnectionMonitor))
                 .authenticator(SuperTokensRefreshAuthenticator())
                 .build()
         }
