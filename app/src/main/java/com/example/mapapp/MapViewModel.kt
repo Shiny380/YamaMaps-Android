@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.offline.OfflineRegion
 
@@ -42,6 +43,9 @@ data class MapSessionState(
     val onlineStyleId: String? = null,
     val activityState: MapActivityState = MapActivityState.DEFAULT,
     val isDrawingCanvasVisible: Boolean = true,
+    val lastMapOpenKey: String? = null,
+    val savedCamerasByMapKey: Map<String, SavedMapCamera> = emptyMap(),
+    val savedLayerOverridesByKey: Map<String, Map<String, LayerGroupOverride>> = emptyMap(),
 )
 
 data class MapUiState(
@@ -172,7 +176,21 @@ class MapViewModel(
             selectedOfflineRegionRef = (savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] as? Long)
                 ?.let { SelectedOfflineRegionRef(it) },
             mapSessionState = MapSessionState(
+                cameraLat = savedStateHandle[KEY_CAMERA_LAT],
+                cameraLng = savedStateHandle[KEY_CAMERA_LNG],
+                cameraZoom = savedStateHandle[KEY_CAMERA_ZOOM],
+                cameraBearing = savedStateHandle[KEY_CAMERA_BEARING],
+                cameraTilt = savedStateHandle[KEY_CAMERA_TILT],
                 onlineStyleId = savedStateHandle[KEY_ONLINE_STYLE_ID],
+                activityState = savedStateHandle[KEY_ACTIVITY_STATE] ?: MapActivityState.DEFAULT,
+                isDrawingCanvasVisible = savedStateHandle[KEY_IS_DRAWING_CANVAS_VISIBLE] ?: true,
+                lastMapOpenKey = savedStateHandle[KEY_LAST_MAP_OPEN_KEY],
+                savedCamerasByMapKey = decodeSavedCameras(
+                    savedStateHandle[KEY_SAVED_CAMERAS_JSON]
+                ),
+                savedLayerOverridesByKey = decodeLayerOverridesByKey(
+                    savedStateHandle[KEY_LAYER_OVERRIDES_JSON]
+                ),
             ),
             hasServerConnectionIssue = serverConnectionMonitor.hasConnectionIssue.value,
         )
@@ -430,7 +448,62 @@ class MapViewModel(
     }
 
     fun updateMapSession(transform: (MapSessionState) -> MapSessionState) {
-        _uiState.update { it.copy(mapSessionState = transform(it.mapSessionState)) }
+        _uiState.update { state ->
+            val updatedSession = transform(state.mapSessionState)
+            persistMapSession(updatedSession)
+            state.copy(mapSessionState = updatedSession)
+        }
+    }
+
+    fun setLastMapOpenKey(mapOpenKey: String?) {
+        updateMapSession { session ->
+            session.copy(lastMapOpenKey = mapOpenKey)
+        }
+    }
+
+    fun getSavedCameraForMap(mapOpenKey: String?): SavedMapCamera? =
+        mapOpenKey?.let { _uiState.value.mapSessionState.savedCamerasByMapKey[it] }
+
+    fun updateCameraForMap(
+        mapOpenKey: String,
+        camera: SavedMapCamera,
+    ) {
+        updateMapSession { session ->
+            session.copy(
+                cameraLat = camera.latitude,
+                cameraLng = camera.longitude,
+                cameraZoom = camera.zoom,
+                cameraBearing = camera.bearing,
+                cameraTilt = camera.tilt,
+                lastMapOpenKey = mapOpenKey,
+                savedCamerasByMapKey = session.savedCamerasByMapKey + (mapOpenKey to camera),
+            )
+        }
+    }
+
+    fun getLayerOverridesForKey(layerOverrideKey: String?): Map<String, LayerGroupOverride> =
+        layerOverrideKey?.let { _uiState.value.mapSessionState.savedLayerOverridesByKey[it] }
+            .orEmpty()
+
+    fun updateLayerGroupOverride(
+        layerOverrideKey: String,
+        groupId: String,
+        visible: Boolean? = null,
+        opacity: Float? = null,
+    ) {
+        updateMapSession { session ->
+            val existingOverrides = session.savedLayerOverridesByKey[layerOverrideKey].orEmpty()
+            val currentOverride = existingOverrides[groupId] ?: LayerGroupOverride()
+            val updatedOverride = currentOverride.copy(
+                visible = visible ?: currentOverride.visible,
+                opacity = opacity ?: currentOverride.opacity,
+            )
+            session.copy(
+                savedLayerOverridesByKey = session.savedLayerOverridesByKey + (
+                        layerOverrideKey to (existingOverrides + (groupId to updatedOverride))
+                        )
+            )
+        }
     }
 
     fun setOnlineStyleId(styleId: String?) {
@@ -449,6 +522,21 @@ class MapViewModel(
         }
     }
 
+    private fun persistMapSession(session: MapSessionState) {
+        savedStateHandle[KEY_CAMERA_LAT] = session.cameraLat
+        savedStateHandle[KEY_CAMERA_LNG] = session.cameraLng
+        savedStateHandle[KEY_CAMERA_ZOOM] = session.cameraZoom
+        savedStateHandle[KEY_CAMERA_BEARING] = session.cameraBearing
+        savedStateHandle[KEY_CAMERA_TILT] = session.cameraTilt
+        savedStateHandle[KEY_ACTIVITY_STATE] = session.activityState
+        savedStateHandle[KEY_IS_DRAWING_CANVAS_VISIBLE] = session.isDrawingCanvasVisible
+        savedStateHandle[KEY_LAST_MAP_OPEN_KEY] = session.lastMapOpenKey
+        savedStateHandle[KEY_SAVED_CAMERAS_JSON] =
+            encodeSavedCameras(session.savedCamerasByMapKey)
+        savedStateHandle[KEY_LAYER_OVERRIDES_JSON] =
+            encodeLayerOverridesByKey(session.savedLayerOverridesByKey)
+    }
+
     fun getHttpClient(): OkHttpClient = httpClient
 
     companion object {
@@ -459,7 +547,100 @@ class MapViewModel(
         private const val KEY_SELECTED_ONLINE_REGION_ID = "selected_online_region_id"
         private const val KEY_SELECTED_OFFLINE_REGION_ID = "selected_offline_region_id"
         private const val KEY_ONLINE_STYLE_ID = "online_style_id"
+        private const val KEY_CAMERA_LAT = "camera_lat"
+        private const val KEY_CAMERA_LNG = "camera_lng"
+        private const val KEY_CAMERA_ZOOM = "camera_zoom"
+        private const val KEY_CAMERA_BEARING = "camera_bearing"
+        private const val KEY_CAMERA_TILT = "camera_tilt"
+        private const val KEY_ACTIVITY_STATE = "activity_state"
+        private const val KEY_IS_DRAWING_CANVAS_VISIBLE = "is_drawing_canvas_visible"
+        private const val KEY_LAST_MAP_OPEN_KEY = "last_map_open_key"
+        private const val KEY_SAVED_CAMERAS_JSON = "saved_cameras_json"
+        private const val KEY_LAYER_OVERRIDES_JSON = "layer_overrides_json"
         private val serverConnectionMonitor = ServerConnectionMonitor(getOnlineURL())
+
+        internal fun encodeSavedCameras(savedCamerasByMapKey: Map<String, SavedMapCamera>): String {
+            val jsonObject = JSONObject()
+            savedCamerasByMapKey.forEach { (mapKey, camera) ->
+                jsonObject.put(
+                    mapKey,
+                    JSONObject().apply {
+                        put("latitude", camera.latitude)
+                        put("longitude", camera.longitude)
+                        put("zoom", camera.zoom)
+                        put("bearing", camera.bearing)
+                        put("tilt", camera.tilt)
+                    }
+                )
+            }
+            return jsonObject.toString()
+        }
+
+        internal fun decodeSavedCameras(savedCamerasJson: String?): Map<String, SavedMapCamera> {
+            if (savedCamerasJson.isNullOrBlank()) return emptyMap()
+
+            val decoded = mutableMapOf<String, SavedMapCamera>()
+            val jsonObject =
+                runCatching { JSONObject(savedCamerasJson) }.getOrNull() ?: return emptyMap()
+            jsonObject.keys().forEach { mapKey ->
+                val cameraJson = jsonObject.optJSONObject(mapKey) ?: return@forEach
+                decoded[mapKey] = SavedMapCamera(
+                    latitude = cameraJson.optDouble("latitude"),
+                    longitude = cameraJson.optDouble("longitude"),
+                    zoom = cameraJson.optDouble("zoom"),
+                    bearing = cameraJson.optDouble("bearing"),
+                    tilt = cameraJson.optDouble("tilt"),
+                )
+            }
+            return decoded
+        }
+
+        internal fun encodeLayerOverridesByKey(
+            layerOverridesByKey: Map<String, Map<String, LayerGroupOverride>>,
+        ): String {
+            val rootJson = JSONObject()
+            layerOverridesByKey.forEach { (overrideKey, overrides) ->
+                val overridesJson = JSONObject()
+                overrides.forEach { (groupId, override) ->
+                    overridesJson.put(
+                        groupId,
+                        JSONObject().apply {
+                            if (override.visible != null) put("visible", override.visible)
+                            if (override.opacity != null) put(
+                                "opacity",
+                                override.opacity.toDouble()
+                            )
+                        }
+                    )
+                }
+                rootJson.put(overrideKey, overridesJson)
+            }
+            return rootJson.toString()
+        }
+
+        internal fun decodeLayerOverridesByKey(
+            layerOverridesJson: String?,
+        ): Map<String, Map<String, LayerGroupOverride>> {
+            if (layerOverridesJson.isNullOrBlank()) return emptyMap()
+
+            val decoded = mutableMapOf<String, Map<String, LayerGroupOverride>>()
+            val rootJson =
+                runCatching { JSONObject(layerOverridesJson) }.getOrNull() ?: return emptyMap()
+            rootJson.keys().forEach { overrideKey ->
+                val overridesJson = rootJson.optJSONObject(overrideKey) ?: return@forEach
+                val groupOverrides = mutableMapOf<String, LayerGroupOverride>()
+                overridesJson.keys().forEach { groupId ->
+                    val overrideJson = overridesJson.optJSONObject(groupId) ?: return@forEach
+                    groupOverrides[groupId] = LayerGroupOverride(
+                        visible = if (overrideJson.has("visible")) overrideJson.optBoolean("visible") else null,
+                        opacity = if (overrideJson.has("opacity")) overrideJson.optDouble("opacity")
+                            .toFloat() else null,
+                    )
+                }
+                decoded[overrideKey] = groupOverrides
+            }
+            return decoded
+        }
 
         private fun buildHttpClient(): OkHttpClient {
             return OkHttpClient.Builder()

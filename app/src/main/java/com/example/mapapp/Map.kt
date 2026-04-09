@@ -68,7 +68,6 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -642,6 +641,12 @@ fun MapScreen(
     }
 
     val uiState by mapViewModel.uiState.collectAsState()
+    val offlineMetadataJson = remember(offlineRegion?.id) {
+        offlineRegion?.let { region ->
+            runCatching { String(region.metadata) }.getOrNull()
+        }
+    }
+    val offlineMetadata = offlineMetadataJson?.let(::parseOfflineRegionMetadata)
 
     var onlineStyleState by remember {
         mutableStateOf(
@@ -663,7 +668,16 @@ fun MapScreen(
         MapMode.ONLINE -> onlineStyleState
         MapMode.OFFLINE -> offlineStyleState
     }
+    val currentMapOpenKey = when (activeMode) {
+        MapMode.ONLINE -> resolveOnlineMapOpenKey(onlineRegion)
+        MapMode.OFFLINE -> resolveOfflineMapOpenKey(offlineRegion, offlineMetadata)
+    }
     val currentStyleUri = activeStyleState.requestedStyleUri
+    val activeLayerOverrideKey = resolveLayerOverrideKey(
+        mapOpenKey = currentMapOpenKey,
+        styleId = activeStyleState.selectedStyleId,
+        styleUri = currentStyleUri,
+    )
     val styleBuilder =
         remember(activeMode, currentStyleUri) {
             currentStyleUri?.let { Style.Builder().fromUri(it) }
@@ -675,6 +689,7 @@ fun MapScreen(
     val tileSettings = activeStyleState.tileSettings
     val layerGroups = activeStyleState.layerGroups
     val visibleSourceLegends = resolveVisibleSourceLegends(tileSettings, layerGroups)
+    val savedCameraForCurrentMap = mapViewModel.getSavedCameraForMap(currentMapOpenKey)
 
     val mapView: MapView = rememberMapViewWithLifecycle()
     val mapLibreMap = remember { mutableStateOf<MapLibreMap?>(null) }
@@ -697,15 +712,16 @@ fun MapScreen(
     val compassBearing by rememberCompassBearing()
 
     var locationEnabled by rememberSaveable { mutableStateOf(false) }
-    val defaultCameraPosition = CameraPosition(
-        target = LatLng(
-            uiState.mapSessionState.cameraLat ?: -36.4560494,
-            uiState.mapSessionState.cameraLng ?: 148.2636783
-        ),
-        zoom = uiState.mapSessionState.cameraZoom ?: 9.0,
-        bearing = uiState.mapSessionState.cameraBearing ?: 0.0,
-        tilt = uiState.mapSessionState.cameraTilt ?: 0.0,
-    )
+    val defaultCameraPosition = savedCameraForCurrentMap?.toRamaniCameraPosition()
+        ?: CameraPosition(
+            target = LatLng(
+                uiState.mapSessionState.cameraLat ?: -36.4560494,
+                uiState.mapSessionState.cameraLng ?: 148.2636783
+            ),
+            zoom = uiState.mapSessionState.cameraZoom ?: 9.0,
+            bearing = uiState.mapSessionState.cameraBearing ?: 0.0,
+            tilt = uiState.mapSessionState.cameraTilt ?: 0.0,
+        )
     val cameraPosition = rememberSaveable { mutableStateOf(defaultCameraPosition) }
     var cameraPositionDebug by remember { mutableStateOf(cameraPosition.value) }
     val cameraModeCustom = rememberSaveable { mutableStateOf(CameraModeCustom.NONE) }
@@ -733,15 +749,34 @@ fun MapScreen(
         ).show()
     }
 
-    DisposableEffect(mapView) {
-        mapView.getMapAsync { map ->
-            mapLibreMap.value = map
-            map.addOnCameraIdleListener {
-                if (cameraModeCustom.value == CameraModeCustom.TRACKING && map.cameraPosition.target!!.latitude != userLocation.value.latitude) cameraModeCustom.value =
-                    CameraModeCustom.NONE
+    DisposableEffect(mapView, currentMapOpenKey) {
+        var attachedMap: MapLibreMap? = null
+        val cameraIdleListener = object : MapLibreMap.OnCameraIdleListener {
+            override fun onCameraIdle() {
+                val map = attachedMap ?: return
+                val target = map.cameraPosition.target ?: return
+                val syncedCamera = SavedMapCamera(
+                    latitude = target.latitude,
+                    longitude = target.longitude,
+                    zoom = map.cameraPosition.zoom,
+                    bearing = map.cameraPosition.bearing,
+                    tilt = map.cameraPosition.tilt,
+                )
+                cameraPosition.value = syncedCamera.toRamaniCameraPosition()
+                cameraPositionDebug = cameraPosition.value
+                currentMapOpenKey?.let { mapOpenKey ->
+                    mapViewModel.updateCameraForMap(mapOpenKey, syncedCamera)
+                }
+                if (cameraModeCustom.value == CameraModeCustom.TRACKING &&
+                    target.latitude != userLocation.value.latitude
+                ) {
+                    cameraModeCustom.value = CameraModeCustom.NONE
+                }
             }
-
-            map.addOnCameraMoveListener {
+        }
+        val cameraMoveListener = object : MapLibreMap.OnCameraMoveListener {
+            override fun onCameraMove() {
+                val map = attachedMap ?: return
                 cameraPositionDebug = CameraPosition(
                     map.cameraPosition.target,
                     map.cameraPosition.zoom,
@@ -750,8 +785,18 @@ fun MapScreen(
                 )
             }
         }
+        mapView.getMapAsync { map ->
+            attachedMap = map
+            mapLibreMap.value = map
+            map.addOnCameraIdleListener(cameraIdleListener)
+            map.addOnCameraMoveListener(cameraMoveListener)
+        }
         onDispose {
-            mapLibreMap.value = null
+            attachedMap?.removeOnCameraIdleListener(cameraIdleListener)
+            attachedMap?.removeOnCameraMoveListener(cameraMoveListener)
+            if (mapLibreMap.value === attachedMap) {
+                mapLibreMap.value = null
+            }
         }
     }
 
@@ -835,18 +880,9 @@ fun MapScreen(
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var isDrawingCanvasVisible by rememberSaveable { mutableStateOf(uiState.mapSessionState.isDrawingCanvasVisible) }
 
-    LaunchedEffect(
-        cameraPosition.value,
-        activityState.value,
-        isDrawingCanvasVisible
-    ) {
+    LaunchedEffect(activityState.value, isDrawingCanvasVisible) {
         mapViewModel.updateMapSession { session ->
             session.copy(
-                cameraLat = cameraPosition.value.target?.latitude,
-                cameraLng = cameraPosition.value.target?.longitude,
-                cameraZoom = cameraPosition.value.zoom,
-                cameraBearing = cameraPosition.value.bearing,
-                cameraTilt = cameraPosition.value.tilt,
                 activityState = activityState.value,
                 isDrawingCanvasVisible = isDrawingCanvasVisible,
             )
@@ -966,6 +1002,7 @@ fun MapScreen(
     LaunchedEffect(onlineRegion?.id, regionNavigationNonce) {
         onlineRegion?.let {
             val nextMapOpenKey = resolveOnlineMapOpenKey(it)
+            val savedCamera = mapViewModel.getSavedCameraForMap(nextMapOpenKey)
             if (shouldDiscardWipForRegionOpen(
                     previousMapOpenKey = drawingCanvasSession.lastOpenedMapRegionKey,
                     nextMapOpenKey = nextMapOpenKey,
@@ -983,22 +1020,39 @@ fun MapScreen(
                 offlineMetadata = null,
             )
             activeRegionName = it.name
-            setMapToRegion(
-                mapView = mapView,
-                bounds = onlineRegion.bounds,
-                cameraPosition = cameraPosition,
-            )
+            if (shouldRestoreSavedCamera(
+                    previousMapOpenKey = uiState.mapSessionState.lastMapOpenKey,
+                    nextMapOpenKey = nextMapOpenKey,
+                    savedCamera = savedCamera,
+                )
+            ) {
+                savedCamera?.let { resolvedSavedCamera ->
+                    restoreSavedCamera(
+                        mapView = mapView,
+                        savedCamera = resolvedSavedCamera,
+                        cameraPosition = cameraPosition,
+                    )
+                }
+            } else {
+                setMapToRegion(
+                    mapView = mapView,
+                    bounds = onlineRegion.bounds,
+                    cameraPosition = cameraPosition,
+                )
+            }
+            mapViewModel.setLastMapOpenKey(nextMapOpenKey)
         }
     }
 
     LaunchedEffect(offlineRegion?.id, regionNavigationNonce) {
         offlineRegion?.let {
-            val metadataJson = runCatching { String(it.metadata) }.getOrNull()
-            val metadata = parseOfflineRegionMetadata(metadataJson)
+            val metadataJson = offlineMetadataJson
+            val metadata = offlineMetadata ?: OfflineRegionMetadata()
             val nextMapOpenKey = resolveOfflineMapOpenKey(
                 offlineRegion = it,
                 offlineMetadata = metadata,
             )
+            val savedCamera = mapViewModel.getSavedCameraForMap(nextMapOpenKey)
             if (shouldDiscardWipForRegionOpen(
                     previousMapOpenKey = drawingCanvasSession.lastOpenedMapRegionKey,
                     nextMapOpenKey = nextMapOpenKey,
@@ -1029,13 +1083,29 @@ fun MapScreen(
             mapView.getMapAsync { map ->
                 map.setOfflineRegionDefinition(offlineRegion.definition)
                 offlineRegion.definition.bounds?.let {
-                    setMapToRegion(
-                        mapView = mapView,
-                        bounds = it,
-                        cameraPosition = cameraPosition,
-                    )
+                    if (shouldRestoreSavedCamera(
+                            previousMapOpenKey = uiState.mapSessionState.lastMapOpenKey,
+                            nextMapOpenKey = nextMapOpenKey,
+                            savedCamera = savedCamera,
+                        )
+                    ) {
+                        savedCamera?.let { resolvedSavedCamera ->
+                            restoreSavedCamera(
+                                mapView = mapView,
+                                savedCamera = resolvedSavedCamera,
+                                cameraPosition = cameraPosition,
+                            )
+                        }
+                    } else {
+                        setMapToRegion(
+                            mapView = mapView,
+                            bounds = it,
+                            cameraPosition = cameraPosition,
+                        )
+                    }
                 }
             }
+            mapViewModel.setLastMapOpenKey(nextMapOpenKey)
         }
     }
 
@@ -1087,6 +1157,44 @@ fun MapScreen(
         if (activityState.value != MapActivityState.DRAW) {
             cacheCurrentDraft()
             drawingCanvasState.cancelActiveStroke()
+        }
+    }
+
+    fun updateRenderedLayerGroup(
+        groupId: String,
+        transform: (LayerGroup) -> LayerGroup,
+    ): Map<String, LayerGroup> {
+        val currentGroups = when (activeMode) {
+            MapMode.ONLINE -> onlineStyleState.layerGroups
+            MapMode.OFFLINE -> offlineStyleState.layerGroups
+        }
+        val currentGroup = currentGroups[groupId] ?: return currentGroups
+        val updatedGroup = transform(
+            currentGroup.copy(
+                layers = currentGroup.layers.toMutableList(),
+            )
+        )
+        val updatedGroups = currentGroups + (groupId to updatedGroup)
+        when (activeMode) {
+            MapMode.ONLINE -> onlineStyleState = onlineStyleState.copy(layerGroups = updatedGroups)
+            MapMode.OFFLINE -> offlineStyleState =
+                offlineStyleState.copy(layerGroups = updatedGroups)
+        }
+        return updatedGroups
+    }
+
+    fun persistLayerGroupOverride(
+        groupId: String,
+        visible: Boolean? = null,
+        opacity: Float? = null,
+    ) {
+        activeLayerOverrideKey?.let { overrideKey ->
+            mapViewModel.updateLayerGroupOverride(
+                layerOverrideKey = overrideKey,
+                groupId = groupId,
+                visible = visible,
+                opacity = opacity,
+            )
         }
     }
 
@@ -1164,6 +1272,15 @@ fun MapScreen(
                             styleUri
                         )
                     }
+                    val layerOverrideKey = resolveLayerOverrideKey(
+                        mapOpenKey = currentMapOpenKey,
+                        styleId = resolvedStyleId,
+                        styleUri = styleUri,
+                    )
+                    val mergedLayerGroups = mergeLayerGroupOverrides(
+                        parsedLayerGroups = parsedLayerGroups,
+                        overrides = mapViewModel.getLayerOverridesForKey(layerOverrideKey),
+                    )
 
                     when (activeMode) {
                         MapMode.ONLINE -> {
@@ -1172,7 +1289,7 @@ fun MapScreen(
                                 styleJson = styleJson,
                                 styleId = resolvedStyleId,
                                 parsedTileSettings = parsedTileSettings,
-                                parsedLayerGroups = parsedLayerGroups,
+                                parsedLayerGroups = mergedLayerGroups,
                             )
                             if (onlineRegion != null && uiState.mapSessionState.onlineStyleId != resolvedStyleId) {
                                 mapViewModel.setOnlineStyleId(resolvedStyleId)
@@ -1185,9 +1302,12 @@ fun MapScreen(
                                 styleJson = styleJson,
                                 styleId = resolvedStyleId,
                                 parsedTileSettings = parsedTileSettings,
-                                parsedLayerGroups = parsedLayerGroups,
+                                parsedLayerGroups = mergedLayerGroups,
                             )
                         }
+                    }
+                    if (mergedLayerGroups.isNotEmpty()) {
+                        applyLayerSettings(mergedLayerGroups, mapView)
                     }
                 }) {
                 if (isDrawingCanvasVisible && activeStyleState.loadedStyleUri == currentStyleUri) {
@@ -1450,8 +1570,8 @@ fun MapScreen(
                 items = layerGroups.map { groupEntry ->
                     LayerGroupItem(source = groupEntry.value) {
                         val group = groupEntry.value
-                        var isExpanded by remember { mutableStateOf(false) }
-                        var enabled by remember { mutableStateOf(group.visible) }
+                        val currentGroup = layerGroups[group.id] ?: group
+                        var isExpanded by remember(group.id) { mutableStateOf(false) }
                         Column {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1467,20 +1587,38 @@ fun MapScreen(
                                 }
                                 Text(group.label)
                                 Spacer(Modifier.weight(1f))
-                                Checkbox(checked = enabled, onCheckedChange = {
-                                    group.visible = it
-                                    enabled = it
-                                })
+                                Checkbox(
+                                    checked = currentGroup.visible,
+                                    onCheckedChange = { isVisible ->
+                                        val updatedGroups =
+                                            updateRenderedLayerGroup(currentGroup.id) {
+                                                it.copy(visible = isVisible)
+                                            }
+                                        persistLayerGroupOverride(
+                                            groupId = currentGroup.id,
+                                            visible = isVisible,
+                                        )
+                                        applyLayerSettings(updatedGroups, mapView)
+                                    })
                             }
                             if (isExpanded) {
-                                var opacity by remember { mutableFloatStateOf(group.opacity) }
                                 Column {
                                     Text("Opacity")
                                     Slider(
-                                        value = opacity, onValueChange = {
-                                            group.opacity = it
-                                            opacity = it
-                                        }, valueRange = 0.0f..1.0f, steps = 20
+                                        value = currentGroup.opacity,
+                                        onValueChange = { opacity ->
+                                            val updatedGroups =
+                                                updateRenderedLayerGroup(currentGroup.id) {
+                                                    it.copy(opacity = opacity)
+                                                }
+                                            persistLayerGroupOverride(
+                                                groupId = currentGroup.id,
+                                                opacity = opacity,
+                                            )
+                                            applyLayerSettings(updatedGroups, mapView)
+                                        },
+                                        valueRange = 0.0f..1.0f,
+                                        steps = 20
                                     )
                                 }
                             }
@@ -2431,6 +2569,36 @@ fun setMapToRegion(
             bearing = map.cameraPosition.bearing,
             motionType = CameraMotionType.INSTANT,
             animationDurationMs = 0,
+        )
+    }
+}
+
+fun SavedMapCamera.toRamaniCameraPosition(): CameraPosition = CameraPosition(
+    target = LatLng(latitude, longitude),
+    zoom = zoom,
+    tilt = tilt,
+    bearing = bearing,
+    motionType = CameraMotionType.INSTANT,
+    animationDurationMs = 0,
+)
+
+fun restoreSavedCamera(
+    mapView: MapView,
+    savedCamera: SavedMapCamera,
+    cameraPosition: MutableState<CameraPosition>,
+) {
+    val restoredCameraPosition = savedCamera.toRamaniCameraPosition()
+    cameraPosition.value = restoredCameraPosition
+    mapView.getMapAsync { map ->
+        map.moveCamera(
+            CameraUpdateFactory.newCameraPosition(
+                org.maplibre.android.camera.CameraPosition.Builder()
+                    .target(LatLng(savedCamera.latitude, savedCamera.longitude))
+                    .zoom(savedCamera.zoom)
+                    .bearing(savedCamera.bearing)
+                    .tilt(savedCamera.tilt)
+                    .build()
+            )
         )
     }
 }
