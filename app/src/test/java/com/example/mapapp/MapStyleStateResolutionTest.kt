@@ -203,7 +203,14 @@ class MapStyleStateResolutionTest {
             requestedStyleUri = "https://maps.example.com/api/tiles/styles/topographic/style.json",
             loadedStyleUri = "https://maps.example.com/api/tiles/styles/topographic/style.json",
             loadedStyleJson = """{"version":8}""",
-            tileSettings = mapOf("source" to TileSource("source", "Source", false, mutableListOf())),
+            tileSettings = mapOf(
+                "source" to TileSource(
+                    "source",
+                    "Source",
+                    false,
+                    mutableListOf()
+                )
+            ),
             layerGroups = mapOf("group" to LayerGroup("group", "Group", false, mutableListOf())),
         )
 
@@ -224,7 +231,14 @@ class MapStyleStateResolutionTest {
             requestedStyleUri = "https://maps.example.com/api/tiles/styles/topographic/style.json",
             loadedStyleUri = "https://maps.example.com/api/tiles/styles/topographic/style.json",
             loadedStyleJson = """{"version":8}""",
-            tileSettings = mapOf("source" to TileSource("source", "Source", false, mutableListOf())),
+            tileSettings = mapOf(
+                "source" to TileSource(
+                    "source",
+                    "Source",
+                    false,
+                    mutableListOf()
+                )
+            ),
             layerGroups = mapOf("group" to LayerGroup("group", "Group", false, mutableListOf())),
         )
 

@@ -1,7 +1,6 @@
 package com.example.mapapp
 
 import android.os.Parcelable
-import android.util.Log
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import kotlinx.parcelize.Parcelize
