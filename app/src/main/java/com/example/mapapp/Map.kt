@@ -78,10 +78,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -194,7 +197,8 @@ data class TileSource(
     val id: String,
     val label: String,
     val isRaster: Boolean = false,
-    val layers: MutableList<LayerProps>
+    val layers: MutableList<LayerProps>,
+    val legend: SourceLegend? = null,
 ) : Parcelable
 
 @Parcelize
@@ -670,6 +674,7 @@ fun MapScreen(
     )
     val tileSettings = activeStyleState.tileSettings
     val layerGroups = activeStyleState.layerGroups
+    val visibleSourceLegends = resolveVisibleSourceLegends(tileSettings, layerGroups)
 
     val mapView: MapView = rememberMapViewWithLifecycle()
     val mapLibreMap = remember { mutableStateOf<MapLibreMap?>(null) }
@@ -1188,7 +1193,6 @@ fun MapScreen(
                 if (isDrawingCanvasVisible && activeStyleState.loadedStyleUri == currentStyleUri) {
                     DrawingCanvasOverlay(canvasState = drawingCanvasState)
                 }
-
                 if (onlineRegion != null && activityState.value == MapActivityState.CREATE_REGION) {
                     if (downloadRegionSelection.value.isEmpty()) {
                         val zoom = cameraPosition.value.zoom
@@ -1269,6 +1273,9 @@ fun MapScreen(
                 canvasState = drawingCanvasState,
                 enabled = true,
             )
+        }
+        if (activeStyleState.loadedStyleUri == currentStyleUri) {
+            VisibleLegendOverlay(visibleSourceLegends = visibleSourceLegends)
         }
         CenterMapTargetIndicator()
         Box(
@@ -1633,7 +1640,15 @@ fun parseStyleJson(
         for (key in jsonSources.keys()) {
             val source = jsonSources.getJSONObject(key)
             val isRaster = source.getString("type") == "raster"
-            parsedSources[key] = TileSource(key, key.toHumanReadable(), isRaster, mutableListOf())
+            parsedSources[key] = TileSource(
+                id = key,
+                label = key.toHumanReadable(),
+                isRaster = isRaster,
+                layers = mutableListOf(),
+                legend = parseSourceLegend(source),
+            )
+            val a = parsedSources[key]!!.legend
+            Log.d("yeet", a.toString())
         }
 
         if (!rootObject.has("layer-groups")) {
@@ -1778,6 +1793,75 @@ private fun normalizeSelectionTokens(vararg values: String): Set<String> = value
 data class LayerGroupItem(
     val source: LayerGroup, val content: @Composable () -> Unit
 )
+
+@Composable
+fun VisibleLegendOverlay(visibleSourceLegends: List<TileSource>) {
+    val colorScaleLegend = selectFirstVisibleColorScaleLegend(visibleSourceLegends) ?: return
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        ColorScaleLegendOverlay(
+            legend = colorScaleLegend,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(start = 16.dp, top = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun ColorScaleLegendOverlay(
+    legend: ColorScaleLegend,
+    modifier: Modifier = Modifier,
+) {
+    ColorScaleLegendColumn(
+        items = legend.items,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ColorScaleLegendColumn(
+    items: List<ColorScaleLegendItem>,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(6.dp)),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        items.forEach { item ->
+            ColorScaleLegendSwatch(item = item)
+        }
+    }
+}
+
+@Composable
+private fun ColorScaleLegendSwatch(item: ColorScaleLegendItem, modifier: Modifier = Modifier) {
+    val fallbackColor = MaterialTheme.colorScheme.surfaceVariant
+    val backgroundColor = remember(item.color, fallbackColor) {
+        parseLegendColor(item.color) ?: fallbackColor
+    }
+    val contentColor = remember(backgroundColor) {
+        legendTextColor(backgroundColor)
+    }
+
+    Box(
+        modifier = modifier
+            .size(30.dp)
+            .background(color = backgroundColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = item.label,
+            color = contentColor,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            lineHeight = 11.sp,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
