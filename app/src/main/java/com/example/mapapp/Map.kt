@@ -1251,10 +1251,22 @@ fun MapScreen(
                                 "MapScreen",
                                 "Offline region style URI: $styleUriForOffline (useFilteredFile=${BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE})"
                             )
+                            val onlineStyleUriForDefaultRegion =
+                                onlineStyleState.selectedStyleId?.let { getStyleURL(it) }
+                                    ?: onlineStyleState.loadedStyleUri
+                                    ?: onlineStyleState.requestedStyleUri
+                                    ?: error("Online style URI unavailable for default region ${onlineRegion.id}")
+                            val defaultRegionMinZoom = estimateFirstTileZoomForBounds(
+                                map = mapLibreMap.value,
+                                bounds = onlineRegion.bounds,
+                            )
                             mapViewModel.createOfflineRegion(
                                 region = savedDownloadRegion,
                                 regionId = onlineRegion.id,
                                 styleUri = styleUriForOffline,
+                                onlineStyleUri = onlineStyleUriForDefaultRegion,
+                                sourceRegionBounds = onlineRegion.bounds,
+                                defaultRegionMinZoom = defaultRegionMinZoom,
                                 styleId = onlineStyleState.selectedStyleId
                                     ?: getStyleIdFromURL(onlineStyleState.loadedStyleUri),
                                 selectedSourceIds = selectedSourceIds
@@ -2370,6 +2382,32 @@ enum class Destination(
         "main_menu", "Menu", R.drawable.iconsearchlist, "Main menu"
     ),
     MAP("map", "Map", R.drawable.iconmap, "Map"),
+}
+
+private fun estimateFirstTileZoomForBounds(
+    map: MapLibreMap?,
+    bounds: LatLngBounds,
+    paddingPx: Int = 64,
+): Double {
+    val activeMap = map ?: return 1.0
+    val previousCamera = activeMap.cameraPosition
+    return try {
+        activeMap.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, paddingPx))
+        activeMap.cameraPosition.zoom
+    } catch (e: Exception) {
+        Log.w(MAP_SCREEN_TAG, "Failed to estimate default zoom from bounds", e)
+        1.0
+    } finally {
+        try {
+            activeMap.moveCamera(CameraUpdateFactory.newCameraPosition(previousCamera))
+        } catch (restoreError: Exception) {
+            Log.w(
+                MAP_SCREEN_TAG,
+                "Failed to restore camera after estimating bounds zoom",
+                restoreError
+            )
+        }
+    }
 }
 
 fun setMapToRegion(

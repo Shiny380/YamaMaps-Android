@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.offline.OfflineRegion
 
 
@@ -404,6 +405,9 @@ class MapViewModel(
         region: RegionSelection,
         regionId: String,
         styleUri: String,
+        onlineStyleUri: String,
+        sourceRegionBounds: LatLngBounds,
+        defaultRegionMinZoom: Double,
         styleId: String?,
         selectedSourceIds: List<String>,
         onError: (String) -> Unit = {},
@@ -412,6 +416,9 @@ class MapViewModel(
             region = region,
             regionId = regionId,
             styleUri = styleUri,
+            onlineStyleUri = onlineStyleUri,
+            sourceRegionBounds = sourceRegionBounds,
+            defaultRegionMinZoom = defaultRegionMinZoom,
             styleId = styleId,
             selectedSourceIds = selectedSourceIds,
             onError = onError,

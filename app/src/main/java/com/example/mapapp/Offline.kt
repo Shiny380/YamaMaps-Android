@@ -47,7 +47,6 @@ import com.example.mapapp.utils.verticesToBounds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.MapLibre
@@ -106,6 +105,9 @@ data class OfflineRegionItem(
     val userLabel: String,
     val bounds: LatLngBounds,
     val offlineRegion: OfflineRegion,
+    val sourceRegionId: String? = null,
+    val isDefaultRegion: Boolean = false,
+    val isHidden: Boolean = false,
     val downloadPercent: Int? = null,
 )
 
@@ -123,8 +125,21 @@ class OfflineRegionManager(context: Context) {
         OfflineManager.getInstance(appContext)
     }
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val regionsLock = Any()
+    private val _allRegions = MutableStateFlow<List<OfflineRegionItem>>(emptyList())
     private val _regions = MutableStateFlow<List<OfflineRegionItem>>(emptyList())
     val regions: StateFlow<List<OfflineRegionItem>> = _regions.asStateFlow()
+
+    private fun defaultRegionIdFor(sourceRegionId: String): String =
+        "region-default-$sourceRegionId"
+
+    private fun mutateRegions(transform: (List<OfflineRegionItem>) -> List<OfflineRegionItem>) {
+        synchronized(regionsLock) {
+            val updated = transform(_allRegions.value)
+            _allRegions.value = updated
+            _regions.value = updated.filterNot { it.isHidden }
+        }
+    }
 
     private fun calculateProgressPercent(status: OfflineRegionStatus): Int {
         if (status.requiredResourceCount <= 0) return 0
@@ -134,7 +149,7 @@ class OfflineRegionManager(context: Context) {
 
     private fun updateRegionProgress(downloadId: String, percent: Int?) {
         val updateBlock = {
-            _regions.update { currentRegions ->
+            mutateRegions { currentRegions ->
                 currentRegions.map { region ->
                     if (region.id == downloadId) region.copy(downloadPercent = percent) else region
                 }
@@ -193,7 +208,7 @@ class OfflineRegionManager(context: Context) {
 
     fun initOfflineRegions() {
         offlineManager.clearAmbientCache(null)
-        if (_regions.value.isNotEmpty()) {
+        if (_allRegions.value.isNotEmpty()) {
             Log.w(TAG, "unnecessary call to initOfflineRegions")
             return
         }
@@ -201,18 +216,26 @@ class OfflineRegionManager(context: Context) {
             override fun onList(offlineRegions: Array<OfflineRegion>?) {
                 val mlRegions = offlineRegions?.toList().orEmpty()
                 for (reg in mlRegions) {
-                    val json = JSONObject(String(reg.metadata))
-                    val downloadId = try {
-                        json.optString("region_id")
+                    val json = try {
+                        JSONObject(String(reg.metadata))
                     } catch (_: Exception) {
-                        Log.e(TAG, "Error getting region_id")
+                        Log.e(TAG, "Unable to parse metadata for region ${reg.id}")
                         continue
+                    }
+                    val downloadId = try {
+                        json.optString("region_id").ifBlank { reg.id.toString() }
+                    } catch (_: Exception) {
+                        reg.id.toString()
                     }
                     val userLabel = try {
                         json.optString("user_label", "Unnamed Region")
                     } catch (_: Exception) {
                         "Unnamed Region"
                     }
+                    val sourceRegionId = json.optString("source_region_id")
+                        .takeUnless { it.isBlank() || it == "null" }
+                    val isDefaultRegion = json.optBoolean("is_default_region", false)
+                    val isHidden = json.optBoolean("is_hidden", false)
 
                     val boundsJson = json.optJSONObject("bounds")
                     val bounds = if (boundsJson != null) {
@@ -229,12 +252,15 @@ class OfflineRegionManager(context: Context) {
 
                     Log.d(TAG, "EXISTING OFFLINE REGION: ${reg.id}, ${reg.metadata}")
 
-                    _regions.update {
+                    mutateRegions {
                         it + OfflineRegionItem(
                             id = downloadId,
                             userLabel = userLabel,
                             bounds = bounds,
                             offlineRegion = reg,
+                            sourceRegionId = sourceRegionId,
+                            isDefaultRegion = isDefaultRegion,
+                            isHidden = isHidden,
                             downloadPercent = null,
                         )
                     }
@@ -261,6 +287,9 @@ class OfflineRegionManager(context: Context) {
         region: RegionSelection,
         regionId: String,
         styleUri: String,
+        onlineStyleUri: String,
+        sourceRegionBounds: LatLngBounds,
+        defaultRegionMinZoom: Double,
         styleId: String? = getStyleIdFromURL(styleUri),
         context: Context,
         selectedSourceIds: List<String> = emptyList(),
@@ -284,21 +313,73 @@ class OfflineRegionManager(context: Context) {
                 LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH:mm"))
             region.userLabel = "${regionId}_$timeString"
         }
-        val downloadId = UUID.randomUUID().toString()
-        Log.d(
-            TAG,
-            "Creating offline region: ${region.userLabel}, $downloadId, ${region.minZoom}, ${region.maxZoom}, $bounds"
-        )
-        Log.d(TAG, "Selected tilesets for offline region ${region.userLabel}: $selectedSourceIds")
-        Log.d(TAG, "Style URI for offline region ${region.userLabel}: $styleUri")
+        ensureDefaultRegionExists(
+            sourceRegionId = regionId,
+            sourceRegionBounds = sourceRegionBounds,
+            onlineStyleUri = onlineStyleUri,
+            defaultRegionMinZoom = defaultRegionMinZoom,
+            context = context,
+            onError = onError,
+            onComplete = {
+                val downloadId = UUID.randomUUID().toString()
+                Log.d(
+                    TAG,
+                    "Creating offline region: ${region.userLabel}, $downloadId, ${region.minZoom}, ${region.maxZoom}, $bounds"
+                )
+                Log.d(
+                    TAG,
+                    "Selected tilesets for offline region ${region.userLabel}: $selectedSourceIds"
+                )
+                Log.d(TAG, "Style URI for offline region ${region.userLabel}: $styleUri")
 
+                createOfflineRegionInternal(
+                    downloadId = downloadId,
+                    userLabel = region.userLabel,
+                    sourceRegionId = regionId,
+                    styleUri = styleUri,
+                    styleId = styleId,
+                    bounds = bounds,
+                    minZoom = region.minZoom,
+                    maxZoom = region.maxZoom,
+                    context = context,
+                    selectedSourceIds = selectedSourceIds,
+                    isDefaultRegion = false,
+                    isHidden = false,
+                    onError = onError,
+                )
+            }
+        )
+    }
+
+    fun deleteOfflineRegion(region: OfflineRegionItem) {
+        deleteOfflineRegionInternal(region, allowCascade = true)
+    }
+
+    private fun createOfflineRegionInternal(
+        downloadId: String,
+        userLabel: String,
+        sourceRegionId: String?,
+        styleUri: String,
+        styleId: String?,
+        bounds: LatLngBounds,
+        minZoom: Double,
+        maxZoom: Double,
+        context: Context,
+        selectedSourceIds: List<String>,
+        isDefaultRegion: Boolean,
+        isHidden: Boolean,
+        onError: (String) -> Unit,
+        onCreated: () -> Unit = {},
+    ) {
         val metadataObj = JSONObject().apply {
             put("region_id", downloadId)
-            put("source_region_id", regionId)
-            put("user_label", region.userLabel)
+            put("source_region_id", sourceRegionId ?: JSONObject.NULL)
+            put("user_label", userLabel)
             put("url", styleUri)
             put("style_id", styleId ?: JSONObject.NULL)
             put("selected_source_ids", JSONArray(selectedSourceIds))
+            put("is_default_region", isDefaultRegion)
+            put("is_hidden", isHidden)
             put(
                 "bounds",
                 JSONObject().apply {
@@ -314,33 +395,37 @@ class OfflineRegionManager(context: Context) {
         val definition = OfflineTilePyramidRegionDefinition(
             styleUri,
             bounds,
-            region.minZoom,
-            region.maxZoom,
+            minZoom,
+            maxZoom,
             context.resources.displayMetrics.density
         )
 
         offlineManager.createOfflineRegion(
             definition, metadata, object : OfflineManager.CreateOfflineRegionCallback {
                 override fun onCreate(offlineRegion: OfflineRegion) {
-                    _regions.update {
+                    mutateRegions {
                         it + OfflineRegionItem(
                             id = downloadId,
-                            userLabel = region.userLabel,
+                            userLabel = userLabel,
                             bounds = bounds,
                             offlineRegion = offlineRegion,
+                            sourceRegionId = sourceRegionId,
+                            isDefaultRegion = isDefaultRegion,
+                            isHidden = isHidden,
                             downloadPercent = null,
                         )
                     }
                     attachProgressObserver(
                         offlineRegion = offlineRegion,
                         downloadId = downloadId,
-                        userLabel = region.userLabel
+                        userLabel = userLabel
                     )
                     refreshRegionProgress(
                         offlineRegion = offlineRegion,
                         downloadId = downloadId
                     )
                     offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
+                    onCreated()
                 }
 
                 override fun onError(error: String) {
@@ -348,22 +433,80 @@ class OfflineRegionManager(context: Context) {
                     onError(error)
                 }
             })
-
     }
 
-    fun deleteOfflineRegion(region: OfflineRegionItem) {
+    private fun ensureDefaultRegionExists(
+        sourceRegionId: String,
+        sourceRegionBounds: LatLngBounds,
+        onlineStyleUri: String,
+        defaultRegionMinZoom: Double,
+        context: Context,
+        onError: (String) -> Unit,
+        onComplete: () -> Unit,
+    ) {
+        val existingDefault = _allRegions.value.any {
+            it.sourceRegionId == sourceRegionId && it.isDefaultRegion
+        }
+        if (existingDefault) {
+            onComplete()
+            return
+        }
+        val normalizedDefaultMinZoom = defaultRegionMinZoom.coerceAtLeast(0.0)
+
+        val defaultDownloadId = defaultRegionIdFor(sourceRegionId)
+        Log.d(
+            TAG,
+            "Creating default hidden region for source=$sourceRegionId style=$onlineStyleUri id=$defaultDownloadId zoom=$normalizedDefaultMinZoom"
+        )
+        createOfflineRegionInternal(
+            downloadId = defaultDownloadId,
+            userLabel = defaultDownloadId,
+            sourceRegionId = sourceRegionId,
+            styleUri = onlineStyleUri,
+            styleId = getStyleIdFromURL(onlineStyleUri),
+            bounds = sourceRegionBounds,
+            minZoom = normalizedDefaultMinZoom,
+            maxZoom = normalizedDefaultMinZoom,
+            context = context,
+            selectedSourceIds = emptyList(),
+            isDefaultRegion = true,
+            isHidden = true,
+            onError = onError,
+            onCreated = onComplete,
+        )
+    }
+
+    private fun deleteOfflineRegionInternal(region: OfflineRegionItem, allowCascade: Boolean) {
         region.offlineRegion.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
             override fun onDelete() {
                 Log.i(TAG, "Region ${region.userLabel} deleted")
+                mutateRegions { currentRegions ->
+                    currentRegions.filterNot { it.id == region.id }
+                }
+                if (!allowCascade) return
+
+                val sourceRegionId = region.sourceRegionId ?: return
+                if (region.isDefaultRegion) return
+
+                val hasUserRegionsRemaining = _allRegions.value.any {
+                    it.sourceRegionId == sourceRegionId && !it.isDefaultRegion
+                }
+                if (hasUserRegionsRemaining) return
+
+                val defaultRegion = _allRegions.value.firstOrNull {
+                    it.sourceRegionId == sourceRegionId && it.isDefaultRegion
+                } ?: return
+                Log.i(
+                    TAG,
+                    "Deleting orphaned default region ${defaultRegion.userLabel} for source=$sourceRegionId"
+                )
+                deleteOfflineRegionInternal(defaultRegion, allowCascade = false)
             }
 
             override fun onError(error: String) {
                 Log.e(TAG, "Region ${region.userLabel} delete $error")
             }
         })
-        _regions.update { currentRegions ->
-            currentRegions.filterNot { it.id == region.id }
-        }
     }
 }
 

@@ -2,6 +2,7 @@ package com.example.mapapp
 
 import android.content.Context
 import kotlinx.coroutines.flow.StateFlow
+import org.maplibre.android.geometry.LatLngBounds
 
 class OfflineRegionsRepository(private val appContext: Context) {
     private val offlineRegionManager: OfflineRegionManager by lazy {
@@ -26,6 +27,9 @@ class OfflineRegionsRepository(private val appContext: Context) {
         region: RegionSelection,
         regionId: String,
         styleUri: String,
+        onlineStyleUri: String,
+        sourceRegionBounds: LatLngBounds,
+        defaultRegionMinZoom: Double,
         styleId: String?,
         selectedSourceIds: List<String>,
         onError: (String) -> Unit = {},
@@ -35,6 +39,9 @@ class OfflineRegionsRepository(private val appContext: Context) {
             region = region,
             regionId = regionId,
             styleUri = styleUri,
+            onlineStyleUri = onlineStyleUri,
+            sourceRegionBounds = sourceRegionBounds,
+            defaultRegionMinZoom = defaultRegionMinZoom,
             styleId = styleId,
             context = appContext,
             selectedSourceIds = selectedSourceIds,
