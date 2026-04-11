@@ -19,5 +19,12 @@ dependencyResolutionManagement {
     }
 }
 
+//includeBuild("/home/dan/Projects/map/ramani-maps/ramani-maplibre") {
+//    dependencySubstitution {
+//        substitute(module("org.ramani-maps:ramani-maplibre"))
+//            .using(project(":"))
+//    }
+//}
+
 rootProject.name = "MapApp"
 include(":app")
