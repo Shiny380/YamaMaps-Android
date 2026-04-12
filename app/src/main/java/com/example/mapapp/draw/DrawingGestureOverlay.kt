@@ -193,7 +193,20 @@ private fun handleTapToAddGesture(
 
         MotionEvent.ACTION_UP -> {
             if (!forwardingState.isDelegatingToMap && !forwardingState.ignoreSinglePointerUntilUp) {
-                projectOffset(map, event.x, event.y)?.let(canvasState::appendPoint)
+                val tap = ScreenPoint(event.x, event.y)
+                val didSelect = if (!canvasState.hasActiveStroke) {
+                    trySelectCompletedDrawingAtTap(
+                        canvasState = canvasState,
+                        map = map,
+                        tap = tap,
+                    )
+                } else {
+                    false
+                }
+
+                if (!didSelect) {
+                    projectOffset(map, event.x, event.y)?.let(canvasState::appendPoint)
+                }
             }
             forwardingState.reset()
         }
@@ -355,6 +368,37 @@ private fun handleDragShapeGesture(
     }
 
     return true
+}
+
+private fun trySelectCompletedDrawingAtTap(
+    canvasState: DrawingCanvasState,
+    map: MapLibreMap,
+    tap: ScreenPoint,
+): Boolean {
+    if (canvasState.selectedMode == DrawMode.ERASER || canvasState.selectedMode == DrawMode.HAND) {
+        canvasState.clearSelectionState()
+        return false
+    }
+
+    val projectedDrawings = canvasState.drawings.map { drawing ->
+        ProjectedDrawing(
+            drawing = drawing,
+            points = drawing.points.mapNotNull { point ->
+                map.projection.toScreenLocation(point.toLatLng())?.let { projected ->
+                    ScreenPoint(projected.x, projected.y)
+                }
+            },
+        )
+    }.filter { it.points.size >= 2 }
+
+    val hit = DrawingHitTesting.nearestDrawingBodyHit(tap = tap, drawings = projectedDrawings)
+    if (hit is DrawingHitResult && hit.target is DrawingHitTarget.DrawingBody) {
+        canvasState.selectDrawing(hit.target.drawingId, target = hit.target)
+        return true
+    }
+
+    canvasState.clearSelectionState()
+    return false
 }
 
 private fun dispatchSyntheticDownToMap(

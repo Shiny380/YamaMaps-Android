@@ -112,6 +112,7 @@ import com.example.mapapp.draw.DrawMode
 import com.example.mapapp.draw.DrawingCanvasOverlay
 import com.example.mapapp.draw.DrawingGestureOverlay
 import com.example.mapapp.draw.DrawingPalette
+import com.example.mapapp.draw.DrawingSelectionSheet
 import com.example.mapapp.draw.SavedCanvas
 import com.example.mapapp.draw.resolveCanvasIdForSave
 import com.example.mapapp.ui.theme.ActiveColorPreset
@@ -893,6 +894,9 @@ fun MapScreen(
     // Freehand strokes can grow without bound, so keep them in the ViewModel rather than the Bundle.
     val drawingCanvasSession = mapViewModel.drawingCanvasSession
     val drawingCanvasState = drawingCanvasSession.canvasState
+    val selectedDrawingForSheet = drawingCanvasState.selectedDrawingId?.let { selectedId ->
+        drawingCanvasState.drawings.firstOrNull { it.id == selectedId }
+    }
     var savedCanvases by remember { mutableStateOf<List<SavedCanvas>>(emptyList()) }
     var activeRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeCanvasRegionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1688,6 +1692,13 @@ fun MapScreen(
                 },
             )
         }
+        selectedDrawingForSheet?.takeIf { activityState.value == MapActivityState.DRAW }?.let { drawing ->
+            DrawingSelectionSheet(
+                selectedDrawing = drawing,
+                onDismiss = drawingCanvasState::clearSelectionState,
+            )
+        }
+
         if (showSaveCanvasDialog) {
             CanvasSaveDialog(
                 canvasName = saveCanvasName,

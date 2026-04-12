@@ -1,0 +1,45 @@
+package com.example.mapapp.draw
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DrawingHitTestingTest {
+    @Test
+    fun nearestDrawingBodyHit_returnsNearestDrawing() {
+        val drawingA = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = 1L,
+                mode = DrawMode.LINE,
+                points = listOf(GeoPoint(0.0, 0.0), GeoPoint(0.0, 1.0)),
+            ),
+            points = listOf(ScreenPoint(0f, 0f), ScreenPoint(10f, 0f)),
+        )
+        val drawingB = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = 2L,
+                mode = DrawMode.LINE,
+                points = listOf(GeoPoint(0.0, 0.0), GeoPoint(0.0, 1.0)),
+            ),
+            points = listOf(ScreenPoint(0f, 20f), ScreenPoint(10f, 20f)),
+        )
+
+        val hit = DrawingHitTesting.nearestDrawingBodyHit(
+            tap = ScreenPoint(6f, 2f),
+            drawings = listOf(drawingA, drawingB),
+        )
+
+        assertEquals(DrawingHitTarget.DrawingBody(1L), hit?.target)
+    }
+
+    @Test
+    fun locationPuckHit_returnsNullWhenOutsideThreshold() {
+        val hit = DrawingHitTesting.locationPuckHit(
+            tap = ScreenPoint(100f, 100f),
+            puck = ScreenPoint(150f, 150f),
+            hitRadiusPx = 20f,
+        )
+
+        assertTrue(hit == null)
+    }
+}

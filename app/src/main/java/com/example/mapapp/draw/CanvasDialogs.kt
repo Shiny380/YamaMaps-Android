@@ -214,3 +214,34 @@ fun CanvasSaveDialog(
         },
     )
 }
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DrawingSelectionSheet(
+    selectedDrawing: MapDrawing,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "Selected drawing",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = "Type: ${selectedDrawing.mode.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = "Points: ${selectedDrawing.points.size}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}

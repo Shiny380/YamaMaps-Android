@@ -344,4 +344,37 @@ class DrawingCanvasStateTest {
         assertTrue(state.canUndo)
         assertTrue(state.canRedo)
     }
+
+    @Test
+    fun setMode_clearsSelectionState() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.startStroke(GeoPoint(-36.0, 148.0))
+        state.appendPoint(GeoPoint(-36.0, 148.01))
+        state.finishStroke()
+        val drawingId = state.drawings.single().id
+        state.selectDrawing(drawingId)
+
+        state.setMode(DrawMode.HAND)
+
+        assertEquals(null, state.selectedDrawingId)
+        assertEquals(null, state.selectedHitTarget)
+    }
+
+    @Test
+    fun loadCanvas_clearsSelectionState() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.startStroke(GeoPoint(-36.0, 148.0))
+        state.appendPoint(GeoPoint(-36.0, 148.01))
+        state.finishStroke()
+        state.selectDrawing(state.drawings.single().id)
+
+        state.loadCanvas(savedDrawings = emptyList())
+
+        assertEquals(null, state.selectedDrawingId)
+    }
+
 }

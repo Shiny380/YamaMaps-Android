@@ -64,6 +64,12 @@ data class DrawingHistorySnapshot(
     val redoHistory: List<List<MapDrawing>> = emptyList(),
 )
 
+
+data class ActiveEditTransaction(
+    val drawingId: Long,
+    val target: DrawingHitTarget,
+)
+
 class DrawingCanvasState {
     var selectedMode by mutableStateOf(DrawMode.PENCIL)
         private set
@@ -75,6 +81,18 @@ class DrawingCanvasState {
         private set
 
     var activeStroke by mutableStateOf(emptyList<GeoPoint>())
+        private set
+
+    var selectedDrawingId by mutableStateOf<Long?>(null)
+        private set
+
+    var selectedHitTarget by mutableStateOf<DrawingHitTarget?>(null)
+        private set
+
+    var pendingContextualActionTarget by mutableStateOf<DrawingHitTarget?>(null)
+        private set
+
+    var activeEditTransaction by mutableStateOf<ActiveEditTransaction?>(null)
         private set
 
     private var nextDrawingId by mutableStateOf(0L)
@@ -121,6 +139,7 @@ class DrawingCanvasState {
 
         selectedMode = mode
         cancelActiveStroke()
+        clearSelectionState()
     }
 
     fun setColor(color: DrawingColor) {
@@ -226,6 +245,7 @@ class DrawingCanvasState {
     }
 
     fun clear(resetHistory: Boolean = false) {
+        clearSelectionState()
         val hadDrawings = drawings.isNotEmpty()
         activeStroke = emptyList()
         if (resetHistory) {
@@ -260,6 +280,7 @@ class DrawingCanvasState {
         selectedMode = mode
         drawings = cloneDrawings(savedDrawings)
         clearActiveStroke()
+        clearSelectionState()
         nextDrawingId = (savedDrawings.maxOfOrNull(MapDrawing::id) ?: -1L) + 1L
         undoHistory = cloneHistory(historySnapshot.undoHistory)
         redoHistory = cloneHistory(historySnapshot.redoHistory)
@@ -270,6 +291,56 @@ class DrawingCanvasState {
         undoHistory = cloneHistory(undoHistory),
         redoHistory = cloneHistory(redoHistory),
     )
+
+    fun selectDrawing(drawingId: Long, target: DrawingHitTarget = DrawingHitTarget.DrawingBody(drawingId)) {
+        if (drawings.none { it.id == drawingId }) {
+            clearSelectionState()
+            return
+        }
+        selectedDrawingId = drawingId
+        selectedHitTarget = target
+        pendingContextualActionTarget = null
+        activeEditTransaction = null
+    }
+
+    fun setPendingContextualActionTarget(target: DrawingHitTarget?) {
+        pendingContextualActionTarget = target
+    }
+
+    fun beginEditTransaction(target: DrawingHitTarget) {
+        val drawingId = when (target) {
+            is DrawingHitTarget.DrawingBody -> target.drawingId
+            is DrawingHitTarget.Vertex -> target.drawingId
+            is DrawingHitTarget.Segment -> target.drawingId
+            is DrawingHitTarget.Endpoint -> target.drawingId
+            DrawingHitTarget.LocationPuck -> return
+        }
+        activeEditTransaction = ActiveEditTransaction(drawingId = drawingId, target = target)
+    }
+
+    fun endEditTransaction() {
+        activeEditTransaction = null
+    }
+
+    fun clearSelectionState() {
+        selectedDrawingId = null
+        selectedHitTarget = null
+        pendingContextualActionTarget = null
+        activeEditTransaction = null
+    }
+
+    fun clearSelectionIfDrawingMissing() {
+        val selectedId = selectedDrawingId ?: return
+        if (drawings.none { it.id == selectedId }) {
+            clearSelectionState()
+        }
+    }
+
+    fun activeStrokeHighlightPoints(): Pair<GeoPoint?, GeoPoint?> {
+        val start = activeStroke.firstOrNull()
+        val latest = activeStroke.lastOrNull()
+        return start to latest
+    }
 
     private fun buildCommittedShapePoints(): List<GeoPoint>? = when (selectedMode) {
         DrawMode.HAND -> null
@@ -298,6 +369,7 @@ class DrawingCanvasState {
 
         recordHistoryBeforeMutation()
         drawings = remainingDrawings
+        clearSelectionIfDrawingMissing()
     }
 
     private fun recordHistoryBeforeMutation() {
@@ -308,6 +380,7 @@ class DrawingCanvasState {
     private fun applyDrawingSnapshot(snapshot: List<MapDrawing>) {
         drawings = cloneDrawings(snapshot)
         nextDrawingId = (drawings.maxOfOrNull(MapDrawing::id) ?: -1L) + 1L
+        clearSelectionIfDrawingMissing()
     }
 
     private fun appendHistoryEntry(

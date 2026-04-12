@@ -9,13 +9,28 @@ private const val ACTIVE_DRAWING_LINE_WIDTH = 4f
 private const val DRAWING_LINE_WIDTH = 4f
 private const val ACTIVE_ERASER_LINE_WIDTH = 8f
 private const val POLYGON_POINT_RADIUS = 4f
+private const val HIGHLIGHT_POINT_RADIUS = 5f
+private const val HALO_LINE_WIDTH = 8f
 private const val ERASER_PREVIEW_COLOR = "#D1D1D6"
+private const val SELECTION_HALO_COLOR = "#FFFFFF"
+private const val ACTIVE_START_POINT_COLOR = "#30D158"
+private const val ACTIVE_LATEST_POINT_COLOR = "#FFD60A"
 
 @Composable
 fun DrawingCanvasOverlay(
     canvasState: DrawingCanvasState,
 ) {
     canvasState.drawings.forEach { drawing ->
+        val isSelected = drawing.id == canvasState.selectedDrawingId
+        if (isSelected) {
+            renderDrawing(
+                mode = drawing.mode,
+                points = drawing.points,
+                strokeColor = SELECTION_HALO_COLOR,
+                lineWidth = HALO_LINE_WIDTH,
+            )
+        }
+
         renderDrawing(
             mode = drawing.mode,
             points = drawing.points,
@@ -24,24 +39,40 @@ fun DrawingCanvasOverlay(
     }
 
     val previewPoints = canvasState.activePreviewPoints()
-    if (previewPoints.isEmpty()) {
-        return
+    if (previewPoints.isNotEmpty()) {
+        renderDrawing(
+            mode = canvasState.selectedMode,
+            points = previewPoints,
+            strokeColor = if (canvasState.selectedMode == DrawMode.ERASER) {
+                ERASER_PREVIEW_COLOR
+            } else {
+                canvasState.selectedColor.hex
+            },
+            lineWidth = if (canvasState.selectedMode == DrawMode.ERASER) {
+                ACTIVE_ERASER_LINE_WIDTH
+            } else {
+                ACTIVE_DRAWING_LINE_WIDTH
+            },
+        )
     }
 
-    renderDrawing(
-        mode = canvasState.selectedMode,
-        points = previewPoints,
-        strokeColor = if (canvasState.selectedMode == DrawMode.ERASER) {
-            ERASER_PREVIEW_COLOR
-        } else {
-            canvasState.selectedColor.hex
-        },
-        lineWidth = if (canvasState.selectedMode == DrawMode.ERASER) {
-            ACTIVE_ERASER_LINE_WIDTH
-        } else {
-            ACTIVE_DRAWING_LINE_WIDTH
-        },
-    )
+    val (startPoint, latestPoint) = canvasState.activeStrokeHighlightPoints()
+    startPoint?.toLatLng()?.let { start ->
+        Circle(
+            center = start,
+            radius = HIGHLIGHT_POINT_RADIUS,
+            color = ACTIVE_START_POINT_COLOR,
+            zIndex = 3,
+        )
+    }
+    latestPoint?.takeIf { it != startPoint }?.toLatLng()?.let { latest ->
+        Circle(
+            center = latest,
+            radius = HIGHLIGHT_POINT_RADIUS,
+            color = ACTIVE_LATEST_POINT_COLOR,
+            zIndex = 3,
+        )
+    }
 }
 
 @Composable
