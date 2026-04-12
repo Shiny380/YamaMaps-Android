@@ -42,4 +42,34 @@ class DrawingHitTestingTest {
 
         assertTrue(hit == null)
     }
+
+    @Test
+    fun nearestDrawingBodyHit_returnsHitForInteriorTapOnClosedShape() {
+        val rectangle = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = 9L,
+                mode = DrawMode.RECTANGLE,
+                points = listOf(
+                    GeoPoint(0.0, 0.0),
+                    GeoPoint(0.0, 1.0),
+                    GeoPoint(1.0, 1.0),
+                    GeoPoint(1.0, 0.0),
+                ),
+            ),
+            points = listOf(
+                ScreenPoint(0f, 0f),
+                ScreenPoint(10f, 0f),
+                ScreenPoint(10f, 10f),
+                ScreenPoint(0f, 10f),
+            ),
+        )
+
+        val hit = DrawingHitTesting.nearestDrawingBodyHit(
+            tap = ScreenPoint(5f, 5f),
+            drawings = listOf(rectangle),
+        )
+
+        assertEquals(DrawingHitTarget.DrawingBody(9L), hit?.target)
+        assertEquals(0f, hit?.distancePx)
+    }
 }

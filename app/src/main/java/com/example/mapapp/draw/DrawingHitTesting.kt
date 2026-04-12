@@ -1,6 +1,8 @@
 package com.example.mapapp.draw
 
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 private const val DEFAULT_DRAWING_HIT_RADIUS_PX = 28f
 private const val DEFAULT_VERTEX_HIT_RADIUS_PX = 22f
@@ -128,6 +130,9 @@ object DrawingHitTesting {
         val points = projected.points
         if (points.isEmpty()) return null
         if (points.size == 1) return distance(tap, points.first())
+        if (projected.isClosedShape() && pointInPolygon(tap, points)) {
+            return 0f
+        }
 
         val segmentDistance = projected
             .screenSegments()
@@ -147,6 +152,30 @@ private fun ProjectedDrawing.screenSegments(): List<Pair<ScreenPoint, ScreenPoin
         edges += points.last() to points.first()
     }
     return edges
+}
+
+private fun ProjectedDrawing.isClosedShape(): Boolean =
+    drawing.mode in setOf(DrawMode.POLYGON, DrawMode.RECTANGLE, DrawMode.ELLIPSE)
+
+private fun pointInPolygon(point: ScreenPoint, polygon: List<ScreenPoint>): Boolean {
+    if (polygon.size < 3) return false
+
+    var isInside = false
+    var previous = polygon.last()
+    for (current in polygon) {
+        val minY = min(previous.y, current.y)
+        val maxY = max(previous.y, current.y)
+        val isCandidateEdge = point.y > minY && point.y <= maxY && previous.y != current.y
+        if (isCandidateEdge) {
+            val xIntersection =
+                ((point.y - previous.y) * (current.x - previous.x) / (current.y - previous.y)) + previous.x
+            if (xIntersection >= point.x) {
+                isInside = !isInside
+            }
+        }
+        previous = current
+    }
+    return isInside
 }
 
 private fun pointToSegmentDistance(point: ScreenPoint, start: ScreenPoint, end: ScreenPoint): Float {
