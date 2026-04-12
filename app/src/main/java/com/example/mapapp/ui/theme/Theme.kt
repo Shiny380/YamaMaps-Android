@@ -9,6 +9,8 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -41,6 +43,7 @@ fun MaplibreComposeTheme(
     content: @Composable () -> Unit
 ) {
     val activeColor = activeColorPreset.color
+    val onActiveColor = if (activeColor.luminance() > 0.5f) Color.Black else Color.White
     val colorScheme =
         when {
             dynamicColor -> {
@@ -48,18 +51,30 @@ fun MaplibreComposeTheme(
                 if (darkTheme) {
                     dynamicDarkColorScheme(context).copy(
                         primary = activeColor,
+                        onPrimary = onActiveColor,
                         secondary = AppDarkGray,
                     )
                 } else {
                     dynamicLightColorScheme(context).copy(
                         primary = activeColor,
+                        onPrimary = onActiveColor,
                         secondary = AppDarkGray,
                     )
                 }
             }
 
-            darkTheme -> DarkColorScheme.copy(primary = activeColor, secondary = AppDarkGray)
-            else -> LightColorScheme.copy(primary = activeColor, secondary = AppDarkGray)
+            darkTheme ->
+                DarkColorScheme.copy(
+                    primary = activeColor,
+                    onPrimary = onActiveColor,
+                    secondary = AppDarkGray,
+                )
+            else ->
+                LightColorScheme.copy(
+                    primary = activeColor,
+                    onPrimary = onActiveColor,
+                    secondary = AppDarkGray,
+                )
         }
     val view = LocalView.current
     if (!view.isInEditMode) {
