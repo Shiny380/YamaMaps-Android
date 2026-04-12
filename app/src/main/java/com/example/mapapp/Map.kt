@@ -522,6 +522,17 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                                 }
                             }
                         },
+                        userId = user?.id,
+                        userEmail = user?.email,
+                        onSubmitFeedback = { userId, name, email, feedback ->
+                            submitFeedback(
+                                httpClient = mapViewModel.getHttpClient(),
+                                userId = userId,
+                                name = name,
+                                email = email,
+                                feedback = feedback,
+                            )
+                        },
                         onSignOut = onSignOut,
                     )
                 }
@@ -557,6 +568,9 @@ private fun MainMenuScreen(
     onActionDockPositionChange: (ActionDockPosition) -> Unit,
     activeColorPreset: ActiveColorPreset,
     onActiveColorPresetChange: (ActiveColorPreset) -> Unit,
+    userId: String?,
+    userEmail: String?,
+    onSubmitFeedback: suspend (userId: String, name: String?, email: String?, feedback: String) -> Unit,
     onSignOut: () -> Unit,
 ) {
     val currentTab = MainMenuTab.entries.firstOrNull { it.name == selectedTab }
@@ -610,6 +624,9 @@ private fun MainMenuScreen(
 
             MainMenuTab.SETTINGS -> {
                 SettingsScreen(
+                    userId = userId,
+                    userEmail = userEmail,
+                    onSubmitFeedback = onSubmitFeedback,
                     actionDockPosition = actionDockPosition,
                     onActionDockPositionChange = onActionDockPositionChange,
                     activeColorPreset = activeColorPreset,

@@ -54,6 +54,10 @@ fun getFilteredStyleURL(
     return "$baseUrl?$query"
 }
 
+fun getFeedbackSubmitURL(): String {
+    return getOnlineURL() + "/be/feedback/submit"
+}
+
 fun getStyleIdFromURL(styleUrl: String?): String? {
     if (styleUrl.isNullOrBlank()) return null
     val marker = "/styles/"
