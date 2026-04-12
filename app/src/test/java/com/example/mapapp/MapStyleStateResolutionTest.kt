@@ -41,15 +41,15 @@ class MapStyleStateResolutionTest {
     }
 
     @Test
-    fun resolveOfflineStyleSelection_prefersMetadataStyleId_forOfflineFileUri() {
+    fun resolveOfflineStyleSelection_prefersMetadataStyleId_forFilteredStyleUrl() {
         val resolved = resolveOfflineStyleSelection(
-            styleUri = "file:///data/user/0/com.example.mapapp/files/offline_styles/region_1.json",
+            styleUri = "https://maps.example.com/api/filteredstyle/satellite?source=roads",
             metadataJson = """{"style_id":"satellite"}""",
         )
 
         assertEquals("satellite", resolved.styleId)
         assertEquals(
-            "file:///data/user/0/com.example.mapapp/files/offline_styles/region_1.json",
+            "https://maps.example.com/api/filteredstyle/satellite?source=roads",
             resolved.styleUri,
         )
     }
@@ -65,9 +65,9 @@ class MapStyleStateResolutionTest {
     }
 
     @Test
-    fun resolveOfflineStyleSelection_allowsMissingStyleId_forOfflineFileUri() {
+    fun resolveOfflineStyleSelection_allowsMissingStyleId_forFilteredStyleUrl() {
         val resolved = resolveOfflineStyleSelection(
-            styleUri = "file:///data/user/0/com.example.mapapp/files/offline_styles/region_1.json",
+            styleUri = "https://maps.example.com/api/filteredstyle/satellite?source=roads",
             metadataJson = """{"region_id":"region-1"}""",
         )
 

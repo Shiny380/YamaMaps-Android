@@ -109,17 +109,16 @@ import com.example.mapapp.ui.theme.DefaultActiveColorPreset
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import com.example.mapapp.utils.MapLibreFusedLocationProviderImplCustom
 import com.example.mapapp.utils.MapUiPreferencesStore
-import com.example.mapapp.utils.buildFilteredStyleJson
 import com.example.mapapp.utils.calculateTileCount
 import com.example.mapapp.utils.checkLocationPermissions
 import com.example.mapapp.utils.createNewPolygon
+import com.example.mapapp.utils.getFilteredStyleURL
 import com.example.mapapp.utils.getStyleIdFromURL
 import com.example.mapapp.utils.getStyleURL
 import com.example.mapapp.utils.isCoordinateInsideBounds
 import com.example.mapapp.utils.locationPermissions
 import com.example.mapapp.utils.rememberLocationPermissionLauncher
 import com.example.mapapp.utils.rotatePolygon
-import com.example.mapapp.utils.saveOfflineStyleJson
 import com.example.mapapp.utils.verticesToBounds
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
@@ -1338,38 +1337,17 @@ fun MapScreen(
                                 "MapScreen",
                                 "Selected tilesets for offline region: $selectedSourceIds"
                             )
-                            val styleUriForOffline =
-                                if (BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE) {
-                                    val filteredStyleUri =
-                                        onlineStyleState.loadedStyleJson?.let { styleJson ->
-                                            buildFilteredStyleJson(
-                                                styleJson,
-                                                selectedSourceIds.toSet()
-                                            )?.let {
-                                                Log.d(
-                                                    "MapScreen",
-                                                    "Filtered style json for offline region: $it"
-                                                )
-                                                saveOfflineStyleJson(
-                                                    thisContext,
-                                                    onlineRegion.id,
-                                                    it
-                                                )
-                                            }
-                                        }
-                                    if (filteredStyleUri == null) {
-                                        // TODO: display error to user
-                                        error("Unable to create filtered style URI for offline region ${onlineRegion.id}")
-                                    }
-                                    filteredStyleUri
-                                } else {
-                                    onlineStyleState.loadedStyleUri
-                                        ?: onlineStyleState.requestedStyleUri
-                                        ?: error("Online style URI unavailable for offline region ${onlineRegion.id}")
-                                }
+                            val styleIdForOffline = onlineStyleState.selectedStyleId
+                                ?: getStyleIdFromURL(onlineStyleState.loadedStyleUri)
+                                ?: getStyleIdFromURL(onlineStyleState.requestedStyleUri)
+                                ?: error("Online style ID unavailable for offline region ${onlineRegion.id}")
+                            val styleUriForOffline = getFilteredStyleURL(
+                                styleId = styleIdForOffline,
+                                selectedSourceIds = selectedSourceIds,
+                            )
                             Log.d(
                                 "MapScreen",
-                                "Offline region style URI: $styleUriForOffline (useFilteredFile=${BuildConfig.USE_OFFLINE_FILTERED_STYLE_FILE})"
+                                "Offline region style URI: $styleUriForOffline"
                             )
                             val onlineStyleUriForDefaultRegion =
                                 onlineStyleState.selectedStyleId?.let { getStyleURL(it) }
@@ -1387,8 +1365,7 @@ fun MapScreen(
                                 onlineStyleUri = onlineStyleUriForDefaultRegion,
                                 sourceRegionBounds = onlineRegion.bounds,
                                 defaultRegionMinZoom = defaultRegionMinZoom,
-                                styleId = onlineStyleState.selectedStyleId
-                                    ?: getStyleIdFromURL(onlineStyleState.loadedStyleUri),
+                                styleId = styleIdForOffline,
                                 selectedSourceIds = selectedSourceIds
                             )
                         },
@@ -1798,7 +1775,6 @@ fun parseStyleJson(
                 legend = parseSourceLegend(source),
             )
             val a = parsedSources[key]!!.legend
-            Log.d("yeet", a.toString())
         }
 
         if (!rootObject.has("layer-groups")) {

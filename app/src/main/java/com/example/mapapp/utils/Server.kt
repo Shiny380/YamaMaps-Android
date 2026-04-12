@@ -1,9 +1,11 @@
 package com.example.mapapp.utils
 
 import com.example.mapapp.BuildConfig
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 fun getOnlineURL(): String {
-    return BuildConfig.SERVER_URL
+    return BuildConfig.SERVER_URL + "/api"
 }
 
 fun getAuthURL(): String {
@@ -24,11 +26,11 @@ fun getAuthSessionRefreshURL(): String {
 
 
 fun getAvailableRegionsURL(): String {
-    return getOnlineURL() + "/api/available_regions"
+    return getOnlineURL() + "/available_regions"
 }
 
 fun getMapApiPrefix(): String {
-    return "/api/tiles"
+    return "/tiles"
 }
 
 fun getBaseStylesURL(id: String): String {
@@ -37,6 +39,19 @@ fun getBaseStylesURL(id: String): String {
 
 fun getStyleURL(id: String): String {
     return getOnlineURL() + getMapApiPrefix() + "/styles/$id/style.json"
+}
+
+fun getFilteredStyleURL(
+    styleId: String,
+    selectedSourceIds: List<String>
+): String {
+    val baseUrl = getOnlineURL() + "/be/filteredstyle/$styleId"
+    if (selectedSourceIds.isEmpty()) return baseUrl
+
+    val query = selectedSourceIds.joinToString("&") { sourceId ->
+        "source=" + URLEncoder.encode(sourceId, StandardCharsets.UTF_8)
+    }
+    return "$baseUrl?$query"
 }
 
 fun getStyleIdFromURL(styleUrl: String?): String? {
