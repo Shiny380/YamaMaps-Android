@@ -391,14 +391,56 @@ private fun trySelectCompletedDrawingAtTap(
         )
     }.filter { it.points.size >= 2 }
 
-    val hit = DrawingHitTesting.nearestDrawingBodyHit(tap = tap, drawings = projectedDrawings)
-    if (hit is DrawingHitResult && hit.target is DrawingHitTarget.DrawingBody) {
-        canvasState.selectDrawing(hit.target.drawingId, target = hit.target)
-        return true
+    val hit = resolvePreferredHitTarget(tap = tap, projectedDrawings = projectedDrawings)
+    if (hit != null) {
+        when (val target = hit.target) {
+            is DrawingHitTarget.DrawingBody -> {
+                canvasState.selectDrawing(target.drawingId, target = target)
+                return true
+            }
+
+            is DrawingHitTarget.Vertex -> {
+                canvasState.selectDrawing(target.drawingId, target = target)
+                return true
+            }
+
+            is DrawingHitTarget.Endpoint -> {
+                canvasState.selectDrawing(target.drawingId, target = target)
+                return true
+            }
+
+            is DrawingHitTarget.Segment -> {
+                canvasState.selectDrawing(target.drawingId, target = target)
+                return true
+            }
+
+            DrawingHitTarget.LocationPuck -> Unit
+        }
     }
 
     canvasState.clearSelectionState()
     return false
+}
+
+private fun resolvePreferredHitTarget(
+    tap: ScreenPoint,
+    projectedDrawings: List<ProjectedDrawing>,
+): DrawingHitResult? {
+    val vertexHits = projectedDrawings.mapNotNull { drawing ->
+        DrawingHitTesting.nearestVertexHit(tap = tap, drawing = drawing)
+    }
+    val endpointHits = projectedDrawings.mapNotNull { drawing ->
+        DrawingHitTesting.nearestEndpointHit(tap = tap, drawing = drawing)
+    }
+    val segmentHits = projectedDrawings.mapNotNull { drawing ->
+        DrawingHitTesting.nearestSegmentHit(tap = tap, drawing = drawing)
+    }
+    val bodyHit = DrawingHitTesting.nearestDrawingBodyHit(tap = tap, drawings = projectedDrawings)
+
+    return vertexHits.minByOrNull(DrawingHitResult::distancePx)
+        ?: endpointHits.minByOrNull(DrawingHitResult::distancePx)
+        ?: segmentHits.minByOrNull(DrawingHitResult::distancePx)
+        ?: bodyHit
 }
 
 private fun dispatchSyntheticDownToMap(
