@@ -5,7 +5,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 private const val DEFAULT_DRAWING_HIT_RADIUS_PX = 28f
-private const val DEFAULT_VERTEX_HIT_RADIUS_PX = 22f
+private const val DEFAULT_VERTEX_HIT_RADIUS_PX = 30f
 private const val DEFAULT_SEGMENT_HIT_RADIUS_PX = 22f
 private const val DEFAULT_PUCK_HIT_RADIUS_PX = 28f
 
@@ -178,7 +178,11 @@ private fun pointInPolygon(point: ScreenPoint, polygon: List<ScreenPoint>): Bool
     return isInside
 }
 
-private fun pointToSegmentDistance(point: ScreenPoint, start: ScreenPoint, end: ScreenPoint): Float {
+private fun pointToSegmentDistance(
+    point: ScreenPoint,
+    start: ScreenPoint,
+    end: ScreenPoint
+): Float {
     val dx = end.x - start.x
     val dy = end.y - start.y
     if (dx == 0f && dy == 0f) return distance(point, start)

@@ -26,6 +26,6 @@ class MapUiPreferencesStoreTest {
         )
 
         assertEquals(ActionDockPosition.BOTTOM_RIGHT, result.actionDockPosition)
-        assertEquals(ActiveColorPreset.SKY_BLUE, result.activeColorPreset)
+        assertEquals(ActiveColorPreset.TEAL, result.activeColorPreset)
     }
 }

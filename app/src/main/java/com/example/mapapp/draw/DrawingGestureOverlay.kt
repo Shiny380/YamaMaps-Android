@@ -19,6 +19,12 @@ internal data class PendingStroke(
     val mapPoint: GeoPoint,
 )
 
+private data class PendingHandleDrag(
+    val screenX: Float,
+    val screenY: Float,
+    val target: DrawingHitTarget,
+)
+
 internal fun hasDraggedBeyondTouchSlop(
     pendingStroke: PendingStroke,
     x: Float,
@@ -30,13 +36,19 @@ private class GestureForwardingState {
     var isDelegatingToMap: Boolean = false
     var ignoreSinglePointerUntilUp: Boolean = false
     var pendingStroke: PendingStroke? = null
+    var pendingHandleDrag: PendingHandleDrag? = null
+    var activeHandleDragTarget: DrawingHitTarget? = null
 
     fun reset() {
         isDelegatingToMap = false
         ignoreSinglePointerUntilUp = false
         pendingStroke = null
+        pendingHandleDrag = null
+        activeHandleDragTarget = null
     }
 }
+
+private val BODY_DRAGGABLE_MODES = setOf(DrawMode.POLYGON, DrawMode.RECTANGLE, DrawMode.ELLIPSE)
 
 @Composable
 fun DrawingGestureOverlay(
@@ -77,6 +89,7 @@ fun DrawingGestureOverlay(
                             map = currentMap,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
+                            touchSlop = touchSlop,
                         )
                     }
 
@@ -113,6 +126,7 @@ fun DrawingGestureOverlay(
                             map = currentMap,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
+                            touchSlop = touchSlop,
                         )
                     }
                 }
@@ -130,8 +144,28 @@ private fun handleTapToAddGesture(
 ): Boolean {
     when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
+            if (shouldPassTouchThroughToSelectedDrawingBody(
+                    canvasState = canvasState,
+                    map = map,
+                    touch = ScreenPoint(event.x, event.y),
+                )
+            ) {
+                forwardingState.reset()
+                return false
+            }
             forwardingState.isDelegatingToMap = false
             forwardingState.ignoreSinglePointerUntilUp = false
+            forwardingState.pendingHandleDrag = resolveSelectedDraggableHandleTarget(
+                canvasState = canvasState,
+                map = map,
+                touch = ScreenPoint(event.x, event.y),
+            )?.let { target ->
+                PendingHandleDrag(
+                    screenX = event.x,
+                    screenY = event.y,
+                    target = target,
+                )
+            }
             forwardingState.pendingStroke = projectOffset(map, event.x, event.y)?.let { mapPoint ->
                 PendingStroke(
                     screenX = event.x,
@@ -142,7 +176,16 @@ private fun handleTapToAddGesture(
         }
 
         MotionEvent.ACTION_MOVE -> {
-            if (forwardingState.isDelegatingToMap) {
+            if (handleSelectedHandleDragMove(
+                    event = event,
+                    map = map,
+                    canvasState = canvasState,
+                    forwardingState = forwardingState,
+                    touchSlop = touchSlop,
+                )
+            ) {
+                // Handle dragging is managed entirely by the overlay.
+            } else if (forwardingState.isDelegatingToMap) {
                 forwardMotionEventToMap(mapView = mapView, event = event)
             } else {
                 val pending = forwardingState.pendingStroke
@@ -154,7 +197,12 @@ private fun handleTapToAddGesture(
                     )
                 ) {
                     forwardingState.ignoreSinglePointerUntilUp = true
-                    dispatchSyntheticDownToMap(mapView, event)
+                    dispatchSyntheticDownToMap(
+                        mapView = mapView,
+                        event = event,
+                        x = pending.screenX,
+                        y = pending.screenY,
+                    )
                     forwardingState.isDelegatingToMap = true
                     forwardMotionEventToMap(mapView = mapView, event = event)
                 }
@@ -163,6 +211,8 @@ private fun handleTapToAddGesture(
 
         MotionEvent.ACTION_POINTER_DOWN -> {
             if (event.pointerCount >= 2) {
+                forwardingState.pendingHandleDrag = null
+                forwardingState.activeHandleDragTarget = null
                 forwardingState.pendingStroke = null
                 forwardingState.ignoreSinglePointerUntilUp = true
                 if (!forwardingState.isDelegatingToMap) {
@@ -187,12 +237,22 @@ private fun handleTapToAddGesture(
                 dispatchCancelToMap(mapView, event)
                 forwardingState.isDelegatingToMap = false
             }
+            forwardingState.pendingHandleDrag = null
+            forwardingState.activeHandleDragTarget = null
             forwardingState.pendingStroke = null
             forwardingState.ignoreSinglePointerUntilUp = true
         }
 
         MotionEvent.ACTION_UP -> {
-            if (!forwardingState.isDelegatingToMap && !forwardingState.ignoreSinglePointerUntilUp) {
+            if (finishSelectedHandleInteraction(
+                    event = event,
+                    map = map,
+                    canvasState = canvasState,
+                    forwardingState = forwardingState,
+                )
+            ) {
+                forwardingState.reset()
+            } else if (!forwardingState.isDelegatingToMap && !forwardingState.ignoreSinglePointerUntilUp) {
                 val tap = ScreenPoint(event.x, event.y)
                 val didSelect = if (!canvasState.hasActiveStroke) {
                     trySelectCompletedDrawingAtTap(
@@ -228,21 +288,69 @@ private fun handleFreehandLineGesture(
     map: MapLibreMap,
     canvasState: DrawingCanvasState,
     forwardingState: GestureForwardingState,
+    touchSlop: Float,
 ): Boolean {
     when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
+            if (shouldPassTouchThroughToSelectedDrawingBody(
+                    canvasState = canvasState,
+                    map = map,
+                    touch = ScreenPoint(event.x, event.y),
+                )
+            ) {
+                forwardingState.reset()
+                return false
+            }
             forwardingState.reset()
-            projectOffset(map, event.x, event.y)?.let(canvasState::startStroke)
+            forwardingState.pendingHandleDrag = resolveSelectedDraggableHandleTarget(
+                canvasState = canvasState,
+                map = map,
+                touch = ScreenPoint(event.x, event.y),
+            )?.let { target ->
+                PendingHandleDrag(
+                    screenX = event.x,
+                    screenY = event.y,
+                    target = target,
+                )
+            }
+            forwardingState.pendingStroke = projectOffset(map, event.x, event.y)?.let { mapPoint ->
+                PendingStroke(
+                    screenX = event.x,
+                    screenY = event.y,
+                    mapPoint = mapPoint,
+                )
+            }
         }
 
         MotionEvent.ACTION_MOVE -> {
             when {
+                handleSelectedHandleDragMove(
+                    event = event,
+                    map = map,
+                    canvasState = canvasState,
+                    forwardingState = forwardingState,
+                    touchSlop = touchSlop,
+                ) -> Unit
+
                 forwardingState.isDelegatingToMap -> {
                     forwardMotionEventToMap(mapView = mapView, event = event)
                 }
 
                 event.pointerCount == 1 && !forwardingState.ignoreSinglePointerUntilUp -> {
-                    projectOffset(map, event.x, event.y)?.let(canvasState::appendPoint)
+                    val pending = forwardingState.pendingStroke
+                    if (!canvasState.hasActiveStroke && pending != null && hasDraggedBeyondTouchSlop(
+                            pendingStroke = pending,
+                            x = event.x,
+                            y = event.y,
+                            touchSlop = touchSlop,
+                        )
+                    ) {
+                        canvasState.startStroke(pending.mapPoint)
+                    }
+
+                    if (canvasState.hasActiveStroke) {
+                        projectOffset(map, event.x, event.y)?.let(canvasState::appendPoint)
+                    }
                 }
             }
         }
@@ -250,6 +358,9 @@ private fun handleFreehandLineGesture(
         MotionEvent.ACTION_POINTER_DOWN -> {
             if (event.pointerCount >= 2) {
                 canvasState.cancelActiveStroke()
+                forwardingState.pendingHandleDrag = null
+                forwardingState.activeHandleDragTarget = null
+                forwardingState.pendingStroke = null
                 forwardingState.ignoreSinglePointerUntilUp = true
                 if (!forwardingState.isDelegatingToMap) {
                     dispatchSyntheticDownToMap(mapView, event)
@@ -273,12 +384,31 @@ private fun handleFreehandLineGesture(
                 dispatchCancelToMap(mapView, event)
                 forwardingState.isDelegatingToMap = false
             }
+            forwardingState.pendingHandleDrag = null
+            forwardingState.activeHandleDragTarget = null
+            forwardingState.pendingStroke = null
             forwardingState.ignoreSinglePointerUntilUp = true
         }
 
         MotionEvent.ACTION_UP -> {
-            if (!forwardingState.isDelegatingToMap && !forwardingState.ignoreSinglePointerUntilUp) {
-                canvasState.finishStroke()
+            if (finishSelectedHandleInteraction(
+                    event = event,
+                    map = map,
+                    canvasState = canvasState,
+                    forwardingState = forwardingState,
+                )
+            ) {
+                forwardingState.reset()
+            } else if (!forwardingState.isDelegatingToMap && !forwardingState.ignoreSinglePointerUntilUp) {
+                if (canvasState.hasActiveStroke) {
+                    canvasState.finishStroke()
+                } else {
+                    trySelectCompletedDrawingAtTap(
+                        canvasState = canvasState,
+                        map = map,
+                        tap = ScreenPoint(event.x, event.y),
+                    )
+                }
             } else {
                 canvasState.cancelActiveStroke()
             }
@@ -303,21 +433,69 @@ private fun handleDragShapeGesture(
     map: MapLibreMap,
     canvasState: DrawingCanvasState,
     forwardingState: GestureForwardingState,
+    touchSlop: Float,
 ): Boolean {
     when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
+            if (shouldPassTouchThroughToSelectedDrawingBody(
+                    canvasState = canvasState,
+                    map = map,
+                    touch = ScreenPoint(event.x, event.y),
+                )
+            ) {
+                forwardingState.reset()
+                return false
+            }
             forwardingState.reset()
-            projectOffset(map, event.x, event.y)?.let(canvasState::startStroke)
+            forwardingState.pendingHandleDrag = resolveSelectedDraggableHandleTarget(
+                canvasState = canvasState,
+                map = map,
+                touch = ScreenPoint(event.x, event.y),
+            )?.let { target ->
+                PendingHandleDrag(
+                    screenX = event.x,
+                    screenY = event.y,
+                    target = target,
+                )
+            }
+            forwardingState.pendingStroke = projectOffset(map, event.x, event.y)?.let { mapPoint ->
+                PendingStroke(
+                    screenX = event.x,
+                    screenY = event.y,
+                    mapPoint = mapPoint,
+                )
+            }
         }
 
         MotionEvent.ACTION_MOVE -> {
             when {
+                handleSelectedHandleDragMove(
+                    event = event,
+                    map = map,
+                    canvasState = canvasState,
+                    forwardingState = forwardingState,
+                    touchSlop = touchSlop,
+                ) -> Unit
+
                 forwardingState.isDelegatingToMap -> {
                     forwardMotionEventToMap(mapView = mapView, event = event)
                 }
 
-                event.pointerCount == 1 -> {
-                    projectOffset(map, event.x, event.y)?.let(canvasState::updateDragPoint)
+                event.pointerCount == 1 && !forwardingState.ignoreSinglePointerUntilUp -> {
+                    val pending = forwardingState.pendingStroke
+                    if (!canvasState.hasActiveStroke && pending != null && hasDraggedBeyondTouchSlop(
+                            pendingStroke = pending,
+                            x = event.x,
+                            y = event.y,
+                            touchSlop = touchSlop,
+                        )
+                    ) {
+                        canvasState.startStroke(pending.mapPoint)
+                    }
+
+                    if (canvasState.hasActiveStroke) {
+                        projectOffset(map, event.x, event.y)?.let(canvasState::updateDragPoint)
+                    }
                 }
             }
         }
@@ -325,6 +503,9 @@ private fun handleDragShapeGesture(
         MotionEvent.ACTION_POINTER_DOWN -> {
             if (event.pointerCount >= 2) {
                 canvasState.cancelActiveStroke()
+                forwardingState.pendingHandleDrag = null
+                forwardingState.activeHandleDragTarget = null
+                forwardingState.pendingStroke = null
                 if (!forwardingState.isDelegatingToMap) {
                     dispatchSyntheticDownToMap(mapView, event)
                     forwardingState.isDelegatingToMap = true
@@ -347,11 +528,31 @@ private fun handleDragShapeGesture(
                 dispatchCancelToMap(mapView, event)
                 forwardingState.isDelegatingToMap = false
             }
+            forwardingState.pendingHandleDrag = null
+            forwardingState.activeHandleDragTarget = null
+            forwardingState.pendingStroke = null
+            forwardingState.ignoreSinglePointerUntilUp = true
         }
 
         MotionEvent.ACTION_UP -> {
-            if (!forwardingState.isDelegatingToMap) {
-                canvasState.finishStroke()
+            if (finishSelectedHandleInteraction(
+                    event = event,
+                    map = map,
+                    canvasState = canvasState,
+                    forwardingState = forwardingState,
+                )
+            ) {
+                forwardingState.reset()
+            } else if (!forwardingState.isDelegatingToMap) {
+                if (canvasState.hasActiveStroke) {
+                    canvasState.finishStroke()
+                } else {
+                    trySelectCompletedDrawingAtTap(
+                        canvasState = canvasState,
+                        map = map,
+                        tap = ScreenPoint(event.x, event.y),
+                    )
+                }
             } else {
                 canvasState.cancelActiveStroke()
             }
@@ -370,29 +571,175 @@ private fun handleDragShapeGesture(
     return true
 }
 
+private fun handleSelectedHandleDragMove(
+    event: MotionEvent,
+    map: MapLibreMap,
+    canvasState: DrawingCanvasState,
+    forwardingState: GestureForwardingState,
+    touchSlop: Float,
+): Boolean {
+    val activeTarget = forwardingState.activeHandleDragTarget
+    if (activeTarget != null) {
+        projectOffset(map, event.x, event.y)?.let { newPoint ->
+            updatePointForHandleDrag(canvasState, activeTarget, newPoint)
+        }
+        return true
+    }
+
+    val pendingHandle = forwardingState.pendingHandleDrag ?: return false
+    if (!hasDraggedBeyondTouchSlop(pendingHandle.asPendingStroke(), event.x, event.y, touchSlop)) {
+        return true
+    }
+
+    forwardingState.pendingHandleDrag = null
+    forwardingState.activeHandleDragTarget = pendingHandle.target
+    projectOffset(map, event.x, event.y)?.let { newPoint ->
+        updatePointForHandleDrag(canvasState, pendingHandle.target, newPoint)
+    }
+    return true
+}
+
+private fun finishSelectedHandleInteraction(
+    event: MotionEvent,
+    map: MapLibreMap,
+    canvasState: DrawingCanvasState,
+    forwardingState: GestureForwardingState,
+): Boolean {
+    val activeTarget = forwardingState.activeHandleDragTarget
+    if (activeTarget != null) {
+        projectOffset(map, event.x, event.y)?.let { newPoint ->
+            updatePointForHandleDrag(canvasState, activeTarget, newPoint)
+        }
+        return true
+    }
+
+    val pendingHandle = forwardingState.pendingHandleDrag ?: return false
+    return trySelectCompletedDrawingAtTap(
+        canvasState = canvasState,
+        map = map,
+        tap = ScreenPoint(event.x, event.y),
+    ).also {
+        if (!it) {
+            forwardingState.pendingHandleDrag = null
+        }
+    }
+}
+
+private fun updatePointForHandleDrag(
+    canvasState: DrawingCanvasState,
+    target: DrawingHitTarget,
+    newPoint: GeoPoint,
+) {
+    when (target) {
+        is DrawingHitTarget.Vertex -> {
+            canvasState.updateDrawingVertex(
+                drawingId = target.drawingId,
+                vertexIndex = target.vertexIndex,
+                newPoint = newPoint,
+            )
+        }
+
+        is DrawingHitTarget.Endpoint -> {
+            canvasState.updateDrawingVertex(
+                drawingId = target.drawingId,
+                vertexIndex = target.endpointIndex,
+                newPoint = newPoint,
+            )
+        }
+
+        is DrawingHitTarget.DrawingBody,
+        is DrawingHitTarget.Segment,
+        DrawingHitTarget.LocationPuck -> Unit
+    }
+}
+
+private fun PendingHandleDrag.asPendingStroke(): PendingStroke = PendingStroke(
+    screenX = screenX,
+    screenY = screenY,
+    mapPoint = GeoPoint(0.0, 0.0),
+)
+
+internal fun shouldPassTouchThroughToSelectedDrawingBody(
+    canvasState: DrawingCanvasState,
+    map: MapLibreMap,
+    touch: ScreenPoint,
+): Boolean {
+    val selectedDrawingId = canvasState.selectedDrawingId ?: return false
+    if (canvasState.hasActiveStroke) return false
+
+    val selectedDrawing =
+        canvasState.drawings.firstOrNull { it.id == selectedDrawingId } ?: return false
+    val projectedDrawing = selectedDrawing.toProjectedDrawing(map) ?: return false
+    val hit = resolvePreferredHitTarget(
+        tap = touch,
+        projectedDrawings = listOf(projectedDrawing),
+    ) ?: return false
+
+    return shouldPassTouchThroughToHitTarget(
+        selectedDrawingId = selectedDrawingId,
+        selectedDrawingMode = selectedDrawing.mode,
+        hitTarget = hit.target,
+    )
+}
+
+internal fun shouldPassTouchThroughToHitTarget(
+    selectedDrawingId: Long,
+    selectedDrawingMode: DrawMode,
+    hitTarget: DrawingHitTarget,
+): Boolean = when (hitTarget) {
+    is DrawingHitTarget.Vertex -> false
+    is DrawingHitTarget.Endpoint -> false
+    is DrawingHitTarget.DrawingBody ->
+        hitTarget.drawingId == selectedDrawingId && selectedDrawingMode in BODY_DRAGGABLE_MODES
+
+    is DrawingHitTarget.Segment -> false
+    DrawingHitTarget.LocationPuck -> false
+}
+
+private fun resolveSelectedDraggableHandleTarget(
+    canvasState: DrawingCanvasState,
+    map: MapLibreMap,
+    touch: ScreenPoint,
+): DrawingHitTarget? {
+    val selectedDrawingId = canvasState.selectedDrawingId ?: return null
+    if (canvasState.hasActiveStroke) return null
+
+    val selectedDrawing =
+        canvasState.drawings.firstOrNull { it.id == selectedDrawingId } ?: return null
+    val projectedDrawing = selectedDrawing.toProjectedDrawing(map) ?: return null
+    val hit = resolvePreferredHitTarget(
+        tap = touch,
+        projectedDrawings = listOf(projectedDrawing),
+    ) ?: return null
+
+    return when (val target = hit.target) {
+        is DrawingHitTarget.Vertex -> target.takeIf { it.drawingId == selectedDrawingId }
+        is DrawingHitTarget.Endpoint -> target.takeIf { it.drawingId == selectedDrawingId }
+        is DrawingHitTarget.DrawingBody,
+        is DrawingHitTarget.Segment,
+        DrawingHitTarget.LocationPuck -> null
+    }
+}
+
 private fun trySelectCompletedDrawingAtTap(
     canvasState: DrawingCanvasState,
     map: MapLibreMap,
     tap: ScreenPoint,
 ): Boolean {
-    if (canvasState.selectedMode == DrawMode.ERASER || canvasState.selectedMode == DrawMode.HAND) {
+    if (canvasState.selectedMode == DrawMode.HAND) {
         canvasState.clearSelectionState()
         return false
     }
 
-    val projectedDrawings = canvasState.drawings.map { drawing ->
-        ProjectedDrawing(
-            drawing = drawing,
-            points = drawing.points.mapNotNull { point ->
-                map.projection.toScreenLocation(point.toLatLng())?.let { projected ->
-                    ScreenPoint(projected.x, projected.y)
-                }
-            },
-        )
-    }.filter { it.points.size >= 2 }
+    val projectedDrawings = canvasState.drawings.mapNotNull { drawing ->
+        drawing.toProjectedDrawing(map)
+    }
 
     val hit = resolvePreferredHitTarget(tap = tap, projectedDrawings = projectedDrawings)
     if (hit != null) {
+        if (canvasState.beginContinuation(hit.target)) {
+            return true
+        }
         when (val target = hit.target) {
             is DrawingHitTarget.DrawingBody -> {
                 canvasState.selectDrawing(target.drawingId, target = target)
@@ -422,6 +769,19 @@ private fun trySelectCompletedDrawingAtTap(
     return false
 }
 
+private fun MapDrawing.toProjectedDrawing(map: MapLibreMap): ProjectedDrawing? {
+    val projectedPoints = points.mapNotNull { point ->
+        map.projection.toScreenLocation(point.toLatLng())?.let { projected ->
+            ScreenPoint(projected.x, projected.y)
+        }
+    }
+    if (projectedPoints.size < 2) return null
+    return ProjectedDrawing(
+        drawing = this,
+        points = projectedPoints,
+    )
+}
+
 private fun resolvePreferredHitTarget(
     tap: ScreenPoint,
     projectedDrawings: List<ProjectedDrawing>,
@@ -437,8 +797,8 @@ private fun resolvePreferredHitTarget(
     }
     val bodyHit = DrawingHitTesting.nearestDrawingBodyHit(tap = tap, drawings = projectedDrawings)
 
-    return vertexHits.minByOrNull(DrawingHitResult::distancePx)
-        ?: endpointHits.minByOrNull(DrawingHitResult::distancePx)
+    return endpointHits.minByOrNull(DrawingHitResult::distancePx)
+        ?: vertexHits.minByOrNull(DrawingHitResult::distancePx)
         ?: segmentHits.minByOrNull(DrawingHitResult::distancePx)
         ?: bodyHit
 }
@@ -446,11 +806,15 @@ private fun resolvePreferredHitTarget(
 private fun dispatchSyntheticDownToMap(
     mapView: MapView,
     event: MotionEvent,
+    x: Float = event.x,
+    y: Float = event.y,
 ) {
     val pointerProperties = arrayOf(MotionEvent.PointerProperties())
     val pointerCoords = arrayOf(MotionEvent.PointerCoords())
     event.getPointerProperties(0, pointerProperties[0])
     event.getPointerCoords(0, pointerCoords[0])
+    pointerCoords[0].x = x
+    pointerCoords[0].y = y
 
     MotionEvent.obtain(
         event.downTime,

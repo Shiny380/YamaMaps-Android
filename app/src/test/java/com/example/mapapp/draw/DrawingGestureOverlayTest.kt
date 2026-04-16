@@ -5,32 +5,56 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DrawingGestureOverlayTest {
-    private val pendingStroke = PendingStroke(
-        screenX = 100f,
-        screenY = 200f,
-        mapPoint = GeoPoint(latitude = -36.0, longitude = 148.0),
-    )
-
     @Test
-    fun hasDraggedBeyondTouchSlop_returnsFalseWithinTouchSlop() {
+    fun shouldPassTouchThroughToHitTarget_rejectsVertexAndEndpointHandles() {
         assertFalse(
-            hasDraggedBeyondTouchSlop(
-                pendingStroke = pendingStroke,
-                x = 108f,
-                y = 206f,
-                touchSlop = 10f,
+            shouldPassTouchThroughToHitTarget(
+                selectedDrawingId = 5L,
+                selectedDrawingMode = DrawMode.RECTANGLE,
+                hitTarget = DrawingHitTarget.Vertex(drawingId = 5L, vertexIndex = 1),
+            )
+        )
+        assertFalse(
+            shouldPassTouchThroughToHitTarget(
+                selectedDrawingId = 6L,
+                selectedDrawingMode = DrawMode.LINE,
+                hitTarget = DrawingHitTarget.Endpoint(drawingId = 6L, endpointIndex = 0),
             )
         )
     }
 
     @Test
-    fun hasDraggedBeyondTouchSlop_returnsTrueAfterTouchSlopExceeded() {
+    fun shouldPassTouchThroughToHitTarget_allowsClosedShapeBodyOnly() {
         assertTrue(
-            hasDraggedBeyondTouchSlop(
-                pendingStroke = pendingStroke,
-                x = 111f,
-                y = 206f,
-                touchSlop = 10f,
+            shouldPassTouchThroughToHitTarget(
+                selectedDrawingId = 7L,
+                selectedDrawingMode = DrawMode.POLYGON,
+                hitTarget = DrawingHitTarget.DrawingBody(drawingId = 7L),
+            )
+        )
+        assertFalse(
+            shouldPassTouchThroughToHitTarget(
+                selectedDrawingId = 7L,
+                selectedDrawingMode = DrawMode.LINE,
+                hitTarget = DrawingHitTarget.DrawingBody(drawingId = 7L),
+            )
+        )
+    }
+
+    @Test
+    fun shouldPassTouchThroughToHitTarget_rejectsSegmentAndOtherDrawings() {
+        assertFalse(
+            shouldPassTouchThroughToHitTarget(
+                selectedDrawingId = 9L,
+                selectedDrawingMode = DrawMode.POLYGON,
+                hitTarget = DrawingHitTarget.Segment(drawingId = 9L, segmentIndex = 0),
+            )
+        )
+        assertFalse(
+            shouldPassTouchThroughToHitTarget(
+                selectedDrawingId = 9L,
+                selectedDrawingMode = DrawMode.POLYGON,
+                hitTarget = DrawingHitTarget.Vertex(drawingId = 3L, vertexIndex = 0),
             )
         )
     }

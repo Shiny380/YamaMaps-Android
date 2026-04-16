@@ -1,6 +1,7 @@
 package com.example.mapapp.draw
 
 import androidx.compose.runtime.Composable
+import com.example.mapapp.R
 import org.ramani.compose.Circle
 import org.ramani.compose.Polygon
 import org.ramani.compose.Polyline
@@ -8,21 +9,23 @@ import org.ramani.compose.Polyline
 private const val ACTIVE_DRAWING_LINE_WIDTH = 4f
 private const val DRAWING_LINE_WIDTH = 4f
 private const val ACTIVE_ERASER_LINE_WIDTH = 8f
-private const val POLYGON_POINT_RADIUS = 4f
-private const val HIGHLIGHT_POINT_RADIUS = 5f
+private const val HIGHLIGHT_POINT_RADIUS = 8f
 private const val HALO_LINE_WIDTH = 8f
 private const val ERASER_PREVIEW_COLOR = "#D1D1D6"
 private const val SELECTION_HALO_COLOR = "#FFFFFF"
 private const val ACTIVE_START_POINT_COLOR = "#30D158"
 private const val ACTIVE_LATEST_POINT_COLOR = "#FFD60A"
 private const val SELECTED_VERTEX_HANDLE_COLOR = "#FFFFFF"
-private const val SELECTED_VERTEX_HANDLE_RADIUS = 6f
+private const val SELECTED_VERTEX_HANDLE_RADIUS = 10f
 
 @Composable
 fun DrawingCanvasOverlay(
     canvasState: DrawingCanvasState,
 ) {
     canvasState.drawings.forEach { drawing ->
+        if (drawing.id == canvasState.continuedDrawingSession?.sourceDrawingId) {
+            return@forEach
+        }
         val isSelected = drawing.id == canvasState.selectedDrawingId
         if (isSelected) {
             renderDrawing(
@@ -89,7 +92,8 @@ private fun renderSelectedEditingHandles(
     drawing: MapDrawing,
     canvasState: DrawingCanvasState,
 ) {
-    val isClosedShape = drawing.mode in setOf(DrawMode.POLYGON, DrawMode.RECTANGLE, DrawMode.ELLIPSE)
+    val isClosedShape =
+        drawing.mode in setOf(DrawMode.POLYGON, DrawMode.RECTANGLE, DrawMode.ELLIPSE)
     if (isClosedShape && drawing.points.size >= 3) {
         Polygon(
             vertices = drawing.points.map(GeoPoint::toLatLng),
@@ -97,6 +101,7 @@ private fun renderSelectedEditingHandles(
             borderColor = drawing.color.hex,
             opacity = 0f,
             isDraggable = true,
+            draggerImageId = R.drawable.icondrag_bitmap,
             onVerticesChanged = { latLngs ->
                 canvasState.replaceDrawingPoints(
                     drawingId = drawing.id,
@@ -147,15 +152,6 @@ private fun renderDrawing(
 
         DrawMode.POLYGON -> {
             val mapPoints = points.map(GeoPoint::toLatLng)
-            mapPoints.forEach { point ->
-                Circle(
-                    center = point,
-                    radius = POLYGON_POINT_RADIUS,
-                    color = strokeColor,
-                    zIndex = 2,
-                )
-            }
-
             if (mapPoints.size >= 3) {
                 Polygon(
                     vertices = mapPoints,

@@ -378,6 +378,27 @@ class DrawingCanvasStateTest {
     }
 
     @Test
+    fun selectDrawing_switchesSelectedModeToDrawingMode() {
+        val state = DrawingCanvasState()
+
+        state.loadCanvas(
+            savedDrawings = listOf(
+                MapDrawing(
+                    id = 12L,
+                    mode = DrawMode.POLYGON,
+                    points = listOf(linePoint(0), linePoint(1), linePoint(2)),
+                )
+            ),
+            mode = DrawMode.PENCIL,
+        )
+
+        state.selectDrawing(12L)
+
+        assertEquals(DrawMode.POLYGON, state.selectedMode)
+        assertEquals(12L, state.selectedDrawingId)
+    }
+
+    @Test
     fun updateDrawingVertex_mutatesVertexAndUndoRestoresPreviousPoint() {
         val state = DrawingCanvasState()
         state.setMode(DrawMode.LINE)
@@ -421,6 +442,110 @@ class DrawingCanvasStateTest {
         assertEquals(newPoints, state.drawings.single().points)
         state.undo()
         assertFalse(state.drawings.single().points == newPoints)
+    }
+
+    @Test
+    fun beginContinuation_fromLineEndExtendsExistingLine() {
+        val state = DrawingCanvasState()
+        val points = listOf(linePoint(0), linePoint(1), linePoint(2))
+
+        state.loadCanvas(
+            savedDrawings = listOf(
+                MapDrawing(
+                    id = 3L,
+                    mode = DrawMode.LINE,
+                    points = points,
+                )
+            ),
+            mode = DrawMode.LINE,
+        )
+
+        val continuationTarget = DrawingHitTarget.Endpoint(drawingId = 3L, endpointIndex = 2)
+        assertFalse(state.beginContinuation(continuationTarget))
+
+        state.selectDrawing(drawingId = 3L)
+        val started = state.beginContinuation(
+            continuationTarget
+        )
+
+        assertTrue(started)
+        assertEquals(points, state.activeStroke)
+        assertEquals(3L, state.continuedDrawingSession?.sourceDrawingId)
+        assertEquals(null, state.selectedDrawingId)
+        assertEquals(null, state.selectedHitTarget)
+
+        val extension = linePoint(3)
+        state.appendPoint(extension)
+        state.finishStroke()
+
+        assertEquals(1, state.drawings.size)
+        assertEquals(points + extension, state.drawings.single().points)
+        assertFalse(state.hasActiveStroke)
+    }
+
+    @Test
+    fun beginContinuation_fromLineStartReversesStrokeBeforeExtending() {
+        val state = DrawingCanvasState()
+        val points = listOf(linePoint(0), linePoint(1), linePoint(2))
+
+        state.loadCanvas(
+            savedDrawings = listOf(
+                MapDrawing(
+                    id = 4L,
+                    mode = DrawMode.LINE,
+                    points = points,
+                )
+            ),
+            mode = DrawMode.LINE,
+        )
+
+        val continuationTarget = DrawingHitTarget.Endpoint(drawingId = 4L, endpointIndex = 0)
+        state.selectDrawing(drawingId = 4L)
+        val started = state.beginContinuation(
+            continuationTarget
+        )
+
+        assertTrue(started)
+        assertEquals(points.reversed(), state.activeStroke)
+    }
+
+    @Test
+    fun beginContinuation_fromPolygonVertexRotatesPolygonBeforeExtending() {
+        val state = DrawingCanvasState()
+        val points = listOf(linePoint(0), linePoint(1), linePoint(2), linePoint(3))
+
+        state.loadCanvas(
+            savedDrawings = listOf(
+                MapDrawing(
+                    id = 7L,
+                    mode = DrawMode.POLYGON,
+                    points = points,
+                )
+            ),
+            mode = DrawMode.POLYGON,
+        )
+
+        val continuationTarget = DrawingHitTarget.Vertex(drawingId = 7L, vertexIndex = 1)
+        state.selectDrawing(drawingId = 7L)
+        val started = state.beginContinuation(
+            continuationTarget
+        )
+
+        assertTrue(started)
+        assertEquals(
+            listOf(points[2], points[3], points[0], points[1]),
+            state.activeStroke,
+        )
+
+        val extension = linePoint(4)
+        state.appendPoint(extension)
+        state.finishStroke()
+
+        assertEquals(1, state.drawings.size)
+        assertEquals(
+            listOf(points[2], points[3], points[0], points[1], extension),
+            state.drawings.single().points,
+        )
     }
 
 }

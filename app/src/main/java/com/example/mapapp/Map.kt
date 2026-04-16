@@ -1708,7 +1708,10 @@ fun MapScreen(
         }?.let { drawing ->
             DrawingSelectionSheet(
                 selectedDrawing = drawing,
-                onDismiss = { showDrawingInspector = false },
+                onDismiss = {
+                    drawingCanvasState.clearSelectionState()
+                    showDrawingInspector = false
+                },
                 onDeselect = {
                     drawingCanvasState.clearSelectionState()
                     showDrawingInspector = false

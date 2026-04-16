@@ -260,7 +260,9 @@ fun DrawingSelectionSheet(
                     }
                 }
                 Text(
-                    text = "Type: ${selectedDrawing.mode.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                    text = "Type: ${
+                        selectedDrawing.mode.name.lowercase().replaceFirstChar { it.uppercase() }
+                    }",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(

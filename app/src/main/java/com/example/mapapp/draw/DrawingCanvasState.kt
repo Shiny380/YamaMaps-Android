@@ -71,6 +71,10 @@ data class ActiveEditTransaction(
     val historyRecorded: Boolean = false,
 )
 
+data class ContinuedDrawingSession(
+    val sourceDrawingId: Long,
+)
+
 class DrawingCanvasState {
     var selectedMode by mutableStateOf(DrawMode.PENCIL)
         private set
@@ -94,6 +98,9 @@ class DrawingCanvasState {
         private set
 
     var activeEditTransaction by mutableStateOf<ActiveEditTransaction?>(null)
+        private set
+
+    var continuedDrawingSession by mutableStateOf<ContinuedDrawingSession?>(null)
         private set
 
     private var nextDrawingId by mutableStateOf(0L)
@@ -180,24 +187,43 @@ class DrawingCanvasState {
     fun finishStroke() {
         val committedPoints = buildCommittedShapePoints() ?: run {
             activeStroke = emptyList()
+            continuedDrawingSession = null
             return
         }
 
         if (selectedMode == DrawMode.ERASER) {
             eraseDrawingsAlongStroke(committedPoints)
             activeStroke = emptyList()
+            continuedDrawingSession = null
             return
         }
 
         recordHistoryBeforeMutation()
-        drawings = drawings + MapDrawing(
-            id = nextDrawingId,
-            mode = selectedMode,
-            points = committedPoints,
-            color = selectedColor,
-        )
-        nextDrawingId += 1
+        val continuation = continuedDrawingSession
+        if (continuation != null) {
+            drawings = drawings.map { drawing ->
+                if (drawing.id != continuation.sourceDrawingId) {
+                    drawing
+                } else {
+                    drawing.copy(
+                        mode = selectedMode,
+                        points = committedPoints,
+                        color = selectedColor,
+                    )
+                }
+            }
+            selectDrawing(continuation.sourceDrawingId)
+        } else {
+            drawings = drawings + MapDrawing(
+                id = nextDrawingId,
+                mode = selectedMode,
+                points = committedPoints,
+                color = selectedColor,
+            )
+            nextDrawingId += 1
+        }
         activeStroke = emptyList()
+        continuedDrawingSession = null
         clearActiveStrokeHistory()
     }
 
@@ -293,15 +319,68 @@ class DrawingCanvasState {
         redoHistory = cloneHistory(redoHistory),
     )
 
-    fun selectDrawing(drawingId: Long, target: DrawingHitTarget = DrawingHitTarget.DrawingBody(drawingId)) {
-        if (drawings.none { it.id == drawingId }) {
+    fun selectDrawing(
+        drawingId: Long,
+        target: DrawingHitTarget = DrawingHitTarget.DrawingBody(drawingId)
+    ) {
+        val drawing = drawings.firstOrNull { it.id == drawingId }
+        if (drawing == null) {
             clearSelectionState()
             return
         }
+        selectedMode = drawing.mode
         selectedDrawingId = drawingId
         selectedHitTarget = target
         pendingContextualActionTarget = null
         activeEditTransaction = null
+    }
+
+    fun beginContinuation(target: DrawingHitTarget): Boolean {
+        if (hasActiveStroke) return false
+
+        val drawingId = when (target) {
+            is DrawingHitTarget.Vertex -> target.drawingId
+            is DrawingHitTarget.Endpoint -> target.drawingId
+            else -> return false
+        }
+        val drawing = drawings.firstOrNull { it.id == drawingId } ?: return false
+        if (selectedDrawingId != drawingId) {
+            return false
+        }
+
+        val resumedPoints = when {
+            selectedMode == DrawMode.LINE &&
+                    drawing.mode == DrawMode.LINE &&
+                    target is DrawingHitTarget.Endpoint -> {
+                drawing.points
+                    .takeIf { it.size >= 2 }
+                    ?.let { points ->
+                        if (target.endpointIndex == 0) points.reversed() else points
+                    }
+            }
+
+            selectedMode == DrawMode.POLYGON &&
+                    drawing.mode == DrawMode.POLYGON &&
+                    target is DrawingHitTarget.Vertex -> {
+                drawing.points
+                    .takeIf { it.size >= 3 && target.vertexIndex in it.indices }
+                    ?.let { points ->
+                        points.drop(target.vertexIndex + 1) + points.take(target.vertexIndex + 1)
+                    }
+            }
+
+            else -> null
+        } ?: return false
+
+        clearActiveStrokeHistory()
+        activeStroke = resumedPoints
+        selectedColor = drawing.color
+        selectedDrawingId = null
+        selectedHitTarget = null
+        pendingContextualActionTarget = null
+        activeEditTransaction = null
+        continuedDrawingSession = ContinuedDrawingSession(sourceDrawingId = drawing.id)
+        return true
     }
 
     fun beginEditTransaction(target: DrawingHitTarget) {
@@ -494,6 +573,7 @@ class DrawingCanvasState {
 
     private fun clearActiveStroke() {
         activeStroke = emptyList()
+        continuedDrawingSession = null
         clearActiveStrokeHistory()
     }
 

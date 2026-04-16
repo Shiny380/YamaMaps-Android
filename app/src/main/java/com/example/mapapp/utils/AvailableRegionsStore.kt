@@ -75,7 +75,9 @@ class AvailableRegionsStore(
             return runCatching {
                 parseNavRegion(JSONObject(rawJson))
             }.getOrElse {
-                Log.w(LOG_TAG, "Failed to decode cached available regions; ignoring data.", it)
+                runCatching {
+                    Log.w(LOG_TAG, "Failed to decode cached available regions; ignoring data.", it)
+                }
                 null
             }
         }
