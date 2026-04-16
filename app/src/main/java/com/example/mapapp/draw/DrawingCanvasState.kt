@@ -304,10 +304,6 @@ class DrawingCanvasState {
         activeEditTransaction = null
     }
 
-    fun setPendingContextualActionTarget(target: DrawingHitTarget?) {
-        pendingContextualActionTarget = target
-    }
-
     fun beginEditTransaction(target: DrawingHitTarget) {
         val drawingId = when (target) {
             is DrawingHitTarget.DrawingBody -> target.drawingId
