@@ -15,6 +15,8 @@ private const val ERASER_PREVIEW_COLOR = "#D1D1D6"
 private const val SELECTION_HALO_COLOR = "#FFFFFF"
 private const val ACTIVE_START_POINT_COLOR = "#30D158"
 private const val ACTIVE_LATEST_POINT_COLOR = "#FFD60A"
+private const val SELECTED_VERTEX_HANDLE_COLOR = "#FFFFFF"
+private const val SELECTED_VERTEX_HANDLE_RADIUS = 6f
 
 @Composable
 fun DrawingCanvasOverlay(
@@ -36,6 +38,13 @@ fun DrawingCanvasOverlay(
             points = drawing.points,
             strokeColor = drawing.color.hex,
         )
+
+        if (isSelected) {
+            renderSelectedEditingHandles(
+                drawing = drawing,
+                canvasState = canvasState,
+            )
+        }
     }
 
     val previewPoints = canvasState.activePreviewPoints()
@@ -71,6 +80,47 @@ fun DrawingCanvasOverlay(
             radius = HIGHLIGHT_POINT_RADIUS,
             color = ACTIVE_LATEST_POINT_COLOR,
             zIndex = 3,
+        )
+    }
+}
+
+@Composable
+private fun renderSelectedEditingHandles(
+    drawing: MapDrawing,
+    canvasState: DrawingCanvasState,
+) {
+    val isClosedShape = drawing.mode in setOf(DrawMode.POLYGON, DrawMode.RECTANGLE, DrawMode.ELLIPSE)
+    if (isClosedShape && drawing.points.size >= 3) {
+        Polygon(
+            vertices = drawing.points.map(GeoPoint::toLatLng),
+            fillColor = drawing.color.hex,
+            borderColor = drawing.color.hex,
+            opacity = 0f,
+            isDraggable = true,
+            onVerticesChanged = { latLngs ->
+                canvasState.replaceDrawingPoints(
+                    drawingId = drawing.id,
+                    target = DrawingHitTarget.DrawingBody(drawing.id),
+                    newPoints = latLngs.map(GeoPoint::fromLatLng),
+                )
+            },
+        )
+    }
+
+    drawing.points.forEachIndexed { index, point ->
+        Circle(
+            center = point.toLatLng(),
+            radius = SELECTED_VERTEX_HANDLE_RADIUS,
+            color = SELECTED_VERTEX_HANDLE_COLOR,
+            zIndex = 4,
+            isDraggable = true,
+            onCenterDragged = { newCenter ->
+                canvasState.updateDrawingVertex(
+                    drawingId = drawing.id,
+                    vertexIndex = index,
+                    newPoint = GeoPoint.fromLatLng(newCenter),
+                )
+            },
         )
     }
 }

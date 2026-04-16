@@ -68,6 +68,7 @@ data class DrawingHistorySnapshot(
 data class ActiveEditTransaction(
     val drawingId: Long,
     val target: DrawingHitTarget,
+    val historyRecorded: Boolean = false,
 )
 
 class DrawingCanvasState {
@@ -315,7 +316,11 @@ class DrawingCanvasState {
             is DrawingHitTarget.Endpoint -> target.drawingId
             DrawingHitTarget.LocationPuck -> return
         }
-        activeEditTransaction = ActiveEditTransaction(drawingId = drawingId, target = target)
+        activeEditTransaction = ActiveEditTransaction(
+            drawingId = drawingId,
+            target = target,
+            historyRecorded = false,
+        )
     }
 
     fun endEditTransaction() {
@@ -340,6 +345,63 @@ class DrawingCanvasState {
         val start = activeStroke.firstOrNull()
         val latest = activeStroke.lastOrNull()
         return start to latest
+    }
+
+    fun updateDrawingVertex(
+        drawingId: Long,
+        vertexIndex: Int,
+        newPoint: GeoPoint,
+    ) {
+        val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
+        if (vertexIndex !in drawing.points.indices) return
+        if (drawing.points[vertexIndex] == newPoint) return
+
+        maybeRecordHistoryForEdit(
+            target = DrawingHitTarget.Vertex(drawingId = drawingId, vertexIndex = vertexIndex),
+        )
+        drawings = drawings.map { current ->
+            if (current.id != drawingId) {
+                current
+            } else {
+                current.copy(
+                    points = current.points.toMutableList().apply {
+                        this[vertexIndex] = newPoint
+                    },
+                )
+            }
+        }
+    }
+
+    fun replaceDrawingPoints(
+        drawingId: Long,
+        target: DrawingHitTarget,
+        newPoints: List<GeoPoint>,
+    ) {
+        val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
+        if (drawing.points == newPoints) return
+        if (newPoints.isEmpty()) return
+
+        maybeRecordHistoryForEdit(target = target)
+        drawings = drawings.map { current ->
+            if (current.id != drawingId) {
+                current
+            } else {
+                current.copy(points = newPoints.toList())
+            }
+        }
+    }
+
+    private fun maybeRecordHistoryForEdit(target: DrawingHitTarget) {
+        val existing = activeEditTransaction
+        val needsNewTransaction = existing == null || existing.target != target
+        if (needsNewTransaction) {
+            beginEditTransaction(target)
+        }
+
+        if (activeEditTransaction?.historyRecorded == false) {
+            recordHistoryBeforeMutation()
+            activeEditTransaction = activeEditTransaction?.copy(historyRecorded = true)
+        }
     }
 
     private fun buildCommittedShapePoints(): List<GeoPoint>? = when (selectedMode) {

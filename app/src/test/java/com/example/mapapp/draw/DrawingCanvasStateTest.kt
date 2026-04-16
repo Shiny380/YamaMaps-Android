@@ -377,4 +377,50 @@ class DrawingCanvasStateTest {
         assertEquals(null, state.selectedDrawingId)
     }
 
+    @Test
+    fun updateDrawingVertex_mutatesVertexAndUndoRestoresPreviousPoint() {
+        val state = DrawingCanvasState()
+        state.setMode(DrawMode.LINE)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.finishStroke()
+        val drawingId = state.drawings.single().id
+
+        state.updateDrawingVertex(
+            drawingId = drawingId,
+            vertexIndex = 1,
+            newPoint = GeoPoint(latitude = -36.2, longitude = 148.2),
+        )
+
+        assertEquals(GeoPoint(latitude = -36.2, longitude = 148.2), state.drawings.single().points[1])
+        state.undo()
+        assertEquals(GeoPoint(latitude = -36.1, longitude = 148.1), state.drawings.single().points[1])
+    }
+
+    @Test
+    fun replaceDrawingPoints_updatesGeometryAndSupportsUndo() {
+        val state = DrawingCanvasState()
+        state.setMode(DrawMode.POLYGON)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.2))
+        state.finishStroke()
+        val drawingId = state.drawings.single().id
+
+        val newPoints = listOf(
+            GeoPoint(latitude = -35.9, longitude = 148.0),
+            GeoPoint(latitude = -36.0, longitude = 148.1),
+            GeoPoint(latitude = -35.9, longitude = 148.2),
+        )
+        state.replaceDrawingPoints(
+            drawingId = drawingId,
+            target = DrawingHitTarget.DrawingBody(drawingId),
+            newPoints = newPoints,
+        )
+
+        assertEquals(newPoints, state.drawings.single().points)
+        state.undo()
+        assertFalse(state.drawings.single().points == newPoints)
+    }
+
 }
