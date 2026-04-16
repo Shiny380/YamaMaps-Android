@@ -906,11 +906,22 @@ fun MapScreen(
     var saveCanvasName by rememberSaveable { mutableStateOf("") }
     var pendingDiscardedCanvasRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var skipDraftRestoreForNextRegionLoad by rememberSaveable { mutableStateOf(false) }
+    var showDrawingInspector by rememberSaveable { mutableStateOf(false) }
 
     val activityState = rememberSaveable { mutableStateOf(uiState.mapSessionState.activityState) }
     val layersSheetState = rememberModalBottomSheetState()
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var isDrawingCanvasVisible by rememberSaveable { mutableStateOf(uiState.mapSessionState.isDrawingCanvasVisible) }
+
+    LaunchedEffect(activityState.value, selectedDrawingForSheet?.id) {
+        if (activityState.value != MapActivityState.DRAW) {
+            showDrawingInspector = false
+            return@LaunchedEffect
+        }
+        if (selectedDrawingForSheet != null) {
+            showDrawingInspector = true
+        }
+    }
 
     LaunchedEffect(activityState.value, isDrawingCanvasVisible) {
         mapViewModel.updateMapSession { session ->
@@ -1692,10 +1703,16 @@ fun MapScreen(
                 },
             )
         }
-        selectedDrawingForSheet?.takeIf { activityState.value == MapActivityState.DRAW }?.let { drawing ->
+        selectedDrawingForSheet?.takeIf {
+            activityState.value == MapActivityState.DRAW && showDrawingInspector
+        }?.let { drawing ->
             DrawingSelectionSheet(
                 selectedDrawing = drawing,
-                onDismiss = drawingCanvasState::clearSelectionState,
+                onDismiss = { showDrawingInspector = false },
+                onDeselect = {
+                    drawingCanvasState.clearSelectionState()
+                    showDrawingInspector = false
+                },
             )
         }
 
