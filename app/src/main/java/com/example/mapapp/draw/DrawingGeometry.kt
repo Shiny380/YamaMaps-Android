@@ -376,7 +376,10 @@ fun drawingGeometryForMode(
         PointListGeometry(points.toList())
 }
 
-fun MapDrawing.deepCopy(): MapDrawing = copy(geometry = geometry.deepCopy())
+fun MapDrawing.deepCopy(): MapDrawing = copy(
+    geometry = geometry.deepCopy(),
+    measurements = measurements.copy(),
+)
 
 fun MapDrawing.parametricEditHandles(): List<DrawingEditHandle> =
     when (val currentGeometry = geometry) {

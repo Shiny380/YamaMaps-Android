@@ -286,6 +286,12 @@ private fun SelectedDrawingInfoRow(
                 text = "Points: ${selectedDrawing.points.size}",
                 style = MaterialTheme.typography.bodySmall,
             )
+            selectedDrawing.measurementInfo()?.let { (label, value) ->
+                Text(
+                    text = "$label: $value",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
         TextButton(onClick = onDeselect) {
             Text("Deselect")
@@ -295,6 +301,21 @@ private fun SelectedDrawingInfoRow(
 
 private val DrawMode.label: String
     get() = name.lowercase().replaceFirstChar { it.uppercase() }
+
+private fun MapDrawing.measurementInfo(): Pair<String, String>? = when (mode) {
+    DrawMode.LINE -> measurements.lineDistanceMeters?.let { meters ->
+        "Distance" to formatMeasurementDistance(meters)
+    }
+
+    DrawMode.POLYGON,
+    DrawMode.RECTANGLE,
+    DrawMode.ELLIPSE -> measurements.perimeterMeters?.let { meters ->
+        "Perimeter" to formatMeasurementDistance(meters)
+    }
+
+    DrawMode.HAND,
+    DrawMode.ERASER -> null
+}
 
 @Composable
 private fun ToolIconButton(

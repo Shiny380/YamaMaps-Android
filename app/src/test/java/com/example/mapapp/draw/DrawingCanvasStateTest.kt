@@ -47,14 +47,22 @@ class DrawingCanvasStateTest {
     @Test
     fun finishStroke_addsLineWhenStrokeHasTwoPoints() {
         val canvas = DrawingCanvasState()
+        val start = GeoPoint(-36.0, 148.0)
+        val end = GeoPoint(-36.0, 148.001)
 
         canvas.setMode(DrawMode.LINE)
-        canvas.startStroke(GeoPoint(-36.0, 148.0))
-        canvas.appendPoint(GeoPoint(-36.0, 148.001))
+        canvas.startStroke(start)
+        canvas.appendPoint(end)
         canvas.finishStroke()
 
         assertEquals(1, canvas.drawings.size)
-        assertEquals(DrawMode.LINE, canvas.drawings.single().mode)
+        val drawing = canvas.drawings.single()
+        assertEquals(DrawMode.LINE, drawing.mode)
+        assertEquals(
+            segmentDistanceMeters(start, end),
+            drawing.measurements.lineDistanceMeters ?: 0.0,
+            geometryToleranceMeters,
+        )
         assertTrue(canvas.activeStroke.isEmpty())
         assertTrue(canvas.canUndo)
         assertFalse(canvas.canRedo)
@@ -340,6 +348,108 @@ class DrawingCanvasStateTest {
     }
 
     @Test
+    fun updateDrawingVertex_refreshesMeasurementWhenEditTransactionEnds() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.001))
+        state.finishStroke()
+
+        val drawingId = state.drawings.single().id
+        val originalDistance = state.drawings.single().measurements.lineDistanceMeters ?: 0.0
+
+        state.beginEditTransaction(DrawingHitTarget.Vertex(drawingId = drawingId, vertexIndex = 1))
+        state.updateDrawingVertex(
+            drawingId = drawingId,
+            vertexIndex = 1,
+            newPoint = GeoPoint(latitude = -36.0, longitude = 148.002),
+        )
+
+        assertEquals(
+            originalDistance,
+            state.drawings.single().measurements.lineDistanceMeters ?: 0.0,
+            geometryToleranceMeters,
+        )
+
+        state.endEditTransaction()
+
+        assertTrue((state.drawings.single().measurements.lineDistanceMeters ?: 0.0) > originalDistance)
+    }
+
+    @Test
+    fun updateDrawingVertex_multipleChangesInEditTransactionUndoAsSingleStep() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.LINE)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.001))
+        state.finishStroke()
+
+        val originalDrawing = state.drawings.single()
+        val drawingId = originalDrawing.id
+        val originalPoints = originalDrawing.points
+        val originalDistance = originalDrawing.measurements.lineDistanceMeters ?: 0.0
+
+        state.beginEditTransaction(DrawingHitTarget.Vertex(drawingId = drawingId, vertexIndex = 1))
+        state.updateDrawingVertex(
+            drawingId = drawingId,
+            vertexIndex = 1,
+            newPoint = GeoPoint(latitude = -36.0, longitude = 148.002),
+        )
+        state.updateDrawingVertex(
+            drawingId = drawingId,
+            vertexIndex = 1,
+            newPoint = GeoPoint(latitude = -36.0, longitude = 148.003),
+        )
+
+        assertEquals(
+            originalDistance,
+            state.drawings.single().measurements.lineDistanceMeters ?: 0.0,
+            geometryToleranceMeters,
+        )
+
+        state.endEditTransaction()
+
+        assertTrue((state.drawings.single().measurements.lineDistanceMeters ?: 0.0) > originalDistance)
+
+        state.undo()
+
+        assertGeoPointListEquals(originalPoints, state.drawings.single().points)
+        assertEquals(
+            originalDistance,
+            state.drawings.single().measurements.lineDistanceMeters ?: 0.0,
+            geometryToleranceMeters,
+        )
+    }
+
+    @Test
+    fun replaceDrawingPoints_refreshesMeasurementImmediatelyWithoutEditTransaction() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.POLYGON)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.0))
+        state.finishStroke()
+
+        val drawingId = state.drawings.single().id
+        val originalPerimeter = state.drawings.single().measurements.perimeterMeters ?: 0.0
+
+        state.replaceDrawingPoints(
+            drawingId = drawingId,
+            target = DrawingHitTarget.Segment(drawingId = drawingId, segmentIndex = 0),
+            newPoints = listOf(
+                GeoPoint(latitude = -36.0, longitude = 148.0),
+                GeoPoint(latitude = -36.15, longitude = 148.15),
+                GeoPoint(latitude = -36.2, longitude = 148.0),
+            ),
+        )
+
+        assertTrue((state.drawings.single().measurements.perimeterMeters ?: 0.0) > originalPerimeter)
+    }
+
+    @Test
     fun clear_removesDrawingsAndActiveStroke() {
         val canvas = DrawingCanvasState()
 
@@ -376,11 +486,11 @@ class DrawingCanvasStateTest {
 
         state.setMode(DrawMode.LINE)
         state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
-        state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
+        state.appendPoint(GeoPoint(latitude = -36.001, longitude = 148.001))
         state.finishStroke()
 
         state.startStroke(GeoPoint(latitude = -36.1, longitude = 148.1))
-        state.appendPoint(GeoPoint(latitude = -36.1001, longitude = 148.1001))
+        state.appendPoint(GeoPoint(latitude = -36.101, longitude = 148.101))
         state.finishStroke()
 
         state.undo()
@@ -455,7 +565,7 @@ class DrawingCanvasStateTest {
 
         state.setMode(DrawMode.LINE)
         state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
-        state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
+        state.appendPoint(GeoPoint(latitude = -36.001, longitude = 148.001))
         state.finishStroke()
         state.clear()
         state.undo()

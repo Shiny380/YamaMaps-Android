@@ -111,6 +111,7 @@ private fun renderSelectedEditingHandles(
     }
 
     drawing.points.forEachIndexed { index, point ->
+        val target = DrawingHitTarget.Vertex(drawingId = drawing.id, vertexIndex = index)
         Circle(
             center = point.toLatLng(),
             radius = EDIT_HANDLE_RADIUS,
@@ -118,11 +119,19 @@ private fun renderSelectedEditingHandles(
             zIndex = 4,
             isDraggable = true,
             onCenterDragged = { newCenter ->
+                if (canvasState.activeEditTransaction?.target != target) {
+                    canvasState.beginEditTransaction(target)
+                }
                 canvasState.updateDrawingVertex(
                     drawingId = drawing.id,
                     vertexIndex = index,
                     newPoint = GeoPoint.fromLatLng(newCenter),
                 )
+            },
+            onDragFinished = {
+                if (canvasState.activeEditTransaction?.target == target) {
+                    canvasState.endEditTransaction()
+                }
             },
         )
     }

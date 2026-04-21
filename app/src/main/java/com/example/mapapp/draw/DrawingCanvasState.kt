@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import org.maplibre.android.geometry.LatLng
 import kotlin.math.cos
-import kotlin.math.sqrt
 
 private const val MIN_POINT_DISTANCE_METERS = 60.0
 private const val ERASER_HIT_RADIUS_METERS = 8.0
@@ -55,6 +54,10 @@ data class MapDrawing(
     val mode: DrawMode,
     val geometry: DrawingGeometry,
     val color: DrawingColor = DrawingColor.Red,
+    val measurements: DrawingMeasurements = DrawingMeasurements.from(
+        mode = mode,
+        geometry = geometry,
+    ),
 ) {
     constructor(
         id: Long,
@@ -259,7 +262,7 @@ class DrawingCanvasState {
                 if (drawing.id != continuation.sourceDrawingId) {
                     drawing
                 } else {
-                    drawing.copy(
+                    drawing.withUpdatedShape(
                         mode = selectedMode,
                         geometry = committedGeometry.deepCopy(),
                         color = selectedColor,
@@ -457,6 +460,10 @@ class DrawingCanvasState {
     }
 
     fun endEditTransaction() {
+        val transaction = activeEditTransaction
+        if (transaction != null) {
+            refreshMeasurementsForDrawing(transaction.drawingId)
+        }
         activeEditTransaction = null
     }
 
@@ -487,6 +494,7 @@ class DrawingCanvasState {
         if (vertexIndex !in geometry.points.indices) return
         if (geometry.points[vertexIndex] == newPoint) return
 
+        val refreshMeasurements = activeEditTransaction == null
         maybeRecordHistoryForEdit(
             target = DrawingHitTarget.Vertex(drawingId = drawingId, vertexIndex = vertexIndex),
         )
@@ -494,12 +502,13 @@ class DrawingCanvasState {
             if (current.id != drawingId) {
                 current
             } else {
-                current.copy(
+                current.withUpdatedShape(
                     geometry = geometry.copy(
                         points = geometry.points.toMutableList().apply {
                             this[vertexIndex] = newPoint
-                        }
+                        },
                     ),
+                    refreshMeasurements = refreshMeasurements,
                 )
             }
         }
@@ -515,12 +524,16 @@ class DrawingCanvasState {
         if (geometry.points == newPoints) return
         if (newPoints.isEmpty()) return
 
+        val refreshMeasurements = activeEditTransaction == null
         maybeRecordHistoryForEdit(target = target)
         drawings = drawings.map { current ->
             if (current.id != drawingId) {
                 current
             } else {
-                current.copy(geometry = PointListGeometry(newPoints.toList()))
+                current.withUpdatedShape(
+                    geometry = PointListGeometry(newPoints.toList()),
+                    refreshMeasurements = refreshMeasurements,
+                )
             }
         }
     }
@@ -536,12 +549,16 @@ class DrawingCanvasState {
         val translatedGeometry = drawing.geometry.translateBy(deltaLatitude, deltaLongitude)
         if (drawing.geometry == translatedGeometry) return
 
+        val refreshMeasurements = activeEditTransaction == null
         maybeRecordHistoryForEdit(target = target)
         drawings = drawings.map { current ->
             if (current.id != drawingId) {
                 current
             } else {
-                current.copy(geometry = translatedGeometry)
+                current.withUpdatedShape(
+                    geometry = translatedGeometry,
+                    refreshMeasurements = refreshMeasurements,
+                )
             }
         }
     }
@@ -556,6 +573,7 @@ class DrawingCanvasState {
         val updatedGeometry = geometry.moveCorner(corner, newPoint)
         if (geometry == updatedGeometry) return
 
+        val refreshMeasurements = activeEditTransaction == null
         maybeRecordHistoryForEdit(
             target = DrawingHitTarget.RectangleCorner(drawingId = drawingId, corner = corner),
         )
@@ -563,7 +581,10 @@ class DrawingCanvasState {
             if (current.id != drawingId) {
                 current
             } else {
-                current.copy(geometry = updatedGeometry)
+                current.withUpdatedShape(
+                    geometry = updatedGeometry,
+                    refreshMeasurements = refreshMeasurements,
+                )
             }
         }
     }
@@ -578,6 +599,7 @@ class DrawingCanvasState {
         val updatedGeometry = geometry.moveAxisHandle(axis, newPoint)
         if (geometry == updatedGeometry) return
 
+        val refreshMeasurements = activeEditTransaction == null
         maybeRecordHistoryForEdit(
             target = DrawingHitTarget.EllipseAxisHandle(drawingId = drawingId, axis = axis),
         )
@@ -585,7 +607,10 @@ class DrawingCanvasState {
             if (current.id != drawingId) {
                 current
             } else {
-                current.copy(geometry = updatedGeometry)
+                current.withUpdatedShape(
+                    geometry = updatedGeometry,
+                    refreshMeasurements = refreshMeasurements,
+                )
             }
         }
     }
@@ -602,6 +627,7 @@ class DrawingCanvasState {
         }
         if (drawing.geometry == updatedGeometry) return
 
+        val refreshMeasurements = activeEditTransaction == null
         maybeRecordHistoryForEdit(
             target = DrawingHitTarget.ShapeRotateHandle(drawingId = drawingId),
         )
@@ -609,15 +635,22 @@ class DrawingCanvasState {
             if (current.id != drawingId) {
                 current
             } else {
-                current.copy(geometry = updatedGeometry)
+                current.withUpdatedShape(
+                    geometry = updatedGeometry,
+                    refreshMeasurements = refreshMeasurements,
+                )
             }
         }
     }
 
     private fun maybeRecordHistoryForEdit(target: DrawingHitTarget) {
         val existing = activeEditTransaction
-        val needsNewTransaction = existing == null || existing.target != target
-        if (needsNewTransaction) {
+        if (existing == null) {
+            recordHistoryBeforeMutation()
+            return
+        }
+
+        if (existing.target != target) {
             beginEditTransaction(target)
         }
 
@@ -680,6 +713,16 @@ class DrawingCanvasState {
         drawings = cloneDrawings(snapshot)
         nextDrawingId = (drawings.maxOfOrNull(MapDrawing::id) ?: -1L) + 1L
         syncSelectionFromDrawings()
+    }
+
+    private fun refreshMeasurementsForDrawing(drawingId: Long) {
+        drawings = drawings.map { drawing ->
+            if (drawing.id == drawingId) {
+                drawing.recalculateMeasurements()
+            } else {
+                drawing
+            }
+        }
     }
 
     private fun syncSelectionFromDrawings() {
@@ -768,16 +811,8 @@ class DrawingCanvasState {
         (history + listOf(snapshot)).takeLast(MAX_ACTIVE_STROKE_HISTORY_ENTRIES)
 }
 
-private fun distanceMeters(first: GeoPoint, second: GeoPoint): Double {
-    val latitudeMeters = (second.latitude - first.latitude) * 111_320.0
-    val avgLatitudeRadians = Math.toRadians((first.latitude + second.latitude) / 2.0)
-    val longitudeMeters =
-        (second.longitude - first.longitude) * 111_320.0 * cos(avgLatitudeRadians)
-
-    return sqrt(
-        latitudeMeters * latitudeMeters + longitudeMeters * longitudeMeters
-    )
-}
+private fun distanceMeters(first: GeoPoint, second: GeoPoint): Double =
+    segmentDistanceMeters(first, second)
 
 private fun drawingIntersectsEraserPath(
     drawing: MapDrawing,

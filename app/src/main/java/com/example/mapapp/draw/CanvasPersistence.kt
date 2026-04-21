@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.first
 import java.security.MessageDigest
 import java.util.UUID
 
-private const val CANVAS_DATASTORE_NAME = "saved_canvases"
+private const val CANVAS_DATASTORE_NAME = "saved_canvases_v2"
 private const val LOG_TAG = "CanvasRepository"
 
 private val Context.canvasDataStore by preferencesDataStore(name = CANVAS_DATASTORE_NAME)

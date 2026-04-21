@@ -338,6 +338,7 @@ private fun handleTapToAddGesture(
                     canvasState = canvasState,
                     forwardingState = forwardingState,
                 )
+                endActiveHandleEditTransaction(canvasState)
                 forwardingState.pendingHandleDrag = null
                 forwardingState.activeHandleDrag = null
                 forwardingState.pendingStroke = null
@@ -364,6 +365,7 @@ private fun handleTapToAddGesture(
                 dispatchCancelToMap(mapView, event)
                 forwardingState.isDelegatingToMap = false
             }
+            endActiveHandleEditTransaction(canvasState)
             forwardingState.pendingHandleDrag = null
             forwardingState.activeHandleDrag = null
             forwardingState.pendingStroke = null
@@ -406,6 +408,7 @@ private fun handleTapToAddGesture(
                 canvasState = canvasState,
                 forwardingState = forwardingState,
             )
+            endActiveHandleEditTransaction(canvasState)
             forwardingState.reset()
         }
     }
@@ -490,6 +493,7 @@ private fun handleDragStrokeGesture(
         MotionEvent.ACTION_POINTER_DOWN -> {
             if (event.pointerCount >= 2) {
                 canvasState.cancelActiveStroke()
+                endActiveHandleEditTransaction(canvasState)
                 forwardingState.pendingHandleDrag = null
                 forwardingState.activeHandleDrag = null
                 forwardingState.pendingStroke = null
@@ -516,6 +520,7 @@ private fun handleDragStrokeGesture(
                 dispatchCancelToMap(mapView, event)
                 forwardingState.isDelegatingToMap = false
             }
+            endActiveHandleEditTransaction(canvasState)
             forwardingState.pendingHandleDrag = null
             forwardingState.activeHandleDrag = null
             forwardingState.pendingStroke = null
@@ -531,7 +536,7 @@ private fun handleDragStrokeGesture(
                 )
             ) {
                 forwardingState.reset()
-            } else if (!forwardingState.isDelegatingToMap) {
+            } else if (!forwardingState.isDelegatingToMap && !forwardingState.ignoreSinglePointerUntilUp) {
                 if (canvasState.hasActiveStroke) {
                     canvasState.finishStroke()
                 } else {
@@ -552,6 +557,7 @@ private fun handleDragStrokeGesture(
                 dispatchCancelToMap(mapView, event)
             }
             canvasState.cancelActiveStroke()
+            endActiveHandleEditTransaction(canvasState)
             forwardingState.reset()
         }
     }
@@ -639,6 +645,7 @@ private fun handleDragShapeGesture(
         MotionEvent.ACTION_POINTER_DOWN -> {
             if (event.pointerCount >= 2) {
                 canvasState.cancelActiveStroke()
+                endActiveHandleEditTransaction(canvasState)
                 forwardingState.pendingHandleDrag = null
                 forwardingState.activeHandleDrag = null
                 forwardingState.pendingStroke = null
@@ -664,6 +671,7 @@ private fun handleDragShapeGesture(
                 dispatchCancelToMap(mapView, event)
                 forwardingState.isDelegatingToMap = false
             }
+            endActiveHandleEditTransaction(canvasState)
             forwardingState.pendingHandleDrag = null
             forwardingState.activeHandleDrag = null
             forwardingState.pendingStroke = null
@@ -679,7 +687,7 @@ private fun handleDragShapeGesture(
                 )
             ) {
                 forwardingState.reset()
-            } else if (!forwardingState.isDelegatingToMap) {
+            } else if (!forwardingState.isDelegatingToMap && !forwardingState.ignoreSinglePointerUntilUp) {
                 if (canvasState.hasActiveStroke) {
                     canvasState.finishStroke()
                 } else {
@@ -700,6 +708,7 @@ private fun handleDragShapeGesture(
                 dispatchCancelToMap(mapView, event)
             }
             canvasState.cancelActiveStroke()
+            endActiveHandleEditTransaction(canvasState)
             forwardingState.reset()
         }
     }
@@ -736,6 +745,10 @@ private fun handleSelectedHandleDragMove(
         canvasState = canvasState,
         target = pendingHandle.target,
     )
+    beginHandleEditTransactionIfNeeded(
+        canvasState = canvasState,
+        target = pendingHandle.target,
+    )
     forwardingState.activeHandleDrag = pendingHandle
     projectOffset(map, event.x, event.y)?.let { newPoint ->
         forwardingState.activeHandleDrag = updateDrawingForHandleDrag(
@@ -764,6 +777,8 @@ private fun finishSelectedHandleInteraction(
         }
         if (isLineEndpointContinuationActive(canvasState, activeDrag.target)) {
             canvasState.finishStroke()
+        } else {
+            endActiveHandleEditTransaction(canvasState)
         }
         return true
     }
@@ -891,6 +906,17 @@ private fun maybeBeginLineEndpointContinuation(
     }
 }
 
+private fun beginHandleEditTransactionIfNeeded(
+    canvasState: DrawingCanvasState,
+    target: GestureHandleTarget,
+) {
+    val drawingTarget = (target as? GestureHandleTarget.DrawingHandle)?.target ?: return
+    if (isLineEndpointContinuationActive(canvasState, target)) {
+        return
+    }
+    canvasState.beginEditTransaction(drawingTarget)
+}
+
 private fun isLineEndpointContinuationActive(
     canvasState: DrawingCanvasState,
     target: GestureHandleTarget,
@@ -907,6 +933,14 @@ private fun cancelHandleDragLineContinuation(
     val activeTarget = forwardingState.activeHandleDrag?.target ?: return
     if (isLineEndpointContinuationActive(canvasState, activeTarget)) {
         canvasState.cancelActiveStroke()
+    }
+}
+
+private fun endActiveHandleEditTransaction(
+    canvasState: DrawingCanvasState,
+) {
+    if (canvasState.activeEditTransaction != null) {
+        canvasState.endEditTransaction()
     }
 }
 
