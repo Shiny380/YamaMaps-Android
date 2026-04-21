@@ -623,7 +623,10 @@ private fun handleDragShapeGesture(
                             touchSlop = touchSlop,
                         )
                     ) {
-                        canvasState.startStroke(pending.mapPoint)
+                        canvasState.startStroke(
+                            point = pending.mapPoint,
+                            rotationDegrees = -map.cameraPosition.bearing,
+                        )
                     }
 
                     if (canvasState.hasActiveStroke) {
@@ -834,6 +837,13 @@ private fun updateDrawingForHandleDrag(
                     )
                 }
 
+                is DrawingHitTarget.ShapeRotateHandle -> {
+                    canvasState.updateShapeRotation(
+                        drawingId = drawingTarget.drawingId,
+                        newHandlePoint = newPoint,
+                    )
+                }
+
                 is DrawingHitTarget.EllipseCenter,
                 is DrawingHitTarget.DrawingBody -> {
                     val previousPoint =
@@ -939,6 +949,7 @@ internal fun shouldPassTouchThroughToHitTarget(
     is DrawingHitTarget.RectangleCorner -> false
     is DrawingHitTarget.EllipseCenter -> false
     is DrawingHitTarget.EllipseAxisHandle -> false
+    is DrawingHitTarget.ShapeRotateHandle -> false
     is DrawingHitTarget.DrawingBody ->
         hitTarget.drawingId == selectedDrawingId &&
                 selectedDrawingMode in PASS_THROUGH_BODY_DRAGGABLE_MODES
@@ -998,6 +1009,7 @@ private fun resolveSelectedDraggableHandleTarget(
         is DrawingHitTarget.RectangleCorner,
         is DrawingHitTarget.EllipseCenter,
         is DrawingHitTarget.EllipseAxisHandle,
+        is DrawingHitTarget.ShapeRotateHandle,
         DrawingHitTarget.LocationPuck -> null
     }
 }
@@ -1098,6 +1110,11 @@ private fun trySelectCompletedDrawingAtTap(
             }
 
             is DrawingHitTarget.EllipseAxisHandle -> {
+                canvasState.selectDrawing(target.drawingId, target = target)
+                return true
+            }
+
+            is DrawingHitTarget.ShapeRotateHandle -> {
                 canvasState.selectDrawing(target.drawingId, target = target)
                 return true
             }

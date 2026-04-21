@@ -1183,6 +1183,7 @@ fun MapScreen(
         if (activityState.value != MapActivityState.DRAW) {
             cacheCurrentDraft()
             drawingCanvasState.cancelActiveStroke()
+            drawingCanvasState.clearSelectionState()
         }
     }
 

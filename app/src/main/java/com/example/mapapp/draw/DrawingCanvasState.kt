@@ -101,6 +101,8 @@ class DrawingCanvasState {
     var activeStroke by mutableStateOf(emptyList<GeoPoint>())
         private set
 
+    private var activeShapeRotationDegrees by mutableStateOf<Double?>(null)
+
     var selectedDrawingId by mutableStateOf<Long?>(null)
         private set
 
@@ -188,9 +190,12 @@ class DrawingCanvasState {
         selectedColor = color
     }
 
-    fun startStroke(point: GeoPoint) {
+    fun startStroke(point: GeoPoint, rotationDegrees: Double? = null) {
         clearActiveStrokeHistory()
         activeStroke = listOf(point)
+        activeShapeRotationDegrees = rotationDegrees.takeIf {
+            selectedMode == DrawMode.RECTANGLE || selectedMode == DrawMode.ELLIPSE
+        }
     }
 
     fun updateDragPoint(point: GeoPoint) {
@@ -203,6 +208,7 @@ class DrawingCanvasState {
         if (lastPoint == null) {
             clearActiveStrokeHistory()
             activeStroke = listOf(point)
+            activeShapeRotationDegrees = null
             return
         }
 
@@ -231,6 +237,7 @@ class DrawingCanvasState {
     fun finishStroke() {
         val committedGeometry = buildCommittedShapeGeometry() ?: run {
             activeStroke = emptyList()
+            activeShapeRotationDegrees = null
             continuedDrawingSession = null
             return
         }
@@ -240,6 +247,7 @@ class DrawingCanvasState {
         if (selectedMode == DrawMode.ERASER) {
             eraseDrawingsAlongStroke(committedPoints)
             activeStroke = emptyList()
+            activeShapeRotationDegrees = null
             continuedDrawingSession = null
             return
         }
@@ -269,18 +277,14 @@ class DrawingCanvasState {
             nextDrawingId += 1
         }
         activeStroke = emptyList()
+        activeShapeRotationDegrees = null
         continuedDrawingSession = null
         clearActiveStrokeHistory()
     }
 
     fun activePreviewPoints(): List<GeoPoint> = when (selectedMode) {
-        DrawMode.RECTANGLE -> activeStroke.takeIf { it.size >= 2 }?.let {
-            RectangleGeometry.fromCorners(it.first(), it.last()).renderPoints()
-        } ?: emptyList()
-
-        DrawMode.ELLIPSE -> activeStroke.takeIf { it.size >= 2 }?.let {
-            EllipseGeometry.fromCorners(it.first(), it.last()).renderPoints()
-        } ?: emptyList()
+        DrawMode.RECTANGLE,
+        DrawMode.ELLIPSE -> buildActiveDragShapeGeometry()?.renderPoints() ?: emptyList()
 
         DrawMode.POLYGON -> activeStroke
         DrawMode.LINE -> activeStroke
@@ -320,6 +324,7 @@ class DrawingCanvasState {
         clearSelectionState()
         val hadDrawings = drawings.isNotEmpty()
         activeStroke = emptyList()
+        activeShapeRotationDegrees = null
         if (resetHistory) {
             drawings = emptyList()
             nextDrawingId = 0L
@@ -422,6 +427,7 @@ class DrawingCanvasState {
 
         clearActiveStrokeHistory()
         activeStroke = resumedPoints
+        activeShapeRotationDegrees = null
         selectedColor = drawing.color
         selectedDrawingId = null
         selectedHitTarget = null
@@ -440,6 +446,7 @@ class DrawingCanvasState {
             is DrawingHitTarget.RectangleCorner -> target.drawingId
             is DrawingHitTarget.EllipseCenter -> target.drawingId
             is DrawingHitTarget.EllipseAxisHandle -> target.drawingId
+            is DrawingHitTarget.ShapeRotateHandle -> target.drawingId
             DrawingHitTarget.LocationPuck -> return
         }
         activeEditTransaction = ActiveEditTransaction(
@@ -583,6 +590,30 @@ class DrawingCanvasState {
         }
     }
 
+    fun updateShapeRotation(
+        drawingId: Long,
+        newHandlePoint: GeoPoint,
+    ) {
+        val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
+        val updatedGeometry = when (val geometry = drawing.geometry) {
+            is RectangleGeometry -> geometry.rotateTo(newHandlePoint)
+            is EllipseGeometry -> geometry.rotateTo(newHandlePoint)
+            is PointListGeometry -> return
+        }
+        if (drawing.geometry == updatedGeometry) return
+
+        maybeRecordHistoryForEdit(
+            target = DrawingHitTarget.ShapeRotateHandle(drawingId = drawingId),
+        )
+        drawings = drawings.map { current ->
+            if (current.id != drawingId) {
+                current
+            } else {
+                current.copy(geometry = updatedGeometry)
+            }
+        }
+    }
+
     private fun maybeRecordHistoryForEdit(target: DrawingHitTarget) {
         val existing = activeEditTransaction
         val needsNewTransaction = existing == null || existing.target != target
@@ -600,15 +631,30 @@ class DrawingCanvasState {
         DrawMode.HAND -> null
         DrawMode.LINE -> activeStroke.takeIf { it.size >= 2 }?.let(::PointListGeometry)
         DrawMode.POLYGON -> activeStroke.takeIf { it.size >= 3 }?.let(::PointListGeometry)
-        DrawMode.RECTANGLE -> activeStroke.takeIf { it.size >= 2 }?.let {
-            RectangleGeometry.fromCorners(it.first(), it.last())
-        }
-
-        DrawMode.ELLIPSE -> activeStroke.takeIf { it.size >= 2 }?.let {
-            EllipseGeometry.fromCorners(it.first(), it.last())
-        }
+        DrawMode.RECTANGLE,
+        DrawMode.ELLIPSE -> buildActiveDragShapeGeometry()
 
         DrawMode.ERASER -> activeStroke.takeIf { it.size >= 2 }?.let(::PointListGeometry)
+    }
+
+    private fun buildActiveDragShapeGeometry(): DrawingGeometry? {
+        val points = activeStroke.takeIf { it.size >= 2 } ?: return null
+        val rotationDegrees = activeShapeRotationDegrees ?: 0.0
+        return when (selectedMode) {
+            DrawMode.RECTANGLE -> RectangleGeometry.fromCorners(
+                firstCorner = points.first(),
+                secondCorner = points.last(),
+                rotationDegrees = rotationDegrees,
+            )
+
+            DrawMode.ELLIPSE -> EllipseGeometry.fromCorners(
+                firstCorner = points.first(),
+                secondCorner = points.last(),
+                rotationDegrees = rotationDegrees,
+            )
+
+            else -> null
+        }
     }
 
     private fun eraseDrawingsAlongStroke(eraserStroke: List<GeoPoint>) {
@@ -697,6 +743,7 @@ class DrawingCanvasState {
 
     private fun clearActiveStroke() {
         activeStroke = emptyList()
+        activeShapeRotationDegrees = null
         continuedDrawingSession = null
         clearActiveStrokeHistory()
     }

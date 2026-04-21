@@ -10,6 +10,7 @@ private const val DRAWING_LINE_WIDTH = 4f
 private const val ACTIVE_ERASER_LINE_WIDTH = 8f
 private const val EDIT_HANDLE_RADIUS = 10f
 private const val HALO_LINE_WIDTH = 8f
+private const val ROTATE_HANDLE_CONNECTOR_WIDTH = 2f
 private const val ERASER_PREVIEW_COLOR = "#D1D1D6"
 private const val SELECTION_HALO_COLOR = "#FFFFFF"
 private const val ACTIVE_START_POINT_COLOR = "#30D158"
@@ -91,6 +92,13 @@ private fun renderSelectedEditingHandles(
     canvasState: DrawingCanvasState,
 ) {
     if (drawing.isParametricShape()) {
+        drawing.parametricRotationConnector()?.let { (anchorPoint, handlePoint) ->
+            Polyline(
+                points = listOf(anchorPoint.toLatLng(), handlePoint.toLatLng()),
+                color = SELECTED_VERTEX_HANDLE_COLOR,
+                lineWidth = ROTATE_HANDLE_CONNECTOR_WIDTH,
+            )
+        }
         drawing.parametricEditHandles().forEach { handle ->
             Circle(
                 center = handle.point.toLatLng(),

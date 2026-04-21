@@ -9,6 +9,7 @@ import com.google.gson.JsonSerializationContext
 import com.google.gson.JsonSerializer
 import java.lang.reflect.Type
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -18,7 +19,10 @@ private const val DRAWING_GEOMETRY_POINT_LIST = "point_list"
 private const val DRAWING_GEOMETRY_RECTANGLE = "rectangle"
 private const val DRAWING_GEOMETRY_ELLIPSE = "ellipse"
 private const val ELLIPSE_SEGMENTS = 48
-private const val MIN_ELLIPSE_RADIUS = 1e-6
+private const val METERS_PER_DEGREE_LATITUDE = 111_320.0
+private const val MIN_ELLIPSE_RADIUS_METERS = 1e-6
+private const val MIN_ROTATE_HANDLE_OFFSET_METERS = 48.0
+private const val ROTATE_HANDLE_OFFSET_SCALE = 0.35
 
 enum class RectangleCornerHandle {
     SOUTH_WEST,
@@ -52,56 +56,148 @@ data class PointListGeometry(
 }
 
 data class RectangleGeometry(
-    val minLatitude: Double,
-    val maxLatitude: Double,
-    val minLongitude: Double,
-    val maxLongitude: Double,
+    val center: GeoPoint,
+    val halfWidthMeters: Double,
+    val halfHeightMeters: Double,
+    val rotationDegrees: Double,
 ) : DrawingGeometry {
     override fun renderPoints(): List<GeoPoint> = listOf(
-        GeoPoint(latitude = minLatitude, longitude = minLongitude),
-        GeoPoint(latitude = minLatitude, longitude = maxLongitude),
-        GeoPoint(latitude = maxLatitude, longitude = maxLongitude),
-        GeoPoint(latitude = maxLatitude, longitude = minLongitude),
+        pointFor(RectangleCornerHandle.SOUTH_WEST),
+        pointFor(RectangleCornerHandle.SOUTH_EAST),
+        pointFor(RectangleCornerHandle.NORTH_EAST),
+        pointFor(RectangleCornerHandle.NORTH_WEST),
     )
 
     override fun translateBy(deltaLatitude: Double, deltaLongitude: Double): DrawingGeometry =
-        copy(
-            minLatitude = minLatitude + deltaLatitude,
-            maxLatitude = maxLatitude + deltaLatitude,
-            minLongitude = minLongitude + deltaLongitude,
-            maxLongitude = maxLongitude + deltaLongitude,
-        )
+        copy(center = center.translatedBy(deltaLatitude, deltaLongitude))
 
-    override fun deepCopy(): DrawingGeometry = copy()
+    override fun deepCopy(): DrawingGeometry = copy(center = center.copy())
+
+    fun topAnchorPoint(): GeoPoint = localPointToGeoPoint(
+        center = center,
+        localPoint = rotateLocalPoint(
+            localPoint = ShapeLocalPoint(xMeters = 0.0, yMeters = halfHeightMeters),
+            rotationDegrees = rotationDegrees,
+        ),
+    )
+
+    fun rotateHandlePoint(): GeoPoint = localPointToGeoPoint(
+        center = center,
+        localPoint = rotateLocalPoint(
+            localPoint = ShapeLocalPoint(
+                xMeters = 0.0,
+                yMeters = halfHeightMeters + rotateHandleOffsetMeters(),
+            ),
+            rotationDegrees = rotationDegrees,
+        ),
+    )
 
     fun pointFor(corner: RectangleCornerHandle): GeoPoint = when (corner) {
-        RectangleCornerHandle.SOUTH_WEST -> GeoPoint(minLatitude, minLongitude)
-        RectangleCornerHandle.SOUTH_EAST -> GeoPoint(minLatitude, maxLongitude)
-        RectangleCornerHandle.NORTH_EAST -> GeoPoint(maxLatitude, maxLongitude)
-        RectangleCornerHandle.NORTH_WEST -> GeoPoint(maxLatitude, minLongitude)
+        RectangleCornerHandle.SOUTH_WEST -> localPointToGeoPoint(
+            center = center,
+            localPoint = rotateLocalPoint(
+                localPoint = ShapeLocalPoint(
+                    xMeters = -halfWidthMeters,
+                    yMeters = -halfHeightMeters
+                ),
+                rotationDegrees = rotationDegrees,
+            ),
+        )
+
+        RectangleCornerHandle.SOUTH_EAST -> localPointToGeoPoint(
+            center = center,
+            localPoint = rotateLocalPoint(
+                localPoint = ShapeLocalPoint(
+                    xMeters = halfWidthMeters,
+                    yMeters = -halfHeightMeters
+                ),
+                rotationDegrees = rotationDegrees,
+            ),
+        )
+
+        RectangleCornerHandle.NORTH_EAST -> localPointToGeoPoint(
+            center = center,
+            localPoint = rotateLocalPoint(
+                localPoint = ShapeLocalPoint(xMeters = halfWidthMeters, yMeters = halfHeightMeters),
+                rotationDegrees = rotationDegrees,
+            ),
+        )
+
+        RectangleCornerHandle.NORTH_WEST -> localPointToGeoPoint(
+            center = center,
+            localPoint = rotateLocalPoint(
+                localPoint = ShapeLocalPoint(
+                    xMeters = -halfWidthMeters,
+                    yMeters = halfHeightMeters
+                ),
+                rotationDegrees = rotationDegrees,
+            ),
+        )
     }
 
     fun moveCorner(corner: RectangleCornerHandle, newPoint: GeoPoint): RectangleGeometry =
-        fromCorners(pointFor(corner.opposite()), newPoint)
+        fromCorners(
+            firstCorner = pointFor(corner.opposite()),
+            secondCorner = newPoint,
+            rotationDegrees = rotationDegrees,
+        )
+
+    fun rotateTo(handlePoint: GeoPoint): RectangleGeometry {
+        val updatedRotation =
+            rotationDegreesForTopHandle(center = center, handlePoint = handlePoint)
+                ?: return this
+        return if (updatedRotation == rotationDegrees) this else copy(rotationDegrees = updatedRotation)
+    }
+
+    private fun rotateHandleOffsetMeters(): Double =
+        max(
+            max(halfWidthMeters, halfHeightMeters) * ROTATE_HANDLE_OFFSET_SCALE,
+            MIN_ROTATE_HANDLE_OFFSET_METERS,
+        )
 
     companion object {
-        fun fromCorners(firstCorner: GeoPoint, secondCorner: GeoPoint): RectangleGeometry =
-            RectangleGeometry(
-                minLatitude = minOf(firstCorner.latitude, secondCorner.latitude),
-                maxLatitude = maxOf(firstCorner.latitude, secondCorner.latitude),
-                minLongitude = minOf(firstCorner.longitude, secondCorner.longitude),
-                maxLongitude = maxOf(firstCorner.longitude, secondCorner.longitude),
+        fun fromCorners(
+            firstCorner: GeoPoint,
+            secondCorner: GeoPoint,
+            rotationDegrees: Double = 0.0,
+        ): RectangleGeometry {
+            val center = midpoint(firstCorner, secondCorner)
+            val normalizedRotation = normalizeRotationDegrees(rotationDegrees)
+            val firstLocal = rotateLocalPoint(
+                localPoint = geoPointToLocalPoint(point = firstCorner, center = center),
+                rotationDegrees = -normalizedRotation,
             )
+            val secondLocal = rotateLocalPoint(
+                localPoint = geoPointToLocalPoint(point = secondCorner, center = center),
+                rotationDegrees = -normalizedRotation,
+            )
+
+            return RectangleGeometry(
+                center = center,
+                halfWidthMeters = max(abs(firstLocal.xMeters), abs(secondLocal.xMeters)),
+                halfHeightMeters = max(abs(firstLocal.yMeters), abs(secondLocal.yMeters)),
+                rotationDegrees = normalizedRotation,
+            )
+        }
 
         fun fromRenderPoints(points: List<GeoPoint>): RectangleGeometry =
             if (points.isEmpty()) {
-                RectangleGeometry(0.0, 0.0, 0.0, 0.0)
-            } else {
                 RectangleGeometry(
-                    minLatitude = points.minOf(GeoPoint::latitude),
-                    maxLatitude = points.maxOf(GeoPoint::latitude),
-                    minLongitude = points.minOf(GeoPoint::longitude),
-                    maxLongitude = points.maxOf(GeoPoint::longitude),
+                    center = GeoPoint(0.0, 0.0),
+                    halfWidthMeters = 0.0,
+                    halfHeightMeters = 0.0,
+                    rotationDegrees = 0.0,
+                )
+            } else {
+                fromCorners(
+                    firstCorner = GeoPoint(
+                        latitude = points.minOf(GeoPoint::latitude),
+                        longitude = points.minOf(GeoPoint::longitude),
+                    ),
+                    secondCorner = GeoPoint(
+                        latitude = points.maxOf(GeoPoint::latitude),
+                        longitude = points.maxOf(GeoPoint::longitude),
+                    ),
                 )
             }
     }
@@ -109,19 +205,26 @@ data class RectangleGeometry(
 
 data class EllipseGeometry(
     val center: GeoPoint,
-    val radiusLatitude: Double,
-    val radiusLongitude: Double,
+    val radiusXMeters: Double,
+    val radiusYMeters: Double,
+    val rotationDegrees: Double,
 ) : DrawingGeometry {
     override fun renderPoints(): List<GeoPoint> {
-        if (radiusLatitude <= 0.0 || radiusLongitude <= 0.0) {
+        if (radiusXMeters <= 0.0 || radiusYMeters <= 0.0) {
             return emptyList()
         }
 
         return (0 until ELLIPSE_SEGMENTS).map { index ->
             val theta = (2.0 * Math.PI * index) / ELLIPSE_SEGMENTS
-            GeoPoint(
-                latitude = center.latitude + (radiusLatitude * sin(theta)),
-                longitude = center.longitude + (radiusLongitude * cos(theta)),
+            localPointToGeoPoint(
+                center = center,
+                localPoint = rotateLocalPoint(
+                    localPoint = ShapeLocalPoint(
+                        xMeters = radiusXMeters * cos(theta),
+                        yMeters = radiusYMeters * sin(theta),
+                    ),
+                    rotationDegrees = rotationDegrees,
+                ),
             )
         }
     }
@@ -131,47 +234,117 @@ data class EllipseGeometry(
 
     override fun deepCopy(): DrawingGeometry = copy(center = center.copy())
 
+    fun topAnchorPoint(): GeoPoint = pointFor(EllipseAxis.NORTH)
+
+    fun rotateHandlePoint(): GeoPoint = localPointToGeoPoint(
+        center = center,
+        localPoint = rotateLocalPoint(
+            localPoint = ShapeLocalPoint(
+                xMeters = 0.0,
+                yMeters = radiusYMeters + rotateHandleOffsetMeters(),
+            ),
+            rotationDegrees = rotationDegrees,
+        ),
+    )
+
     fun pointFor(handle: EllipseAxis): GeoPoint = when (handle) {
-        EllipseAxis.NORTH ->
-            center.copy(latitude = center.latitude + radiusLatitude)
-
-        EllipseAxis.SOUTH ->
-            center.copy(latitude = center.latitude - radiusLatitude)
-
-        EllipseAxis.EAST ->
-            center.copy(longitude = center.longitude + radiusLongitude)
-
-        EllipseAxis.WEST ->
-            center.copy(longitude = center.longitude - radiusLongitude)
-    }
-
-    fun moveAxisHandle(handle: EllipseAxis, newPoint: GeoPoint): EllipseGeometry = when (handle) {
-        EllipseAxis.NORTH, EllipseAxis.SOUTH -> copy(
-            radiusLatitude = max(abs(newPoint.latitude - center.latitude), MIN_ELLIPSE_RADIUS),
+        EllipseAxis.NORTH -> localPointToGeoPoint(
+            center = center,
+            localPoint = rotateLocalPoint(
+                localPoint = ShapeLocalPoint(xMeters = 0.0, yMeters = radiusYMeters),
+                rotationDegrees = rotationDegrees,
+            ),
         )
 
-        EllipseAxis.EAST, EllipseAxis.WEST -> copy(
-            radiusLongitude = max(abs(newPoint.longitude - center.longitude), MIN_ELLIPSE_RADIUS),
+        EllipseAxis.SOUTH -> localPointToGeoPoint(
+            center = center,
+            localPoint = rotateLocalPoint(
+                localPoint = ShapeLocalPoint(xMeters = 0.0, yMeters = -radiusYMeters),
+                rotationDegrees = rotationDegrees,
+            ),
+        )
+
+        EllipseAxis.EAST -> localPointToGeoPoint(
+            center = center,
+            localPoint = rotateLocalPoint(
+                localPoint = ShapeLocalPoint(xMeters = radiusXMeters, yMeters = 0.0),
+                rotationDegrees = rotationDegrees,
+            ),
+        )
+
+        EllipseAxis.WEST -> localPointToGeoPoint(
+            center = center,
+            localPoint = rotateLocalPoint(
+                localPoint = ShapeLocalPoint(xMeters = -radiusXMeters, yMeters = 0.0),
+                rotationDegrees = rotationDegrees,
+            ),
         )
     }
+
+    fun moveAxisHandle(handle: EllipseAxis, newPoint: GeoPoint): EllipseGeometry {
+        val localPoint = rotateLocalPoint(
+            localPoint = geoPointToLocalPoint(point = newPoint, center = center),
+            rotationDegrees = -rotationDegrees,
+        )
+
+        return when (handle) {
+            EllipseAxis.NORTH,
+            EllipseAxis.SOUTH -> copy(
+                radiusYMeters = max(abs(localPoint.yMeters), MIN_ELLIPSE_RADIUS_METERS),
+            )
+
+            EllipseAxis.EAST,
+            EllipseAxis.WEST -> copy(
+                radiusXMeters = max(abs(localPoint.xMeters), MIN_ELLIPSE_RADIUS_METERS),
+            )
+        }
+    }
+
+    fun rotateTo(handlePoint: GeoPoint): EllipseGeometry {
+        val updatedRotation =
+            rotationDegreesForTopHandle(center = center, handlePoint = handlePoint)
+                ?: return this
+        return if (updatedRotation == rotationDegrees) this else copy(rotationDegrees = updatedRotation)
+    }
+
+    private fun rotateHandleOffsetMeters(): Double =
+        max(
+            max(radiusXMeters, radiusYMeters) * ROTATE_HANDLE_OFFSET_SCALE,
+            MIN_ROTATE_HANDLE_OFFSET_METERS,
+        )
 
     companion object {
-        fun fromCorners(firstCorner: GeoPoint, secondCorner: GeoPoint): EllipseGeometry =
-            EllipseGeometry(
-                center = GeoPoint(
-                    latitude = (firstCorner.latitude + secondCorner.latitude) / 2.0,
-                    longitude = (firstCorner.longitude + secondCorner.longitude) / 2.0,
-                ),
-                radiusLatitude = abs(secondCorner.latitude - firstCorner.latitude) / 2.0,
-                radiusLongitude = abs(secondCorner.longitude - firstCorner.longitude) / 2.0,
+        fun fromCorners(
+            firstCorner: GeoPoint,
+            secondCorner: GeoPoint,
+            rotationDegrees: Double = 0.0,
+        ): EllipseGeometry {
+            val center = midpoint(firstCorner, secondCorner)
+            val normalizedRotation = normalizeRotationDegrees(rotationDegrees)
+            val firstLocal = rotateLocalPoint(
+                localPoint = geoPointToLocalPoint(point = firstCorner, center = center),
+                rotationDegrees = -normalizedRotation,
             )
+            val secondLocal = rotateLocalPoint(
+                localPoint = geoPointToLocalPoint(point = secondCorner, center = center),
+                rotationDegrees = -normalizedRotation,
+            )
+
+            return EllipseGeometry(
+                center = center,
+                radiusXMeters = max(abs(firstLocal.xMeters), abs(secondLocal.xMeters)),
+                radiusYMeters = max(abs(firstLocal.yMeters), abs(secondLocal.yMeters)),
+                rotationDegrees = normalizedRotation,
+            )
+        }
 
         fun fromRenderPoints(points: List<GeoPoint>): EllipseGeometry =
             if (points.isEmpty()) {
                 EllipseGeometry(
                     center = GeoPoint(0.0, 0.0),
-                    radiusLatitude = 0.0,
-                    radiusLongitude = 0.0
+                    radiusXMeters = 0.0,
+                    radiusYMeters = 0.0,
+                    rotationDegrees = 0.0,
                 )
             } else {
                 fromCorners(
@@ -212,7 +385,10 @@ fun MapDrawing.parametricEditHandles(): List<DrawingEditHandle> =
                 target = DrawingHitTarget.RectangleCorner(drawingId = id, corner = corner),
                 point = currentGeometry.pointFor(corner),
             )
-        }
+        } + DrawingEditHandle(
+            target = DrawingHitTarget.ShapeRotateHandle(drawingId = id),
+            point = currentGeometry.rotateHandlePoint(),
+        )
 
         is EllipseGeometry -> listOf(
             DrawingEditHandle(
@@ -224,9 +400,19 @@ fun MapDrawing.parametricEditHandles(): List<DrawingEditHandle> =
                 target = DrawingHitTarget.EllipseAxisHandle(drawingId = id, axis = axis),
                 point = currentGeometry.pointFor(axis),
             )
-        }
+        } + DrawingEditHandle(
+            target = DrawingHitTarget.ShapeRotateHandle(drawingId = id),
+            point = currentGeometry.rotateHandlePoint(),
+        )
 
         is PointListGeometry -> emptyList()
+    }
+
+fun MapDrawing.parametricRotationConnector(): Pair<GeoPoint, GeoPoint>? =
+    when (val currentGeometry = geometry) {
+        is RectangleGeometry -> currentGeometry.topAnchorPoint() to currentGeometry.rotateHandlePoint()
+        is EllipseGeometry -> currentGeometry.topAnchorPoint() to currentGeometry.rotateHandlePoint()
+        is PointListGeometry -> null
     }
 
 fun MapDrawing.pointListGeometryOrNull(): PointListGeometry? = geometry as? PointListGeometry
@@ -234,11 +420,64 @@ fun MapDrawing.pointListGeometryOrNull(): PointListGeometry? = geometry as? Poin
 fun MapDrawing.isParametricShape(): Boolean =
     geometry is RectangleGeometry || geometry is EllipseGeometry
 
+private data class ShapeLocalPoint(
+    val xMeters: Double,
+    val yMeters: Double,
+)
+
 private fun GeoPoint.translatedBy(deltaLatitude: Double, deltaLongitude: Double): GeoPoint =
     copy(
         latitude = latitude + deltaLatitude,
         longitude = longitude + deltaLongitude,
     )
+
+private fun midpoint(first: GeoPoint, second: GeoPoint): GeoPoint = GeoPoint(
+    latitude = (first.latitude + second.latitude) / 2.0,
+    longitude = (first.longitude + second.longitude) / 2.0,
+)
+
+private fun geoPointToLocalPoint(point: GeoPoint, center: GeoPoint): ShapeLocalPoint =
+    ShapeLocalPoint(
+        xMeters = (point.longitude - center.longitude) * metersPerDegreeLongitude(center.latitude),
+        yMeters = (point.latitude - center.latitude) * METERS_PER_DEGREE_LATITUDE,
+    )
+
+private fun localPointToGeoPoint(center: GeoPoint, localPoint: ShapeLocalPoint): GeoPoint =
+    GeoPoint(
+        latitude = center.latitude + (localPoint.yMeters / METERS_PER_DEGREE_LATITUDE),
+        longitude = center.longitude + (localPoint.xMeters / metersPerDegreeLongitude(center.latitude)),
+    )
+
+private fun rotateLocalPoint(
+    localPoint: ShapeLocalPoint,
+    rotationDegrees: Double
+): ShapeLocalPoint {
+    val theta = Math.toRadians(rotationDegrees)
+    return ShapeLocalPoint(
+        xMeters = (localPoint.xMeters * cos(theta)) - (localPoint.yMeters * sin(theta)),
+        yMeters = (localPoint.xMeters * sin(theta)) + (localPoint.yMeters * cos(theta)),
+    )
+}
+
+private fun metersPerDegreeLongitude(latitude: Double): Double =
+    METERS_PER_DEGREE_LATITUDE * cos(Math.toRadians(latitude))
+
+private fun normalizeRotationDegrees(rotationDegrees: Double): Double {
+    val normalized = rotationDegrees % 360.0
+    return if (normalized < 0.0) normalized + 360.0 else normalized
+}
+
+private fun rotationDegreesForTopHandle(center: GeoPoint, handlePoint: GeoPoint): Double? {
+    val localPoint = geoPointToLocalPoint(point = handlePoint, center = center)
+    if (abs(localPoint.xMeters) <= MIN_ELLIPSE_RADIUS_METERS &&
+        abs(localPoint.yMeters) <= MIN_ELLIPSE_RADIUS_METERS
+    ) {
+        return null
+    }
+
+    val vectorAngleDegrees = Math.toDegrees(atan2(localPoint.yMeters, localPoint.xMeters))
+    return normalizeRotationDegrees(vectorAngleDegrees - 90.0)
+}
 
 private fun RectangleCornerHandle.opposite(): RectangleCornerHandle = when (this) {
     RectangleCornerHandle.SOUTH_WEST -> RectangleCornerHandle.NORTH_EAST
@@ -262,17 +501,18 @@ class DrawingGeometryTypeAdapter : JsonSerializer<DrawingGeometry>,
 
             is RectangleGeometry -> {
                 addProperty(DRAWING_GEOMETRY_TYPE_KEY, DRAWING_GEOMETRY_RECTANGLE)
-                addProperty("minLatitude", src.minLatitude)
-                addProperty("maxLatitude", src.maxLatitude)
-                addProperty("minLongitude", src.minLongitude)
-                addProperty("maxLongitude", src.maxLongitude)
+                add("center", context.serialize(src.center))
+                addProperty("halfWidthMeters", src.halfWidthMeters)
+                addProperty("halfHeightMeters", src.halfHeightMeters)
+                addProperty("rotationDegrees", src.rotationDegrees)
             }
 
             is EllipseGeometry -> {
                 addProperty(DRAWING_GEOMETRY_TYPE_KEY, DRAWING_GEOMETRY_ELLIPSE)
                 add("center", context.serialize(src.center))
-                addProperty("radiusLatitude", src.radiusLatitude)
-                addProperty("radiusLongitude", src.radiusLongitude)
+                addProperty("radiusXMeters", src.radiusXMeters)
+                addProperty("radiusYMeters", src.radiusYMeters)
+                addProperty("rotationDegrees", src.rotationDegrees)
             }
         }
     }
@@ -289,16 +529,17 @@ class DrawingGeometryTypeAdapter : JsonSerializer<DrawingGeometry>,
             )
 
             DRAWING_GEOMETRY_RECTANGLE -> RectangleGeometry(
-                minLatitude = payload.requireDouble("minLatitude"),
-                maxLatitude = payload.requireDouble("maxLatitude"),
-                minLongitude = payload.requireDouble("minLongitude"),
-                maxLongitude = payload.requireDouble("maxLongitude"),
+                center = context.deserialize(payload.require("center"), GeoPoint::class.java),
+                halfWidthMeters = payload.requireDouble("halfWidthMeters"),
+                halfHeightMeters = payload.requireDouble("halfHeightMeters"),
+                rotationDegrees = payload.requireDouble("rotationDegrees"),
             )
 
             DRAWING_GEOMETRY_ELLIPSE -> EllipseGeometry(
                 center = context.deserialize(payload.require("center"), GeoPoint::class.java),
-                radiusLatitude = payload.requireDouble("radiusLatitude"),
-                radiusLongitude = payload.requireDouble("radiusLongitude"),
+                radiusXMeters = payload.requireDouble("radiusXMeters"),
+                radiusYMeters = payload.requireDouble("radiusYMeters"),
+                rotationDegrees = payload.requireDouble("rotationDegrees"),
             )
 
             else -> throw JsonParseException("Unknown drawing geometry type.")

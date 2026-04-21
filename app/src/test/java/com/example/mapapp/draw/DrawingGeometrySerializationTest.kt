@@ -13,10 +13,10 @@ class DrawingGeometrySerializationTest {
                 id = 1L,
                 mode = DrawMode.RECTANGLE,
                 geometry = RectangleGeometry(
-                    minLatitude = -36.0,
-                    maxLatitude = -35.5,
-                    minLongitude = 148.0,
-                    maxLongitude = 148.5,
+                    center = GeoPoint(latitude = -35.75, longitude = 148.25),
+                    halfWidthMeters = 250.0,
+                    halfHeightMeters = 125.0,
+                    rotationDegrees = 42.0,
                 ),
             ),
             MapDrawing(
@@ -24,8 +24,9 @@ class DrawingGeometrySerializationTest {
                 mode = DrawMode.ELLIPSE,
                 geometry = EllipseGeometry(
                     center = GeoPoint(latitude = -35.75, longitude = 148.25),
-                    radiusLatitude = 0.25,
-                    radiusLongitude = 0.4,
+                    radiusXMeters = 400.0,
+                    radiusYMeters = 250.0,
+                    rotationDegrees = 18.0,
                 ),
             ),
         )

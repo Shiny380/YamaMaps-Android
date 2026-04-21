@@ -24,6 +24,7 @@ sealed interface DrawingHitTarget {
 
     data class EllipseCenter(val drawingId: Long) : DrawingHitTarget
     data class EllipseAxisHandle(val drawingId: Long, val axis: EllipseAxis) : DrawingHitTarget
+    data class ShapeRotateHandle(val drawingId: Long) : DrawingHitTarget
     data object LocationPuck : DrawingHitTarget
 }
 

@@ -122,4 +122,26 @@ class DrawingHitTestingTest {
 
         assertEquals(DrawingHitTarget.EllipseCenter(5L), hit?.target)
     }
+
+    @Test
+    fun nearestHandleHit_supportsRotateHandleTargets() {
+        val hit = DrawingHitTesting.nearestHandleHit(
+            tap = ScreenPoint(42f, 6f),
+            handles = listOf(
+                ProjectedHandle(
+                    target = DrawingHitTarget.EllipseAxisHandle(
+                        drawingId = 8L,
+                        axis = EllipseAxis.NORTH,
+                    ),
+                    point = ScreenPoint(10f, 10f),
+                ),
+                ProjectedHandle(
+                    target = DrawingHitTarget.ShapeRotateHandle(drawingId = 8L),
+                    point = ScreenPoint(40f, 8f),
+                ),
+            ),
+        )
+
+        assertEquals(DrawingHitTarget.ShapeRotateHandle(8L), hit?.target)
+    }
 }

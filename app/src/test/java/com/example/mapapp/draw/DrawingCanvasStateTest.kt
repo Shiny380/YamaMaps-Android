@@ -7,11 +7,24 @@ import org.junit.Test
 
 class DrawingCanvasStateTest {
     private val coordinateTolerance = 1e-9
+    private val geometryToleranceMeters = 1e-6
 
     private fun linePoint(index: Int): GeoPoint = GeoPoint(
         latitude = -36.0 + (index * 0.001),
         longitude = 148.0 + (index * 0.001),
     )
+
+    private fun assertGeoPointEquals(expected: GeoPoint, actual: GeoPoint) {
+        assertEquals(expected.latitude, actual.latitude, coordinateTolerance)
+        assertEquals(expected.longitude, actual.longitude, coordinateTolerance)
+    }
+
+    private fun assertGeoPointListEquals(expected: List<GeoPoint>, actual: List<GeoPoint>) {
+        assertEquals(expected.size, actual.size)
+        expected.zip(actual).forEach { (expectedPoint, actualPoint) ->
+            assertGeoPointEquals(expectedPoint, actualPoint)
+        }
+    }
 
     @Test
     fun defaultMode_isHand() {
@@ -77,14 +90,20 @@ class DrawingCanvasStateTest {
         val state = DrawingCanvasState()
 
         state.setMode(DrawMode.RECTANGLE)
-        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.startStroke(
+            point = GeoPoint(latitude = -36.0, longitude = 148.0),
+            rotationDegrees = 45.0,
+        )
         state.updateDragPoint(GeoPoint(latitude = -35.5, longitude = 148.5))
+        val preview = state.activePreviewPoints()
         state.finishStroke()
 
         val shape = state.drawings.single()
         assertEquals(DrawMode.RECTANGLE, shape.mode)
         assertEquals(4, shape.points.size)
-        assertTrue(shape.geometry is RectangleGeometry)
+        val geometry = shape.geometry as RectangleGeometry
+        assertEquals(45.0, geometry.rotationDegrees, coordinateTolerance)
+        assertGeoPointListEquals(preview, shape.points)
     }
 
     @Test
@@ -92,14 +111,20 @@ class DrawingCanvasStateTest {
         val state = DrawingCanvasState()
 
         state.setMode(DrawMode.ELLIPSE)
-        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.startStroke(
+            point = GeoPoint(latitude = -36.0, longitude = 148.0),
+            rotationDegrees = 30.0,
+        )
         state.updateDragPoint(GeoPoint(latitude = -35.5, longitude = 148.5))
+        val preview = state.activePreviewPoints()
         state.finishStroke()
 
         val shape = state.drawings.single()
         assertEquals(DrawMode.ELLIPSE, shape.mode)
         assertTrue(shape.points.size >= 24)
-        assertTrue(shape.geometry is EllipseGeometry)
+        val geometry = shape.geometry as EllipseGeometry
+        assertEquals(30.0, geometry.rotationDegrees, coordinateTolerance)
+        assertGeoPointListEquals(preview, shape.points)
     }
 
     @Test
@@ -107,28 +132,36 @@ class DrawingCanvasStateTest {
         val state = DrawingCanvasState()
 
         state.setMode(DrawMode.RECTANGLE)
-        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.startStroke(
+            point = GeoPoint(latitude = -36.0, longitude = 148.0),
+            rotationDegrees = 45.0,
+        )
         state.updateDragPoint(GeoPoint(latitude = -35.5, longitude = 148.5))
         state.finishStroke()
         val drawingId = state.drawings.single().id
+        val original = state.drawings.single().geometry as RectangleGeometry
+        val northEast = original.pointFor(RectangleCornerHandle.NORTH_EAST)
 
         state.updateRectangleCorner(
             drawingId = drawingId,
             corner = RectangleCornerHandle.NORTH_EAST,
-            newPoint = GeoPoint(latitude = -35.25, longitude = 148.8),
+            newPoint = GeoPoint(
+                latitude = northEast.latitude + (northEast.latitude - original.center.latitude),
+                longitude = northEast.longitude + (northEast.longitude - original.center.longitude),
+            ),
         )
 
         val rectangle = state.drawings.single().geometry as RectangleGeometry
-        assertEquals(-36.0, rectangle.minLatitude, coordinateTolerance)
-        assertEquals(-35.25, rectangle.maxLatitude, coordinateTolerance)
-        assertEquals(148.0, rectangle.minLongitude, coordinateTolerance)
-        assertEquals(148.8, rectangle.maxLongitude, coordinateTolerance)
+        assertEquals(45.0, rectangle.rotationDegrees, coordinateTolerance)
+        assertTrue(rectangle.halfWidthMeters > original.halfWidthMeters)
+        assertTrue(rectangle.halfHeightMeters > original.halfHeightMeters)
 
         state.undo()
 
         val restored = state.drawings.single().geometry as RectangleGeometry
-        assertEquals(-35.5, restored.maxLatitude, coordinateTolerance)
-        assertEquals(148.5, restored.maxLongitude, coordinateTolerance)
+        assertEquals(original.rotationDegrees, restored.rotationDegrees, coordinateTolerance)
+        assertEquals(original.halfWidthMeters, restored.halfWidthMeters, geometryToleranceMeters)
+        assertEquals(original.halfHeightMeters, restored.halfHeightMeters, geometryToleranceMeters)
     }
 
     @Test
@@ -136,15 +169,23 @@ class DrawingCanvasStateTest {
         val state = DrawingCanvasState()
 
         state.setMode(DrawMode.ELLIPSE)
-        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.startStroke(
+            point = GeoPoint(latitude = -36.0, longitude = 148.0),
+            rotationDegrees = 30.0,
+        )
         state.updateDragPoint(GeoPoint(latitude = -35.5, longitude = 148.5))
         state.finishStroke()
         val drawingId = state.drawings.single().id
+        val original = state.drawings.single().geometry as EllipseGeometry
+        val eastHandle = original.pointFor(EllipseAxis.EAST)
 
         state.updateEllipseAxisHandle(
             drawingId = drawingId,
             axis = EllipseAxis.EAST,
-            newPoint = GeoPoint(latitude = -35.75, longitude = 148.9),
+            newPoint = GeoPoint(
+                latitude = eastHandle.latitude + (eastHandle.latitude - original.center.latitude),
+                longitude = eastHandle.longitude + (eastHandle.longitude - original.center.longitude),
+            ),
         )
         state.translateDrawing(
             drawingId = drawingId,
@@ -156,8 +197,9 @@ class DrawingCanvasStateTest {
         val ellipse = state.drawings.single().geometry as EllipseGeometry
         assertEquals(-35.65, ellipse.center.latitude, coordinateTolerance)
         assertEquals(148.05, ellipse.center.longitude, coordinateTolerance)
-        assertEquals(0.25, ellipse.radiusLatitude, coordinateTolerance)
-        assertEquals(0.65, ellipse.radiusLongitude, coordinateTolerance)
+        assertEquals(30.0, ellipse.rotationDegrees, coordinateTolerance)
+        assertTrue(ellipse.radiusXMeters > original.radiusXMeters)
+        assertEquals(original.radiusYMeters, ellipse.radiusYMeters, geometryToleranceMeters)
 
         state.undo()
         state.undo()
@@ -165,8 +207,79 @@ class DrawingCanvasStateTest {
         val restored = state.drawings.single().geometry as EllipseGeometry
         assertEquals(-35.75, restored.center.latitude, coordinateTolerance)
         assertEquals(148.25, restored.center.longitude, coordinateTolerance)
-        assertEquals(0.25, restored.radiusLatitude, coordinateTolerance)
-        assertEquals(0.25, restored.radiusLongitude, coordinateTolerance)
+        assertEquals(original.rotationDegrees, restored.rotationDegrees, coordinateTolerance)
+        assertEquals(original.radiusXMeters, restored.radiusXMeters, geometryToleranceMeters)
+        assertEquals(original.radiusYMeters, restored.radiusYMeters, geometryToleranceMeters)
+    }
+
+    @Test
+    fun updateShapeRotation_rotatesRectangleAndSupportsUndo() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.RECTANGLE)
+        state.startStroke(
+            point = GeoPoint(latitude = -36.0, longitude = 148.0),
+            rotationDegrees = 0.0,
+        )
+        state.updateDragPoint(GeoPoint(latitude = -35.5, longitude = 148.5))
+        state.finishStroke()
+        val drawingId = state.drawings.single().id
+        val original = state.drawings.single().geometry as RectangleGeometry
+        val eastPoint = GeoPoint(
+            latitude = original.center.latitude,
+            longitude = original.pointFor(RectangleCornerHandle.SOUTH_EAST).longitude,
+        )
+
+        state.updateShapeRotation(
+            drawingId = drawingId,
+            newHandlePoint = eastPoint,
+        )
+
+        val rotated = state.drawings.single().geometry as RectangleGeometry
+        assertEquals(270.0, rotated.rotationDegrees, coordinateTolerance)
+        assertGeoPointEquals(original.center, rotated.center)
+        assertEquals(original.halfWidthMeters, rotated.halfWidthMeters, geometryToleranceMeters)
+        assertEquals(original.halfHeightMeters, rotated.halfHeightMeters, geometryToleranceMeters)
+
+        state.undo()
+
+        val restored = state.drawings.single().geometry as RectangleGeometry
+        assertEquals(original.rotationDegrees, restored.rotationDegrees, coordinateTolerance)
+        assertEquals(original.halfWidthMeters, restored.halfWidthMeters, geometryToleranceMeters)
+        assertEquals(original.halfHeightMeters, restored.halfHeightMeters, geometryToleranceMeters)
+    }
+
+    @Test
+    fun updateShapeRotation_rotatesEllipseAndSupportsUndo() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.ELLIPSE)
+        state.startStroke(
+            point = GeoPoint(latitude = -36.0, longitude = 148.0),
+            rotationDegrees = 0.0,
+        )
+        state.updateDragPoint(GeoPoint(latitude = -35.5, longitude = 148.5))
+        state.finishStroke()
+        val drawingId = state.drawings.single().id
+        val original = state.drawings.single().geometry as EllipseGeometry
+
+        state.updateShapeRotation(
+            drawingId = drawingId,
+            newHandlePoint = original.pointFor(EllipseAxis.EAST),
+        )
+
+        val rotated = state.drawings.single().geometry as EllipseGeometry
+        assertEquals(270.0, rotated.rotationDegrees, coordinateTolerance)
+        assertGeoPointEquals(original.center, rotated.center)
+        assertEquals(original.radiusXMeters, rotated.radiusXMeters, geometryToleranceMeters)
+        assertEquals(original.radiusYMeters, rotated.radiusYMeters, geometryToleranceMeters)
+
+        state.undo()
+
+        val restored = state.drawings.single().geometry as EllipseGeometry
+        assertEquals(original.rotationDegrees, restored.rotationDegrees, coordinateTolerance)
+        assertEquals(original.radiusXMeters, restored.radiusXMeters, geometryToleranceMeters)
+        assertEquals(original.radiusYMeters, restored.radiusYMeters, geometryToleranceMeters)
     }
 
     @Test
