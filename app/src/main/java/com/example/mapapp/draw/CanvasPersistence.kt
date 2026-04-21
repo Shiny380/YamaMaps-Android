@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
+import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.first
 import java.security.MessageDigest
@@ -26,9 +27,13 @@ data class SavedCanvas(
     val drawings: List<MapDrawing>,
 )
 
+internal fun drawingCanvasGson(): Gson = GsonBuilder()
+    .registerTypeAdapter(DrawingGeometry::class.java, DrawingGeometryTypeAdapter())
+    .create()
+
 class CanvasRepository(
     private val context: Context,
-    private val gson: Gson = Gson(),
+    private val gson: Gson = drawingCanvasGson(),
 ) {
     suspend fun loadCanvases(
         userId: String,
@@ -58,9 +63,7 @@ class CanvasRepository(
             currentCanvases[existingIndex].copy(
                 name = name,
                 updatedAtEpochMs = now,
-                drawings = drawings.map { drawing ->
-                    drawing.copy(points = drawing.points.toList())
-                },
+                drawings = drawings.map(MapDrawing::deepCopy),
             )
         } else {
             SavedCanvas(
@@ -70,9 +73,7 @@ class CanvasRepository(
                 name = name,
                 createdAtEpochMs = now,
                 updatedAtEpochMs = now,
-                drawings = drawings.map { drawing ->
-                    drawing.copy(points = drawing.points.toList())
-                },
+                drawings = drawings.map(MapDrawing::deepCopy),
             )
         }
 

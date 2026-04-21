@@ -5,18 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -218,65 +213,4 @@ fun CanvasSaveDialog(
             }
         },
     )
-}
-
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DrawingSelectionSheet(
-    selectedDrawing: MapDrawing,
-    onDismiss: () -> Unit,
-    onDeselect: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize(),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Selected drawing",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close selection details",
-                        )
-                    }
-                }
-                Text(
-                    text = "Type: ${
-                        selectedDrawing.mode.name.lowercase().replaceFirstChar { it.uppercase() }
-                    }",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = "Points: ${selectedDrawing.points.size}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                TextButton(
-                    onClick = onDeselect,
-                    modifier = Modifier.align(Alignment.End),
-                ) {
-                    Text("Deselect")
-                }
-            }
-        }
-    }
 }

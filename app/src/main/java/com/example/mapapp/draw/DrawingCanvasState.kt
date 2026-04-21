@@ -8,8 +8,7 @@ import org.maplibre.android.geometry.LatLng
 import kotlin.math.cos
 import kotlin.math.sqrt
 
-private const val MIN_POINT_DISTANCE_METERS = 3.0
-private const val ELLIPSE_SEGMENTS = 48
+private const val MIN_POINT_DISTANCE_METERS = 60.0
 private const val ERASER_HIT_RADIUS_METERS = 8.0
 private const val MAX_DRAWING_HISTORY_ENTRIES = 100
 private const val MAX_ACTIVE_STROKE_HISTORY_ENTRIES = 200
@@ -27,7 +26,6 @@ data class GeoPoint(
 
 enum class DrawMode {
     HAND,
-    PENCIL,
     LINE,
     POLYGON,
     RECTANGLE,
@@ -55,9 +53,24 @@ data class DrawingColor(
 data class MapDrawing(
     val id: Long,
     val mode: DrawMode,
-    val points: List<GeoPoint>,
+    val geometry: DrawingGeometry,
     val color: DrawingColor = DrawingColor.Red,
-)
+) {
+    constructor(
+        id: Long,
+        mode: DrawMode,
+        points: List<GeoPoint>,
+        color: DrawingColor = DrawingColor.Red,
+    ) : this(
+        id = id,
+        mode = mode,
+        geometry = drawingGeometryForMode(mode = mode, points = points),
+        color = color,
+    )
+
+    val points: List<GeoPoint>
+        get() = geometry.renderPoints()
+}
 
 data class DrawingHistorySnapshot(
     val undoHistory: List<List<MapDrawing>> = emptyList(),
@@ -76,7 +89,7 @@ data class ContinuedDrawingSession(
 )
 
 class DrawingCanvasState {
-    var selectedMode by mutableStateOf(DrawMode.PENCIL)
+    var selectedMode by mutableStateOf(DrawMode.HAND)
         private set
 
     var selectedColor by mutableStateOf(DrawingColor.Red)
@@ -126,7 +139,7 @@ class DrawingCanvasState {
 
     val canCompleteActiveShape: Boolean
         get() = when (selectedMode) {
-            DrawMode.HAND, DrawMode.ERASER, DrawMode.PENCIL, DrawMode.RECTANGLE, DrawMode.ELLIPSE ->
+            DrawMode.HAND, DrawMode.ERASER, DrawMode.RECTANGLE, DrawMode.ELLIPSE ->
                 false
 
             DrawMode.LINE -> activeStroke.size >= 2
@@ -136,7 +149,7 @@ class DrawingCanvasState {
     val canCancelActiveShape: Boolean
         get() = when (selectedMode) {
             DrawMode.LINE, DrawMode.POLYGON -> hasActiveStroke
-            DrawMode.HAND, DrawMode.PENCIL, DrawMode.RECTANGLE, DrawMode.ELLIPSE, DrawMode.ERASER ->
+            DrawMode.HAND, DrawMode.RECTANGLE, DrawMode.ELLIPSE, DrawMode.ERASER ->
                 false
         }
 
@@ -151,6 +164,27 @@ class DrawingCanvasState {
     }
 
     fun setColor(color: DrawingColor) {
+        val selectedId = selectedDrawingId
+        if (selectedId != null) {
+            val selectedDrawing = drawings.firstOrNull { it.id == selectedId } ?: run {
+                clearSelectionState()
+                selectedColor = color
+                return
+            }
+            if (selectedDrawing.color == color) {
+                selectedColor = color
+                return
+            }
+
+            recordHistoryBeforeMutation()
+            drawings = drawings.map { drawing ->
+                if (drawing.id == selectedId) {
+                    drawing.copy(color = color)
+                } else {
+                    drawing
+                }
+            }
+        }
         selectedColor = color
     }
 
@@ -184,12 +218,24 @@ class DrawingCanvasState {
         activeStroke = activeStroke + point
     }
 
+    fun reverseActiveStroke() {
+        if (activeStroke.size < 2) return
+        if (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) {
+            activeStrokeUndoHistory =
+                appendActiveStrokeHistoryEntry(activeStrokeUndoHistory, activeStroke.toList())
+            activeStrokeRedoHistory = emptyList()
+        }
+        activeStroke = activeStroke.reversed()
+    }
+
     fun finishStroke() {
-        val committedPoints = buildCommittedShapePoints() ?: run {
+        val committedGeometry = buildCommittedShapeGeometry() ?: run {
             activeStroke = emptyList()
             continuedDrawingSession = null
             return
         }
+
+        val committedPoints = committedGeometry.renderPoints()
 
         if (selectedMode == DrawMode.ERASER) {
             eraseDrawingsAlongStroke(committedPoints)
@@ -207,7 +253,7 @@ class DrawingCanvasState {
                 } else {
                     drawing.copy(
                         mode = selectedMode,
-                        points = committedPoints,
+                        geometry = committedGeometry.deepCopy(),
                         color = selectedColor,
                     )
                 }
@@ -217,7 +263,7 @@ class DrawingCanvasState {
             drawings = drawings + MapDrawing(
                 id = nextDrawingId,
                 mode = selectedMode,
-                points = committedPoints,
+                geometry = committedGeometry,
                 color = selectedColor,
             )
             nextDrawingId += 1
@@ -229,15 +275,14 @@ class DrawingCanvasState {
 
     fun activePreviewPoints(): List<GeoPoint> = when (selectedMode) {
         DrawMode.RECTANGLE -> activeStroke.takeIf { it.size >= 2 }?.let {
-            rectanglePoints(it.first(), it.last())
+            RectangleGeometry.fromCorners(it.first(), it.last()).renderPoints()
         } ?: emptyList()
 
         DrawMode.ELLIPSE -> activeStroke.takeIf { it.size >= 2 }?.let {
-            ellipsePoints(it.first(), it.last())
+            EllipseGeometry.fromCorners(it.first(), it.last()).renderPoints()
         } ?: emptyList()
 
         DrawMode.POLYGON -> activeStroke
-        DrawMode.PENCIL -> activeStroke
         DrawMode.LINE -> activeStroke
         DrawMode.ERASER -> activeStroke
         DrawMode.HAND -> emptyList()
@@ -294,7 +339,7 @@ class DrawingCanvasState {
     }
 
     fun resetToDefaults(resetHistory: Boolean = true) {
-        selectedMode = DrawMode.PENCIL
+        selectedMode = DrawMode.HAND
         selectedColor = DrawingColor.Red
         clear(resetHistory = resetHistory)
     }
@@ -302,7 +347,7 @@ class DrawingCanvasState {
     fun loadCanvas(
         savedDrawings: List<MapDrawing>,
         historySnapshot: DrawingHistorySnapshot = DrawingHistorySnapshot(),
-        mode: DrawMode = DrawMode.PENCIL,
+        mode: DrawMode = DrawMode.HAND,
     ) {
         selectedMode = mode
         drawings = cloneDrawings(savedDrawings)
@@ -329,6 +374,7 @@ class DrawingCanvasState {
             return
         }
         selectedMode = drawing.mode
+        selectedColor = drawing.color
         selectedDrawingId = drawingId
         selectedHitTarget = target
         pendingContextualActionTarget = null
@@ -352,8 +398,9 @@ class DrawingCanvasState {
             selectedMode == DrawMode.LINE &&
                     drawing.mode == DrawMode.LINE &&
                     target is DrawingHitTarget.Endpoint -> {
-                drawing.points
-                    .takeIf { it.size >= 2 }
+                drawing.pointListGeometryOrNull()
+                    ?.points
+                    ?.takeIf { it.size >= 2 }
                     ?.let { points ->
                         if (target.endpointIndex == 0) points.reversed() else points
                     }
@@ -362,8 +409,9 @@ class DrawingCanvasState {
             selectedMode == DrawMode.POLYGON &&
                     drawing.mode == DrawMode.POLYGON &&
                     target is DrawingHitTarget.Vertex -> {
-                drawing.points
-                    .takeIf { it.size >= 3 && target.vertexIndex in it.indices }
+                drawing.pointListGeometryOrNull()
+                    ?.points
+                    ?.takeIf { it.size >= 3 && target.vertexIndex in it.indices }
                     ?.let { points ->
                         points.drop(target.vertexIndex + 1) + points.take(target.vertexIndex + 1)
                     }
@@ -389,6 +437,9 @@ class DrawingCanvasState {
             is DrawingHitTarget.Vertex -> target.drawingId
             is DrawingHitTarget.Segment -> target.drawingId
             is DrawingHitTarget.Endpoint -> target.drawingId
+            is DrawingHitTarget.RectangleCorner -> target.drawingId
+            is DrawingHitTarget.EllipseCenter -> target.drawingId
+            is DrawingHitTarget.EllipseAxisHandle -> target.drawingId
             DrawingHitTarget.LocationPuck -> return
         }
         activeEditTransaction = ActiveEditTransaction(
@@ -410,10 +461,7 @@ class DrawingCanvasState {
     }
 
     fun clearSelectionIfDrawingMissing() {
-        val selectedId = selectedDrawingId ?: return
-        if (drawings.none { it.id == selectedId }) {
-            clearSelectionState()
-        }
+        syncSelectionFromDrawings()
     }
 
     fun activeStrokeHighlightPoints(): Pair<GeoPoint?, GeoPoint?> {
@@ -428,8 +476,9 @@ class DrawingCanvasState {
         newPoint: GeoPoint,
     ) {
         val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
-        if (vertexIndex !in drawing.points.indices) return
-        if (drawing.points[vertexIndex] == newPoint) return
+        val geometry = drawing.pointListGeometryOrNull() ?: return
+        if (vertexIndex !in geometry.points.indices) return
+        if (geometry.points[vertexIndex] == newPoint) return
 
         maybeRecordHistoryForEdit(
             target = DrawingHitTarget.Vertex(drawingId = drawingId, vertexIndex = vertexIndex),
@@ -439,9 +488,11 @@ class DrawingCanvasState {
                 current
             } else {
                 current.copy(
-                    points = current.points.toMutableList().apply {
-                        this[vertexIndex] = newPoint
-                    },
+                    geometry = geometry.copy(
+                        points = geometry.points.toMutableList().apply {
+                            this[vertexIndex] = newPoint
+                        }
+                    ),
                 )
             }
         }
@@ -453,7 +504,8 @@ class DrawingCanvasState {
         newPoints: List<GeoPoint>,
     ) {
         val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
-        if (drawing.points == newPoints) return
+        val geometry = drawing.pointListGeometryOrNull() ?: return
+        if (geometry.points == newPoints) return
         if (newPoints.isEmpty()) return
 
         maybeRecordHistoryForEdit(target = target)
@@ -461,7 +513,72 @@ class DrawingCanvasState {
             if (current.id != drawingId) {
                 current
             } else {
-                current.copy(points = newPoints.toList())
+                current.copy(geometry = PointListGeometry(newPoints.toList()))
+            }
+        }
+    }
+
+    fun translateDrawing(
+        drawingId: Long,
+        target: DrawingHitTarget,
+        deltaLatitude: Double,
+        deltaLongitude: Double,
+    ) {
+        if (deltaLatitude == 0.0 && deltaLongitude == 0.0) return
+        val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
+        val translatedGeometry = drawing.geometry.translateBy(deltaLatitude, deltaLongitude)
+        if (drawing.geometry == translatedGeometry) return
+
+        maybeRecordHistoryForEdit(target = target)
+        drawings = drawings.map { current ->
+            if (current.id != drawingId) {
+                current
+            } else {
+                current.copy(geometry = translatedGeometry)
+            }
+        }
+    }
+
+    fun updateRectangleCorner(
+        drawingId: Long,
+        corner: RectangleCornerHandle,
+        newPoint: GeoPoint,
+    ) {
+        val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
+        val geometry = drawing.geometry as? RectangleGeometry ?: return
+        val updatedGeometry = geometry.moveCorner(corner, newPoint)
+        if (geometry == updatedGeometry) return
+
+        maybeRecordHistoryForEdit(
+            target = DrawingHitTarget.RectangleCorner(drawingId = drawingId, corner = corner),
+        )
+        drawings = drawings.map { current ->
+            if (current.id != drawingId) {
+                current
+            } else {
+                current.copy(geometry = updatedGeometry)
+            }
+        }
+    }
+
+    fun updateEllipseAxisHandle(
+        drawingId: Long,
+        axis: EllipseAxis,
+        newPoint: GeoPoint,
+    ) {
+        val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
+        val geometry = drawing.geometry as? EllipseGeometry ?: return
+        val updatedGeometry = geometry.moveAxisHandle(axis, newPoint)
+        if (geometry == updatedGeometry) return
+
+        maybeRecordHistoryForEdit(
+            target = DrawingHitTarget.EllipseAxisHandle(drawingId = drawingId, axis = axis),
+        )
+        drawings = drawings.map { current ->
+            if (current.id != drawingId) {
+                current
+            } else {
+                current.copy(geometry = updatedGeometry)
             }
         }
     }
@@ -479,20 +596,19 @@ class DrawingCanvasState {
         }
     }
 
-    private fun buildCommittedShapePoints(): List<GeoPoint>? = when (selectedMode) {
+    private fun buildCommittedShapeGeometry(): DrawingGeometry? = when (selectedMode) {
         DrawMode.HAND -> null
-        DrawMode.PENCIL -> activeStroke.takeIf { it.size >= 2 }
-        DrawMode.LINE -> activeStroke.takeIf { it.size >= 2 }
-        DrawMode.POLYGON -> activeStroke.takeIf { it.size >= 3 }
+        DrawMode.LINE -> activeStroke.takeIf { it.size >= 2 }?.let(::PointListGeometry)
+        DrawMode.POLYGON -> activeStroke.takeIf { it.size >= 3 }?.let(::PointListGeometry)
         DrawMode.RECTANGLE -> activeStroke.takeIf { it.size >= 2 }?.let {
-            rectanglePoints(it.first(), it.last())
+            RectangleGeometry.fromCorners(it.first(), it.last())
         }
 
         DrawMode.ELLIPSE -> activeStroke.takeIf { it.size >= 2 }?.let {
-            ellipsePoints(it.first(), it.last())
+            EllipseGeometry.fromCorners(it.first(), it.last())
         }
 
-        DrawMode.ERASER -> activeStroke.takeIf { it.size >= 2 }
+        DrawMode.ERASER -> activeStroke.takeIf { it.size >= 2 }?.let(::PointListGeometry)
     }
 
     private fun eraseDrawingsAlongStroke(eraserStroke: List<GeoPoint>) {
@@ -517,7 +633,17 @@ class DrawingCanvasState {
     private fun applyDrawingSnapshot(snapshot: List<MapDrawing>) {
         drawings = cloneDrawings(snapshot)
         nextDrawingId = (drawings.maxOfOrNull(MapDrawing::id) ?: -1L) + 1L
-        clearSelectionIfDrawingMissing()
+        syncSelectionFromDrawings()
+    }
+
+    private fun syncSelectionFromDrawings() {
+        val selectedId = selectedDrawingId ?: return
+        val selectedDrawing = drawings.firstOrNull { it.id == selectedId } ?: run {
+            clearSelectionState()
+            return
+        }
+        selectedMode = selectedDrawing.mode
+        selectedColor = selectedDrawing.color
     }
 
     private fun appendHistoryEntry(
@@ -526,9 +652,7 @@ class DrawingCanvasState {
     ): List<List<MapDrawing>> = (history + listOf(snapshot)).takeLast(MAX_DRAWING_HISTORY_ENTRIES)
 
     private fun cloneDrawings(source: List<MapDrawing>): List<MapDrawing> =
-        source.map { drawing ->
-            drawing.copy(points = drawing.points.toList())
-        }
+        source.map(MapDrawing::deepCopy)
 
     private fun cloneHistory(source: List<List<MapDrawing>>): List<List<MapDrawing>> =
         source.map(::cloneDrawings)
@@ -597,39 +721,6 @@ class DrawingCanvasState {
         (history + listOf(snapshot)).takeLast(MAX_ACTIVE_STROKE_HISTORY_ENTRIES)
 }
 
-private fun rectanglePoints(firstCorner: GeoPoint, secondCorner: GeoPoint): List<GeoPoint> {
-    val minLatitude = minOf(firstCorner.latitude, secondCorner.latitude)
-    val maxLatitude = maxOf(firstCorner.latitude, secondCorner.latitude)
-    val minLongitude = minOf(firstCorner.longitude, secondCorner.longitude)
-    val maxLongitude = maxOf(firstCorner.longitude, secondCorner.longitude)
-
-    return listOf(
-        GeoPoint(latitude = minLatitude, longitude = minLongitude),
-        GeoPoint(latitude = minLatitude, longitude = maxLongitude),
-        GeoPoint(latitude = maxLatitude, longitude = maxLongitude),
-        GeoPoint(latitude = maxLatitude, longitude = minLongitude),
-    )
-}
-
-private fun ellipsePoints(firstCorner: GeoPoint, secondCorner: GeoPoint): List<GeoPoint> {
-    val centerLatitude = (firstCorner.latitude + secondCorner.latitude) / 2.0
-    val centerLongitude = (firstCorner.longitude + secondCorner.longitude) / 2.0
-    val radiusLatitude = kotlin.math.abs(secondCorner.latitude - firstCorner.latitude) / 2.0
-    val radiusLongitude = kotlin.math.abs(secondCorner.longitude - firstCorner.longitude) / 2.0
-
-    if (radiusLatitude == 0.0 || radiusLongitude == 0.0) {
-        return emptyList()
-    }
-
-    return (0 until ELLIPSE_SEGMENTS).map { index ->
-        val theta = (2.0 * Math.PI * index) / ELLIPSE_SEGMENTS
-        GeoPoint(
-            latitude = centerLatitude + (radiusLatitude * kotlin.math.sin(theta)),
-            longitude = centerLongitude + (radiusLongitude * cos(theta)),
-        )
-    }
-}
-
 private fun distanceMeters(first: GeoPoint, second: GeoPoint): Double {
     val latitudeMeters = (second.latitude - first.latitude) * 111_320.0
     val avgLatitudeRadians = Math.toRadians((first.latitude + second.latitude) / 2.0)
@@ -653,7 +744,6 @@ private fun drawingIntersectsEraserPath(
     val eraserSegments = eraserStroke.zipWithNext()
 
     if (
-        drawing.mode != DrawMode.PENCIL &&
         drawing.mode != DrawMode.LINE &&
         drawing.mode != DrawMode.ERASER
     ) {

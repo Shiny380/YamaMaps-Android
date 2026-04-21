@@ -108,11 +108,9 @@ import com.example.mapapp.draw.CanvasDraft
 import com.example.mapapp.draw.CanvasPickerSheet
 import com.example.mapapp.draw.CanvasRepository
 import com.example.mapapp.draw.CanvasSaveDialog
-import com.example.mapapp.draw.DrawMode
 import com.example.mapapp.draw.DrawingCanvasOverlay
 import com.example.mapapp.draw.DrawingGestureOverlay
 import com.example.mapapp.draw.DrawingPalette
-import com.example.mapapp.draw.DrawingSelectionSheet
 import com.example.mapapp.draw.SavedCanvas
 import com.example.mapapp.draw.resolveCanvasIdForSave
 import com.example.mapapp.ui.theme.ActiveColorPreset
@@ -891,7 +889,7 @@ fun MapScreen(
     }
     val coroutineScope = rememberCoroutineScope()
     val currentUserId = user?.id
-    // Freehand strokes can grow without bound, so keep them in the ViewModel rather than the Bundle.
+    // Active line/eraser strokes can grow without bound, so keep them in the ViewModel rather than the Bundle.
     val drawingCanvasSession = mapViewModel.drawingCanvasSession
     val drawingCanvasState = drawingCanvasSession.canvasState
     val selectedDrawingForSheet = drawingCanvasState.selectedDrawingId?.let { selectedId ->
@@ -906,22 +904,10 @@ fun MapScreen(
     var saveCanvasName by rememberSaveable { mutableStateOf("") }
     var pendingDiscardedCanvasRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var skipDraftRestoreForNextRegionLoad by rememberSaveable { mutableStateOf(false) }
-    var showDrawingInspector by rememberSaveable { mutableStateOf(false) }
-
     val activityState = rememberSaveable { mutableStateOf(uiState.mapSessionState.activityState) }
     val layersSheetState = rememberModalBottomSheetState()
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var isDrawingCanvasVisible by rememberSaveable { mutableStateOf(uiState.mapSessionState.isDrawingCanvasVisible) }
-
-    LaunchedEffect(activityState.value, selectedDrawingForSheet?.id) {
-        if (activityState.value != MapActivityState.DRAW) {
-            showDrawingInspector = false
-            return@LaunchedEffect
-        }
-        if (selectedDrawingForSheet != null) {
-            showDrawingInspector = true
-        }
-    }
 
     LaunchedEffect(activityState.value, isDrawingCanvasVisible) {
         mapViewModel.updateMapSession { session ->
@@ -965,9 +951,6 @@ fun MapScreen(
 
     fun enterDrawSession() {
         isDrawingCanvasVisible = true
-        if (drawingCanvasState.selectedMode == DrawMode.HAND) {
-            drawingCanvasState.setMode(DrawMode.PENCIL)
-        }
         activityState.value = MapActivityState.DRAW
     }
 
@@ -1495,6 +1478,7 @@ fun MapScreen(
                 MapActivityState.DRAW -> DrawingPalette(
                     selectedMode = drawingCanvasState.selectedMode,
                     selectedColor = drawingCanvasState.selectedColor,
+                    selectedDrawing = selectedDrawingForSheet,
                     hasCanvasContent = drawingCanvasState.hasCanvasContent,
                     canUndo = drawingCanvasState.canUndo,
                     canRedo = drawingCanvasState.canRedo,
@@ -1516,6 +1500,7 @@ fun MapScreen(
                     onClear = drawingCanvasState::clear,
                     onCancelActiveShape = drawingCanvasState::cancelActiveStroke,
                     onCompleteActiveShape = drawingCanvasState::finishStroke,
+                    onDeselectSelectedDrawing = drawingCanvasState::clearSelectionState,
                     onDone = {
                         cacheCurrentDraft()
                         activityState.value = MapActivityState.DEFAULT
@@ -1703,22 +1688,6 @@ fun MapScreen(
                 },
             )
         }
-        selectedDrawingForSheet?.takeIf {
-            activityState.value == MapActivityState.DRAW && showDrawingInspector
-        }?.let { drawing ->
-            DrawingSelectionSheet(
-                selectedDrawing = drawing,
-                onDismiss = {
-                    drawingCanvasState.clearSelectionState()
-                    showDrawingInspector = false
-                },
-                onDeselect = {
-                    drawingCanvasState.clearSelectionState()
-                    showDrawingInspector = false
-                },
-            )
-        }
-
         if (showSaveCanvasDialog) {
             CanvasSaveDialog(
                 canvasName = saveCanvasName,

@@ -19,6 +19,11 @@ sealed interface DrawingHitTarget {
     data class Vertex(val drawingId: Long, val vertexIndex: Int) : DrawingHitTarget
     data class Segment(val drawingId: Long, val segmentIndex: Int) : DrawingHitTarget
     data class Endpoint(val drawingId: Long, val endpointIndex: Int) : DrawingHitTarget
+    data class RectangleCorner(val drawingId: Long, val corner: RectangleCornerHandle) :
+        DrawingHitTarget
+
+    data class EllipseCenter(val drawingId: Long) : DrawingHitTarget
+    data class EllipseAxisHandle(val drawingId: Long, val axis: EllipseAxis) : DrawingHitTarget
     data object LocationPuck : DrawingHitTarget
 }
 
@@ -32,7 +37,30 @@ data class ProjectedDrawing(
     val points: List<ScreenPoint>,
 )
 
+data class ProjectedHandle(
+    val target: DrawingHitTarget,
+    val point: ScreenPoint,
+)
+
 object DrawingHitTesting {
+    fun nearestHandleHit(
+        tap: ScreenPoint,
+        handles: List<ProjectedHandle>,
+        hitRadiusPx: Float = DEFAULT_VERTEX_HIT_RADIUS_PX,
+    ): DrawingHitResult? {
+        val nearest = handles
+            .map { handle ->
+                DrawingHitResult(
+                    target = handle.target,
+                    distancePx = distance(tap, handle.point),
+                )
+            }
+            .minByOrNull(DrawingHitResult::distancePx)
+            ?: return null
+
+        return nearest.takeIf { it.distancePx <= hitRadiusPx }
+    }
+
     fun nearestDrawingBodyHit(
         tap: ScreenPoint,
         drawings: List<ProjectedDrawing>,
@@ -57,6 +85,10 @@ object DrawingHitTesting {
         drawing: ProjectedDrawing,
         hitRadiusPx: Float = DEFAULT_VERTEX_HIT_RADIUS_PX,
     ): DrawingHitResult? {
+        if (drawing.drawing.mode in setOf(DrawMode.RECTANGLE, DrawMode.ELLIPSE)) {
+            return null
+        }
+
         val indexedDistance = drawing.points
             .mapIndexed { index, point -> index to distance(tap, point) }
             .minByOrNull { (_, distance) -> distance }
@@ -101,7 +133,7 @@ object DrawingHitTesting {
         hitRadiusPx: Float = DEFAULT_VERTEX_HIT_RADIUS_PX,
     ): DrawingHitResult? {
         if (drawing.points.size < 2) return null
-        if (drawing.drawing.mode !in setOf(DrawMode.LINE, DrawMode.PENCIL)) return null
+        if (drawing.drawing.mode != DrawMode.LINE) return null
 
         val endpoints = listOf(0, drawing.points.lastIndex)
             .map { endpointIndex -> endpointIndex to distance(tap, drawing.points[endpointIndex]) }

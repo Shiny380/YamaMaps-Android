@@ -72,4 +72,54 @@ class DrawingHitTestingTest {
         assertEquals(DrawingHitTarget.DrawingBody(9L), hit?.target)
         assertEquals(0f, hit?.distancePx)
     }
+
+    @Test
+    fun nearestDrawingBodyHit_returnsHitForInteriorTapOnPolygon() {
+        val polygon = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = 12L,
+                mode = DrawMode.POLYGON,
+                points = listOf(
+                    GeoPoint(0.0, 0.0),
+                    GeoPoint(0.0, 2.0),
+                    GeoPoint(2.0, 1.0),
+                ),
+            ),
+            points = listOf(
+                ScreenPoint(0f, 0f),
+                ScreenPoint(0f, 20f),
+                ScreenPoint(20f, 10f),
+            ),
+        )
+
+        val hit = DrawingHitTesting.nearestDrawingBodyHit(
+            tap = ScreenPoint(6f, 10f),
+            drawings = listOf(polygon),
+        )
+
+        assertEquals(DrawingHitTarget.DrawingBody(12L), hit?.target)
+        assertEquals(0f, hit?.distancePx)
+    }
+
+    @Test
+    fun nearestHandleHit_prefersClosestParametricHandle() {
+        val hit = DrawingHitTesting.nearestHandleHit(
+            tap = ScreenPoint(12f, 12f),
+            handles = listOf(
+                ProjectedHandle(
+                    target = DrawingHitTarget.EllipseCenter(drawingId = 5L),
+                    point = ScreenPoint(10f, 10f),
+                ),
+                ProjectedHandle(
+                    target = DrawingHitTarget.EllipseAxisHandle(
+                        drawingId = 5L,
+                        axis = EllipseAxis.EAST,
+                    ),
+                    point = ScreenPoint(50f, 10f),
+                ),
+            ),
+        )
+
+        assertEquals(DrawingHitTarget.EllipseCenter(5L), hit?.target)
+    }
 }

@@ -1,7 +1,6 @@
 package com.example.mapapp.draw
 
 import androidx.compose.runtime.Composable
-import com.example.mapapp.R
 import org.ramani.compose.Circle
 import org.ramani.compose.Polygon
 import org.ramani.compose.Polyline
@@ -9,14 +8,13 @@ import org.ramani.compose.Polyline
 private const val ACTIVE_DRAWING_LINE_WIDTH = 4f
 private const val DRAWING_LINE_WIDTH = 4f
 private const val ACTIVE_ERASER_LINE_WIDTH = 8f
-private const val HIGHLIGHT_POINT_RADIUS = 8f
+private const val EDIT_HANDLE_RADIUS = 10f
 private const val HALO_LINE_WIDTH = 8f
 private const val ERASER_PREVIEW_COLOR = "#D1D1D6"
 private const val SELECTION_HALO_COLOR = "#FFFFFF"
 private const val ACTIVE_START_POINT_COLOR = "#30D158"
 private const val ACTIVE_LATEST_POINT_COLOR = "#FFD60A"
 private const val SELECTED_VERTEX_HANDLE_COLOR = "#FFFFFF"
-private const val SELECTED_VERTEX_HANDLE_RADIUS = 10f
 
 @Composable
 fun DrawingCanvasOverlay(
@@ -72,7 +70,7 @@ fun DrawingCanvasOverlay(
     startPoint?.toLatLng()?.let { start ->
         Circle(
             center = start,
-            radius = HIGHLIGHT_POINT_RADIUS,
+            radius = EDIT_HANDLE_RADIUS,
             color = ACTIVE_START_POINT_COLOR,
             zIndex = 3,
         )
@@ -80,7 +78,7 @@ fun DrawingCanvasOverlay(
     latestPoint?.takeIf { it != startPoint }?.toLatLng()?.let { latest ->
         Circle(
             center = latest,
-            radius = HIGHLIGHT_POINT_RADIUS,
+            radius = EDIT_HANDLE_RADIUS,
             color = ACTIVE_LATEST_POINT_COLOR,
             zIndex = 3,
         )
@@ -92,30 +90,22 @@ private fun renderSelectedEditingHandles(
     drawing: MapDrawing,
     canvasState: DrawingCanvasState,
 ) {
-    val isClosedShape =
-        drawing.mode in setOf(DrawMode.POLYGON, DrawMode.RECTANGLE, DrawMode.ELLIPSE)
-    if (isClosedShape && drawing.points.size >= 3) {
-        Polygon(
-            vertices = drawing.points.map(GeoPoint::toLatLng),
-            fillColor = drawing.color.hex,
-            borderColor = drawing.color.hex,
-            opacity = 0f,
-            isDraggable = true,
-            draggerImageId = R.drawable.icondrag_bitmap,
-            onVerticesChanged = { latLngs ->
-                canvasState.replaceDrawingPoints(
-                    drawingId = drawing.id,
-                    target = DrawingHitTarget.DrawingBody(drawing.id),
-                    newPoints = latLngs.map(GeoPoint::fromLatLng),
-                )
-            },
-        )
+    if (drawing.isParametricShape()) {
+        drawing.parametricEditHandles().forEach { handle ->
+            Circle(
+                center = handle.point.toLatLng(),
+                radius = EDIT_HANDLE_RADIUS,
+                color = SELECTED_VERTEX_HANDLE_COLOR,
+                zIndex = 4,
+            )
+        }
+        return
     }
 
     drawing.points.forEachIndexed { index, point ->
         Circle(
             center = point.toLatLng(),
-            radius = SELECTED_VERTEX_HANDLE_RADIUS,
+            radius = EDIT_HANDLE_RADIUS,
             color = SELECTED_VERTEX_HANDLE_COLOR,
             zIndex = 4,
             isDraggable = true,
@@ -138,7 +128,6 @@ private fun renderDrawing(
     lineWidth: Float = DRAWING_LINE_WIDTH,
 ) {
     when (mode) {
-        DrawMode.PENCIL,
         DrawMode.LINE,
         DrawMode.ERASER -> {
             if (points.size >= 2) {

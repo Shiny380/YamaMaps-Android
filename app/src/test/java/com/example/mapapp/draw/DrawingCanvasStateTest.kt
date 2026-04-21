@@ -6,16 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DrawingCanvasStateTest {
+    private val coordinateTolerance = 1e-9
+
     private fun linePoint(index: Int): GeoPoint = GeoPoint(
         latitude = -36.0 + (index * 0.001),
         longitude = 148.0 + (index * 0.001),
     )
 
     @Test
-    fun defaultMode_isPencil() {
+    fun defaultMode_isHand() {
         val canvas = DrawingCanvasState()
 
-        assertEquals(DrawMode.PENCIL, canvas.selectedMode)
+        assertEquals(DrawMode.HAND, canvas.selectedMode)
     }
 
     @Test
@@ -49,13 +51,13 @@ class DrawingCanvasStateTest {
     fun finishStroke_addsPencilStrokeWhenStrokeHasTwoPoints() {
         val canvas = DrawingCanvasState()
 
-        canvas.setMode(DrawMode.PENCIL)
+        canvas.setMode(DrawMode.LINE)
         canvas.startStroke(GeoPoint(-36.0, 148.0))
         canvas.appendPoint(GeoPoint(-36.0, 148.001))
         canvas.finishStroke()
 
         assertEquals(1, canvas.drawings.size)
-        assertEquals(DrawMode.PENCIL, canvas.drawings.single().mode)
+        assertEquals(DrawMode.LINE, canvas.drawings.single().mode)
     }
 
     @Test
@@ -82,6 +84,7 @@ class DrawingCanvasStateTest {
         val shape = state.drawings.single()
         assertEquals(DrawMode.RECTANGLE, shape.mode)
         assertEquals(4, shape.points.size)
+        assertTrue(shape.geometry is RectangleGeometry)
     }
 
     @Test
@@ -96,6 +99,74 @@ class DrawingCanvasStateTest {
         val shape = state.drawings.single()
         assertEquals(DrawMode.ELLIPSE, shape.mode)
         assertTrue(shape.points.size >= 24)
+        assertTrue(shape.geometry is EllipseGeometry)
+    }
+
+    @Test
+    fun updateRectangleCorner_preservesRectangleGeometryAndSupportsUndo() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.RECTANGLE)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.updateDragPoint(GeoPoint(latitude = -35.5, longitude = 148.5))
+        state.finishStroke()
+        val drawingId = state.drawings.single().id
+
+        state.updateRectangleCorner(
+            drawingId = drawingId,
+            corner = RectangleCornerHandle.NORTH_EAST,
+            newPoint = GeoPoint(latitude = -35.25, longitude = 148.8),
+        )
+
+        val rectangle = state.drawings.single().geometry as RectangleGeometry
+        assertEquals(-36.0, rectangle.minLatitude, coordinateTolerance)
+        assertEquals(-35.25, rectangle.maxLatitude, coordinateTolerance)
+        assertEquals(148.0, rectangle.minLongitude, coordinateTolerance)
+        assertEquals(148.8, rectangle.maxLongitude, coordinateTolerance)
+
+        state.undo()
+
+        val restored = state.drawings.single().geometry as RectangleGeometry
+        assertEquals(-35.5, restored.maxLatitude, coordinateTolerance)
+        assertEquals(148.5, restored.maxLongitude, coordinateTolerance)
+    }
+
+    @Test
+    fun ellipseHandleAndTranslationUpdatesCanonicalGeometry() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.ELLIPSE)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.updateDragPoint(GeoPoint(latitude = -35.5, longitude = 148.5))
+        state.finishStroke()
+        val drawingId = state.drawings.single().id
+
+        state.updateEllipseAxisHandle(
+            drawingId = drawingId,
+            axis = EllipseAxis.EAST,
+            newPoint = GeoPoint(latitude = -35.75, longitude = 148.9),
+        )
+        state.translateDrawing(
+            drawingId = drawingId,
+            target = DrawingHitTarget.EllipseCenter(drawingId),
+            deltaLatitude = 0.1,
+            deltaLongitude = -0.2,
+        )
+
+        val ellipse = state.drawings.single().geometry as EllipseGeometry
+        assertEquals(-35.65, ellipse.center.latitude, coordinateTolerance)
+        assertEquals(148.05, ellipse.center.longitude, coordinateTolerance)
+        assertEquals(0.25, ellipse.radiusLatitude, coordinateTolerance)
+        assertEquals(0.65, ellipse.radiusLongitude, coordinateTolerance)
+
+        state.undo()
+        state.undo()
+
+        val restored = state.drawings.single().geometry as EllipseGeometry
+        assertEquals(-35.75, restored.center.latitude, coordinateTolerance)
+        assertEquals(148.25, restored.center.longitude, coordinateTolerance)
+        assertEquals(0.25, restored.radiusLatitude, coordinateTolerance)
+        assertEquals(0.25, restored.radiusLongitude, coordinateTolerance)
     }
 
     @Test
@@ -119,9 +190,47 @@ class DrawingCanvasStateTest {
     }
 
     @Test
+    fun polygonBodyTranslation_updatesPointsAndSupportsUndo() {
+        val state = DrawingCanvasState()
+
+        state.setMode(DrawMode.POLYGON)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.0))
+        state.finishStroke()
+        val drawingId = state.drawings.single().id
+
+        state.translateDrawing(
+            drawingId = drawingId,
+            target = DrawingHitTarget.DrawingBody(drawingId),
+            deltaLatitude = 0.25,
+            deltaLongitude = -0.5,
+        )
+
+        val translated = state.drawings.single().points
+        assertEquals(-35.75, translated[0].latitude, coordinateTolerance)
+        assertEquals(147.5, translated[0].longitude, coordinateTolerance)
+        assertEquals(-35.85, translated[1].latitude, coordinateTolerance)
+        assertEquals(147.6, translated[1].longitude, coordinateTolerance)
+        assertEquals(-35.95, translated[2].latitude, coordinateTolerance)
+        assertEquals(147.5, translated[2].longitude, coordinateTolerance)
+
+        state.undo()
+
+        val restored = state.drawings.single().points
+        assertEquals(-36.0, restored[0].latitude, coordinateTolerance)
+        assertEquals(148.0, restored[0].longitude, coordinateTolerance)
+        assertEquals(-36.1, restored[1].latitude, coordinateTolerance)
+        assertEquals(148.1, restored[1].longitude, coordinateTolerance)
+        assertEquals(-36.2, restored[2].latitude, coordinateTolerance)
+        assertEquals(148.0, restored[2].longitude, coordinateTolerance)
+    }
+
+    @Test
     fun clear_removesDrawingsAndActiveStroke() {
         val canvas = DrawingCanvasState()
 
+        canvas.setMode(DrawMode.LINE)
         canvas.startStroke(GeoPoint(-36.0, 148.0))
         canvas.appendPoint(GeoPoint(-36.0, 148.001))
         canvas.finishStroke()
@@ -137,6 +246,7 @@ class DrawingCanvasStateTest {
     fun setMode_clearsActiveStrokeWhenSwitchingTools() {
         val state = DrawingCanvasState()
 
+        state.setMode(DrawMode.LINE)
         state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
         state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
 
@@ -151,6 +261,7 @@ class DrawingCanvasStateTest {
     fun undo_restoresPreviousDrawingState() {
         val state = DrawingCanvasState()
 
+        state.setMode(DrawMode.LINE)
         state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
         state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
         state.finishStroke()
@@ -229,6 +340,7 @@ class DrawingCanvasStateTest {
     fun redo_reappliesUndoneDrawingState() {
         val state = DrawingCanvasState()
 
+        state.setMode(DrawMode.LINE)
         state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
         state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
         state.finishStroke()
@@ -246,6 +358,7 @@ class DrawingCanvasStateTest {
     fun loadCanvas_resetsUndoRedoHistory() {
         val state = DrawingCanvasState()
 
+        state.setMode(DrawMode.LINE)
         state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
         state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
         state.finishStroke()
@@ -273,6 +386,7 @@ class DrawingCanvasStateTest {
     fun clear_withResetHistoryClearsUndoRedoStacks() {
         val state = DrawingCanvasState()
 
+        state.setMode(DrawMode.LINE)
         state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
         state.appendPoint(GeoPoint(latitude = -36.0001, longitude = 148.0001))
         state.finishStroke()
@@ -313,6 +427,7 @@ class DrawingCanvasStateTest {
     fun undoHistory_isBoundedToMostRecentEntries() {
         val state = DrawingCanvasState()
 
+        state.setMode(DrawMode.LINE)
         repeat(105) { index ->
             state.startStroke(linePoint(index))
             state.appendPoint(linePoint(index + 1))
@@ -389,13 +504,76 @@ class DrawingCanvasStateTest {
                     points = listOf(linePoint(0), linePoint(1), linePoint(2)),
                 )
             ),
-            mode = DrawMode.PENCIL,
+            mode = DrawMode.HAND,
         )
 
         state.selectDrawing(12L)
 
         assertEquals(DrawMode.POLYGON, state.selectedMode)
         assertEquals(12L, state.selectedDrawingId)
+    }
+
+    @Test
+    fun selectDrawing_switchesSelectedColorToDrawingColor() {
+        val state = DrawingCanvasState()
+
+        state.loadCanvas(
+            savedDrawings = listOf(
+                MapDrawing(
+                    id = 12L,
+                    mode = DrawMode.POLYGON,
+                    points = listOf(linePoint(0), linePoint(1), linePoint(2)),
+                    color = DrawingColor.Blue,
+                )
+            ),
+            mode = DrawMode.HAND,
+        )
+
+        state.selectDrawing(12L)
+
+        assertEquals(DrawingColor.Blue, state.selectedColor)
+    }
+
+    @Test
+    fun setColor_updatesSelectedDrawingColorAndSupportsUndoRedo() {
+        val state = DrawingCanvasState()
+        state.setMode(DrawMode.LINE)
+        state.startStroke(GeoPoint(-36.0, 148.0))
+        state.appendPoint(GeoPoint(-36.0, 148.01))
+        state.finishStroke()
+        val drawingId = state.drawings.single().id
+        state.selectDrawing(drawingId)
+
+        state.setColor(DrawingColor.Green)
+
+        assertEquals(DrawingColor.Green, state.drawings.single().color)
+        assertEquals(DrawingColor.Green, state.selectedColor)
+
+        state.undo()
+
+        assertEquals(DrawingColor.Red, state.drawings.single().color)
+        assertEquals(DrawingColor.Red, state.selectedColor)
+        assertEquals(drawingId, state.selectedDrawingId)
+
+        state.redo()
+
+        assertEquals(DrawingColor.Green, state.drawings.single().color)
+        assertEquals(DrawingColor.Green, state.selectedColor)
+        assertEquals(drawingId, state.selectedDrawingId)
+    }
+
+    @Test
+    fun setColor_withoutSelectionLeavesExistingDrawingsUnchanged() {
+        val state = DrawingCanvasState()
+        state.setMode(DrawMode.LINE)
+        state.startStroke(GeoPoint(-36.0, 148.0))
+        state.appendPoint(GeoPoint(-36.0, 148.01))
+        state.finishStroke()
+
+        state.setColor(DrawingColor.Black)
+
+        assertEquals(DrawingColor.Red, state.drawings.single().color)
+        assertEquals(DrawingColor.Black, state.selectedColor)
     }
 
     @Test

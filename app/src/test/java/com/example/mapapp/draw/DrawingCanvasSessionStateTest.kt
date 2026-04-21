@@ -28,7 +28,7 @@ class DrawingCanvasSessionStateTest {
         val session = DrawingCanvasSessionState()
         val savedDrawing = MapDrawing(
             id = 7L,
-            mode = DrawMode.PENCIL,
+            mode = DrawMode.LINE,
             points = listOf(
                 GeoPoint(latitude = -33.86, longitude = 151.20),
                 GeoPoint(latitude = -33.87, longitude = 151.21),
@@ -53,6 +53,7 @@ class DrawingCanvasSessionStateTest {
         session.loadedCanvasRegionId = "region-2"
         session.currentCanvasSourceId = "canvas-2"
         session.currentCanvasName = "Inspection"
+        session.canvasState.setMode(DrawMode.LINE)
         session.canvasState.startStroke(GeoPoint(latitude = -35.0, longitude = 149.0))
         session.canvasState.appendPoint(GeoPoint(latitude = -35.001, longitude = 149.001))
         session.canvasState.finishStroke()

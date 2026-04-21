@@ -22,9 +22,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
@@ -35,11 +33,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +50,7 @@ import com.example.mapapp.R
 fun DrawingPalette(
     selectedMode: DrawMode,
     selectedColor: DrawingColor,
+    selectedDrawing: MapDrawing?,
     hasCanvasContent: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
@@ -70,18 +67,10 @@ fun DrawingPalette(
     onClear: () -> Unit,
     onCancelActiveShape: () -> Unit,
     onCompleteActiveShape: () -> Unit,
+    onDeselectSelectedDrawing: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showMoreToolsMenu by remember { mutableStateOf(false) }
-    val isAdditionalToolSelected = selectedMode in setOf(
-        DrawMode.LINE,
-        DrawMode.POLYGON,
-        DrawMode.RECTANGLE,
-        DrawMode.ELLIPSE,
-        DrawMode.ERASER,
-    )
-
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
@@ -136,74 +125,49 @@ fun DrawingPalette(
                     }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PaletteIconButton(
-                    onClick = onCanvasVisibilityToggle,
-                    selected = isCanvasVisible,
-                ) {
-                    Icon(
-                        imageVector = if (isCanvasVisible) {
-                            Icons.Default.Visibility
-                        } else {
-                            Icons.Default.VisibilityOff
-                        },
-                        contentDescription = if (isCanvasVisible) {
-                            "Hide drawing canvas"
-                        } else {
-                            "Show drawing canvas"
-                        },
-                    )
-                }
-                PaletteIconButton(
-                    onClick = { onModeSelected(DrawMode.HAND) },
-                    selected = selectedMode == DrawMode.HAND,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PanTool,
-                        contentDescription = "Hand tool",
-                    )
-                }
-                PaletteIconButton(
-                    onClick = { onModeSelected(DrawMode.PENCIL) },
-                    selected = selectedMode == DrawMode.PENCIL,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Pencil drawing mode",
-                    )
-                }
-                PaletteIconButton(
-                    onClick = { showMoreToolsMenu = !showMoreToolsMenu },
-                    selected = isAdditionalToolSelected,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreHoriz,
-                        contentDescription = if (showMoreToolsMenu) {
-                            "Hide more drawing tools"
-                        } else {
-                            "Show more drawing tools"
-                        },
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-            }
-            if (showMoreToolsMenu) {
+            if (selectedDrawing != null) {
+                SelectedDrawingInfoRow(
+                    selectedDrawing = selectedDrawing,
+                    onDeselect = onDeselectSelectedDrawing,
+                )
+            } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    PaletteIconButton(
+                        onClick = onCanvasVisibilityToggle,
+                        selected = isCanvasVisible,
+                    ) {
+                        Icon(
+                            imageVector = if (isCanvasVisible) {
+                                Icons.Default.Visibility
+                            } else {
+                                Icons.Default.VisibilityOff
+                            },
+                            contentDescription = if (isCanvasVisible) {
+                                "Hide drawing canvas"
+                            } else {
+                                "Show drawing canvas"
+                            },
+                        )
+                    }
+                    PaletteIconButton(
+                        onClick = { onModeSelected(DrawMode.HAND) },
+                        selected = selectedMode == DrawMode.HAND,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PanTool,
+                            contentDescription = "Hand tool",
+                        )
+                    }
                     ToolIconButton(
                         iconResId = R.drawable.icontoolline,
                         contentDescription = "Line tool",
                         selected = selectedMode == DrawMode.LINE,
                     ) {
                         onModeSelected(DrawMode.LINE)
-                        showMoreToolsMenu = false
                     }
                     ToolIconButton(
                         iconResId = R.drawable.icontoolpolygon,
@@ -211,7 +175,6 @@ fun DrawingPalette(
                         selected = selectedMode == DrawMode.POLYGON,
                     ) {
                         onModeSelected(DrawMode.POLYGON)
-                        showMoreToolsMenu = false
                     }
                     ToolIconButton(
                         iconResId = R.drawable.icontoolrectangle,
@@ -219,7 +182,6 @@ fun DrawingPalette(
                         selected = selectedMode == DrawMode.RECTANGLE,
                     ) {
                         onModeSelected(DrawMode.RECTANGLE)
-                        showMoreToolsMenu = false
                     }
                     ToolIconButton(
                         iconResId = R.drawable.icontoolellipse,
@@ -227,18 +189,15 @@ fun DrawingPalette(
                         selected = selectedMode == DrawMode.ELLIPSE,
                     ) {
                         onModeSelected(DrawMode.ELLIPSE)
-                        showMoreToolsMenu = false
                     }
                     ToolIconButton(
                         iconResId = R.drawable.icontooleraser,
                         contentDescription = "Eraser tool",
                         onClick = {
                             onModeSelected(DrawMode.ERASER)
-                            showMoreToolsMenu = false
                         },
                         selected = selectedMode == DrawMode.ERASER,
                     )
-                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
             Row(
@@ -300,6 +259,42 @@ fun DrawingPalette(
         }
     }
 }
+
+@Composable
+private fun SelectedDrawingInfoRow(
+    selectedDrawing: MapDrawing,
+    onDeselect: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = "Selected drawing",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = "Type: ${selectedDrawing.mode.label}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = "Points: ${selectedDrawing.points.size}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        TextButton(onClick = onDeselect) {
+            Text("Deselect")
+        }
+    }
+}
+
+private val DrawMode.label: String
+    get() = name.lowercase().replaceFirstChar { it.uppercase() }
 
 @Composable
 private fun ToolIconButton(
