@@ -2,7 +2,6 @@ package com.example.mapapp.record
 
 import android.content.Context
 import io.jenetics.jpx.GPX
-import io.jenetics.jpx.Metadata
 import io.jenetics.jpx.Track
 import io.jenetics.jpx.TrackSegment
 import io.jenetics.jpx.WayPoint
@@ -269,7 +268,8 @@ data class ParsedRouteGpx(
     )
 
     fun pointExtension(pointIndex: Int, localName: String): String? {
-        val pointElement = document.getElementsByTagName("trkpt").item(pointIndex) as? Element ?: return null
+        val pointElement =
+            document.getElementsByTagName("trkpt").item(pointIndex) as? Element ?: return null
         val extensionElements = pointElement.getElementsByTagNameNS(
             RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE,
             localName,

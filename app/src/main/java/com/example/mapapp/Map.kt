@@ -966,6 +966,7 @@ fun MapScreen(
                             locationComponent.isLocationComponentEnabled = true
                             locationComponent.cameraMode = CameraMode.TRACKING
                         }
+                    }
                 }
             }
 
@@ -1748,6 +1749,7 @@ fun MapScreen(
                                     exception,
                                 )
                             }
+                    }
 
                     val resolvedStyleId = when (activeMode) {
                         MapMode.ONLINE -> getStyleIdFromURL(styleUri)
@@ -1790,6 +1792,7 @@ fun MapScreen(
                                 parsedLayerGroups = mergedLayerGroups,
                             )
                         }
+                    }
                     if (mergedLayerGroups.isNotEmpty()) {
                         applyLayerSettings(mergedLayerGroups, mapView)
                     }
@@ -2126,6 +2129,7 @@ fun MapScreen(
                                 }
                             }
                         }
+                    }
                 },
                 baseMaps = availableBaseMaps,
                 selectedBaseMap = currentMapStyle,
@@ -2140,7 +2144,9 @@ fun MapScreen(
                             onlineStyleState = onlineStyleState.withRequestedStyle(selection)
                             mapViewModel.setOnlineStyleId(selection.styleId)
                         }
-                })
+                    }
+                },
+            )
         }
         if (showCanvasPicker) {
             CanvasPickerSheet(
@@ -2224,6 +2230,7 @@ fun MapScreen(
                             )
                             refreshSavedCanvases(regionId)
                         }
+                    }
                 },
             )
         }
@@ -2260,6 +2267,7 @@ fun MapScreen(
                             refreshSavedCanvases(regionId)
                             showSaveCanvasDialog = false
                         }
+                    }
                 },
             )
         }
@@ -2277,9 +2285,8 @@ fun MapScreen(
                             "Pause recording before saving.",
                             Toast.LENGTH_SHORT,
                         ).show()
-                        return@RecordingSaveDialog
-                    }
-                    coroutineScope.launch {
+                    } else {
+                        coroutineScope.launch {
                             val saveResult = runCatching {
                                 withContext(Dispatchers.IO) {
                                     routeGpxRepository.saveRoute(
@@ -2311,6 +2318,7 @@ fun MapScreen(
                                 ).show()
                             }
                         }
+                    }
                 },
             )
         }
@@ -2477,6 +2485,7 @@ fun parseStyleJson(
                                 ).toFloat()
                             }
                         }
+                    }
                 }
             }
             layerGroup.opacity = opacity // apply every time cause can't hurt...
@@ -3090,6 +3099,7 @@ fun SaveDialog(
                                     })
                             }
                         }
+                    }
                 }
                 Column(
                     modifier = Modifier
