@@ -6,6 +6,11 @@ import kotlin.math.max
 fun canSaveRecordedRoute(snapshot: RouteRecordingSessionSnapshot): Boolean =
     snapshot.status == RouteRecordingStatus.PAUSED && snapshot.points.isNotEmpty()
 
+fun canConfirmSaveRecordedRoute(
+    snapshot: RouteRecordingSessionSnapshot,
+    requestedFileName: String,
+): Boolean = requestedFileName.isNotBlank() && canSaveRecordedRoute(snapshot)
+
 fun shouldConfirmCancelRecording(snapshot: RouteRecordingSessionSnapshot): Boolean =
     snapshot.points.isNotEmpty()
 

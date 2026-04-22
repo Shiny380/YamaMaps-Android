@@ -24,6 +24,7 @@ class RouteRecordingCapturePolicyTest {
                     timeEpochMillis = 3_000L,
                     horizontalAccuracyMeters = 8.0,
                 ),
+                nowEpochMillis = 5_000L,
             )
         )
         assertFalse(
@@ -34,6 +35,7 @@ class RouteRecordingCapturePolicyTest {
                     longitude = 148.1,
                     timeEpochMillis = 3_000L,
                 ),
+                nowEpochMillis = 5_000L,
             )
         )
         assertFalse(
@@ -45,6 +47,7 @@ class RouteRecordingCapturePolicyTest {
                     timeEpochMillis = 1_200L,
                     horizontalAccuracyMeters = 4.0,
                 ),
+                nowEpochMillis = 5_000L,
             )
         )
         assertFalse(
@@ -56,6 +59,7 @@ class RouteRecordingCapturePolicyTest {
                     timeEpochMillis = 3_000L,
                     horizontalAccuracyMeters = 80.0,
                 ),
+                nowEpochMillis = 5_000L,
             )
         )
     }
@@ -73,6 +77,7 @@ class RouteRecordingCapturePolicyTest {
             RouteRecordingCapturePolicy.shouldRecordPoint(
                 previousPoint = previous,
                 candidatePoint = previous.copy(timeEpochMillis = 2_000L),
+                nowEpochMillis = 3_000L,
             )
         )
         assertFalse(
@@ -82,6 +87,7 @@ class RouteRecordingCapturePolicyTest {
                     longitude = 148.000001,
                     timeEpochMillis = 2_500L,
                 ),
+                nowEpochMillis = 3_000L,
             )
         )
         assertTrue(
@@ -91,6 +97,22 @@ class RouteRecordingCapturePolicyTest {
                     longitude = 148.000001,
                     timeEpochMillis = 3_500L,
                 ),
+                nowEpochMillis = 4_000L,
+            )
+        )
+    }
+
+    @Test
+    fun capturePolicyRejectsStalePointTimestamp() {
+        assertFalse(
+            RouteRecordingCapturePolicy.shouldRecordPoint(
+                previousPoint = null,
+                candidatePoint = RecordedTrackPoint(
+                    latitude = -36.0,
+                    longitude = 148.0,
+                    timeEpochMillis = 1_000L,
+                ),
+                nowEpochMillis = 20_000L,
             )
         )
     }

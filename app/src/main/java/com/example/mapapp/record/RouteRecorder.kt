@@ -33,6 +33,7 @@ class AndroidRouteRecorder(
         LocationServices.getFusedLocationProviderClient(appContext)
     private val lock = Any()
     private var locationCallback: LocationCallback? = null
+    private val nowEpochMillis: () -> Long = { System.currentTimeMillis() }
 
     override fun start() {
         activateRecording { now -> session.start(now) }
@@ -88,7 +89,16 @@ class AndroidRouteRecorder(
 
         val callback = object : LocationCallback() {
             override fun onLocationResult(locationResult: LocationResult) {
-                locationResult.locations.forEach(::handleLocation)
+                try {
+                    locationResult.locations.forEach(::handleLocation)
+                } catch (_: RuntimeException) {
+                    synchronized(lock) {
+                        pauseForInterruptionLocked(
+                            RouteRecordingInterruptionReason.PROVIDER_CALLBACK_FAILED,
+                            "Location callback failed. Recording paused.",
+                        )
+                    }
+                }
             }
 
             override fun onLocationAvailability(locationAvailability: LocationAvailability) {
@@ -112,8 +122,8 @@ class AndroidRouteRecorder(
             ).addOnFailureListener {
                 synchronized(lock) {
                     pauseForInterruptionLocked(
-                        RouteRecordingInterruptionReason.PROVIDER_INTERRUPTED,
-                        "Location updates stopped unexpectedly. Recording paused.",
+                        RouteRecordingInterruptionReason.LOCATION_REQUEST_FAILED,
+                        "Failed to start location updates. Recording paused.",
                     )
                 }
             }
@@ -133,7 +143,13 @@ class AndroidRouteRecorder(
     private fun handleLocation(location: Location) {
         val candidatePoint = location.toRecordedTrackPoint()
         val previousPoint = session.currentState().points.lastOrNull()
-        if (RouteRecordingCapturePolicy.shouldRecordPoint(previousPoint, candidatePoint)) {
+        if (
+            RouteRecordingCapturePolicy.shouldRecordPoint(
+                previousPoint = previousPoint,
+                candidatePoint = candidatePoint,
+                nowEpochMillis = nowEpochMillis(),
+            )
+        ) {
             session.appendPoint(candidatePoint)
         }
     }
@@ -142,7 +158,7 @@ class AndroidRouteRecorder(
         interruptionReason: RouteRecordingInterruptionReason,
         interruptionMessage: String,
     ) {
-        if (session.currentState().status == RouteRecordingStatus.RECORDING) {
+        if (session.currentState().status != RouteRecordingStatus.IDLE) {
             session.pause(
                 nowElapsedRealtimeMillis = elapsedRealtimeMillis(),
                 interruptionReason = interruptionReason,

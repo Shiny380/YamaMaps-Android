@@ -2,6 +2,7 @@ package com.example.mapapp.record
 
 import android.content.Context
 import io.jenetics.jpx.GPX
+import io.jenetics.jpx.Metadata
 import io.jenetics.jpx.Track
 import io.jenetics.jpx.TrackSegment
 import io.jenetics.jpx.WayPoint
@@ -61,6 +62,15 @@ class RouteGpxRepository(private val filesDir: File) {
     }
 
     fun readGpx(path: Path): GPX = GPX.read(path)
+
+    fun readRouteFile(path: Path): ParsedRouteGpx {
+        val gpx = readGpx(path)
+        val document = XMLProvider.provider()
+            .documentBuilderFactory()
+            .newDocumentBuilder()
+            .parse(path.toFile())
+        return ParsedRouteGpx(gpx = gpx, document = document)
+    }
 
     internal fun buildGpxDocument(route: RecordedRoute): Document {
         val serialized = ByteArrayOutputStream().use { outputStream ->
@@ -242,8 +252,37 @@ class RouteGpxRepository(private val filesDir: File) {
         private const val GPX_CREATOR = "MapApp"
         private const val ROUTES_DIRECTORY_NAME = "routes"
         private const val GPX_EXTENSIONS_NAMESPACE = "https://mapapp.example/gpx/extensions/v1"
+        internal const val GPX_EXTENSIONS_NAMESPACE_VALUE = GPX_EXTENSIONS_NAMESPACE
         private val INVALID_ROUTE_FILE_NAME_CHARS = Regex("[^a-z0-9_-]+")
         private val DUPLICATE_UNDERSCORES = Regex("_+")
         private val FILE_NAME_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
+    }
+}
+
+data class ParsedRouteGpx(
+    val gpx: GPX,
+    val document: Document,
+) {
+    fun metadataExtension(localName: String): String? = findExtensionText(
+        parentTag = "metadata",
+        localName = localName,
+    )
+
+    fun pointExtension(pointIndex: Int, localName: String): String? {
+        val pointElement = document.getElementsByTagName("trkpt").item(pointIndex) as? Element ?: return null
+        val extensionElements = pointElement.getElementsByTagNameNS(
+            RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE,
+            localName,
+        )
+        return extensionElements.item(0)?.textContent
+    }
+
+    private fun findExtensionText(parentTag: String, localName: String): String? {
+        val parent = document.getElementsByTagName(parentTag).item(0) as? Element ?: return null
+        val elements = parent.getElementsByTagNameNS(
+            RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE,
+            localName,
+        )
+        return elements.item(0)?.textContent
     }
 }
