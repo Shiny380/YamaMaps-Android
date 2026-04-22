@@ -12,7 +12,7 @@
         <domain includeSubdomains="true">127.0.0.1</domain>
         <domain includeSubdomains="true">10.0.2.2</domain>
         <domain includeSubdomains="true">192.168.122.1</domain>
-        <domain includeSubdomains="true">192.168.15.11</domain>
+        <domain includeSubdomains="true">192.168.15.144</domain>
         <domain includeSubdomains="true">10.27.139.75</domain>
     </domain-config>
 </network-security-config>

@@ -5,12 +5,30 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DrawingCanvasSessionStateTest {
+
+    @Test
+    fun snapshotCurrentDraft_doesNotPersistSelectionState() {
+        val session = DrawingCanvasSessionState()
+        session.loadedCanvasRegionId = "region-3"
+        session.canvasState.setMode(DrawMode.LINE)
+        session.canvasState.startStroke(GeoPoint(latitude = -35.0, longitude = 149.0))
+        session.canvasState.appendPoint(GeoPoint(latitude = -35.001, longitude = 149.001))
+        session.canvasState.finishStroke()
+        session.canvasState.selectDrawing(session.canvasState.drawings.single().id)
+
+        session.cacheCurrentDraft("region-3")
+        session.canvasState.clearSelectionState()
+        session.loadDraftForRegion("region-3")
+
+        assertNull(session.canvasState.selectedDrawingId)
+    }
+
     @Test
     fun loadDraftForRegion_restoresSelectedCanvasAndDrawings() {
         val session = DrawingCanvasSessionState()
         val savedDrawing = MapDrawing(
             id = 7L,
-            mode = DrawMode.PENCIL,
+            mode = DrawMode.LINE,
             points = listOf(
                 GeoPoint(latitude = -33.86, longitude = 151.20),
                 GeoPoint(latitude = -33.87, longitude = 151.21),
@@ -35,6 +53,7 @@ class DrawingCanvasSessionStateTest {
         session.loadedCanvasRegionId = "region-2"
         session.currentCanvasSourceId = "canvas-2"
         session.currentCanvasName = "Inspection"
+        session.canvasState.setMode(DrawMode.LINE)
         session.canvasState.startStroke(GeoPoint(latitude = -35.0, longitude = 149.0))
         session.canvasState.appendPoint(GeoPoint(latitude = -35.001, longitude = 149.001))
         session.canvasState.finishStroke()

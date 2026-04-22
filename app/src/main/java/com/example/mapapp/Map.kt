@@ -9,10 +9,13 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.location.Location
+import android.net.Uri
 import android.os.Parcelable
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +84,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,15 +109,32 @@ import androidx.navigation.compose.rememberNavController
 import com.example.mapapp.auth.User
 import com.example.mapapp.auth.UserManager
 import com.example.mapapp.draw.CanvasDraft
+import com.example.mapapp.draw.CanvasExportDialog
 import com.example.mapapp.draw.CanvasPickerSheet
 import com.example.mapapp.draw.CanvasRepository
 import com.example.mapapp.draw.CanvasSaveDialog
-import com.example.mapapp.draw.DrawMode
 import com.example.mapapp.draw.DrawingCanvasOverlay
+import com.example.mapapp.draw.DrawingGeoJsonDocumentIo
+import com.example.mapapp.draw.DrawingGeoJsonExporter
+import com.example.mapapp.draw.DrawingGeoJsonImporter
 import com.example.mapapp.draw.DrawingGestureOverlay
 import com.example.mapapp.draw.DrawingPalette
+import com.example.mapapp.draw.DrawingVisibleHandleSnapshot
+import com.example.mapapp.draw.ExportScope
+import com.example.mapapp.draw.ExportableCanvasMetadata
+import com.example.mapapp.draw.GeoJsonImportException
+import com.example.mapapp.draw.ImportedCanvasPayload
+import com.example.mapapp.draw.MapDrawing
 import com.example.mapapp.draw.SavedCanvas
+import com.example.mapapp.draw.buildDrawingVisibleHandleSnapshot
+import com.example.mapapp.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
+import com.example.mapapp.draw.buildGeoJsonExportFileName
+import com.example.mapapp.draw.canExportCommittedDrawings
+import com.example.mapapp.draw.drawingSessionExportScopes
+import com.example.mapapp.draw.normalizeGeoJsonFileName
 import com.example.mapapp.draw.resolveCanvasIdForSave
+import com.example.mapapp.draw.resolveInitialExportScope
+import com.example.mapapp.draw.savedCanvasExportScopes
 import com.example.mapapp.ui.theme.ActiveColorPreset
 import com.example.mapapp.ui.theme.AppDarkGray
 import com.example.mapapp.ui.theme.DefaultActiveColorPreset
@@ -131,7 +152,10 @@ import com.example.mapapp.utils.locationPermissions
 import com.example.mapapp.utils.rememberLocationPermissionLauncher
 import com.example.mapapp.utils.rotatePolygon
 import com.example.mapapp.utils.verticesToBounds
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import org.json.JSONException
 import org.json.JSONObject
@@ -158,6 +182,7 @@ import org.ramani.compose.MapLibre
 import org.ramani.compose.Polygon
 import org.ramani.compose.UiSettings
 import org.ramani.compose.rememberMapViewWithLifecycle
+import kotlin.coroutines.resume
 
 
 enum class MapActivityState {
@@ -227,6 +252,15 @@ data class LayerProps(
 
 data class TilesetEnabled(val tileSource: TileSource, var enabled: Boolean)
 
+private suspend fun awaitPostedMapViewTask(mapView: MapView) {
+    suspendCancellableCoroutine { continuation ->
+        mapView.post {
+            if (continuation.isActive) {
+                continuation.resume(Unit)
+            }
+        }
+    }
+}
 
 const val MAP_LAYER_NAME_BASE = "base"
 const val DEFAULT_MAP_STYLE = "asset://defaultstyle.json"
@@ -257,6 +291,46 @@ data class StyleStateBucket(
     val tileSettings: Map<String, TileSource> = emptyMap(),
     val layerGroups: Map<String, LayerGroup> = emptyMap(),
 )
+
+private data class PendingDrawingExportRequest(
+    val drawings: List<MapDrawing>,
+    val metadata: ExportableCanvasMetadata,
+    val scope: ExportScope,
+    val selectedDrawingId: Long?,
+    val fileName: String,
+)
+
+private data class ExportDialogContext(
+    val drawings: List<MapDrawing>,
+    val metadata: ExportableCanvasMetadata,
+    val selectedDrawingId: Long?,
+    val availableScopes: List<ExportScope>,
+    val hasSelectedDrawing: Boolean,
+    val hasActiveStroke: Boolean,
+)
+
+private fun buildGeoJsonImportToast(
+    payload: ImportedCanvasPayload,
+    activeRegionId: String,
+): String {
+    val importSummary = if (payload.regionId == activeRegionId) {
+        "Imported ${payload.canvasName}."
+    } else {
+        "Imported ${payload.canvasName} into region ${payload.regionId}."
+    }
+    return if (payload.skippedFeatureCount > 0) {
+        "$importSummary Skipped ${payload.skippedFeatureCount} feature${
+            if (payload.skippedFeatureCount == 1) "" else "s"
+        }."
+    } else {
+        importSummary
+    }
+}
+
+private fun Throwable.geoJsonImportMessage(): String = when (this) {
+    is GeoJsonImportException -> message ?: "GeoJSON import failed."
+    else -> "GeoJSON import failed."
+}
 
 fun parseOfflineRegionMetadata(metadataJson: String?): OfflineRegionMetadata {
     if (metadataJson.isNullOrBlank()) return OfflineRegionMetadata()
@@ -720,6 +794,7 @@ fun MapScreen(
 
     val mapView: MapView = rememberMapViewWithLifecycle()
     val mapLibreMap = remember { mutableStateOf<MapLibreMap?>(null) }
+    val drawingHandleViewportVersion = remember { mutableIntStateOf(0) }
     val actionDockAlignment =
         if (mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT) Alignment.BottomStart else Alignment.BottomEnd
     val userLocation = rememberSaveable { mutableStateOf(Location(null)) }
@@ -782,6 +857,8 @@ fun MapScreen(
         val cameraIdleListener = object : MapLibreMap.OnCameraIdleListener {
             override fun onCameraIdle() {
                 val map = attachedMap ?: return
+                val canvasState = mapViewModel.drawingCanvasSession.canvasState
+                drawingHandleViewportVersion.intValue += 1
                 val target = map.cameraPosition.target ?: return
                 val syncedCamera = SavedMapCamera(
                     latitude = target.latitude,
@@ -890,9 +967,27 @@ fun MapScreen(
     }
     val coroutineScope = rememberCoroutineScope()
     val currentUserId = user?.id
-    // Freehand strokes can grow without bound, so keep them in the ViewModel rather than the Bundle.
+    // Active line/eraser strokes can grow without bound, so keep them in the ViewModel rather than the Bundle.
     val drawingCanvasSession = mapViewModel.drawingCanvasSession
     val drawingCanvasState = drawingCanvasSession.canvasState
+    val drawingHandleSnapshotRebuildRequest = remember(
+        drawingHandleViewportVersion.intValue,
+        drawingCanvasState.drawings,
+        drawingCanvasState.selectedDrawingId,
+        drawingCanvasState.selectedMode,
+        drawingCanvasState.activeStroke,
+    ) {
+        buildDrawingVisibleHandleSnapshotRebuildRequest(
+            canvasState = drawingCanvasState,
+            viewportVersion = drawingHandleViewportVersion.intValue,
+        )
+    }
+    // This snapshot is used by the canvas overlay for rendering visible edit handles.
+    // Gesture hit-testing reprojects from the current camera at touch time instead.
+    var drawingHandleSnapshot by remember { mutableStateOf(DrawingVisibleHandleSnapshot()) }
+    val selectedDrawingForSheet = drawingCanvasState.selectedDrawingId?.let { selectedId ->
+        drawingCanvasState.drawings.firstOrNull { it.id == selectedId }
+    }
     var savedCanvases by remember { mutableStateOf<List<SavedCanvas>>(emptyList()) }
     var activeRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeCanvasRegionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -900,13 +995,115 @@ fun MapScreen(
     var showCanvasPicker by rememberSaveable { mutableStateOf(false) }
     var showSaveCanvasDialog by rememberSaveable { mutableStateOf(false) }
     var saveCanvasName by rememberSaveable { mutableStateOf("") }
+    var exportScope by rememberSaveable { mutableStateOf(ExportScope.EntireCanvas) }
+    var exportFileName by rememberSaveable { mutableStateOf("") }
     var pendingDiscardedCanvasRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var skipDraftRestoreForNextRegionLoad by rememberSaveable { mutableStateOf(false) }
-
+    var exportDialogContext by remember { mutableStateOf<ExportDialogContext?>(null) }
+    var pendingExportRequest by remember { mutableStateOf<PendingDrawingExportRequest?>(null) }
     val activityState = rememberSaveable { mutableStateOf(uiState.mapSessionState.activityState) }
     val layersSheetState = rememberModalBottomSheetState()
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var isDrawingCanvasVisible by rememberSaveable { mutableStateOf(uiState.mapSessionState.isDrawingCanvasVisible) }
+    val exportDocumentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/geo+json")
+    ) { destinationUri: Uri? ->
+        val request = pendingExportRequest
+        pendingExportRequest = null
+        if (destinationUri == null || request == null) {
+            return@rememberLauncherForActivityResult
+        }
+
+        coroutineScope.launch {
+            val exportResult = runCatching {
+                withContext(Dispatchers.IO) {
+                    val geoJson = DrawingGeoJsonExporter.buildGeoJson(
+                        drawings = request.drawings,
+                        metadata = request.metadata,
+                        scope = request.scope,
+                        selectedDrawingId = request.selectedDrawingId,
+                    )
+                    DrawingGeoJsonDocumentIo.writeTextToUri(
+                        contentResolver = thisContext.contentResolver,
+                        destinationUri = destinationUri,
+                        text = geoJson,
+                    )
+                }
+            }
+
+            exportResult.onSuccess {
+                Toast.makeText(
+                    thisContext,
+                    "Exported ${request.fileName}.",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to export GeoJSON.", error)
+                Toast.makeText(
+                    thisContext,
+                    "GeoJSON export failed.",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+    val importDocumentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { sourceUri: Uri? ->
+        if (sourceUri == null) {
+            return@rememberLauncherForActivityResult
+        }
+
+        val userId = currentUserId
+        val activeRegionIdSnapshot = activeCanvasRegionId
+        if (userId == null || activeRegionIdSnapshot == null) {
+            Toast.makeText(
+                thisContext,
+                "GeoJSON import is unavailable right now.",
+                Toast.LENGTH_SHORT,
+            ).show()
+            return@rememberLauncherForActivityResult
+        }
+
+        coroutineScope.launch {
+            val importResult = runCatching {
+                withContext(Dispatchers.IO) {
+                    DrawingGeoJsonImporter.importFromUri(
+                        contentResolver = thisContext.contentResolver,
+                        sourceUri = sourceUri,
+                    )
+                }
+            }
+
+            importResult.onSuccess { payload ->
+                val savedCanvas = canvasRepository.saveCanvas(
+                    userId = userId,
+                    regionId = payload.regionId,
+                    canvasId = null,
+                    name = payload.canvasName,
+                    drawings = payload.drawings,
+                )
+                if (payload.regionId == activeRegionIdSnapshot) {
+                    savedCanvases = canvasRepository.loadCanvases(userId, activeRegionIdSnapshot)
+                }
+                Toast.makeText(
+                    thisContext,
+                    buildGeoJsonImportToast(
+                        payload = payload.copy(canvasName = savedCanvas.name),
+                        activeRegionId = activeRegionIdSnapshot,
+                    ),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to import GeoJSON.", error)
+                Toast.makeText(
+                    thisContext,
+                    error.geoJsonImportMessage(),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
 
     LaunchedEffect(activityState.value, isDrawingCanvasVisible) {
         mapViewModel.updateMapSession { session ->
@@ -915,6 +1112,15 @@ fun MapScreen(
                 isDrawingCanvasVisible = isDrawingCanvasVisible,
             )
         }
+    }
+
+    LaunchedEffect(mapLibreMap.value, drawingHandleSnapshotRebuildRequest) {
+        withFrameNanos { }
+        awaitPostedMapViewTask(mapView)
+        drawingHandleSnapshot = buildDrawingVisibleHandleSnapshot(
+            inputs = drawingHandleSnapshotRebuildRequest.inputs,
+            map = mapLibreMap.value,
+        )
     }
 
     LaunchedEffect(baseMapStyles, uiState.mapSessionState.onlineStyleId, onlineRegion?.id) {
@@ -950,9 +1156,6 @@ fun MapScreen(
 
     fun enterDrawSession() {
         isDrawingCanvasVisible = true
-        if (drawingCanvasState.selectedMode == DrawMode.HAND) {
-            drawingCanvasState.setMode(DrawMode.PENCIL)
-        }
         activityState.value = MapActivityState.DRAW
     }
 
@@ -981,6 +1184,8 @@ fun MapScreen(
         isDrawingCanvasVisible = uiState.mapSessionState.isDrawingCanvasVisible
         showCanvasPicker = false
         showSaveCanvasDialog = false
+        exportDialogContext = null
+        pendingExportRequest = null
         skipDraftRestoreForNextRegionLoad = true
     }
 
@@ -992,6 +1197,48 @@ fun MapScreen(
             drawingCanvasSession.wipCanvasesByRegion.putIfAbsent(regionId, CanvasDraft())
         }
         showCanvasPicker = true
+    }
+
+    fun openExportDialog(
+        drawings: List<MapDrawing>,
+        metadata: ExportableCanvasMetadata,
+        selectedDrawingId: Long? = null,
+        availableScopes: List<ExportScope> = drawingSessionExportScopes(),
+        hasSelectedDrawing: Boolean = false,
+        hasActiveStroke: Boolean = false,
+        initialScope: ExportScope = if (hasSelectedDrawing) {
+            ExportScope.SelectedDrawing
+        } else {
+            ExportScope.EntireCanvas
+        },
+    ) {
+        if (!canExportCommittedDrawings(drawings.isNotEmpty(), hasActiveStroke)) {
+            return
+        }
+        if (availableScopes.isEmpty()) {
+            return
+        }
+
+        val resolvedInitialScope = resolveInitialExportScope(
+            availableScopes = availableScopes,
+            preferredScope = initialScope,
+            hasSelectedDrawing = hasSelectedDrawing,
+        )
+        exportDialogContext = ExportDialogContext(
+            drawings = drawings,
+            metadata = metadata,
+            selectedDrawingId = selectedDrawingId,
+            availableScopes = availableScopes,
+            hasSelectedDrawing = hasSelectedDrawing,
+            hasActiveStroke = hasActiveStroke,
+        )
+        exportScope = resolvedInitialScope
+        exportFileName = buildGeoJsonExportFileName(
+            regionId = metadata.regionId,
+            canvasName = metadata.canvasName,
+            selectedDrawingId = selectedDrawingId,
+            scope = resolvedInitialScope,
+        )
     }
 
     suspend fun refreshSavedCanvases(regionId: String?) {
@@ -1185,6 +1432,7 @@ fun MapScreen(
         if (activityState.value != MapActivityState.DRAW) {
             cacheCurrentDraft()
             drawingCanvasState.cancelActiveStroke()
+            drawingCanvasState.clearSelectionState()
         }
     }
 
@@ -1339,7 +1587,10 @@ fun MapScreen(
                     }
                 }) {
                 if (isDrawingCanvasVisible && activeStyleState.loadedStyleUri == currentStyleUri) {
-                    DrawingCanvasOverlay(canvasState = drawingCanvasState)
+                    DrawingCanvasOverlay(
+                        canvasState = drawingCanvasState,
+                        handleSnapshot = drawingHandleSnapshot,
+                    )
                 }
                 if (onlineRegion != null && activityState.value == MapActivityState.CREATE_REGION) {
                     if (downloadRegionSelection.value.isEmpty()) {
@@ -1480,7 +1731,12 @@ fun MapScreen(
                 MapActivityState.DRAW -> DrawingPalette(
                     selectedMode = drawingCanvasState.selectedMode,
                     selectedColor = drawingCanvasState.selectedColor,
+                    selectedDrawing = selectedDrawingForSheet,
                     hasCanvasContent = drawingCanvasState.hasCanvasContent,
+                    canExport = canExportCommittedDrawings(
+                        hasCommittedDrawings = drawingCanvasState.hasDrawings,
+                        hasActiveStroke = drawingCanvasState.hasActiveStroke,
+                    ),
                     canUndo = drawingCanvasState.canUndo,
                     canRedo = drawingCanvasState.canRedo,
                     canCompleteActiveShape = drawingCanvasState.canCompleteActiveShape,
@@ -1496,11 +1752,27 @@ fun MapScreen(
                         saveCanvasName = drawingCanvasSession.currentCanvasName.orEmpty()
                         showSaveCanvasDialog = true
                     },
+                    onExport = {
+                        openExportDialog(
+                            drawings = drawingCanvasState.snapshotDrawings(),
+                            metadata = ExportableCanvasMetadata(
+                                regionId = activeCanvasRegionId,
+                                canvasName = drawingCanvasSession.currentCanvasName,
+                                canvasId = drawingCanvasSession.currentCanvasSourceId,
+                                exportedAt = java.time.OffsetDateTime.now().toString(),
+                            ),
+                            selectedDrawingId = selectedDrawingForSheet?.id,
+                            availableScopes = drawingSessionExportScopes(),
+                            hasSelectedDrawing = selectedDrawingForSheet != null,
+                            hasActiveStroke = drawingCanvasState.hasActiveStroke,
+                        )
+                    },
                     onUndo = drawingCanvasState::undo,
                     onRedo = drawingCanvasState::redo,
                     onClear = drawingCanvasState::clear,
                     onCancelActiveShape = drawingCanvasState::cancelActiveStroke,
                     onCompleteActiveShape = drawingCanvasState::finishStroke,
+                    onDeselectSelectedDrawing = drawingCanvasState::clearSelectionState,
                     onDone = {
                         cacheCurrentDraft()
                         activityState.value = MapActivityState.DEFAULT
@@ -1653,6 +1925,16 @@ fun MapScreen(
                         enterDrawSession()
                     }
                 },
+                onCanvasImportRequested = {
+                    showCanvasPicker = false
+                    importDocumentLauncher.launch(
+                        arrayOf(
+                            "application/geo+json",
+                            "application/json",
+                            "*/*",
+                        ),
+                    )
+                },
                 onCanvasSelected = { savedCanvas ->
                     val regionId = activeCanvasRegionId
                     if (regionId != null) {
@@ -1667,6 +1949,20 @@ fun MapScreen(
                         showCanvasPicker = false
                         enterDrawSession()
                     }
+                },
+                onCanvasExportRequested = { savedCanvas ->
+                    showCanvasPicker = false
+                    openExportDialog(
+                        drawings = savedCanvas.drawings,
+                        metadata = ExportableCanvasMetadata(
+                            regionId = activeCanvasRegionId,
+                            canvasName = savedCanvas.name,
+                            canvasId = savedCanvas.id,
+                            exportedAt = java.time.OffsetDateTime.now().toString(),
+                        ),
+                        availableScopes = savedCanvasExportScopes(),
+                        initialScope = ExportScope.EntireCanvas,
+                    )
                 },
                 onCanvasDeleteRequested = { savedCanvas ->
                     val regionId = activeCanvasRegionId
@@ -1721,6 +2017,46 @@ fun MapScreen(
                             refreshSavedCanvases(regionId)
                             showSaveCanvasDialog = false
                         }
+                    }
+                },
+            )
+        }
+        val exportDialogContextValue = exportDialogContext
+        if (exportDialogContextValue != null) {
+            CanvasExportDialog(
+                exportScope = exportScope,
+                availableScopes = exportDialogContextValue.availableScopes,
+                hasSelectedDrawing = exportDialogContextValue.hasSelectedDrawing,
+                hasActiveStroke = exportDialogContextValue.hasActiveStroke,
+                exportFileName = exportFileName,
+                onExportScopeChange = { nextScope ->
+                    if (nextScope in exportDialogContextValue.availableScopes) {
+                        exportScope = nextScope
+                        exportFileName = buildGeoJsonExportFileName(
+                            regionId = exportDialogContextValue.metadata.regionId,
+                            canvasName = exportDialogContextValue.metadata.canvasName,
+                            selectedDrawingId = exportDialogContextValue.selectedDrawingId,
+                            scope = nextScope,
+                        )
+                    }
+                },
+                onExportFileNameChange = { exportFileName = it },
+                onDismiss = { exportDialogContext = null },
+                onConfirm = {
+                    val requestFileName = exportFileName.trim()
+                    if (requestFileName.isNotEmpty()) {
+                        val resolvedFileName = normalizeGeoJsonFileName(requestFileName)
+                        pendingExportRequest = PendingDrawingExportRequest(
+                            drawings = exportDialogContextValue.drawings,
+                            metadata = exportDialogContextValue.metadata.copy(
+                                exportedAt = java.time.OffsetDateTime.now().toString(),
+                            ),
+                            scope = exportScope,
+                            selectedDrawingId = exportDialogContextValue.selectedDrawingId,
+                            fileName = resolvedFileName,
+                        )
+                        exportDialogContext = null
+                        exportDocumentLauncher.launch(resolvedFileName)
                     }
                 },
             )
