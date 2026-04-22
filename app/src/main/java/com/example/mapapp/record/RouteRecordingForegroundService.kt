@@ -42,9 +42,24 @@ class RouteRecordingForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val snapshot = session.currentState()
-        if (!snapshot.hasDraft && intent?.action == null) {
-            stopSelf()
-            return START_NOT_STICKY
+        if (intent?.action == null) {
+            val restartResolution = resolveServiceRestart(
+                snapshot = snapshot,
+                hasNotificationPermission = hasRouteRecordingNotificationPermission(this),
+            )
+            if (restartResolution.shouldEnterForeground) {
+                startForegroundCompat(buildNotification(snapshot))
+            }
+            if (restartResolution.shouldSyncWithSession) {
+                recorder.syncWithSession()
+            }
+            if (restartResolution.shouldStopSelf) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                isForegroundRunning = false
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            return START_STICKY
         }
 
         when (intent?.action) {
@@ -57,10 +72,11 @@ class RouteRecordingForegroundService : Service() {
             }
 
             RouteRecordingServiceController.ACTION_PAUSE -> {
-                if (snapshot.hasDraft && hasRouteRecordingNotificationPermission(this)) {
-                    startForegroundCompat(buildNotification(snapshot))
-                }
                 recorder.pause()
+                val pausedSnapshot = session.currentState()
+                if (pausedSnapshot.hasDraft && hasRouteRecordingNotificationPermission(this)) {
+                    startForegroundCompat(buildNotification(pausedSnapshot))
+                }
                 return START_STICKY
             }
         }

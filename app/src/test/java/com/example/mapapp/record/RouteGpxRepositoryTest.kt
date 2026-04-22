@@ -2,6 +2,7 @@ package com.example.mapapp.record
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -43,18 +44,17 @@ class RouteGpxRepositoryTest {
         )
 
         val savedFile = repository.saveRoute(route, "ridge_walk")
-        val xml = savedFile.readText()
-        val parsed = repository.readGpx(savedFile.toPath())
+        val parsed = repository.readRouteFile(savedFile.toPath())
 
-        assertEquals(1, "<trk>".toRegex().findAll(xml).count())
-        assertEquals(1, "<trkseg>".toRegex().findAll(xml).count())
-        assertTrue(xml.contains("<name>ridge_walk</name>"))
-        assertTrue(xml.contains("mapapp:region"))
-        assertTrue(xml.contains("mapapp:horizontalAccuracyMeters"))
-        assertEquals("MapApp", parsed.creator)
-        assertEquals(1, parsed.tracks().count())
-        assertEquals(1, parsed.getTracks().single().getSegments().size)
-        assertEquals(2, parsed.getTracks().single().getSegments().single().getPoints().size)
+        assertEquals("MapApp", parsed.gpx.creator)
+        assertEquals(1, parsed.gpx.tracks().count())
+        assertEquals(1, parsed.gpx.getTracks().single().getSegments().size)
+        assertEquals(2, parsed.gpx.getTracks().single().getSegments().single().getPoints().size)
+        assertEquals("ridge_walk", parsed.metadataExtension("name"))
+        assertEquals("region-42", parsed.metadataExtension("id"))
+        assertEquals("online", parsed.metadataExtension("source"))
+        assertNotNull(parsed.pointExtension(0, "horizontalAccuracyMeters"))
+        assertNotNull(parsed.pointExtension(1, "bearingDegrees"))
         assertTrue(savedFile.exists())
     }
 

@@ -149,6 +149,7 @@ import com.example.mapapp.record.RouteRecordingInterruptionReason
 import com.example.mapapp.record.RouteRecordingOverlay
 import com.example.mapapp.record.RouteRecordingServiceController
 import com.example.mapapp.record.RouteRecordingStatus
+import com.example.mapapp.record.canConfirmSaveRecordedRoute
 import com.example.mapapp.record.formatRecordedDurationMillis
 import com.example.mapapp.record.hasRouteRecordingNotificationPermission
 import com.example.mapapp.record.requiresRouteRecordingNotificationPermission
@@ -964,7 +965,6 @@ fun MapScreen(
                             locationComponent.isLocationComponentEnabled = true
                             locationComponent.cameraMode = CameraMode.TRACKING
                         }
-                    }
                 }
             }
 
@@ -1104,6 +1104,11 @@ fun MapScreen(
                 interruptionReason = RouteRecordingInterruptionReason.NOTIFICATION_PERMISSION_REQUIRED,
                 interruptionMessage = "Notification permission is required for background recording.",
             )
+            Toast.makeText(
+                thisContext,
+                "Background recording requires notification permission.",
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
     val exportDocumentLauncher = rememberLauncherForActivityResult(
@@ -1319,10 +1324,9 @@ fun MapScreen(
         enterRecordSession()
     }
 
-    fun startOrResumeRouteRecording() {
+    fun startRouteRecording() {
         routeRecordingSession.ensureDraft(resolveCurrentRecordingRegionMetadata())
-        pendingRouteRecordingPrimaryAction =
-            if (recordingSnapshot.points.isEmpty()) "start" else "resume"
+        pendingRouteRecordingPrimaryAction = "start"
         if (requiresRouteRecordingNotificationPermission() &&
             !hasRouteRecordingNotificationPermission(thisContext)
         ) {
@@ -1334,6 +1338,26 @@ fun MapScreen(
             return
         }
         continuePendingRouteRecordingAction()
+    }
+
+    fun resumeRouteRecording() {
+        routeRecordingSession.ensureDraft(resolveCurrentRecordingRegionMetadata())
+        pendingRouteRecordingPrimaryAction = "resume"
+        if (requiresRouteRecordingNotificationPermission() &&
+            !hasRouteRecordingNotificationPermission(thisContext)
+        ) {
+            recordingNotificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        if (!checkLocationPermissions(thisContext)) {
+            recordingPermissionLauncher.launch(locationPermissions)
+            return
+        }
+        continuePendingRouteRecordingAction()
+    }
+
+    fun startOrResumeRouteRecording() {
+        if (recordingSnapshot.points.isEmpty()) startRouteRecording() else resumeRouteRecording()
     }
 
     fun pauseRouteRecording() {
@@ -1721,7 +1745,6 @@ fun MapScreen(
                                     exception,
                                 )
                             }
-                    }
 
                     val resolvedStyleId = when (activeMode) {
                         MapMode.ONLINE -> getStyleIdFromURL(styleUri)
@@ -1764,7 +1787,6 @@ fun MapScreen(
                                 parsedLayerGroups = mergedLayerGroups,
                             )
                         }
-                    }
                     if (mergedLayerGroups.isNotEmpty()) {
                         applyLayerSettings(mergedLayerGroups, mapView)
                     }
@@ -2101,7 +2123,6 @@ fun MapScreen(
                                 }
                             }
                         }
-                    }
                 },
                 baseMaps = availableBaseMaps,
                 selectedBaseMap = currentMapStyle,
@@ -2116,7 +2137,6 @@ fun MapScreen(
                             onlineStyleState = onlineStyleState.withRequestedStyle(selection)
                             mapViewModel.setOnlineStyleId(selection.styleId)
                         }
-                    }
                 })
         }
         if (showCanvasPicker) {
@@ -2201,7 +2221,6 @@ fun MapScreen(
                             )
                             refreshSavedCanvases(regionId)
                         }
-                    }
                 },
             )
         }
@@ -2238,7 +2257,6 @@ fun MapScreen(
                             refreshSavedCanvases(regionId)
                             showSaveCanvasDialog = false
                         }
-                    }
                 },
             )
         }
@@ -2249,8 +2267,16 @@ fun MapScreen(
                 onDismiss = { showSaveRouteDialog = false },
                 onConfirm = {
                     val requestedFileName = routeFileName.trim()
-                    if (requestedFileName.isNotEmpty() && recordingSnapshot.points.isNotEmpty()) {
-                        coroutineScope.launch {
+                    val currentSnapshot = routeRecordingSession.currentState()
+                    if (!canConfirmSaveRecordedRoute(currentSnapshot, requestedFileName)) {
+                        Toast.makeText(
+                            thisContext,
+                            "Pause recording before saving.",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        return@RecordingSaveDialog
+                    }
+                    coroutineScope.launch {
                             val saveResult = runCatching {
                                 withContext(Dispatchers.IO) {
                                     routeGpxRepository.saveRoute(
@@ -2282,7 +2308,6 @@ fun MapScreen(
                                 ).show()
                             }
                         }
-                    }
                 },
             )
         }
@@ -2449,7 +2474,6 @@ fun parseStyleJson(
                                 ).toFloat()
                             }
                         }
-                    }
                 }
             }
             layerGroup.opacity = opacity // apply every time cause can't hurt...
@@ -3063,7 +3087,6 @@ fun SaveDialog(
                                     })
                             }
                         }
-                    }
                 }
                 Column(
                     modifier = Modifier

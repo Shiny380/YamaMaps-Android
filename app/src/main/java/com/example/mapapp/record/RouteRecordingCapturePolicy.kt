@@ -12,15 +12,20 @@ object RouteRecordingCapturePolicy {
     private const val MAX_HORIZONTAL_ACCURACY_METERS = 50.0
     private const val MIN_POINT_INTERVAL_MILLIS = 1_000L
     private const val MIN_POINT_DISTANCE_METERS = 3.0
+    private const val MAX_POINT_AGE_MILLIS = 15_000L
 
     fun shouldRecordPoint(
         previousPoint: RecordedTrackPoint?,
         candidatePoint: RecordedTrackPoint,
+        nowEpochMillis: Long,
     ): Boolean {
         if (!candidatePoint.latitude.isFinite() || !candidatePoint.longitude.isFinite()) {
             return false
         }
         if (candidatePoint.timeEpochMillis <= 0L) {
+            return false
+        }
+        if (candidatePoint.timeEpochMillis < nowEpochMillis - MAX_POINT_AGE_MILLIS) {
             return false
         }
         val accuracy = candidatePoint.horizontalAccuracyMeters

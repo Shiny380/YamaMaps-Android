@@ -11,6 +11,8 @@ enum class RouteRecordingInterruptionReason {
     NOTIFICATION_PERMISSION_REQUIRED,
     LOCATION_UNAVAILABLE,
     PROVIDER_INTERRUPTED,
+    PROVIDER_CALLBACK_FAILED,
+    LOCATION_REQUEST_FAILED,
 }
 
 data class RegionBoundsSnapshot(
