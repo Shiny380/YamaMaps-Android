@@ -52,6 +52,7 @@ fun DrawingPalette(
     selectedColor: DrawingColor,
     selectedDrawing: MapDrawing?,
     hasCanvasContent: Boolean,
+    canExport: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
     canCompleteActiveShape: Boolean,
@@ -62,6 +63,7 @@ fun DrawingPalette(
     onColorSelected: (DrawingColor) -> Unit,
     onOpenCanvasPicker: () -> Unit,
     onSave: () -> Unit,
+    onExport: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onClear: () -> Unit,
@@ -241,6 +243,14 @@ fun DrawingPalette(
                         contentDescription = "Save canvas",
                     )
                 }
+                ToolIconButton(
+                    iconResId = R.drawable.iconexport,
+                    contentDescription = "Export GeoJSON",
+                    selected = false,
+                    enabled = canExport,
+                ) {
+                    onExport()
+                }
                 Spacer(modifier = Modifier.weight(1f))
                 Box(modifier = Modifier.width(10.dp))
                 PaletteIconButton(onClick = onOpenCanvasPicker) {
@@ -322,9 +332,14 @@ private fun ToolIconButton(
     @DrawableRes iconResId: Int,
     contentDescription: String,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    PaletteIconButton(onClick = onClick, selected = selected) {
+    PaletteIconButton(
+        onClick = onClick,
+        selected = selected,
+        enabled = enabled,
+    ) {
         Icon(
             painter = painterResource(id = iconResId),
             contentDescription = contentDescription,
