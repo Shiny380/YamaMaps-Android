@@ -2,6 +2,7 @@ package com.example.mapapp.record
 
 import android.content.Context
 import io.jenetics.jpx.GPX
+import io.jenetics.jpx.Metadata
 import io.jenetics.jpx.Track
 import io.jenetics.jpx.TrackSegment
 import io.jenetics.jpx.WayPoint

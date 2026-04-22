@@ -1,5 +1,7 @@
 package com.example.mapapp.record
 
+import com.example.mapapp.MapActivityState
+import com.example.mapapp.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,7 +34,7 @@ class RouteRecordingPolicyTest {
         session.pause(
             nowElapsedRealtimeMillis = 1_000L,
             interruptionReason = RouteRecordingInterruptionReason.NOTIFICATION_PERMISSION_REQUIRED,
-            interruptionMessage = "Notification permission is required.",
+            interruptionMessageRes = R.string.route_recording_interruption_notification_permission_required,
         )
 
         val snapshot = session.currentState()
@@ -40,6 +42,10 @@ class RouteRecordingPolicyTest {
         assertEquals(
             RouteRecordingInterruptionReason.NOTIFICATION_PERMISSION_REQUIRED,
             snapshot.interruptionReason,
+        )
+        assertEquals(
+            R.string.route_recording_interruption_notification_permission_required,
+            snapshot.interruptionMessageRes,
         )
     }
 
@@ -54,10 +60,12 @@ class RouteRecordingPolicyTest {
             hasNotificationPermission = true,
         )
 
+        assertTrue(recording.shouldEnterForeground)
         assertTrue(recording.shouldSyncWithSession)
         assertFalse(recording.shouldStopSelf)
+        assertTrue(paused.shouldEnterForeground)
         assertFalse(paused.shouldSyncWithSession)
-        assertTrue(paused.shouldStopSelf)
+        assertFalse(paused.shouldStopSelf)
     }
 
     @Test
@@ -85,12 +93,63 @@ class RouteRecordingPolicyTest {
         session.pause(
             nowElapsedRealtimeMillis = 200L,
             interruptionReason = RouteRecordingInterruptionReason.PROVIDER_CALLBACK_FAILED,
-            interruptionMessage = "Location callback failed. Recording paused.",
+            interruptionMessageRes = R.string.route_recording_interruption_provider_callback_failed,
         )
 
         assertEquals(
             RouteRecordingInterruptionReason.PROVIDER_CALLBACK_FAILED,
             session.currentState().interruptionReason,
         )
+        assertEquals(
+            R.string.route_recording_interruption_provider_callback_failed,
+            session.currentState().interruptionMessageRes,
+        )
+    }
+
+    @Test
+    fun primaryActionPolicyDifferentiatesStartResumeAndPause() {
+        val emptyPaused = RouteRecordingSessionSnapshot(status = RouteRecordingStatus.PAUSED)
+        val pausedWithPoints = emptyPaused.copy(
+            points = listOf(
+                RecordedTrackPoint(
+                    latitude = 0.0,
+                    longitude = 0.0,
+                    timeEpochMillis = 1L,
+                )
+            )
+        )
+        val recording = pausedWithPoints.copy(status = RouteRecordingStatus.RECORDING)
+
+        assertEquals(RouteRecordingPrimaryAction.START, resolveRouteRecordingPrimaryAction(emptyPaused))
+        assertEquals(RouteRecordingPrimaryAction.RESUME, resolveRouteRecordingPrimaryAction(pausedWithPoints))
+        assertEquals(RouteRecordingPrimaryAction.PAUSE, resolveRouteRecordingPrimaryAction(recording))
+    }
+
+    @Test
+    fun exitPoliciesPreserveDraftForBackAndDoneButClearAfterSaveOrDiscard() {
+        val back = resolveRouteRecordingExit(RouteRecordingExitTrigger.BACK)
+        val done = resolveRouteRecordingExit(RouteRecordingExitTrigger.DONE)
+        val saveSuccess = resolveRouteRecordingExit(RouteRecordingExitTrigger.SAVE_SUCCESS)
+        val discard = resolveRouteRecordingExit(RouteRecordingExitTrigger.DISCARD)
+
+        assertEquals(MapActivityState.DEFAULT, back.nextActivityState)
+        assertTrue(back.shouldStopBackgroundCapture)
+        assertFalse(back.shouldClearDraft)
+        assertTrue(back.shouldNavigateBack)
+
+        assertEquals(MapActivityState.DEFAULT, done.nextActivityState)
+        assertTrue(done.shouldStopBackgroundCapture)
+        assertFalse(done.shouldClearDraft)
+        assertFalse(done.shouldNavigateBack)
+
+        assertEquals(MapActivityState.DEFAULT, saveSuccess.nextActivityState)
+        assertTrue(saveSuccess.shouldStopBackgroundCapture)
+        assertTrue(saveSuccess.shouldClearDraft)
+        assertFalse(saveSuccess.shouldNavigateBack)
+
+        assertEquals(MapActivityState.DEFAULT, discard.nextActivityState)
+        assertTrue(discard.shouldStopBackgroundCapture)
+        assertTrue(discard.shouldClearDraft)
+        assertFalse(discard.shouldNavigateBack)
     }
 }

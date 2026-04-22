@@ -1,5 +1,6 @@
 package com.example.mapapp.record
 
+import com.example.mapapp.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +8,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RouteRecordingSessionStateTest {
+    @Test
+    fun idleSessionDoesNotTreatRegionMetadataAsDraft() {
+        val session = RouteRecordingSessionState()
+        val regionMetadata = RecordingRegionMetadata(
+            regionId = "region-1",
+            regionName = "Alps",
+            regionSlug = "alps",
+            source = "online",
+        )
+
+        session.updateRegionMetadata(regionMetadata)
+
+        val snapshot = session.currentState()
+        assertFalse(snapshot.hasDraft)
+        assertNull(snapshot.regionMetadata)
+    }
+
+    @Test
+    fun ensureDraftCreatesPausedDraftAndRegionMetadataOnlyUpdatesExistingDraft() {
+        val session = RouteRecordingSessionState()
+        val initialMetadata = RecordingRegionMetadata(
+            regionId = "region-1",
+            regionName = "Alps",
+            regionSlug = "alps",
+            source = "online",
+        )
+        val updatedMetadata = initialMetadata.copy(
+            regionId = "region-2",
+            regionName = "Valley",
+            regionSlug = "valley",
+        )
+
+        session.ensureDraft(initialMetadata)
+
+        val draftSnapshot = session.currentState()
+        assertTrue(draftSnapshot.hasDraft)
+        assertEquals(RouteRecordingStatus.PAUSED, draftSnapshot.status)
+        assertEquals("alps", draftSnapshot.regionMetadata?.regionSlug)
+
+        session.updateRegionMetadata(updatedMetadata)
+
+        val updatedSnapshot = session.currentState()
+        assertEquals("region-2", updatedSnapshot.regionMetadata?.regionId)
+        assertEquals("valley", updatedSnapshot.regionMetadata?.regionSlug)
+    }
+
     @Test
     fun recordedDurationCountsOnlyWhileActivelyRecording() {
         val session = RouteRecordingSessionState()
@@ -83,14 +130,14 @@ class RouteRecordingSessionStateTest {
         session.pause(
             nowElapsedRealtimeMillis = 7_500L,
             interruptionReason = RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
-            interruptionMessage = "No GPS fix",
+            interruptionMessageRes = R.string.route_recording_interruption_location_unavailable,
         )
 
         val snapshot = session.currentState()
         assertEquals(RouteRecordingStatus.PAUSED, snapshot.status)
         assertEquals(1, snapshot.points.size)
         assertEquals(RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE, snapshot.interruptionReason)
-        assertEquals("No GPS fix", snapshot.interruptionMessage)
+        assertEquals(R.string.route_recording_interruption_location_unavailable, snapshot.interruptionMessageRes)
         assertNull(snapshot.activeRecordingStartedElapsedRealtimeMillis)
     }
 

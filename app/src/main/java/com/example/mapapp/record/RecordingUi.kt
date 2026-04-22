@@ -25,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.mapapp.R
 import org.maplibre.android.geometry.LatLng
 import org.ramani.compose.Circle
 import org.ramani.compose.Polyline
@@ -54,23 +56,19 @@ fun RecordingPalette(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = when (snapshot.status) {
-                    RouteRecordingStatus.RECORDING -> "Recording route"
-                    RouteRecordingStatus.PAUSED -> "Recording paused"
-                    RouteRecordingStatus.IDLE -> "Record route"
-                },
+                text = stringResource(routeRecordingPaletteTitleRes(snapshot)),
                 style = MaterialTheme.typography.titleMedium,
             )
             recordedDurationText?.let {
                 Text(
-                    text = "Recorded time $it",
+                    text = stringResource(R.string.route_recording_recorded_time, it),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            snapshot.interruptionMessage?.let { message ->
+            snapshot.interruptionMessageRes?.let { messageRes ->
                 Text(
-                    text = message,
+                    text = stringResource(messageRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -80,7 +78,9 @@ fun RecordingPalette(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val primaryActionDescription = routeRecordingPrimaryActionDescription(snapshot)
+                val primaryActionDescription = stringResource(
+                    routeRecordingPrimaryActionDescriptionRes(snapshot)
+                )
                 IconButton(
                     onClick = if (snapshot.status == RouteRecordingStatus.RECORDING) onPause else onStartOrResume,
                 ) {
@@ -96,7 +96,7 @@ fun RecordingPalette(
                 IconButton(onClick = onCancel) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Cancel recording",
+                        contentDescription = stringResource(R.string.route_recording_cancel_description),
                         tint = Color(0xFFD32F2F),
                     )
                 }
@@ -104,7 +104,7 @@ fun RecordingPalette(
                     IconButton(onClick = onSave) {
                         Icon(
                             imageVector = Icons.Default.Save,
-                            contentDescription = "Save route",
+                            contentDescription = stringResource(R.string.route_recording_save_description),
                             tint = Color(0xFF2E7D32),
                         )
                     }
@@ -112,7 +112,7 @@ fun RecordingPalette(
                 IconButton(onClick = onDone) {
                     Icon(
                         imageVector = Icons.Default.Check,
-                        contentDescription = "Done",
+                        contentDescription = stringResource(R.string.route_recording_done_description),
                     )
                 }
             }
@@ -129,15 +129,15 @@ fun RecordingSaveDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Save route") },
+        title = { Text(stringResource(R.string.route_recording_save_dialog_title)) },
         text = {
             OutlinedTextField(
                 value = routeFileName,
                 onValueChange = onRouteFileNameChange,
-                label = { Text("File name") },
+                label = { Text(stringResource(R.string.route_recording_file_name_label)) },
                 singleLine = true,
                 supportingText = {
-                    Text("Saved into the app's private routes folder as GPX.")
+                    Text(stringResource(R.string.route_recording_save_dialog_supporting_text))
                 },
             )
         },
@@ -146,12 +146,12 @@ fun RecordingSaveDialog(
                 onClick = onConfirm,
                 enabled = routeFileName.trim().isNotEmpty(),
             ) {
-                Text("Save")
+                Text(stringResource(R.string.route_recording_save_action))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.route_recording_cancel_action))
             }
         },
     )
@@ -164,16 +164,16 @@ fun RecordingCancelDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Discard recorded route?") },
-        text = { Text("This clears the current in-memory route draft.") },
+        title = { Text(stringResource(R.string.route_recording_discard_dialog_title)) },
+        text = { Text(stringResource(R.string.route_recording_discard_dialog_body)) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("Discard")
+                Text(stringResource(R.string.route_recording_discard_action))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Keep route")
+                Text(stringResource(R.string.route_recording_keep_action))
             }
         },
     )

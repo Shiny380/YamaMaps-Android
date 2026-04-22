@@ -1,15 +1,27 @@
 package com.example.mapapp.record
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.mapapp.MapActionDock
+import com.example.mapapp.MapActivityState
+import com.example.mapapp.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RouteRecordingInstrumentedTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
     @Test
     fun saveRouteWritesGpxIntoPrivateRoutesDirectory() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -50,7 +62,8 @@ class RouteRecordingInstrumentedTest {
     }
 
     @Test
-    fun primaryActionLabelMatchesStartResumePauseStates() {
+    fun primaryActionResourcesMatchStartResumePauseStates() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
         val emptyPaused = RouteRecordingSessionSnapshot(status = RouteRecordingStatus.PAUSED)
         val pausedWithPoints = emptyPaused.copy(
             points = listOf(
@@ -63,9 +76,18 @@ class RouteRecordingInstrumentedTest {
         )
         val recording = pausedWithPoints.copy(status = RouteRecordingStatus.RECORDING)
 
-        assertEquals("Start", routeRecordingPrimaryActionLabel(emptyPaused))
-        assertEquals("Resume", routeRecordingPrimaryActionLabel(pausedWithPoints))
-        assertEquals("Pause", routeRecordingPrimaryActionLabel(recording))
+        assertEquals(
+            context.getString(R.string.route_recording_action_start),
+            context.getString(routeRecordingPrimaryActionLabelRes(emptyPaused)),
+        )
+        assertEquals(
+            context.getString(R.string.route_recording_action_resume),
+            context.getString(routeRecordingPrimaryActionLabelRes(pausedWithPoints)),
+        )
+        assertEquals(
+            context.getString(R.string.route_recording_action_pause),
+            context.getString(routeRecordingPrimaryActionLabelRes(recording)),
+        )
     }
 
     @Test
@@ -84,5 +106,154 @@ class RouteRecordingInstrumentedTest {
 
         assertTrue(canConfirmSaveRecordedRoute(pausedWithPoints, "route.gpx"))
         assertFalse(canConfirmSaveRecordedRoute(recordingWithPoints, "route.gpx"))
+    }
+
+    @Test
+    fun mapActionDockShowsRecordToolAndHonorsRegionAvailability() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val recordLabel = context.getString(R.string.route_recording_dock_label)
+        var disabledRecordClicks = 0
+
+        composeRule.setContent {
+            MaterialTheme {
+                MapActionDock(
+                    dockOnLeft = false,
+                    canDraw = true,
+                    canRecord = false,
+                    canDownloadRegion = false,
+                    onMainMenuClick = {},
+                    onCanvasPickerClick = {},
+                    onDrawClick = {},
+                    onRecordClick = { disabledRecordClicks += 1 },
+                    onDownloadRegionClick = {},
+                    utilityButtons = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Open action dock").performClick()
+        composeRule.onNodeWithText(recordLabel).assertExists()
+        composeRule.onNodeWithText(recordLabel).performClick()
+        assertEquals(0, disabledRecordClicks)
+
+        var enabledRecordClicks = 0
+        composeRule.setContent {
+            MaterialTheme {
+                MapActionDock(
+                    dockOnLeft = false,
+                    canDraw = true,
+                    canRecord = true,
+                    canDownloadRegion = false,
+                    onMainMenuClick = {},
+                    onCanvasPickerClick = {},
+                    onDrawClick = {},
+                    onRecordClick = { enabledRecordClicks += 1 },
+                    onDownloadRegionClick = {},
+                    utilityButtons = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Open action dock").performClick()
+        composeRule.onNodeWithText(recordLabel).performClick()
+        assertEquals(1, enabledRecordClicks)
+    }
+
+    @Test
+    fun newRecordDraftStartsPausedAndDoneLeavesDraftResumable() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val session = RouteRecordingSessionState()
+        session.ensureDraft(
+            RecordingRegionMetadata(
+                regionId = "region-1",
+                regionName = "Region 1",
+                regionSlug = "region_1",
+                source = "online",
+            )
+        )
+
+        val snapshot = session.currentState()
+        assertEquals(RouteRecordingStatus.PAUSED, snapshot.status)
+        assertTrue(snapshot.hasDraft)
+        assertTrue(snapshot.points.isEmpty())
+        assertEquals(RouteRecordingPrimaryAction.START, resolveRouteRecordingPrimaryAction(snapshot))
+
+        var doneClicks = 0
+        composeRule.setContent {
+            MaterialTheme {
+                RecordingPalette(
+                    snapshot = snapshot,
+                    recordedDurationText = null,
+                    onStartOrResume = {},
+                    onPause = {},
+                    onCancel = {},
+                    onSave = {},
+                    onDone = { doneClicks += 1 },
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.route_recording_action_start_description),
+        ).assertExists()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.route_recording_done_description),
+        ).performClick()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.route_recording_save_description),
+        ).assertDoesNotExist()
+
+        assertEquals(1, doneClicks)
+        assertFalse(resolveRouteRecordingExit(RouteRecordingExitTrigger.DONE).shouldClearDraft)
+        assertEquals(RouteRecordingStatus.PAUSED, session.currentState().status)
+        assertTrue(session.currentState().hasDraft)
+    }
+
+    @Test
+    fun pausedSaveFlowWritesRouteAndClearsDraft() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val session = RouteRecordingSessionState()
+        val repository = RouteGpxRepository(context)
+
+        session.ensureDraft(
+            RecordingRegionMetadata(
+                regionId = "region-9",
+                regionName = "Region 9",
+                regionSlug = "region_9",
+                source = "offline",
+            )
+        )
+        session.start(nowElapsedRealtimeMillis = 10L)
+        session.appendPoint(
+            RecordedTrackPoint(
+                latitude = -36.0,
+                longitude = 148.0,
+                timeEpochMillis = 100L,
+            )
+        )
+        session.pause(nowElapsedRealtimeMillis = 25L)
+
+        val savedFile = repository.saveRoute(
+            route = session.snapshotRoute(
+                name = "paused_route",
+                exportedAtEpochMillis = 50L,
+                nowElapsedRealtimeMillis = 25L,
+            ),
+            requestedFileName = "paused_route",
+        )
+
+        assertTrue(savedFile.exists())
+        assertTrue(session.currentState().hasDraft)
+        assertEquals(RouteRecordingStatus.PAUSED, session.currentState().status)
+        assertTrue(canConfirmSaveRecordedRoute(session.currentState(), "paused_route.gpx"))
+
+        session.clearDraft()
+
+        assertEquals(RouteRecordingStatus.IDLE, session.currentState().status)
+        assertFalse(session.currentState().hasDraft)
+        assertEquals(
+            MapActivityState.DEFAULT,
+            resolveRouteRecordingExit(RouteRecordingExitTrigger.SAVE_SUCCESS).nextActivityState,
+        )
     }
 }

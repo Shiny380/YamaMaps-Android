@@ -6,7 +6,9 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.os.Looper
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import com.example.mapapp.R
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
@@ -72,7 +74,7 @@ class AndroidRouteRecorder(
             if (!hasLocationPermission()) {
                 pauseForInterruptionLocked(
                     RouteRecordingInterruptionReason.PERMISSION_LOST,
-                    "Location permission is required to continue recording.",
+                    R.string.route_recording_interruption_location_permission_required_to_continue,
                 )
                 return
             }
@@ -95,7 +97,7 @@ class AndroidRouteRecorder(
                     synchronized(lock) {
                         pauseForInterruptionLocked(
                             RouteRecordingInterruptionReason.PROVIDER_CALLBACK_FAILED,
-                            "Location callback failed. Recording paused.",
+                            R.string.route_recording_interruption_provider_callback_failed,
                         )
                     }
                 }
@@ -106,7 +108,7 @@ class AndroidRouteRecorder(
                     synchronized(lock) {
                         pauseForInterruptionLocked(
                             RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
-                            "Location became unavailable. Recording paused.",
+                            R.string.route_recording_interruption_location_unavailable,
                         )
                     }
                 }
@@ -123,19 +125,19 @@ class AndroidRouteRecorder(
                 synchronized(lock) {
                     pauseForInterruptionLocked(
                         RouteRecordingInterruptionReason.LOCATION_REQUEST_FAILED,
-                        "Failed to start location updates. Recording paused.",
+                        R.string.route_recording_interruption_location_request_failed,
                     )
                 }
             }
         } catch (_: SecurityException) {
             pauseForInterruptionLocked(
                 RouteRecordingInterruptionReason.PERMISSION_LOST,
-                "Location permission was revoked. Recording paused.",
+                R.string.route_recording_interruption_location_permission_revoked,
             )
         } catch (_: RuntimeException) {
             pauseForInterruptionLocked(
                 RouteRecordingInterruptionReason.PROVIDER_INTERRUPTED,
-                "Location provider failed. Recording paused.",
+                R.string.route_recording_interruption_provider_interrupted,
             )
         }
     }
@@ -156,13 +158,13 @@ class AndroidRouteRecorder(
 
     private fun pauseForInterruptionLocked(
         interruptionReason: RouteRecordingInterruptionReason,
-        interruptionMessage: String,
+        @StringRes interruptionMessageRes: Int,
     ) {
         if (session.currentState().status != RouteRecordingStatus.IDLE) {
             session.pause(
                 nowElapsedRealtimeMillis = elapsedRealtimeMillis(),
                 interruptionReason = interruptionReason,
-                interruptionMessage = interruptionMessage,
+                interruptionMessageRes = interruptionMessageRes,
             )
         }
         stopLocationUpdatesLocked()

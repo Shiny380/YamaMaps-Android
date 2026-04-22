@@ -86,7 +86,7 @@ class RouteRecordingForegroundService : Service() {
             session.pause(
                 nowElapsedRealtimeMillis = android.os.SystemClock.elapsedRealtime(),
                 interruptionReason = RouteRecordingInterruptionReason.NOTIFICATION_PERMISSION_REQUIRED,
-                interruptionMessage = "Notification permission is required for background recording.",
+                interruptionMessageRes = R.string.route_recording_interruption_notification_permission_required,
             )
             stopForeground(STOP_FOREGROUND_REMOVE)
             isForegroundRunning = false
@@ -152,30 +152,42 @@ class RouteRecordingForegroundService : Service() {
         )
 
         val contentText = when (snapshot.status) {
-            RouteRecordingStatus.RECORDING -> "Recording in progress"
-            RouteRecordingStatus.PAUSED -> snapshot.interruptionMessage ?: "Recording paused"
-            RouteRecordingStatus.IDLE -> "Recording ready"
+            RouteRecordingStatus.RECORDING -> getString(R.string.route_recording_notification_active)
+            RouteRecordingStatus.PAUSED -> snapshot.interruptionMessageRes?.let(::getString)
+                ?: getString(R.string.route_recording_notification_paused)
+
+            RouteRecordingStatus.IDLE -> getString(R.string.route_recording_notification_ready)
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.iconrecord)
-            .setContentTitle("Route recording")
+            .setContentTitle(getString(R.string.route_recording_notification_title))
             .setContentText(contentText)
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(
                 if (snapshot.status == RouteRecordingStatus.RECORDING) {
-                    NotificationCompat.Action(0, "Pause", pauseIntent)
+                    NotificationCompat.Action(
+                        0,
+                        getString(R.string.route_recording_action_pause),
+                        pauseIntent,
+                    )
                 } else {
                     NotificationCompat.Action(
                         0,
-                        routeRecordingPrimaryActionLabel(snapshot),
+                        getString(routeRecordingPrimaryActionLabelRes(snapshot)),
                         resumeIntent,
                     )
                 }
             )
-            .addAction(NotificationCompat.Action(0, "Stop", stopIntent))
+            .addAction(
+                NotificationCompat.Action(
+                    0,
+                    getString(R.string.route_recording_action_stop),
+                    stopIntent,
+                )
+            )
             .build()
     }
 
@@ -196,10 +208,10 @@ class RouteRecordingForegroundService : Service() {
         val notificationManager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Route recording",
+            getString(R.string.route_recording_notification_title),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Keeps route recording active in the background."
+            description = getString(R.string.route_recording_notification_channel_description)
         }
         notificationManager.createNotificationChannel(channel)
     }

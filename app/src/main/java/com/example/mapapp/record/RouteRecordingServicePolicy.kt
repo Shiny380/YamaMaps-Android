@@ -34,7 +34,7 @@ fun resolveServiceRestart(
         ServiceRestartResolution(
             shouldEnterForeground = true,
             shouldSyncWithSession = false,
-            shouldStopSelf = true,
+            shouldStopSelf = false,
         )
     }
 }

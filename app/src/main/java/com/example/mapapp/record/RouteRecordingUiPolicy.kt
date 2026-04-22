@@ -1,7 +1,15 @@
 package com.example.mapapp.record
 
+import androidx.annotation.StringRes
+import com.example.mapapp.R
 import java.util.Locale
 import kotlin.math.max
+
+enum class RouteRecordingPrimaryAction {
+    START,
+    RESUME,
+    PAUSE,
+}
 
 fun canSaveRecordedRoute(snapshot: RouteRecordingSessionSnapshot): Boolean =
     snapshot.status == RouteRecordingStatus.PAUSED && snapshot.points.isNotEmpty()
@@ -14,18 +22,39 @@ fun canConfirmSaveRecordedRoute(
 fun shouldConfirmCancelRecording(snapshot: RouteRecordingSessionSnapshot): Boolean =
     snapshot.points.isNotEmpty()
 
-fun routeRecordingPrimaryActionLabel(snapshot: RouteRecordingSessionSnapshot): String =
+fun resolveRouteRecordingPrimaryAction(snapshot: RouteRecordingSessionSnapshot): RouteRecordingPrimaryAction =
     when {
-        snapshot.status == RouteRecordingStatus.RECORDING -> "Pause"
-        snapshot.points.isEmpty() -> "Start"
-        else -> "Resume"
+        snapshot.status == RouteRecordingStatus.RECORDING -> RouteRecordingPrimaryAction.PAUSE
+        snapshot.points.isEmpty() -> RouteRecordingPrimaryAction.START
+        else -> RouteRecordingPrimaryAction.RESUME
     }
 
-fun routeRecordingPrimaryActionDescription(snapshot: RouteRecordingSessionSnapshot): String =
-    when {
-        snapshot.status == RouteRecordingStatus.RECORDING -> "Pause recording"
-        snapshot.points.isEmpty() -> "Start recording"
-        else -> "Resume recording"
+@StringRes
+fun routeRecordingPrimaryActionLabelRes(snapshot: RouteRecordingSessionSnapshot): Int =
+    routeRecordingPrimaryActionLabelRes(resolveRouteRecordingPrimaryAction(snapshot))
+
+@StringRes
+fun routeRecordingPrimaryActionLabelRes(action: RouteRecordingPrimaryAction): Int =
+    when (action) {
+        RouteRecordingPrimaryAction.START -> R.string.route_recording_action_start
+        RouteRecordingPrimaryAction.RESUME -> R.string.route_recording_action_resume
+        RouteRecordingPrimaryAction.PAUSE -> R.string.route_recording_action_pause
+    }
+
+@StringRes
+fun routeRecordingPrimaryActionDescriptionRes(snapshot: RouteRecordingSessionSnapshot): Int =
+    when (resolveRouteRecordingPrimaryAction(snapshot)) {
+        RouteRecordingPrimaryAction.START -> R.string.route_recording_action_start_description
+        RouteRecordingPrimaryAction.RESUME -> R.string.route_recording_action_resume_description
+        RouteRecordingPrimaryAction.PAUSE -> R.string.route_recording_action_pause_description
+    }
+
+@StringRes
+fun routeRecordingPaletteTitleRes(snapshot: RouteRecordingSessionSnapshot): Int =
+    when (snapshot.status) {
+        RouteRecordingStatus.RECORDING -> R.string.route_recording_title_active
+        RouteRecordingStatus.PAUSED -> R.string.route_recording_title_paused
+        RouteRecordingStatus.IDLE -> R.string.route_recording_title_idle
     }
 
 fun formatRecordedDurationMillis(durationMillis: Long): String {

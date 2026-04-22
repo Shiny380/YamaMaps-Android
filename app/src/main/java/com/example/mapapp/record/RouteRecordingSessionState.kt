@@ -1,5 +1,6 @@
 package com.example.mapapp.record
 
+import androidx.annotation.StringRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,10 +12,10 @@ data class RouteRecordingSessionSnapshot(
     val activeRecordingStartedElapsedRealtimeMillis: Long? = null,
     val regionMetadata: RecordingRegionMetadata? = null,
     val interruptionReason: RouteRecordingInterruptionReason? = null,
-    val interruptionMessage: String? = null,
+    @StringRes val interruptionMessageRes: Int? = null,
 ) {
     val hasDraft: Boolean
-        get() = status != RouteRecordingStatus.IDLE || points.isNotEmpty() || regionMetadata != null
+        get() = status != RouteRecordingStatus.IDLE || points.isNotEmpty()
 
     val canSave: Boolean
         get() = canSaveRecordedRoute(this)
@@ -55,7 +56,7 @@ class RouteRecordingSessionState {
     fun updateRegionMetadata(regionMetadata: RecordingRegionMetadata?) {
         synchronized(lock) {
             val current = _state.value
-            if (current.points.isEmpty()) {
+            if (current.hasDraft) {
                 _state.value = current.copy(regionMetadata = regionMetadata)
             }
         }
@@ -79,7 +80,7 @@ class RouteRecordingSessionState {
                 status = RouteRecordingStatus.RECORDING,
                 activeRecordingStartedElapsedRealtimeMillis = nowElapsedRealtimeMillis,
                 interruptionReason = null,
-                interruptionMessage = null,
+                interruptionMessageRes = null,
             )
         }
     }
@@ -87,7 +88,7 @@ class RouteRecordingSessionState {
     fun pause(
         nowElapsedRealtimeMillis: Long,
         interruptionReason: RouteRecordingInterruptionReason? = null,
-        interruptionMessage: String? = null,
+        @StringRes interruptionMessageRes: Int? = null,
     ) {
         synchronized(lock) {
             val current = _state.value
@@ -106,7 +107,7 @@ class RouteRecordingSessionState {
                 accumulatedRecordedMillis = current.accumulatedRecordedMillis + additionalRecordedMillis,
                 activeRecordingStartedElapsedRealtimeMillis = null,
                 interruptionReason = interruptionReason,
-                interruptionMessage = interruptionMessage,
+                interruptionMessageRes = interruptionMessageRes,
             )
         }
     }

@@ -95,6 +95,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -146,6 +147,7 @@ import com.example.mapapp.record.RecordingRegionMetadata
 import com.example.mapapp.record.RecordingSaveDialog
 import com.example.mapapp.record.RegionBoundsSnapshot
 import com.example.mapapp.record.RouteGpxRepository
+import com.example.mapapp.record.RouteRecordingExitTrigger
 import com.example.mapapp.record.RouteRecordingInterruptionReason
 import com.example.mapapp.record.RouteRecordingOverlay
 import com.example.mapapp.record.RouteRecordingServiceController
@@ -154,6 +156,7 @@ import com.example.mapapp.record.canConfirmSaveRecordedRoute
 import com.example.mapapp.record.formatRecordedDurationMillis
 import com.example.mapapp.record.hasRouteRecordingNotificationPermission
 import com.example.mapapp.record.requiresRouteRecordingNotificationPermission
+import com.example.mapapp.record.resolveRouteRecordingExit
 import com.example.mapapp.ui.theme.ActiveColorPreset
 import com.example.mapapp.ui.theme.AppDarkGray
 import com.example.mapapp.ui.theme.DefaultActiveColorPreset
@@ -750,9 +753,6 @@ fun MapScreen(
     mapUiPreferences: MapUiPreferences = MapUiPreferences(),
     modifier: Modifier = Modifier
 ) {
-    BackHandler(enabled = backNavigationEnabled) {
-        onBackToMainMenu()
-    }
     val thisContext = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(onSignOut) {
@@ -1031,7 +1031,9 @@ fun MapScreen(
     var showRecordingCancelDialog by rememberSaveable { mutableStateOf(false) }
     var pendingRouteRecordingPrimaryAction by rememberSaveable { mutableStateOf<String?>(null) }
     var recordingClockElapsedRealtime by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
-    val activityState = rememberSaveable { mutableStateOf(uiState.mapSessionState.activityState) }
+    val activityState = rememberSaveable {
+        mutableStateOf(persistedMapActivityState(uiState.mapSessionState.activityState))
+    }
     val layersSheetState = rememberModalBottomSheetState()
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var isDrawingCanvasVisible by rememberSaveable { mutableStateOf(uiState.mapSessionState.isDrawingCanvasVisible) }
@@ -1086,7 +1088,7 @@ fun MapScreen(
             routeRecordingSession.pause(
                 nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
                 interruptionReason = RouteRecordingInterruptionReason.PERMISSION_LOST,
-                interruptionMessage = "Location permission is required to record a route.",
+                interruptionMessageRes = R.string.route_recording_interruption_location_permission_required_to_record,
             )
         },
     )
@@ -1104,11 +1106,11 @@ fun MapScreen(
             routeRecordingSession.pause(
                 nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
                 interruptionReason = RouteRecordingInterruptionReason.NOTIFICATION_PERMISSION_REQUIRED,
-                interruptionMessage = "Notification permission is required for background recording.",
+                interruptionMessageRes = R.string.route_recording_interruption_notification_permission_required,
             )
             Toast.makeText(
                 thisContext,
-                "Background recording requires notification permission.",
+                thisContext.getString(R.string.route_recording_notification_permission_required_toast),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -1216,7 +1218,7 @@ fun MapScreen(
     LaunchedEffect(activityState.value, isDrawingCanvasVisible) {
         mapViewModel.updateMapSession { session ->
             session.copy(
-                activityState = activityState.value,
+                activityState = persistedMapActivityState(activityState.value),
                 isDrawingCanvasVisible = isDrawingCanvasVisible,
             )
         }
@@ -1254,7 +1256,7 @@ fun MapScreen(
                 routeRecordingSession.pause(
                     nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
                     interruptionReason = RouteRecordingInterruptionReason.PERMISSION_LOST,
-                    interruptionMessage = "Location permission was revoked. Recording paused.",
+                    interruptionMessageRes = R.string.route_recording_interruption_location_permission_revoked,
                 )
                 RouteRecordingServiceController.stop(thisContext)
             }
@@ -1368,12 +1370,37 @@ fun MapScreen(
         RouteRecordingServiceController.pause(thisContext)
     }
 
-    fun discardRecordedRoute() {
-        routeRecordingSession.clearDraft()
-        RouteRecordingServiceController.stop(thisContext)
+    fun applyRouteRecordingExit(trigger: RouteRecordingExitTrigger) {
+        val resolution = resolveRouteRecordingExit(trigger)
+        pendingRouteRecordingPrimaryAction = null
         showRecordingCancelDialog = false
         showSaveRouteDialog = false
-        activityState.value = MapActivityState.DEFAULT
+        if (resolution.shouldClearDraft) {
+            routeRecordingSession.clearDraft()
+        }
+        if (resolution.shouldStopBackgroundCapture) {
+            RouteRecordingServiceController.stop(thisContext)
+        }
+        activityState.value = resolution.nextActivityState
+        if (resolution.shouldNavigateBack) {
+            onBackToMainMenu()
+        }
+    }
+
+    fun discardRecordedRoute() {
+        applyRouteRecordingExit(RouteRecordingExitTrigger.DISCARD)
+    }
+
+    fun exitRouteRecordingMode() {
+        applyRouteRecordingExit(RouteRecordingExitTrigger.DONE)
+    }
+
+    BackHandler(enabled = backNavigationEnabled) {
+        if (activityState.value == MapActivityState.RECORD) {
+            applyRouteRecordingExit(RouteRecordingExitTrigger.BACK)
+            return@BackHandler
+        }
+        onBackToMainMenu()
     }
 
     fun resetDrawingSessionForRegionOpen(discardCurrentDraft: Boolean) {
@@ -2023,8 +2050,7 @@ fun MapScreen(
                         showSaveRouteDialog = true
                     },
                     onDone = {
-                        RouteRecordingServiceController.stop(thisContext)
-                        activityState.value = MapActivityState.DEFAULT
+                        exitRouteRecordingMode()
                     },
                 )
             }
@@ -2282,7 +2308,7 @@ fun MapScreen(
                     if (!canConfirmSaveRecordedRoute(currentSnapshot, requestedFileName)) {
                         Toast.makeText(
                             thisContext,
-                            "Pause recording before saving.",
+                            thisContext.getString(R.string.route_recording_pause_before_saving),
                             Toast.LENGTH_SHORT,
                         ).show()
                     } else {
@@ -2302,18 +2328,18 @@ fun MapScreen(
                             saveResult.onSuccess { savedFile ->
                                 Toast.makeText(
                                     thisContext,
-                                    "Saved ${savedFile.name}.",
+                                    thisContext.getString(
+                                        R.string.route_recording_save_success,
+                                        savedFile.name,
+                                    ),
                                     Toast.LENGTH_SHORT,
                                 ).show()
-                                routeRecordingSession.clearDraft()
-                                RouteRecordingServiceController.stop(thisContext)
-                                showSaveRouteDialog = false
-                                activityState.value = MapActivityState.DEFAULT
+                                applyRouteRecordingExit(RouteRecordingExitTrigger.SAVE_SUCCESS)
                             }.onFailure { error ->
                                 Log.e(MAP_SCREEN_TAG, "Failed to export GPX.", error)
                                 Toast.makeText(
                                     thisContext,
-                                    "GPX save failed.",
+                                    thisContext.getString(R.string.route_recording_save_failed),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }
@@ -2752,7 +2778,7 @@ fun MapActionDock(
                     )
                     DockActionButton(
                         icon = R.drawable.iconrecord,
-                        label = "Record",
+                        label = stringResource(R.string.route_recording_dock_label),
                         enabled = canRecord,
                         onClick = {
                             if (canRecord) {
