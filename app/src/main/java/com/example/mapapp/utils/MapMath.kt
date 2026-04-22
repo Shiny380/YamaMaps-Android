@@ -161,9 +161,12 @@ fun isCoordinateInsideBounds(
 
     val west = bounds.longitudeWest
     val east = bounds.longitudeEast
-    return if (west <= east) {
+    val spansAntiMeridian = west > east || (east - west) > 180.0
+    return if (!spansAntiMeridian) {
         longitude in west..east
-    } else {
+    } else if (west > east) {
         longitude >= west || longitude <= east
+    } else {
+        longitude >= east || longitude <= west
     }
 }

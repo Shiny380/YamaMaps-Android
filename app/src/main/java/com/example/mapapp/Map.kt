@@ -11,6 +11,7 @@ import android.hardware.SensorManager
 import android.location.Location
 import android.net.Uri
 import android.os.Parcelable
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -91,6 +92,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -102,6 +104,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -135,6 +139,19 @@ import com.example.mapapp.draw.normalizeGeoJsonFileName
 import com.example.mapapp.draw.resolveCanvasIdForSave
 import com.example.mapapp.draw.resolveInitialExportScope
 import com.example.mapapp.draw.savedCanvasExportScopes
+import com.example.mapapp.record.RecordingCancelDialog
+import com.example.mapapp.record.RecordingPalette
+import com.example.mapapp.record.RecordingRegionMetadata
+import com.example.mapapp.record.RecordingSaveDialog
+import com.example.mapapp.record.RegionBoundsSnapshot
+import com.example.mapapp.record.RouteGpxRepository
+import com.example.mapapp.record.RouteRecordingInterruptionReason
+import com.example.mapapp.record.RouteRecordingOverlay
+import com.example.mapapp.record.RouteRecordingServiceController
+import com.example.mapapp.record.RouteRecordingStatus
+import com.example.mapapp.record.formatRecordedDurationMillis
+import com.example.mapapp.record.hasRouteRecordingNotificationPermission
+import com.example.mapapp.record.requiresRouteRecordingNotificationPermission
 import com.example.mapapp.ui.theme.ActiveColorPreset
 import com.example.mapapp.ui.theme.AppDarkGray
 import com.example.mapapp.ui.theme.DefaultActiveColorPreset
@@ -153,6 +170,7 @@ import com.example.mapapp.utils.rememberLocationPermissionLauncher
 import com.example.mapapp.utils.rotatePolygon
 import com.example.mapapp.utils.verticesToBounds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -186,7 +204,7 @@ import kotlin.coroutines.resume
 
 
 enum class MapActivityState {
-    DEFAULT, CREATE_REGION, DRAW
+    DEFAULT, CREATE_REGION, DRAW, RECORD
 }
 
 enum class CameraModeCustom {
@@ -734,6 +752,7 @@ fun MapScreen(
         onBackToMainMenu()
     }
     val thisContext = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(onSignOut) {
         UserManager.addUnauthorizedListener(onSignOut)
         onDispose {
@@ -742,6 +761,8 @@ fun MapScreen(
     }
 
     val uiState by mapViewModel.uiState.collectAsState()
+    val routeRecordingSession = mapViewModel.routeRecordingSession
+    val recordingSnapshot by routeRecordingSession.state.collectAsState()
     val offlineMetadataJson = remember(offlineRegion?.id) {
         offlineRegion?.let { region ->
             runCatching { String(region.metadata) }.getOrNull()
@@ -960,10 +981,12 @@ fun MapScreen(
 
         Log.i("MapScreen", "Location permission allowed")
     }, onFailed = { Log.w("MapScreen", "Location permission denied") })
-
     val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
     val canvasRepository = remember(thisContext) {
         CanvasRepository(thisContext.applicationContext)
+    }
+    val routeGpxRepository = remember(thisContext) {
+        RouteGpxRepository(thisContext.applicationContext)
     }
     val coroutineScope = rememberCoroutineScope()
     val currentUserId = user?.id
@@ -1001,10 +1024,88 @@ fun MapScreen(
     var skipDraftRestoreForNextRegionLoad by rememberSaveable { mutableStateOf(false) }
     var exportDialogContext by remember { mutableStateOf<ExportDialogContext?>(null) }
     var pendingExportRequest by remember { mutableStateOf<PendingDrawingExportRequest?>(null) }
+    var showSaveRouteDialog by rememberSaveable { mutableStateOf(false) }
+    var routeFileName by rememberSaveable { mutableStateOf("") }
+    var showRecordingCancelDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingRouteRecordingPrimaryAction by rememberSaveable { mutableStateOf<String?>(null) }
+    var recordingClockElapsedRealtime by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     val activityState = rememberSaveable { mutableStateOf(uiState.mapSessionState.activityState) }
     val layersSheetState = rememberModalBottomSheetState()
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var isDrawingCanvasVisible by rememberSaveable { mutableStateOf(uiState.mapSessionState.isDrawingCanvasVisible) }
+
+    fun slugifyForRecording(value: String?): String? = value
+        ?.trim()
+        ?.lowercase()
+        ?.replace(Regex("[^a-z0-9_-]+"), "_")
+        ?.replace(Regex("_+"), "_")
+        ?.trim('_')
+        ?.takeIf { it.isNotBlank() }
+
+    fun resolveCurrentRecordingRegionMetadata(): RecordingRegionMetadata? {
+        val regionName = activeRegionName ?: onlineRegion?.name ?: offlineMetadata?.userLabel
+        val regionId = activeRegionId ?: onlineRegion?.id ?: offlineRegion?.id?.toString()
+        if (regionName == null && regionId == null) {
+            return null
+        }
+        val bounds = getActiveRegionBounds()?.let { activeBounds ->
+            RegionBoundsSnapshot(
+                north = activeBounds.latitudeNorth,
+                east = activeBounds.longitudeEast,
+                south = activeBounds.latitudeSouth,
+                west = activeBounds.longitudeWest,
+            )
+        }
+        return RecordingRegionMetadata(
+            regionId = regionId,
+            regionName = regionName,
+            regionSlug = slugifyForRecording(regionName ?: regionId),
+            source = if (onlineRegion != null) "online" else "offline",
+            mapOpenKey = currentMapOpenKey,
+            bounds = bounds,
+        )
+    }
+
+    fun continuePendingRouteRecordingAction() {
+        routeRecordingSession.ensureDraft(resolveCurrentRecordingRegionMetadata())
+        when (pendingRouteRecordingPrimaryAction) {
+            "start" -> RouteRecordingServiceController.start(thisContext)
+            "resume" -> RouteRecordingServiceController.resume(thisContext)
+        }
+        pendingRouteRecordingPrimaryAction = null
+    }
+
+    val recordingPermissionLauncher = rememberLocationPermissionLauncher(
+        onAccess = {
+            continuePendingRouteRecordingAction()
+        },
+        onFailed = {
+            pendingRouteRecordingPrimaryAction = null
+            routeRecordingSession.pause(
+                nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
+                interruptionReason = RouteRecordingInterruptionReason.PERMISSION_LOST,
+                interruptionMessage = "Location permission is required to record a route.",
+            )
+        },
+    )
+    val recordingNotificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (!checkLocationPermissions(thisContext)) {
+                recordingPermissionLauncher.launch(locationPermissions)
+            } else {
+                continuePendingRouteRecordingAction()
+            }
+        } else {
+            pendingRouteRecordingPrimaryAction = null
+            routeRecordingSession.pause(
+                nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
+                interruptionReason = RouteRecordingInterruptionReason.NOTIFICATION_PERMISSION_REQUIRED,
+                interruptionMessage = "Notification permission is required for background recording.",
+            )
+        }
+    }
     val exportDocumentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/geo+json")
     ) { destinationUri: Uri? ->
@@ -1114,6 +1215,47 @@ fun MapScreen(
         }
     }
 
+    LaunchedEffect(recordingSnapshot.status) {
+        if (recordingSnapshot.status == RouteRecordingStatus.RECORDING) {
+            while (routeRecordingSession.currentState().status == RouteRecordingStatus.RECORDING) {
+                recordingClockElapsedRealtime = SystemClock.elapsedRealtime()
+                delay(1_000L)
+            }
+        } else {
+            recordingClockElapsedRealtime = SystemClock.elapsedRealtime()
+        }
+    }
+
+    LaunchedEffect(
+        activeRegionId,
+        activeRegionName,
+        currentMapOpenKey,
+        onlineRegion?.id,
+        offlineRegion?.id,
+    ) {
+        routeRecordingSession.updateRegionMetadata(resolveCurrentRecordingRegionMetadata())
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME &&
+                recordingSnapshot.status != RouteRecordingStatus.IDLE &&
+                !checkLocationPermissions(thisContext)
+            ) {
+                routeRecordingSession.pause(
+                    nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
+                    interruptionReason = RouteRecordingInterruptionReason.PERMISSION_LOST,
+                    interruptionMessage = "Location permission was revoked. Recording paused.",
+                )
+                RouteRecordingServiceController.stop(thisContext)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     LaunchedEffect(mapLibreMap.value, drawingHandleSnapshotRebuildRequest) {
         withFrameNanos { }
         awaitPostedMapViewTask(mapView)
@@ -1159,10 +1301,51 @@ fun MapScreen(
         activityState.value = MapActivityState.DRAW
     }
 
+    fun enterRecordSession() {
+        routeRecordingSession.ensureDraft(resolveCurrentRecordingRegionMetadata())
+        activityState.value = MapActivityState.RECORD
+    }
+
     fun beginDrawingForActiveRegion() {
         val regionId = activeCanvasRegionId ?: return
         loadDraftForRegion(regionId)
         enterDrawSession()
+    }
+
+    fun beginRouteRecordingForActiveRegion() {
+        if (activeRegionId == null && onlineRegion == null && offlineRegion == null) {
+            return
+        }
+        enterRecordSession()
+    }
+
+    fun startOrResumeRouteRecording() {
+        routeRecordingSession.ensureDraft(resolveCurrentRecordingRegionMetadata())
+        pendingRouteRecordingPrimaryAction =
+            if (recordingSnapshot.points.isEmpty()) "start" else "resume"
+        if (requiresRouteRecordingNotificationPermission() &&
+            !hasRouteRecordingNotificationPermission(thisContext)
+        ) {
+            recordingNotificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        if (!checkLocationPermissions(thisContext)) {
+            recordingPermissionLauncher.launch(locationPermissions)
+            return
+        }
+        continuePendingRouteRecordingAction()
+    }
+
+    fun pauseRouteRecording() {
+        RouteRecordingServiceController.pause(thisContext)
+    }
+
+    fun discardRecordedRoute() {
+        routeRecordingSession.clearDraft()
+        RouteRecordingServiceController.stop(thisContext)
+        showRecordingCancelDialog = false
+        showSaveRouteDialog = false
+        activityState.value = MapActivityState.DEFAULT
     }
 
     fun resetDrawingSessionForRegionOpen(discardCurrentDraft: Boolean) {
@@ -1425,7 +1608,7 @@ fun MapScreen(
     }
 
     LaunchedEffect(activityState.value) {
-        if (activityState.value == MapActivityState.DRAW) {
+        if (activityState.value == MapActivityState.DRAW || activityState.value == MapActivityState.RECORD) {
             showLayersSheet = false
             downloadRegionSelection.value.clear()
         }
@@ -1592,6 +1775,9 @@ fun MapScreen(
                         handleSnapshot = drawingHandleSnapshot,
                     )
                 }
+                if (activityState.value == MapActivityState.RECORD) {
+                    RouteRecordingOverlay(points = recordingSnapshot.points)
+                }
                 if (onlineRegion != null && activityState.value == MapActivityState.CREATE_REGION) {
                     if (downloadRegionSelection.value.isEmpty()) {
                         val zoom = cameraPosition.value.zoom
@@ -1676,12 +1862,14 @@ fun MapScreen(
                 MapActivityState.DEFAULT -> MapActionDock(
                     dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
                     canDraw = activeRegionId != null,
+                    canRecord = activeRegionId != null,
                     canDownloadRegion = onlineRegion != null,
                     onMainMenuClick = {
                         onBackToMainMenu()
                     },
                     onCanvasPickerClick = { openCanvasPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
+                    onRecordClick = { beginRouteRecordingForActiveRegion() },
                     onDownloadRegionClick = {
                         if (onlineRegion != null) {
                             activityState.value = MapActivityState.CREATE_REGION
@@ -1775,6 +1963,39 @@ fun MapScreen(
                     onDeselectSelectedDrawing = drawingCanvasState::clearSelectionState,
                     onDone = {
                         cacheCurrentDraft()
+                        activityState.value = MapActivityState.DEFAULT
+                    },
+                )
+
+                MapActivityState.RECORD -> RecordingPalette(
+                    snapshot = recordingSnapshot,
+                    recordedDurationText = if (recordingSnapshot.hasDraft) {
+                        formatRecordedDurationMillis(
+                            routeRecordingSession.recordedDurationMillis(
+                                recordingClockElapsedRealtime,
+                            )
+                        )
+                    } else {
+                        null
+                    },
+                    onStartOrResume = { startOrResumeRouteRecording() },
+                    onPause = { pauseRouteRecording() },
+                    onCancel = {
+                        if (recordingSnapshot.shouldConfirmCancel) {
+                            showRecordingCancelDialog = true
+                        } else {
+                            discardRecordedRoute()
+                        }
+                    },
+                    onSave = {
+                        routeFileName = routeGpxRepository.buildDefaultFileName(
+                            exportedAtEpochMillis = System.currentTimeMillis(),
+                            regionSlug = recordingSnapshot.regionMetadata?.regionSlug,
+                        )
+                        showSaveRouteDialog = true
+                    },
+                    onDone = {
+                        RouteRecordingServiceController.stop(thisContext)
                         activityState.value = MapActivityState.DEFAULT
                     },
                 )
@@ -2019,6 +2240,56 @@ fun MapScreen(
                         }
                     }
                 },
+            )
+        }
+        if (showSaveRouteDialog) {
+            RecordingSaveDialog(
+                routeFileName = routeFileName,
+                onRouteFileNameChange = { routeFileName = it },
+                onDismiss = { showSaveRouteDialog = false },
+                onConfirm = {
+                    val requestedFileName = routeFileName.trim()
+                    if (requestedFileName.isNotEmpty() && recordingSnapshot.points.isNotEmpty()) {
+                        coroutineScope.launch {
+                            val saveResult = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    routeGpxRepository.saveRoute(
+                                        route = routeRecordingSession.snapshotRoute(
+                                            name = requestedFileName.removeSuffix(".gpx"),
+                                            exportedAtEpochMillis = System.currentTimeMillis(),
+                                            nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
+                                        ),
+                                        requestedFileName = requestedFileName,
+                                    )
+                                }
+                            }
+                            saveResult.onSuccess { savedFile ->
+                                Toast.makeText(
+                                    thisContext,
+                                    "Saved ${savedFile.name}.",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                routeRecordingSession.clearDraft()
+                                RouteRecordingServiceController.stop(thisContext)
+                                showSaveRouteDialog = false
+                                activityState.value = MapActivityState.DEFAULT
+                            }.onFailure { error ->
+                                Log.e(MAP_SCREEN_TAG, "Failed to export GPX.", error)
+                                Toast.makeText(
+                                    thisContext,
+                                    "GPX save failed.",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
+                },
+            )
+        }
+        if (showRecordingCancelDialog) {
+            RecordingCancelDialog(
+                onDismiss = { showRecordingCancelDialog = false },
+                onConfirm = { discardRecordedRoute() },
             )
         }
         val exportDialogContextValue = exportDialogContext
@@ -2384,10 +2655,12 @@ fun LayerSelection(
 fun MapActionDock(
     dockOnLeft: Boolean,
     canDraw: Boolean,
+    canRecord: Boolean,
     canDownloadRegion: Boolean,
     onMainMenuClick: () -> Unit,
     onCanvasPickerClick: () -> Unit,
     onDrawClick: () -> Unit,
+    onRecordClick: () -> Unit,
     onDownloadRegionClick: () -> Unit,
     utilityButtons: @Composable ColumnScope.() -> Unit,
 ) {
@@ -2437,6 +2710,17 @@ fun MapActionDock(
                         onClick = {
                             if (canDraw) {
                                 onDrawClick()
+                            }
+                            expanded = false
+                        },
+                    )
+                    DockActionButton(
+                        icon = R.drawable.iconrecord,
+                        label = "Record",
+                        enabled = canRecord,
+                        onClick = {
+                            if (canRecord) {
+                                onRecordClick()
                             }
                             expanded = false
                         },

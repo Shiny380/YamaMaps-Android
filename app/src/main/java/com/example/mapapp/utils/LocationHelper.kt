@@ -124,6 +124,13 @@ fun checkLocationPermissions(context: Context): Boolean {
             Log.d("LOCATION", "Fine location permission checked and allowed")
             return true
         }
+
+        ContextCompat.checkSelfPermission(
+            context, permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED -> {
+            Log.d("LOCATION", "Coarse location permission checked and allowed")
+            return true
+        }
 //    ActivityCompat.shouldShowRequestPermissionRationale(
 //      this, Manifest.permission.REQUESTED_PERMISSION) -> {
 //      // In an educational UI, explain to the user why your app requires this

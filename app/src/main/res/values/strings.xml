@@ -3,4 +3,7 @@
     <string name="currently_offline">Currently offline</string>
     <string name="location_outside_region_tracking_disabled">Location outside this region</string>
     <string name="location_unavailable">Unable to get your current location</string>
+    <string name="route_recording_notification_title">Route recording</string>
+    <string name="route_recording_notification_active">Recording in progress</string>
+    <string name="route_recording_notification_paused">Recording paused</string>
 </resources>

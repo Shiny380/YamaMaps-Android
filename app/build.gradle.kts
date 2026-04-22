@@ -46,11 +46,11 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions {
-        jvmTarget = "11"
+        jvmTarget = "17"
     }
     buildFeatures {
         compose = true
@@ -86,6 +86,10 @@ dependencies {
 
     implementation("org.ramani-maps:ramani-maplibre:0.10.0")
     implementation("org.maplibre.gl:android-plugin-offline-v9:3.0.2")
+    // JPX 4.x now targets newer Java runtimes; 3.2.1 is the latest line that still matches this app's Java 17 toolchain.
+    implementation("io.jenetics:jpx:3.2.1")
+    implementation("com.fasterxml.woodstox:woodstox-core:7.1.1")
+    implementation("javax.xml.stream:stax-api:1.0-2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.10.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")

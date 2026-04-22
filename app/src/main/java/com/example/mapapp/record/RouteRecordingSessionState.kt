@@ -1,0 +1,153 @@
+package com.example.mapapp.record
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class RouteRecordingSessionSnapshot(
+    val status: RouteRecordingStatus = RouteRecordingStatus.IDLE,
+    val points: List<RecordedTrackPoint> = emptyList(),
+    val accumulatedRecordedMillis: Long = 0L,
+    val activeRecordingStartedElapsedRealtimeMillis: Long? = null,
+    val regionMetadata: RecordingRegionMetadata? = null,
+    val interruptionReason: RouteRecordingInterruptionReason? = null,
+    val interruptionMessage: String? = null,
+) {
+    val hasDraft: Boolean
+        get() = status != RouteRecordingStatus.IDLE || points.isNotEmpty() || regionMetadata != null
+
+    val canSave: Boolean
+        get() = canSaveRecordedRoute(this)
+
+    val shouldConfirmCancel: Boolean
+        get() = shouldConfirmCancelRecording(this)
+}
+
+class RouteRecordingSessionState {
+    private val lock = Any()
+    private val _state = MutableStateFlow(RouteRecordingSessionSnapshot())
+
+    val state: StateFlow<RouteRecordingSessionSnapshot> = _state.asStateFlow()
+
+    fun currentState(): RouteRecordingSessionSnapshot = _state.value
+
+    fun ensureDraft(regionMetadata: RecordingRegionMetadata?) {
+        synchronized(lock) {
+            val current = _state.value
+            val resolvedRegion = current.regionMetadata ?: regionMetadata
+            _state.value = when {
+                current.status == RouteRecordingStatus.IDLE && current.points.isEmpty() -> {
+                    current.copy(
+                        status = RouteRecordingStatus.PAUSED,
+                        regionMetadata = resolvedRegion,
+                    )
+                }
+
+                current.regionMetadata == null && resolvedRegion != null -> {
+                    current.copy(regionMetadata = resolvedRegion)
+                }
+
+                else -> current
+            }
+        }
+    }
+
+    fun updateRegionMetadata(regionMetadata: RecordingRegionMetadata?) {
+        synchronized(lock) {
+            val current = _state.value
+            if (current.points.isEmpty()) {
+                _state.value = current.copy(regionMetadata = regionMetadata)
+            }
+        }
+    }
+
+    fun start(nowElapsedRealtimeMillis: Long) {
+        activateRecording(nowElapsedRealtimeMillis)
+    }
+
+    fun resume(nowElapsedRealtimeMillis: Long) {
+        activateRecording(nowElapsedRealtimeMillis)
+    }
+
+    private fun activateRecording(nowElapsedRealtimeMillis: Long) {
+        synchronized(lock) {
+            val current = _state.value
+            if (current.status == RouteRecordingStatus.RECORDING) {
+                return
+            }
+            _state.value = current.copy(
+                status = RouteRecordingStatus.RECORDING,
+                activeRecordingStartedElapsedRealtimeMillis = nowElapsedRealtimeMillis,
+                interruptionReason = null,
+                interruptionMessage = null,
+            )
+        }
+    }
+
+    fun pause(
+        nowElapsedRealtimeMillis: Long,
+        interruptionReason: RouteRecordingInterruptionReason? = null,
+        interruptionMessage: String? = null,
+    ) {
+        synchronized(lock) {
+            val current = _state.value
+            if (current.status == RouteRecordingStatus.IDLE) {
+                return
+            }
+            val additionalRecordedMillis =
+                if (current.status == RouteRecordingStatus.RECORDING) {
+                    (nowElapsedRealtimeMillis - (current.activeRecordingStartedElapsedRealtimeMillis
+                        ?: nowElapsedRealtimeMillis)).coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+            _state.value = current.copy(
+                status = RouteRecordingStatus.PAUSED,
+                accumulatedRecordedMillis = current.accumulatedRecordedMillis + additionalRecordedMillis,
+                activeRecordingStartedElapsedRealtimeMillis = null,
+                interruptionReason = interruptionReason,
+                interruptionMessage = interruptionMessage,
+            )
+        }
+    }
+
+    fun clearDraft() {
+        synchronized(lock) {
+            _state.value = RouteRecordingSessionSnapshot()
+        }
+    }
+
+    fun appendPoint(point: RecordedTrackPoint) {
+        synchronized(lock) {
+            val current = _state.value
+            if (current.status != RouteRecordingStatus.RECORDING) {
+                return
+            }
+            _state.value = current.copy(points = current.points + point)
+        }
+    }
+
+    fun recordedDurationMillis(nowElapsedRealtimeMillis: Long): Long {
+        val current = _state.value
+        val activeAdditional =
+            if (current.status == RouteRecordingStatus.RECORDING) {
+                (nowElapsedRealtimeMillis - (current.activeRecordingStartedElapsedRealtimeMillis
+                    ?: nowElapsedRealtimeMillis)).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+        return current.accumulatedRecordedMillis + activeAdditional
+    }
+
+    fun snapshotRoute(
+        name: String,
+        exportedAtEpochMillis: Long,
+        nowElapsedRealtimeMillis: Long,
+    ): RecordedRoute = RecordedRoute(
+        name = name,
+        exportedAtEpochMillis = exportedAtEpochMillis,
+        recordedDurationMillis = recordedDurationMillis(nowElapsedRealtimeMillis),
+        points = _state.value.points,
+        regionMetadata = _state.value.regionMetadata,
+    )
+}
