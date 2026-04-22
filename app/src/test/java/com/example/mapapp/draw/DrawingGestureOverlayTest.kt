@@ -1,6 +1,8 @@
 package com.example.mapapp.draw
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -89,6 +91,149 @@ class DrawingGestureOverlayTest {
                 selectedDrawingMode = DrawMode.POLYGON,
                 hitTarget = DrawingHitTarget.Vertex(drawingId = 3L, vertexIndex = 0),
             )
+        )
+    }
+
+    @Test
+    fun shouldHandleMissedTouchInOverlay_onlyKeepsModesThatCanStartDrawing() {
+        assertFalse(shouldHandleMissedTouchInOverlay(DrawMode.HAND))
+        assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.ERASER))
+        assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.LINE))
+        assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.POLYGON))
+        assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.RECTANGLE))
+        assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.ELLIPSE))
+    }
+
+    @Test
+    fun resolveActionDown_selectedDrawingHandlesUseCurrentProjection() {
+        val canvasState = selectedLineCanvasState()
+        val touch = ScreenPoint(x = 152f, y = 0f)
+
+        val staleResolution = resolveActionDown(
+            canvasState = canvasState,
+            touch = touch,
+            viewport = viewport(maxX = 250f),
+            projector = projector(offsetX = 0f),
+        )
+        val currentResolution = resolveActionDown(
+            canvasState = canvasState,
+            touch = touch,
+            viewport = viewport(maxX = 250f),
+            projector = projector(offsetX = 100f),
+        )
+
+        assertNull(staleResolution.selectedDrawingDraggableTarget)
+        assertNull(staleResolution.completedDrawingHit)
+        assertEquals(
+            GestureHandleTarget.DrawingHandle(
+                DrawingHitTarget.Vertex(drawingId = 7L, vertexIndex = 1),
+            ),
+            currentResolution.selectedDrawingDraggableTarget,
+        )
+        assertEquals(
+            DrawingHitTarget.Vertex(drawingId = 7L, vertexIndex = 1),
+            currentResolution.completedDrawingHit?.target,
+        )
+    }
+
+    @Test
+    fun resolveActionDown_activeStrokeHandlesUseCurrentProjection() {
+        val canvasState = activeStrokeCanvasState()
+        val touch = ScreenPoint(x = 152f, y = 0f)
+
+        val staleResolution = resolveActionDown(
+            canvasState = canvasState,
+            touch = touch,
+            viewport = viewport(maxX = 250f),
+            projector = projector(offsetX = 0f),
+        )
+        val currentResolution = resolveActionDown(
+            canvasState = canvasState,
+            touch = touch,
+            viewport = viewport(maxX = 250f),
+            projector = projector(offsetX = 100f),
+        )
+
+        assertNull(staleResolution.activeStrokeDraggableTarget)
+        assertEquals(
+            GestureHandleTarget.ActiveStrokeVertex(vertexIndex = 1),
+            currentResolution.activeStrokeDraggableTarget,
+        )
+        assertTrue(currentResolution.shouldHandleInOverlay)
+    }
+
+    @Test
+    fun resolveActionDown_reusesSameHitForOwnershipAndPendingDrag() {
+        val resolution = resolveActionDown(
+            canvasState = selectedLineCanvasState(),
+            touch = ScreenPoint(x = 152f, y = 0f),
+            viewport = viewport(maxX = 250f),
+            projector = projector(offsetX = 100f),
+        )
+
+        assertEquals(
+            GestureHandleTarget.DrawingHandle(
+                DrawingHitTarget.Vertex(drawingId = 7L, vertexIndex = 1),
+            ),
+            resolution.draggableHandleTarget,
+        )
+        assertEquals(
+            (resolution.draggableHandleTarget as GestureHandleTarget.DrawingHandle).target,
+            resolution.completedDrawingHit?.target,
+        )
+        assertTrue(resolution.shouldHandleInOverlay)
+    }
+
+    @Test
+    fun resolveActionDown_blankHandTouchPassesThrough() {
+        val resolution = resolveActionDown(
+            canvasState = DrawingCanvasState(),
+            touch = ScreenPoint(x = 40f, y = 40f),
+            viewport = viewport(maxX = 250f),
+            projector = projector(offsetX = 0f),
+        )
+
+        assertNull(resolution.activeStrokeDraggableTarget)
+        assertNull(resolution.selectedDrawingDraggableTarget)
+        assertNull(resolution.completedDrawingHit)
+        assertFalse(resolution.shouldHandleInOverlay)
+    }
+
+    private fun selectedLineCanvasState(): DrawingCanvasState = DrawingCanvasState().apply {
+        loadCanvas(
+            savedDrawings = listOf(
+                MapDrawing(
+                    id = 7L,
+                    mode = DrawMode.LINE,
+                    points = listOf(
+                        GeoPoint(latitude = 0.0, longitude = 0.0),
+                        GeoPoint(latitude = 0.0, longitude = 1.0),
+                        GeoPoint(latitude = 0.0, longitude = 2.0),
+                    ),
+                )
+            )
+        )
+        selectDrawing(7L)
+    }
+
+    private fun activeStrokeCanvasState(): DrawingCanvasState = DrawingCanvasState().apply {
+        setMode(DrawMode.LINE)
+        startStroke(GeoPoint(latitude = 0.0, longitude = 0.0))
+        appendPoint(GeoPoint(latitude = 0.0, longitude = 1.0))
+        appendPoint(GeoPoint(latitude = 0.0, longitude = 2.0))
+    }
+
+    private fun viewport(maxX: Float): HandleViewport = HandleViewport(
+        minX = 0f,
+        minY = 0f,
+        maxX = maxX,
+        maxY = 100f,
+    )
+
+    private fun projector(offsetX: Float): (GeoPoint) -> ScreenPoint = { point ->
+        ScreenPoint(
+            x = offsetX + (point.longitude.toFloat() * 50f),
+            y = 0f,
         )
     }
 }

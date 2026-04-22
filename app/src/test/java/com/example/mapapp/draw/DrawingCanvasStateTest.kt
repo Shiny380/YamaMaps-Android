@@ -518,6 +518,49 @@ class DrawingCanvasStateTest {
     }
 
     @Test
+    fun activeStrokeVertexEdit_undoRedoTracksSingleDragForLine() {
+        val state = DrawingCanvasState()
+        val originalMiddle = GeoPoint(latitude = -36.1, longitude = 148.1)
+        val draggedMiddle = GeoPoint(latitude = -36.15, longitude = 148.12)
+        val finalMiddle = GeoPoint(latitude = -36.2, longitude = 148.14)
+
+        state.setMode(DrawMode.LINE)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(originalMiddle)
+        state.appendPoint(GeoPoint(latitude = -36.3, longitude = 148.3))
+
+        state.beginActiveStrokeEdit()
+        state.updateActiveStrokeVertex(vertexIndex = 1, newPoint = draggedMiddle)
+        state.updateActiveStrokeVertex(vertexIndex = 1, newPoint = finalMiddle)
+
+        assertGeoPointEquals(finalMiddle, state.activeStroke[1])
+
+        state.undo()
+        assertGeoPointEquals(originalMiddle, state.activeStroke[1])
+
+        state.redo()
+        assertGeoPointEquals(finalMiddle, state.activeStroke[1])
+    }
+
+    @Test
+    fun finishStroke_usesEditedActiveStrokeVerticesForPolygon() {
+        val state = DrawingCanvasState()
+        val editedFirst = GeoPoint(latitude = -35.95, longitude = 148.02)
+
+        state.setMode(DrawMode.POLYGON)
+        state.appendPoint(GeoPoint(latitude = -36.0, longitude = 148.0))
+        state.appendPoint(GeoPoint(latitude = -36.1, longitude = 148.1))
+        state.appendPoint(GeoPoint(latitude = -36.2, longitude = 148.0))
+
+        state.beginActiveStrokeEdit()
+        state.updateActiveStrokeVertex(vertexIndex = 0, newPoint = editedFirst)
+        state.finishStroke()
+
+        assertEquals(1, state.drawings.size)
+        assertGeoPointEquals(editedFirst, state.drawings.single().points.first())
+    }
+
+    @Test
     fun appendPoint_afterUndo_clearsInProgressRedoHistory() {
         val state = DrawingCanvasState()
 

@@ -81,6 +81,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,7 +112,10 @@ import com.example.mapapp.draw.CanvasSaveDialog
 import com.example.mapapp.draw.DrawingCanvasOverlay
 import com.example.mapapp.draw.DrawingGestureOverlay
 import com.example.mapapp.draw.DrawingPalette
+import com.example.mapapp.draw.DrawingVisibleHandleSnapshot
 import com.example.mapapp.draw.SavedCanvas
+import com.example.mapapp.draw.buildDrawingVisibleHandleSnapshot
+import com.example.mapapp.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
 import com.example.mapapp.draw.resolveCanvasIdForSave
 import com.example.mapapp.ui.theme.ActiveColorPreset
 import com.example.mapapp.ui.theme.AppDarkGray
@@ -131,6 +135,7 @@ import com.example.mapapp.utils.rememberLocationPermissionLauncher
 import com.example.mapapp.utils.rotatePolygon
 import com.example.mapapp.utils.verticesToBounds
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.parcelize.Parcelize
 import org.json.JSONException
 import org.json.JSONObject
@@ -157,6 +162,7 @@ import org.ramani.compose.MapLibre
 import org.ramani.compose.Polygon
 import org.ramani.compose.UiSettings
 import org.ramani.compose.rememberMapViewWithLifecycle
+import kotlin.coroutines.resume
 
 
 enum class MapActivityState {
@@ -226,6 +232,15 @@ data class LayerProps(
 
 data class TilesetEnabled(val tileSource: TileSource, var enabled: Boolean)
 
+private suspend fun awaitPostedMapViewTask(mapView: MapView) {
+    suspendCancellableCoroutine { continuation ->
+        mapView.post {
+            if (continuation.isActive) {
+                continuation.resume(Unit)
+            }
+        }
+    }
+}
 
 const val MAP_LAYER_NAME_BASE = "base"
 const val DEFAULT_MAP_STYLE = "asset://defaultstyle.json"
@@ -719,6 +734,7 @@ fun MapScreen(
 
     val mapView: MapView = rememberMapViewWithLifecycle()
     val mapLibreMap = remember { mutableStateOf<MapLibreMap?>(null) }
+    val drawingHandleViewportVersion = remember { mutableIntStateOf(0) }
     val actionDockAlignment =
         if (mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT) Alignment.BottomStart else Alignment.BottomEnd
     val userLocation = rememberSaveable { mutableStateOf(Location(null)) }
@@ -781,6 +797,8 @@ fun MapScreen(
         val cameraIdleListener = object : MapLibreMap.OnCameraIdleListener {
             override fun onCameraIdle() {
                 val map = attachedMap ?: return
+                val canvasState = mapViewModel.drawingCanvasSession.canvasState
+                drawingHandleViewportVersion.intValue += 1
                 val target = map.cameraPosition.target ?: return
                 val syncedCamera = SavedMapCamera(
                     latitude = target.latitude,
@@ -892,6 +910,21 @@ fun MapScreen(
     // Active line/eraser strokes can grow without bound, so keep them in the ViewModel rather than the Bundle.
     val drawingCanvasSession = mapViewModel.drawingCanvasSession
     val drawingCanvasState = drawingCanvasSession.canvasState
+    val drawingHandleSnapshotRebuildRequest = remember(
+        drawingHandleViewportVersion.intValue,
+        drawingCanvasState.drawings,
+        drawingCanvasState.selectedDrawingId,
+        drawingCanvasState.selectedMode,
+        drawingCanvasState.activeStroke,
+    ) {
+        buildDrawingVisibleHandleSnapshotRebuildRequest(
+            canvasState = drawingCanvasState,
+            viewportVersion = drawingHandleViewportVersion.intValue,
+        )
+    }
+    // This snapshot is used by the canvas overlay for rendering visible edit handles.
+    // Gesture hit-testing reprojects from the current camera at touch time instead.
+    var drawingHandleSnapshot by remember { mutableStateOf(DrawingVisibleHandleSnapshot()) }
     val selectedDrawingForSheet = drawingCanvasState.selectedDrawingId?.let { selectedId ->
         drawingCanvasState.drawings.firstOrNull { it.id == selectedId }
     }
@@ -916,6 +949,15 @@ fun MapScreen(
                 isDrawingCanvasVisible = isDrawingCanvasVisible,
             )
         }
+    }
+
+    LaunchedEffect(mapLibreMap.value, drawingHandleSnapshotRebuildRequest) {
+        withFrameNanos { }
+        awaitPostedMapViewTask(mapView)
+        drawingHandleSnapshot = buildDrawingVisibleHandleSnapshot(
+            inputs = drawingHandleSnapshotRebuildRequest.inputs,
+            map = mapLibreMap.value,
+        )
     }
 
     LaunchedEffect(baseMapStyles, uiState.mapSessionState.onlineStyleId, onlineRegion?.id) {
@@ -1338,7 +1380,10 @@ fun MapScreen(
                     }
                 }) {
                 if (isDrawingCanvasVisible && activeStyleState.loadedStyleUri == currentStyleUri) {
-                    DrawingCanvasOverlay(canvasState = drawingCanvasState)
+                    DrawingCanvasOverlay(
+                        canvasState = drawingCanvasState,
+                        handleSnapshot = drawingHandleSnapshot,
+                    )
                 }
                 if (onlineRegion != null && activityState.value == MapActivityState.CREATE_REGION) {
                     if (downloadRegionSelection.value.isEmpty()) {

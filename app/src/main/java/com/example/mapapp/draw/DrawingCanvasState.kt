@@ -237,6 +237,18 @@ class DrawingCanvasState {
         activeStroke = activeStroke.reversed()
     }
 
+    fun beginActiveStrokeEdit() {
+        if (selectedMode != DrawMode.LINE && selectedMode != DrawMode.POLYGON) {
+            return
+        }
+        if (activeStroke.isEmpty()) {
+            return
+        }
+        activeStrokeUndoHistory =
+            appendActiveStrokeHistoryEntry(activeStrokeUndoHistory, activeStroke.toList())
+        activeStrokeRedoHistory = emptyList()
+    }
+
     fun finishStroke() {
         val committedGeometry = buildCommittedShapeGeometry() ?: run {
             activeStroke = emptyList()
@@ -482,6 +494,25 @@ class DrawingCanvasState {
         val start = activeStroke.firstOrNull()
         val latest = activeStroke.lastOrNull()
         return start to latest
+    }
+
+    fun updateActiveStrokeVertex(
+        vertexIndex: Int,
+        newPoint: GeoPoint,
+    ) {
+        if (selectedMode != DrawMode.LINE && selectedMode != DrawMode.POLYGON) {
+            return
+        }
+        if (vertexIndex !in activeStroke.indices) {
+            return
+        }
+        if (activeStroke[vertexIndex] == newPoint) {
+            return
+        }
+
+        activeStroke = activeStroke.toMutableList().apply {
+            this[vertexIndex] = newPoint
+        }
     }
 
     fun updateDrawingVertex(

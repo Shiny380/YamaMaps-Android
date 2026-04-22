@@ -18,35 +18,43 @@ private const val ACTIVE_LATEST_POINT_COLOR = "#FFD60A"
 private const val SELECTED_VERTEX_HANDLE_COLOR = "#FFFFFF"
 
 @Composable
-fun DrawingCanvasOverlay(
+internal fun DrawingCanvasOverlay(
     canvasState: DrawingCanvasState,
+    handleSnapshot: DrawingVisibleHandleSnapshot,
 ) {
+    val continuedDrawingId = canvasState.continuedDrawingSession?.sourceDrawingId
+    val selectedDrawing = canvasState.drawings.firstOrNull { drawing ->
+        drawing.id == canvasState.selectedDrawingId && drawing.id != continuedDrawingId
+    }
+
     canvasState.drawings.forEach { drawing ->
-        if (drawing.id == canvasState.continuedDrawingSession?.sourceDrawingId) {
+        if (drawing.id == continuedDrawingId || drawing.id == selectedDrawing?.id) {
             return@forEach
         }
-        val isSelected = drawing.id == canvasState.selectedDrawingId
-        if (isSelected) {
-            renderDrawing(
-                mode = drawing.mode,
-                points = drawing.points,
-                strokeColor = SELECTION_HALO_COLOR,
-                lineWidth = HALO_LINE_WIDTH,
-            )
-        }
-
         renderDrawing(
             mode = drawing.mode,
             points = drawing.points,
             strokeColor = drawing.color.hex,
         )
+    }
 
-        if (isSelected) {
-            renderSelectedEditingHandles(
-                drawing = drawing,
-                canvasState = canvasState,
-            )
-        }
+    selectedDrawing?.let { drawing ->
+        renderDrawing(
+            mode = drawing.mode,
+            points = drawing.points,
+            strokeColor = SELECTION_HALO_COLOR,
+            lineWidth = HALO_LINE_WIDTH,
+        )
+        renderDrawing(
+            mode = drawing.mode,
+            points = drawing.points,
+            strokeColor = drawing.color.hex,
+        )
+        renderSelectedEditingHandles(
+            drawing = drawing,
+            canvasState = canvasState,
+            visibleHandles = handleSnapshot.selectedDrawingHandles[drawing.id].orEmpty(),
+        )
     }
 
     val previewPoints = canvasState.activePreviewPoints()
@@ -67,21 +75,13 @@ fun DrawingCanvasOverlay(
         )
     }
 
-    val (startPoint, latestPoint) = canvasState.activeStrokeHighlightPoints()
-    startPoint?.toLatLng()?.let { start ->
-        Circle(
-            center = start,
-            radius = EDIT_HANDLE_RADIUS,
-            color = ACTIVE_START_POINT_COLOR,
-            zIndex = 3,
-        )
-    }
-    latestPoint?.takeIf { it != startPoint }?.toLatLng()?.let { latest ->
-        Circle(
-            center = latest,
-            radius = EDIT_HANDLE_RADIUS,
-            color = ACTIVE_LATEST_POINT_COLOR,
-            zIndex = 3,
+    if (
+        canvasState.hasActiveStroke &&
+        (canvasState.selectedMode == DrawMode.LINE || canvasState.selectedMode == DrawMode.POLYGON)
+    ) {
+        renderPointListEditingHandles(
+            visibleHandles = handleSnapshot.activeStrokeHandles,
+            highlightEndpoints = true,
         )
     }
 }
@@ -90,6 +90,7 @@ fun DrawingCanvasOverlay(
 private fun renderSelectedEditingHandles(
     drawing: MapDrawing,
     canvasState: DrawingCanvasState,
+    visibleHandles: List<VisibleHandle>,
 ) {
     if (drawing.isParametricShape()) {
         drawing.parametricRotationConnector()?.let { (anchorPoint, handlePoint) ->
@@ -110,29 +111,61 @@ private fun renderSelectedEditingHandles(
         return
     }
 
-    drawing.points.forEachIndexed { index, point ->
-        val target = DrawingHitTarget.Vertex(drawingId = drawing.id, vertexIndex = index)
+    visibleHandles.forEach { handle ->
+        val isStart = handle.role == VisibleHandleRole.START
+        val isEnd = handle.role == VisibleHandleRole.END
+        val handleColor = when {
+            isStart -> ACTIVE_START_POINT_COLOR
+            isEnd -> ACTIVE_LATEST_POINT_COLOR
+            else -> SELECTED_VERTEX_HANDLE_COLOR
+        }
         Circle(
-            center = point.toLatLng(),
-            radius = EDIT_HANDLE_RADIUS,
-            color = SELECTED_VERTEX_HANDLE_COLOR,
+            center = handle.point.toLatLng(),
+            radius = handle.radius,
+            color = handleColor,
             zIndex = 4,
             isDraggable = true,
             onCenterDragged = { newCenter ->
+                val target =
+                    DrawingHitTarget.Vertex(drawingId = drawing.id, vertexIndex = handle.pointIndex)
                 if (canvasState.activeEditTransaction?.target != target) {
                     canvasState.beginEditTransaction(target)
                 }
                 canvasState.updateDrawingVertex(
                     drawingId = drawing.id,
-                    vertexIndex = index,
+                    vertexIndex = handle.pointIndex,
                     newPoint = GeoPoint.fromLatLng(newCenter),
                 )
             },
             onDragFinished = {
+                val target =
+                    DrawingHitTarget.Vertex(drawingId = drawing.id, vertexIndex = handle.pointIndex)
                 if (canvasState.activeEditTransaction?.target == target) {
                     canvasState.endEditTransaction()
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun renderPointListEditingHandles(
+    visibleHandles: List<VisibleHandle>,
+    highlightEndpoints: Boolean = false,
+) {
+    visibleHandles.forEach { handle ->
+        val isStart = highlightEndpoints && handle.role == VisibleHandleRole.START
+        val isEnd = highlightEndpoints && handle.role == VisibleHandleRole.END
+        val handleColor = when {
+            isStart -> ACTIVE_START_POINT_COLOR
+            isEnd -> ACTIVE_LATEST_POINT_COLOR
+            else -> SELECTED_VERTEX_HANDLE_COLOR
+        }
+        Circle(
+            center = handle.point.toLatLng(),
+            radius = handle.radius,
+            color = handleColor,
+            zIndex = 4,
         )
     }
 }
