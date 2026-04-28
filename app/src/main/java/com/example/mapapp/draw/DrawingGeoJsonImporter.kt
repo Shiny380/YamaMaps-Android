@@ -25,11 +25,11 @@ object DrawingGeoJsonImporter {
         contentResolver: ContentResolver,
         sourceUri: Uri,
     ): ImportedCanvasPayload {
-        val fileDisplayName = DrawingGeoJsonDocumentIo.resolveDisplayName(
+        val fileDisplayName = DocumentUriIo.resolveDisplayName(
             contentResolver = contentResolver,
             sourceUri = sourceUri,
         )
-        val geoJson = DrawingGeoJsonDocumentIo.readTextFromUri(
+        val geoJson = DocumentUriIo.readTextFromUri(
             contentResolver = contentResolver,
             sourceUri = sourceUri,
         )
@@ -293,13 +293,11 @@ object DrawingGeoJsonImporter {
     }
 
     private fun String.toImportedCanvasName(): String? {
-        val trimmed = trim()
+        val trimmed = stripGeoJsonFileExtension(this)
         if (trimmed.isEmpty()) {
             return null
         }
-        return trimmed.removeSuffix(".geojson", ignoreCase = true)
-            .trim()
-            .takeIf(String::isNotEmpty)
+        return trimmed.takeIf(String::isNotEmpty)
     }
 
     private fun String.normalizeHexColor(): String? {

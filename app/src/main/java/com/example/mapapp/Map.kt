@@ -120,8 +120,8 @@ import com.example.mapapp.draw.CanvasExportDialog
 import com.example.mapapp.draw.CanvasPickerSheet
 import com.example.mapapp.draw.CanvasRepository
 import com.example.mapapp.draw.CanvasSaveDialog
+import com.example.mapapp.draw.DocumentUriIo
 import com.example.mapapp.draw.DrawingCanvasOverlay
-import com.example.mapapp.draw.DrawingGeoJsonDocumentIo
 import com.example.mapapp.draw.DrawingGeoJsonExporter
 import com.example.mapapp.draw.DrawingGeoJsonImporter
 import com.example.mapapp.draw.DrawingGestureOverlay
@@ -142,6 +142,8 @@ import com.example.mapapp.draw.normalizeGeoJsonFileName
 import com.example.mapapp.draw.resolveCanvasIdForSave
 import com.example.mapapp.draw.resolveInitialExportScope
 import com.example.mapapp.draw.savedCanvasExportScopes
+import com.example.mapapp.draw.stripGeoJsonFileExtension
+import com.example.mapapp.record.RecordedTrackPoint
 import com.example.mapapp.record.RecordingCancelDialog
 import com.example.mapapp.record.RecordingPalette
 import com.example.mapapp.record.RecordingPickerSheet
@@ -177,6 +179,7 @@ import com.example.mapapp.utils.isCoordinateInsideBounds
 import com.example.mapapp.utils.locationPermissions
 import com.example.mapapp.utils.rememberLocationPermissionLauncher
 import com.example.mapapp.utils.rotatePolygon
+import com.example.mapapp.utils.stripOptionalFileExtension
 import com.example.mapapp.utils.verticesToBounds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -326,6 +329,18 @@ private data class PendingDrawingExportRequest(
     val scope: ExportScope,
     val selectedDrawingId: Long?,
     val fileName: String,
+)
+
+private data class PendingRecordingExportRequest(
+    val recording: SavedRouteRecording,
+    val fileName: String,
+)
+
+private data class DisplayedSavedRoute(
+    val recordingId: String,
+    val regionId: String?,
+    val name: String,
+    val points: List<RecordedTrackPoint>,
 )
 
 private data class ExportDialogContext(
@@ -1123,6 +1138,9 @@ fun MapScreen(
     var skipDraftRestoreForNextRegionLoad by rememberSaveable { mutableStateOf(false) }
     var exportDialogContext by remember { mutableStateOf<ExportDialogContext?>(null) }
     var pendingExportRequest by remember { mutableStateOf<PendingDrawingExportRequest?>(null) }
+    var pendingRecordingExportRequest by remember {
+        mutableStateOf<PendingRecordingExportRequest?>(null)
+    }
     var showSaveRouteDialog by rememberSaveable { mutableStateOf(false) }
     var routeFileName by rememberSaveable { mutableStateOf("") }
     var showRecordingCancelDialog by rememberSaveable { mutableStateOf(false) }
@@ -1134,6 +1152,9 @@ fun MapScreen(
     val layersSheetState = rememberModalBottomSheetState()
     var showLayersSheet by rememberSaveable { mutableStateOf(false) }
     var isDrawingCanvasVisible by rememberSaveable { mutableStateOf(uiState.mapSessionState.isDrawingCanvasVisible) }
+    var displayedSavedRoute by remember { mutableStateOf<DisplayedSavedRoute?>(null) }
+    var isDisplayedSavedRouteVisible by rememberSaveable { mutableStateOf(false) }
+    var savedRouteSelectionRequestToken by remember { mutableStateOf(0) }
 
     fun slugifyForRecording(value: String?): String? = value
         ?.trim()
@@ -1191,6 +1212,17 @@ fun MapScreen(
             mapOpenKey = currentMapOpenKey,
             bounds = bounds,
         )
+    }
+
+    fun clearDisplayedSavedRoute() {
+        savedRouteSelectionRequestToken += 1
+        displayedSavedRoute = null
+        isDisplayedSavedRouteVisible = false
+    }
+
+    fun dismissRecordingPicker() {
+        savedRouteSelectionRequestToken += 1
+        showRecordingPicker = false
     }
 
     fun continuePendingRouteRecordingAction() {
@@ -1256,7 +1288,7 @@ fun MapScreen(
                         scope = request.scope,
                         selectedDrawingId = request.selectedDrawingId,
                     )
-                    DrawingGeoJsonDocumentIo.writeTextToUri(
+                    DocumentUriIo.writeTextToUri(
                         contentResolver = thisContext.contentResolver,
                         destinationUri = destinationUri,
                         text = geoJson,
@@ -1275,6 +1307,42 @@ fun MapScreen(
                 Toast.makeText(
                     thisContext,
                     "GeoJSON export failed.",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+    val exportRecordingDocumentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/gpx+xml")
+    ) { destinationUri: Uri? ->
+        val request = pendingRecordingExportRequest
+        pendingRecordingExportRequest = null
+        if (destinationUri == null || request == null) {
+            return@rememberLauncherForActivityResult
+        }
+
+        coroutineScope.launch {
+            val exportResult = runCatching {
+                withContext(Dispatchers.IO) {
+                    DocumentUriIo.copyFileToUri(
+                        contentResolver = thisContext.contentResolver,
+                        sourceFile = request.recording.backingFile,
+                        destinationUri = destinationUri,
+                    )
+                }
+            }
+
+            exportResult.onSuccess {
+                Toast.makeText(
+                    thisContext,
+                    "Exported ${request.fileName}.",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to export GPX file.", error)
+                Toast.makeText(
+                    thisContext,
+                    "GPX export failed.",
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -1431,6 +1499,9 @@ fun MapScreen(
     }
 
     fun enterDrawSession() {
+        if (displayedSavedRoute != null && !isDisplayedSavedRouteVisible) {
+            isDisplayedSavedRouteVisible = true
+        }
         isDrawingCanvasVisible = true
         activityState.value = MapActivityState.DRAW
     }
@@ -1569,10 +1640,11 @@ fun MapScreen(
         activityState.value = MapActivityState.DEFAULT
         isDrawingCanvasVisible = uiState.mapSessionState.isDrawingCanvasVisible
         showCanvasPicker = false
-        showRecordingPicker = false
+        dismissRecordingPicker()
         showSaveCanvasDialog = false
         exportDialogContext = null
         pendingExportRequest = null
+        pendingRecordingExportRequest = null
         skipDraftRestoreForNextRegionLoad = true
     }
 
@@ -1627,11 +1699,13 @@ fun MapScreen(
             hasActiveStroke = hasActiveStroke,
         )
         exportScope = resolvedInitialScope
-        exportFileName = buildGeoJsonExportFileName(
-            regionId = metadata.regionId,
-            canvasName = metadata.canvasName,
-            selectedDrawingId = selectedDrawingId,
-            scope = resolvedInitialScope,
+        exportFileName = stripGeoJsonFileExtension(
+            buildGeoJsonExportFileName(
+                regionId = metadata.regionId,
+                canvasName = metadata.canvasName,
+                selectedDrawingId = selectedDrawingId,
+                scope = resolvedInitialScope,
+            )
         )
     }
 
@@ -1647,10 +1721,16 @@ fun MapScreen(
     suspend fun refreshSavedRecordings(regionId: String?) {
         if (regionId == null) {
             savedRecordings = emptyList()
+            clearDisplayedSavedRoute()
             return
         }
         savedRecordings = withContext(Dispatchers.IO) {
             routeGpxRepository.listSavedRecordings(regionId)
+        }
+        if (displayedSavedRoute?.recordingId !in savedRecordings.map(SavedRouteRecording::id)
+                .toSet()
+        ) {
+            clearDisplayedSavedRoute()
         }
     }
 
@@ -1821,7 +1901,12 @@ fun MapScreen(
     }
 
     LaunchedEffect(resolveCurrentRecordingRegionId(), regionNavigationNonce) {
-        refreshSavedRecordings(resolveCurrentRecordingRegionId())
+        val regionId = resolveCurrentRecordingRegionId()
+        savedRouteSelectionRequestToken += 1
+        if (displayedSavedRoute?.regionId != regionId) {
+            clearDisplayedSavedRoute()
+        }
+        refreshSavedRecordings(regionId)
     }
 
     val drawUiSettings = remember {
@@ -2004,6 +2089,11 @@ fun MapScreen(
                         handleSnapshot = drawingHandleSnapshot,
                     )
                 }
+                if (isDisplayedSavedRouteVisible) {
+                    displayedSavedRoute?.let { savedRoute ->
+                        RouteRecordingOverlay(points = savedRoute.points)
+                    }
+                }
                 if (activityState.value == MapActivityState.RECORD) {
                     RouteRecordingOverlay(points = recordingSnapshot.points)
                 }
@@ -2112,9 +2202,18 @@ fun MapScreen(
                         }
                     },
                     utilityButtons = {
-                        DrawingCanvasVisibilityButton(
-                            isVisible = isDrawingCanvasVisible,
-                            onClick = { isDrawingCanvasVisible = !isDrawingCanvasVisible },
+                        val isAnyOverlayVisible = isDrawingCanvasVisible || (
+                                displayedSavedRoute != null && isDisplayedSavedRouteVisible
+                                )
+                        OverlayVisibilityButton(
+                            isVisible = isAnyOverlayVisible,
+                            onClick = {
+                                val nextVisibility = !isAnyOverlayVisible
+                                isDrawingCanvasVisible = nextVisibility
+                                if (displayedSavedRoute != null) {
+                                    isDisplayedSavedRouteVisible = nextVisibility
+                                }
+                            },
                         )
                         LayerSelectButton(
                             onClick = { showLayersSheet = true }
@@ -2503,7 +2602,87 @@ fun MapScreen(
             RecordingPickerSheet(
                 recordings = savedRecordings,
                 regionName = resolveRecordingPickerRegionLabel(),
-                onDismiss = { showRecordingPicker = false },
+                onDismiss = ::dismissRecordingPicker,
+                onRecordingSelected = { savedRecording ->
+                    coroutineScope.launch {
+                        val selectionRegionId = resolveCurrentRecordingRegionId()
+                        val selectionNavigationNonce = regionNavigationNonce
+                        val requestToken = savedRouteSelectionRequestToken + 1
+                        savedRouteSelectionRequestToken = requestToken
+                        val selectionStartElapsed = SystemClock.elapsedRealtime()
+                        Log.d(
+                            MAP_SCREEN_TAG,
+                            "Saved route selection started recordingId=${savedRecording.id} file=${savedRecording.backingFile.absolutePath} requestToken=$requestToken regionId=$selectionRegionId regionNavigationNonce=$selectionNavigationNonce"
+                        )
+                        val loadedRoute = withContext(Dispatchers.IO) {
+                            routeGpxRepository.loadSavedRoute(savedRecording)
+                        }
+                        val isStaleSelection =
+                            requestToken != savedRouteSelectionRequestToken ||
+                                    selectionRegionId != resolveCurrentRecordingRegionId() ||
+                                    selectionNavigationNonce != regionNavigationNonce ||
+                                    !showRecordingPicker
+                        if (isStaleSelection) {
+                            Log.d(
+                                MAP_SCREEN_TAG,
+                                "Saved route selection ignored as stale recordingId=${savedRecording.id} requestToken=$requestToken activeRequestToken=$savedRouteSelectionRequestToken"
+                            )
+                            return@launch
+                        }
+                        val loadedPoints = loadedRoute?.points.orEmpty()
+                        Log.d(
+                            MAP_SCREEN_TAG,
+                            "Saved route selection parsed recordingId=${savedRecording.id} pointCount=${loadedPoints.size} routeName=${loadedRoute?.name} elapsedMs=${SystemClock.elapsedRealtime() - selectionStartElapsed}"
+                        )
+                        if (loadedPoints.isEmpty()) {
+                            Log.e(
+                                MAP_SCREEN_TAG,
+                                "Saved route load failed or returned no points for recordingId=${savedRecording.id} file=${savedRecording.backingFile.absolutePath}"
+                            )
+                            Toast.makeText(
+                                thisContext,
+                                "Could not load route.",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            return@launch
+                        }
+                        Log.d(
+                            MAP_SCREEN_TAG,
+                            "Saved route selection applying overlay recordingId=${savedRecording.id}"
+                        )
+                        displayedSavedRoute = DisplayedSavedRoute(
+                            recordingId = savedRecording.id,
+                            regionId = savedRecording.regionMetadata.regionId,
+                            name = loadedRoute?.name ?: savedRecording.name,
+                            points = loadedPoints,
+                        )
+                        isDisplayedSavedRouteVisible = true
+                        showRecordingPicker = false
+                        Log.d(
+                            MAP_SCREEN_TAG,
+                            "Saved route selection centering map recordingId=${savedRecording.id}"
+                        )
+                        centerMapOnRecordedRoute(
+                            mapView = mapView,
+                            routePoints = loadedPoints,
+                            cameraPosition = cameraPosition,
+                        )
+                        Log.d(
+                            MAP_SCREEN_TAG,
+                            "Saved route selection finished recordingId=${savedRecording.id} totalElapsedMs=${SystemClock.elapsedRealtime() - selectionStartElapsed}"
+                        )
+                    }
+                },
+                onRecordingExportRequested = { savedRecording ->
+                    val suggestedFileName = savedRecording.backingFile.name
+                        .takeIf { it.isNotBlank() }
+                        ?: "${savedRecording.name}.gpx"
+                    pendingRecordingExportRequest = PendingRecordingExportRequest(
+                        recording = savedRecording,
+                        fileName = suggestedFileName,
+                    )
+                    exportRecordingDocumentLauncher.launch(suggestedFileName)
+                },
                 onRecordingDeleteRequested = { savedRecording ->
                     val regionId = resolveCurrentRecordingRegionId()
                     if (regionId != null) {
@@ -2576,7 +2755,10 @@ fun MapScreen(
                                 withContext(Dispatchers.IO) {
                                     routeGpxRepository.saveRoute(
                                         route = routeRecordingSession.snapshotRoute(
-                                            name = sanitizedFileName.removeSuffix(".gpx"),
+                                            name = stripOptionalFileExtension(
+                                                sanitizedFileName,
+                                                ".gpx",
+                                            ),
                                             exportedAtEpochMillis = System.currentTimeMillis(),
                                             nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
                                         ),
@@ -2625,15 +2807,17 @@ fun MapScreen(
                 onExportScopeChange = { nextScope ->
                     if (nextScope in exportDialogContextValue.availableScopes) {
                         exportScope = nextScope
-                        exportFileName = buildGeoJsonExportFileName(
-                            regionId = exportDialogContextValue.metadata.regionId,
-                            canvasName = exportDialogContextValue.metadata.canvasName,
-                            selectedDrawingId = exportDialogContextValue.selectedDrawingId,
-                            scope = nextScope,
+                        exportFileName = stripGeoJsonFileExtension(
+                            buildGeoJsonExportFileName(
+                                regionId = exportDialogContextValue.metadata.regionId,
+                                canvasName = exportDialogContextValue.metadata.canvasName,
+                                selectedDrawingId = exportDialogContextValue.selectedDrawingId,
+                                scope = nextScope,
+                            )
                         )
                     }
                 },
-                onExportFileNameChange = { exportFileName = it },
+                onExportFileNameChange = { exportFileName = stripGeoJsonFileExtension(it) },
                 onDismiss = { exportDialogContext = null },
                 onConfirm = {
                     val requestFileName = exportFileName.trim()
@@ -3140,20 +3324,21 @@ private fun DockActionButton(
 }
 
 @Composable
-fun DrawingCanvasVisibilityButton(
+fun OverlayVisibilityButton(
     isVisible: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SmallFloatingActionButton(
-        onClick = onClick,
+        onClick = { if (enabled) onClick() },
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.secondary,
-        contentColor = if (isVisible) Color.White else Color.LightGray,
+        contentColor = if (enabled && isVisible) Color.White else Color.LightGray,
     ) {
         Icon(
             imageVector = if (isVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-            contentDescription = if (isVisible) "Hide drawing canvas" else "Show drawing canvas",
+            contentDescription = if (isVisible) "Hide map overlays" else "Show map overlays",
             modifier = Modifier.size(24.dp)
         )
     }
@@ -3513,6 +3698,62 @@ fun setMapToRegion(
             bearing = map.cameraPosition.bearing,
             motionType = CameraMotionType.INSTANT,
             animationDurationMs = 0,
+        )
+    }
+}
+
+fun centerMapOnRecordedRoute(
+    mapView: MapView,
+    routePoints: List<RecordedTrackPoint>,
+    cameraPosition: MutableState<CameraPosition>,
+    paddingPx: Int = 64,
+) {
+    val mapPoints = routePoints.map { point -> LatLng(point.latitude, point.longitude) }
+    val firstPoint = mapPoints.firstOrNull() ?: return
+    val bounds = mapPoints.takeIf { it.size >= 2 }?.let(::verticesToBounds)
+    val shouldFitBounds = bounds != null &&
+            (bounds.latitudeNorth != bounds.latitudeSouth || bounds.longitudeEast != bounds.longitudeWest)
+    Log.d(
+        MAP_SCREEN_TAG,
+        "centerMapOnRecordedRoute start pointCount=${routePoints.size} shouldFitBounds=$shouldFitBounds firstPoint=${firstPoint.latitude},${firstPoint.longitude}"
+    )
+    if (bounds != null) {
+        Log.d(
+            MAP_SCREEN_TAG,
+            "centerMapOnRecordedRoute bounds north=${bounds.latitudeNorth} east=${bounds.longitudeEast} south=${bounds.latitudeSouth} west=${bounds.longitudeWest}"
+        )
+    }
+
+    mapView.getMapAsync { map ->
+        try {
+            if (shouldFitBounds) {
+                Log.d(
+                    MAP_SCREEN_TAG,
+                    "centerMapOnRecordedRoute fitting bounds with paddingPx=$paddingPx"
+                )
+                map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds!!, paddingPx))
+            } else {
+                Log.d(MAP_SCREEN_TAG, "centerMapOnRecordedRoute centering on first point")
+                map.moveCamera(CameraUpdateFactory.newLatLng(firstPoint))
+            }
+            Log.d(
+                MAP_SCREEN_TAG,
+                "centerMapOnRecordedRoute camera moved target=${map.cameraPosition.target} zoom=${map.cameraPosition.zoom}"
+            )
+        } catch (error: Exception) {
+            Log.e(MAP_SCREEN_TAG, "centerMapOnRecordedRoute failed to move camera", error)
+        }
+        cameraPosition.value = CameraPosition(
+            target = map.cameraPosition.target,
+            zoom = map.cameraPosition.zoom,
+            tilt = map.cameraPosition.tilt,
+            bearing = map.cameraPosition.bearing,
+            motionType = CameraMotionType.INSTANT,
+            animationDurationMs = 0,
+        )
+        Log.d(
+            MAP_SCREEN_TAG,
+            "centerMapOnRecordedRoute state synced target=${cameraPosition.value.target} zoom=${cameraPosition.value.zoom}"
         )
     }
 }

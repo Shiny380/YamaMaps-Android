@@ -5,7 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.IOException
 
-object DrawingGeoJsonDocumentIo {
+object DocumentUriIo {
     fun readTextFromUri(
         contentResolver: ContentResolver,
         sourceUri: Uri,
@@ -26,6 +26,32 @@ object DrawingGeoJsonDocumentIo {
             ?: throw IOException("Unable to open export destination.")
         outputStream.writer(Charsets.UTF_8).use { writer ->
             writer.write(text)
+        }
+    }
+
+    fun copyFileToUri(
+        contentResolver: ContentResolver,
+        sourceFile: java.io.File,
+        destinationUri: Uri,
+    ) {
+        sourceFile.inputStream().use { inputStream ->
+            copyToUri(
+                contentResolver = contentResolver,
+                destinationUri = destinationUri,
+                sourceStream = inputStream,
+            )
+        }
+    }
+
+    fun copyToUri(
+        contentResolver: ContentResolver,
+        destinationUri: Uri,
+        sourceStream: java.io.InputStream,
+    ) {
+        val outputStream = contentResolver.openOutputStream(destinationUri)
+            ?: throw IOException("Unable to open export destination.")
+        outputStream.use { destinationStream ->
+            sourceStream.copyTo(destinationStream)
         }
     }
 

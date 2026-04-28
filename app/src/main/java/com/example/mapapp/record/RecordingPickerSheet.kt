@@ -40,6 +40,8 @@ fun RecordingPickerSheet(
     recordings: List<SavedRouteRecording>,
     regionName: String?,
     onDismiss: () -> Unit,
+    onRecordingSelected: (SavedRouteRecording) -> Unit,
+    onRecordingExportRequested: (SavedRouteRecording) -> Unit,
     onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -68,6 +70,8 @@ fun RecordingPickerSheet(
                     items(recordings, key = SavedRouteRecording::id) { recording ->
                         RecordingListItem(
                             recording = recording,
+                            onClick = { onRecordingSelected(recording) },
+                            onExportClick = { onRecordingExportRequested(recording) },
                             onDeleteClick = { onRecordingDeleteRequested(recording) },
                         )
                     }
@@ -80,6 +84,8 @@ fun RecordingPickerSheet(
 @Composable
 private fun RecordingListItem(
     recording: SavedRouteRecording,
+    onClick: () -> Unit,
+    onExportClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
     val (isMenuExpanded, setMenuExpanded) = remember { mutableStateOf(false) }
@@ -87,9 +93,7 @@ private fun RecordingListItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
-                // TODO: Open or import the saved recording from this sheet.
-            },
+            .clickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier
@@ -131,6 +135,20 @@ private fun RecordingListItem(
                     expanded = isMenuExpanded,
                     onDismissRequest = { setMenuExpanded(false) },
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Export") },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.iconexport),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onClick = {
+                            setMenuExpanded(false)
+                            onExportClick()
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text("Delete") },
                         leadingIcon = {

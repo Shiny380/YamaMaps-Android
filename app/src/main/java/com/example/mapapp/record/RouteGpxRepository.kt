@@ -1,7 +1,10 @@
 package com.example.mapapp.record
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
+import com.example.mapapp.utils.normalizeFileNameWithExtension
+import com.example.mapapp.utils.stripOptionalFileExtension
 import io.jenetics.jpx.GPX
 import io.jenetics.jpx.Metadata
 import io.jenetics.jpx.Track
@@ -75,9 +78,9 @@ class RouteGpxRepository(private val filesDir: File) {
 
     fun sanitizeRouteFileName(input: String): String {
         val stem = sanitizeRouteFileStem(
-            input.trim().replace(Regex("\\.gpx$", RegexOption.IGNORE_CASE), "")
+            stripOptionalFileExtension(input, ".gpx")
         )
-        return "${stem.ifBlank { "route" }}.gpx"
+        return normalizeFileNameWithExtension(stem.ifBlank { "route" }, ".gpx")
     }
 
     fun saveRoute(
@@ -106,6 +109,48 @@ class RouteGpxRepository(private val filesDir: File) {
 
     fun readRouteDocument(path: Path): ParsedRouteDocument =
         ParsedRouteDocument(document = readRouteXmlDocument(path))
+
+    fun loadSavedRoute(recording: SavedRouteRecording): RecordedRoute? = runCatching {
+        Log.d(
+            TAG,
+            "loadSavedRoute reading file=${recording.backingFile.absolutePath} recordingId=${recording.id}"
+        )
+        val parsed = readRouteDocument(recording.backingFile.toPath())
+        val trackCount = parsed.document.getElementsByTagName("trk").length
+        val segmentCount = parsed.document.getElementsByTagName("trkseg").length
+        val trackPointCount = parsed.document.getElementsByTagName("trkpt").length
+        Log.d(
+            TAG,
+            "loadSavedRoute document stats file=${recording.backingFile.name} trk=$trackCount trkseg=$segmentCount trkpt=$trackPointCount"
+        )
+        val points = parsed.trackPoints()
+        Log.d(
+            TAG,
+            "loadSavedRoute parsed file=${recording.backingFile.name} points=${points.size} routeName=${parsed.routeName()} exportedAt=${parsed.routeExportedAtEpochMillis()} duration=${parsed.routeRecordedDurationMillis()} regionId=${parsed.recordingRegionMetadata()?.regionId}"
+        )
+        if (points.isNotEmpty()) {
+            val firstPoint = points.first()
+            val lastPoint = points.last()
+            Log.d(
+                TAG,
+                "loadSavedRoute point span file=${recording.backingFile.name} first=(${firstPoint.latitude},${firstPoint.longitude},${firstPoint.timeEpochMillis}) last=(${lastPoint.latitude},${lastPoint.longitude},${lastPoint.timeEpochMillis})"
+            )
+        }
+        RecordedRoute(
+            name = parsed.routeName()?.takeUnless { it.isBlank() } ?: recording.name,
+            exportedAtEpochMillis = parsed.routeExportedAtEpochMillis()
+                ?: recording.savedAtEpochMs,
+            recordedDurationMillis = parsed.routeRecordedDurationMillis() ?: 0L,
+            points = points,
+            regionMetadata = parsed.recordingRegionMetadata() ?: recording.regionMetadata,
+        )
+    }.onFailure { error ->
+        Log.e(
+            TAG,
+            "loadSavedRoute failed for file=${recording.backingFile.absolutePath}",
+            error,
+        )
+    }.getOrNull()
 
     private fun readRouteXmlDocument(path: Path): Document = XMLProvider.provider()
         .documentBuilderFactory()
@@ -383,6 +428,132 @@ interface ParsedRouteDocumentView {
         ?.extensionChildText("exportedAt")
         ?.let { exportedAt -> runCatching { Instant.parse(exportedAt).toEpochMilli() }.getOrNull() }
 
+    fun routeRecordedDurationMillis(): Long? = routeExtensionElement()
+        ?.extensionChildText("recordedDurationMillis")
+        ?.toLongOrNull()
+
+    fun trackPoints(): List<RecordedTrackPoint> {
+        val trackPointNodes = document.getElementsByTagName("trkpt")
+        val parseStartElapsed = SystemClock.elapsedRealtime()
+        Log.d(
+            "RouteGpxRepository",
+            "trackPoints start trkptCount=${trackPointNodes.length}"
+        )
+        val points = buildList {
+            for (index in 0 until trackPointNodes.length) {
+                val pointElement = trackPointNodes.item(index) as? Element ?: continue
+                val rawLatitude = pointElement.getAttribute("lat")
+                val rawLongitude = pointElement.getAttribute("lon")
+                val latitude = rawLatitude.toDoubleOrNull()
+                val longitude = rawLongitude.toDoubleOrNull()
+                if (latitude == null || longitude == null) {
+                    Log.w(
+                        "RouteGpxRepository",
+                        "trackPoints skipped trkpt index=$index because lat/lon was invalid lat=$rawLatitude lon=$rawLongitude"
+                    )
+                    continue
+                }
+                val rawTime = pointElement.directChildText("time")
+                val rawElevation = pointElement.directChildText("ele")
+                val extensionsElement = pointElement.directChildElement("extensions")
+                val rawSpeed = extensionsElement.extensionChildText("speedMetersPerSecond")
+                val rawBearing = extensionsElement.extensionChildText("bearingDegrees")
+                val rawHorizontalAccuracy = extensionsElement.extensionChildText(
+                    "horizontalAccuracyMeters"
+                )
+                val rawVerticalAccuracy = extensionsElement.extensionChildText(
+                    "verticalAccuracyMeters"
+                )
+                val parsedTime = rawTime
+                    ?.let { candidateTime ->
+                        runCatching { Instant.parse(candidateTime).toEpochMilli() }
+                            .onFailure { error ->
+                                Log.w(
+                                    "RouteGpxRepository",
+                                    "trackPoints failed to parse time at index=$index value=$candidateTime",
+                                    error,
+                                )
+                            }
+                            .getOrDefault(0L)
+                    } ?: 0L
+                val parsedElevation = rawElevation?.toDoubleOrNull().also { parsedValue ->
+                    if (rawElevation != null && parsedValue == null) {
+                        Log.w(
+                            "RouteGpxRepository",
+                            "trackPoints failed to parse elevation at index=$index value=$rawElevation"
+                        )
+                    }
+                }
+                val parsedSpeed = rawSpeed?.toDoubleOrNull().also { parsedValue ->
+                    if (rawSpeed != null && parsedValue == null) {
+                        Log.w(
+                            "RouteGpxRepository",
+                            "trackPoints failed to parse speed at index=$index value=$rawSpeed"
+                        )
+                    }
+                }
+                val parsedBearing = rawBearing?.toDoubleOrNull().also { parsedValue ->
+                    if (rawBearing != null && parsedValue == null) {
+                        Log.w(
+                            "RouteGpxRepository",
+                            "trackPoints failed to parse bearing at index=$index value=$rawBearing"
+                        )
+                    }
+                }
+                val parsedHorizontalAccuracy =
+                    rawHorizontalAccuracy?.toDoubleOrNull().also { parsedValue ->
+                        if (rawHorizontalAccuracy != null && parsedValue == null) {
+                            Log.w(
+                                "RouteGpxRepository",
+                                "trackPoints failed to parse horizontalAccuracy at index=$index value=$rawHorizontalAccuracy"
+                            )
+                        }
+                    }
+                val parsedVerticalAccuracy =
+                    rawVerticalAccuracy?.toDoubleOrNull().also { parsedValue ->
+                        if (rawVerticalAccuracy != null && parsedValue == null) {
+                            Log.w(
+                                "RouteGpxRepository",
+                                "trackPoints failed to parse verticalAccuracy at index=$index value=$rawVerticalAccuracy"
+                            )
+                        }
+                    }
+                if (index < 3 || index == trackPointNodes.length - 1) {
+                    Log.d(
+                        "RouteGpxRepository",
+                        "trackPoints accepted trkpt index=$index lat=$latitude lon=$longitude time=$parsedTime ele=$parsedElevation"
+                    )
+                } else if (index > 0 && index % 500 == 0) {
+                    Log.d(
+                        "RouteGpxRepository",
+                        "trackPoints progress index=$index parsedSoFar=${this.size + 1} total=${trackPointNodes.length}"
+                    )
+                }
+                add(
+                    RecordedTrackPoint(
+                        latitude = latitude,
+                        longitude = longitude,
+                        timeEpochMillis = parsedTime,
+                        elevationMeters = parsedElevation,
+                        speedMetersPerSecond = parsedSpeed,
+                        bearingDegrees = parsedBearing,
+                        horizontalAccuracyMeters = parsedHorizontalAccuracy,
+                        verticalAccuracyMeters = parsedVerticalAccuracy,
+                    )
+                )
+            }
+        }
+        if (points.isEmpty()) {
+            Log.w("RouteGpxRepository", "trackPoints parsed 0 valid trkpt elements")
+        } else {
+            Log.d(
+                "RouteGpxRepository",
+                "trackPoints finished parsedCount=${points.size} elapsedMs=${SystemClock.elapsedRealtime() - parseStartElapsed}"
+            )
+        }
+        return points
+    }
+
     fun recordingRegionMetadata(): RecordingRegionMetadata? {
         val regionElement = routeExtensionElement()
             ?.directExtensionChild("region")
@@ -445,9 +616,33 @@ private fun Element.directExtensionChild(localName: String): Element? {
     return null
 }
 
-private fun Element.extensionChildText(localName: String): String? = directExtensionChild(localName)
-    ?.textContent
-    ?.takeUnless(String::isBlank)
+private fun Element.directChildText(localName: String): String? {
+    val children = childNodes
+    for (index in 0 until children.length) {
+        val child = children.item(index) as? Element ?: continue
+        if (child.localName == localName || child.tagName == localName) {
+            return child.textContent?.takeUnless(String::isBlank)
+        }
+    }
+    return null
+}
+
+private fun Element?.directChildElement(localName: String): Element? {
+    this ?: return null
+    val children = childNodes
+    for (index in 0 until children.length) {
+        val child = children.item(index) as? Element ?: continue
+        if (child.localName == localName || child.tagName == localName) {
+            return child
+        }
+    }
+    return null
+}
+
+private fun Element?.extensionChildText(localName: String): String? =
+    this?.directExtensionChild(localName)
+        ?.textContent
+        ?.takeUnless(String::isBlank)
 
 private fun Element.toBoundsSnapshot(): RegionBoundsSnapshot? {
     val north = extensionChildText("north")?.toDoubleOrNull() ?: return null

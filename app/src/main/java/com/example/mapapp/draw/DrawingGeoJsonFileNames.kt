@@ -1,5 +1,7 @@
 package com.example.mapapp.draw
 
+import com.example.mapapp.utils.normalizeFileNameWithExtension
+import com.example.mapapp.utils.stripOptionalFileExtension
 import java.time.LocalDate
 
 fun buildGeoJsonExportFileName(
@@ -22,13 +24,11 @@ fun buildGeoJsonExportFileName(
 }
 
 fun normalizeGeoJsonFileName(fileName: String): String {
-    val trimmedName = fileName.trim()
-    return if (trimmedName.endsWith(".geojson", ignoreCase = true)) {
-        trimmedName
-    } else {
-        "$trimmedName.geojson"
-    }
+    return normalizeFileNameWithExtension(fileName, ".geojson")
 }
+
+fun stripGeoJsonFileExtension(fileName: String): String =
+    stripOptionalFileExtension(fileName, ".geojson")
 
 private fun sanitizeGeoJsonFileNamePart(
     value: String?,

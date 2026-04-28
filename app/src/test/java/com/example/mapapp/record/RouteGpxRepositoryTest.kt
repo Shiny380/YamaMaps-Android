@@ -209,6 +209,76 @@ class RouteGpxRepositoryTest {
         assertEquals(listOf("Valid Route"), recordings.map(SavedRouteRecording::name))
     }
 
+    @Test
+    fun loadSavedRouteReturnsRecordedPointsAndMetadata() {
+        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-load-test").toFile())
+        val savedFile = repository.saveRoute(
+            route = RecordedRoute(
+                name = "Loaded Route",
+                exportedAtEpochMillis = 1_710_000_000_000L,
+                recordedDurationMillis = 120_000L,
+                regionMetadata = RecordingRegionMetadata(
+                    regionId = "region-1",
+                    regionName = "Region 1",
+                    regionSlug = "region-1",
+                    source = "online",
+                ),
+                points = listOf(
+                    RecordedTrackPoint(
+                        latitude = -36.0,
+                        longitude = 148.0,
+                        timeEpochMillis = 1_710_000_000_000L,
+                        elevationMeters = 1500.0,
+                    ),
+                    RecordedTrackPoint(
+                        latitude = -36.0005,
+                        longitude = 148.0005,
+                        timeEpochMillis = 1_710_000_030_000L,
+                    ),
+                ),
+            ),
+            requestedFileName = "loaded-route",
+        )
+        val savedRecording = repository.listSavedRecordings("region-1").single()
+
+        val loadedRoute = repository.loadSavedRoute(savedRecording)
+
+        assertNotNull(loadedRoute)
+        val firstPoint = loadedRoute!!.points.first()
+        assertEquals(savedFile.absolutePath, savedRecording.backingFile.absolutePath)
+        assertEquals("Loaded Route", loadedRoute.name)
+        assertEquals(120_000L, loadedRoute.recordedDurationMillis)
+        assertEquals(2, loadedRoute.points.size)
+        assertEquals(-36.0, firstPoint.latitude, 0.0)
+        assertEquals(1500.0, firstPoint.elevationMeters ?: 0.0, 0.0)
+    }
+
+    @Test
+    fun loadSavedRouteReturnsNullForMalformedFile() {
+        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-load-bad-test").toFile())
+        val malformedFile = File(repository.routesDirectory(), "broken.gpx").apply {
+            writeText("<gpx><broken>")
+        }
+
+        val loadedRoute = repository.loadSavedRoute(
+            SavedRouteRecording(
+                id = malformedFile.absolutePath,
+                name = "Broken Route",
+                savedAtEpochMs = 0L,
+                updatedAtEpochMs = 0L,
+                backingFile = malformedFile,
+                regionMetadata = RecordingRegionMetadata(
+                    regionId = "region-1",
+                    regionName = "Region 1",
+                    regionSlug = "region-1",
+                    source = "online",
+                ),
+            )
+        )
+
+        assertEquals(null, loadedRoute)
+    }
+
     private fun saveRoute(
         repository: RouteGpxRepository,
         fileName: String,
