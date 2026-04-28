@@ -118,13 +118,16 @@ import com.example.mapapp.auth.UserManager
 import com.example.mapapp.draw.CanvasDraft
 import com.example.mapapp.draw.CanvasExportDialog
 import com.example.mapapp.draw.CanvasPickerSheet
+import com.example.mapapp.draw.CanvasRenameDialog
 import com.example.mapapp.draw.CanvasRepository
 import com.example.mapapp.draw.CanvasSaveDialog
 import com.example.mapapp.draw.DocumentUriIo
 import com.example.mapapp.draw.DrawingCanvasOverlay
+import com.example.mapapp.draw.DrawingExportFormat
 import com.example.mapapp.draw.DrawingGeoJsonExporter
 import com.example.mapapp.draw.DrawingGeoJsonImporter
 import com.example.mapapp.draw.DrawingGestureOverlay
+import com.example.mapapp.draw.DrawingGpxExporter
 import com.example.mapapp.draw.DrawingPalette
 import com.example.mapapp.draw.DrawingVisibleHandleSnapshot
 import com.example.mapapp.draw.ExportScope
@@ -133,21 +136,24 @@ import com.example.mapapp.draw.GeoJsonImportException
 import com.example.mapapp.draw.ImportedCanvasPayload
 import com.example.mapapp.draw.MapDrawing
 import com.example.mapapp.draw.SavedCanvas
+import com.example.mapapp.draw.buildDrawingExportFileName
 import com.example.mapapp.draw.buildDrawingVisibleHandleSnapshot
 import com.example.mapapp.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
-import com.example.mapapp.draw.buildGeoJsonExportFileName
 import com.example.mapapp.draw.canExportCommittedDrawings
 import com.example.mapapp.draw.drawingSessionExportScopes
-import com.example.mapapp.draw.normalizeGeoJsonFileName
+import com.example.mapapp.draw.normalizeDrawingExportFileName
 import com.example.mapapp.draw.resolveCanvasIdForSave
 import com.example.mapapp.draw.resolveInitialExportScope
 import com.example.mapapp.draw.savedCanvasExportScopes
-import com.example.mapapp.draw.stripGeoJsonFileExtension
+import com.example.mapapp.draw.stripDrawingExportFileExtension
+import com.example.mapapp.record.GpxImportException
+import com.example.mapapp.record.ImportedRouteSaveResult
 import com.example.mapapp.record.RecordedTrackPoint
 import com.example.mapapp.record.RecordingCancelDialog
 import com.example.mapapp.record.RecordingPalette
 import com.example.mapapp.record.RecordingPickerSheet
 import com.example.mapapp.record.RecordingRegionMetadata
+import com.example.mapapp.record.RecordingRenameDialog
 import com.example.mapapp.record.RecordingSaveDialog
 import com.example.mapapp.record.RegionBoundsSnapshot
 import com.example.mapapp.record.RouteGpxRepository
@@ -326,6 +332,7 @@ data class StyleStateBucket(
 private data class PendingDrawingExportRequest(
     val drawings: List<MapDrawing>,
     val metadata: ExportableCanvasMetadata,
+    val format: DrawingExportFormat,
     val scope: ExportScope,
     val selectedDrawingId: Long?,
     val fileName: String,
@@ -349,6 +356,7 @@ private data class ExportDialogContext(
     val selectedDrawingId: Long?,
     val availableScopes: List<ExportScope>,
     val hasSelectedDrawing: Boolean,
+    val selectedDrawingSupportsGpx: Boolean,
     val hasActiveStroke: Boolean,
 )
 
@@ -373,6 +381,28 @@ private fun buildGeoJsonImportToast(
 private fun Throwable.geoJsonImportMessage(): String = when (this) {
     is GeoJsonImportException -> message ?: "GeoJSON import failed."
     else -> "GeoJSON import failed."
+}
+
+private fun buildGpxImportToast(
+    result: ImportedRouteSaveResult,
+    activeRegionId: String?,
+): String {
+    val recording = result.recording
+    val importSummary = if (recording.regionMetadata.regionId == activeRegionId) {
+        "Imported ${recording.name}."
+    } else {
+        "Imported ${recording.name} into region ${recording.regionMetadata.regionId}."
+    }
+    return if (result.usedFallbackRegionMetadata) {
+        "$importSummary Region inferred from available regions."
+    } else {
+        importSummary
+    }
+}
+
+private fun Throwable.gpxImportMessage(): String = when (this) {
+    is GpxImportException -> message ?: "GPX import failed."
+    else -> "GPX import failed."
 }
 
 fun parseOfflineRegionMetadata(metadataJson: String?): OfflineRegionMetadata {
@@ -1132,6 +1162,9 @@ fun MapScreen(
     var showRecordingPicker by rememberSaveable { mutableStateOf(false) }
     var showSaveCanvasDialog by rememberSaveable { mutableStateOf(false) }
     var saveCanvasName by rememberSaveable { mutableStateOf("") }
+    var pendingCanvasRename by remember { mutableStateOf<SavedCanvas?>(null) }
+    var renameCanvasName by rememberSaveable { mutableStateOf("") }
+    var exportFormat by rememberSaveable { mutableStateOf(DrawingExportFormat.GeoJson) }
     var exportScope by rememberSaveable { mutableStateOf(ExportScope.EntireCanvas) }
     var exportFileName by rememberSaveable { mutableStateOf("") }
     var pendingDiscardedCanvasRegionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1143,6 +1176,8 @@ fun MapScreen(
     }
     var showSaveRouteDialog by rememberSaveable { mutableStateOf(false) }
     var routeFileName by rememberSaveable { mutableStateOf("") }
+    var pendingRecordingRename by remember { mutableStateOf<SavedRouteRecording?>(null) }
+    var renameRouteFileName by rememberSaveable { mutableStateOf("") }
     var showRecordingCancelDialog by rememberSaveable { mutableStateOf(false) }
     var pendingRouteRecordingPrimaryAction by rememberSaveable { mutableStateOf<String?>(null) }
     var recordingClockElapsedRealtime by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
@@ -1270,12 +1305,12 @@ fun MapScreen(
             ).show()
         }
     }
-    val exportDocumentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/geo+json")
+    val exportGeoJsonDocumentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(DrawingExportFormat.GeoJson.mimeType)
     ) { destinationUri: Uri? ->
         val request = pendingExportRequest
         pendingExportRequest = null
-        if (destinationUri == null || request == null) {
+        if (destinationUri == null || request == null || request.format != DrawingExportFormat.GeoJson) {
             return@rememberLauncherForActivityResult
         }
 
@@ -1307,6 +1342,50 @@ fun MapScreen(
                 Toast.makeText(
                     thisContext,
                     "GeoJSON export failed.",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+    val exportDrawingGpxDocumentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(DrawingExportFormat.Gpx.mimeType)
+    ) { destinationUri: Uri? ->
+        val request = pendingExportRequest
+        pendingExportRequest = null
+        if (destinationUri == null || request == null || request.format != DrawingExportFormat.Gpx) {
+            return@rememberLauncherForActivityResult
+        }
+
+        coroutineScope.launch {
+            val exportResult = runCatching {
+                withContext(Dispatchers.IO) {
+                    val route = DrawingGpxExporter.buildRoute(
+                        drawings = request.drawings,
+                        metadata = request.metadata,
+                        scope = request.scope,
+                        selectedDrawingId = request.selectedDrawingId,
+                        routeName = stripOptionalFileExtension(request.fileName, ".gpx"),
+                        exportedAtEpochMillis = System.currentTimeMillis(),
+                    )
+                    DocumentUriIo.writeTextToUri(
+                        contentResolver = thisContext.contentResolver,
+                        destinationUri = destinationUri,
+                        text = routeGpxRepository.serializeRoute(route),
+                    )
+                }
+            }
+
+            exportResult.onSuccess {
+                Toast.makeText(
+                    thisContext,
+                    "Exported ${request.fileName}.",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to export drawing GPX.", error)
+                Toast.makeText(
+                    thisContext,
+                    "GPX export failed.",
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -1400,6 +1479,54 @@ fun MapScreen(
                 Toast.makeText(
                     thisContext,
                     error.geoJsonImportMessage(),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+    val importRecordingDocumentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { sourceUri: Uri? ->
+        if (sourceUri == null) {
+            return@rememberLauncherForActivityResult
+        }
+
+        val activeRegionIdSnapshot = resolveCurrentRecordingRegionId()
+        val availableRegionsRoot = uiState.rootNavRegion
+
+        coroutineScope.launch {
+            val importResult = runCatching {
+                withContext(Dispatchers.IO) {
+                    routeGpxRepository.importRouteFromUri(
+                        contentResolver = thisContext.contentResolver,
+                        sourceUri = sourceUri,
+                        availableRegionsRoot = availableRegionsRoot,
+                    )
+                }
+            }
+
+            importResult.onSuccess { result ->
+                if (
+                    activeRegionIdSnapshot != null &&
+                    result.recording.regionMetadata.regionId == activeRegionIdSnapshot
+                ) {
+                    savedRecordings = withContext(Dispatchers.IO) {
+                        routeGpxRepository.listSavedRecordings(activeRegionIdSnapshot)
+                    }
+                }
+                Toast.makeText(
+                    thisContext,
+                    buildGpxImportToast(
+                        result = result,
+                        activeRegionId = activeRegionIdSnapshot,
+                    ),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to import GPX.", error)
+                Toast.makeText(
+                    thisContext,
+                    error.gpxImportMessage(),
                     Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -1696,15 +1823,22 @@ fun MapScreen(
             selectedDrawingId = selectedDrawingId,
             availableScopes = availableScopes,
             hasSelectedDrawing = hasSelectedDrawing,
+            selectedDrawingSupportsGpx = DrawingGpxExporter.canExportSelectedDrawingAsGpx(
+                drawings = drawings,
+                scope = ExportScope.SelectedDrawing,
+                selectedDrawingId = selectedDrawingId,
+            ),
             hasActiveStroke = hasActiveStroke,
         )
+        exportFormat = DrawingExportFormat.GeoJson
         exportScope = resolvedInitialScope
-        exportFileName = stripGeoJsonFileExtension(
-            buildGeoJsonExportFileName(
+        exportFileName = stripDrawingExportFileExtension(
+            buildDrawingExportFileName(
                 regionId = metadata.regionId,
                 canvasName = metadata.canvasName,
                 selectedDrawingId = selectedDrawingId,
                 scope = resolvedInitialScope,
+                format = exportFormat,
             )
         )
     }
@@ -1749,6 +1883,21 @@ fun MapScreen(
             val activeDraft = drawingCanvasSession.wipCanvasesByRegion[regionId]
             drawingCanvasSession.currentCanvasName =
                 activeDraft?.name ?: drawingCanvasSession.currentCanvasName
+        }
+    }
+
+    fun applyRenamedCanvasToDrafts(
+        regionId: String,
+        renamedCanvas: SavedCanvas,
+    ) {
+        val existingDraft = drawingCanvasSession.wipCanvasesByRegion[regionId]
+        if (existingDraft?.sourceCanvasId == renamedCanvas.id) {
+            drawingCanvasSession.wipCanvasesByRegion[regionId] =
+                existingDraft.copy(name = renamedCanvas.name)
+        }
+
+        if (activeCanvasRegionId == regionId && drawingCanvasSession.currentCanvasSourceId == renamedCanvas.id) {
+            drawingCanvasSession.currentCanvasName = renamedCanvas.name
         }
     }
 
@@ -2578,6 +2727,10 @@ fun MapScreen(
                         initialScope = ExportScope.EntireCanvas,
                     )
                 },
+                onCanvasRenameRequested = { savedCanvas ->
+                    pendingCanvasRename = savedCanvas
+                    renameCanvasName = savedCanvas.name
+                },
                 onCanvasDeleteRequested = { savedCanvas ->
                     val regionId = activeCanvasRegionId
                     val userId = currentUserId
@@ -2603,6 +2756,16 @@ fun MapScreen(
                 recordings = savedRecordings,
                 regionName = resolveRecordingPickerRegionLabel(),
                 onDismiss = ::dismissRecordingPicker,
+                onRecordingImportRequested = {
+                    importRecordingDocumentLauncher.launch(
+                        arrayOf(
+                            "application/gpx+xml",
+                            "application/xml",
+                            "text/xml",
+                            "*/*",
+                        )
+                    )
+                },
                 onRecordingSelected = { savedRecording ->
                     coroutineScope.launch {
                         val selectionRegionId = resolveCurrentRecordingRegionId()
@@ -2683,6 +2846,10 @@ fun MapScreen(
                     )
                     exportRecordingDocumentLauncher.launch(suggestedFileName)
                 },
+                onRecordingRenameRequested = { savedRecording ->
+                    pendingRecordingRename = savedRecording
+                    renameRouteFileName = savedRecording.backingFile.nameWithoutExtension
+                },
                 onRecordingDeleteRequested = { savedRecording ->
                     val regionId = resolveCurrentRecordingRegionId()
                     if (regionId != null) {
@@ -2691,6 +2858,39 @@ fun MapScreen(
                                 routeGpxRepository.deleteSavedRecording(savedRecording)
                             }
                             refreshSavedRecordings(regionId)
+                        }
+                    }
+                },
+            )
+        }
+        pendingCanvasRename?.let { savedCanvas ->
+            CanvasRenameDialog(
+                canvasName = renameCanvasName,
+                onCanvasNameChange = { renameCanvasName = it },
+                onDismiss = {
+                    pendingCanvasRename = null
+                    renameCanvasName = ""
+                },
+                onConfirm = {
+                    val regionId = activeCanvasRegionId
+                    val userId = currentUserId
+                    val requestedName = renameCanvasName.trim()
+                    if (regionId != null && userId != null && requestedName.isNotEmpty()) {
+                        coroutineScope.launch {
+                            val renamedCanvas = canvasRepository.saveCanvas(
+                                userId = userId,
+                                regionId = regionId,
+                                canvasId = savedCanvas.id,
+                                name = requestedName,
+                                drawings = savedCanvas.drawings,
+                            )
+                            applyRenamedCanvasToDrafts(
+                                regionId = regionId,
+                                renamedCanvas = renamedCanvas,
+                            )
+                            refreshSavedCanvases(regionId)
+                            pendingCanvasRename = null
+                            renameCanvasName = ""
                         }
                     }
                 },
@@ -2728,6 +2928,40 @@ fun MapScreen(
                                 )
                             refreshSavedCanvases(regionId)
                             showSaveCanvasDialog = false
+                        }
+                    }
+                },
+            )
+        }
+        pendingRecordingRename?.let { savedRecording ->
+            RecordingRenameDialog(
+                routeFileName = renameRouteFileName,
+                onRouteFileNameChange = { renameRouteFileName = it },
+                onDismiss = {
+                    pendingRecordingRename = null
+                    renameRouteFileName = ""
+                },
+                onConfirm = {
+                    val regionId = resolveCurrentRecordingRegionId()
+                    val requestedFileName = renameRouteFileName.trim()
+                    if (regionId != null && requestedFileName.isNotEmpty()) {
+                        coroutineScope.launch {
+                            val renamedRecording = withContext(Dispatchers.IO) {
+                                routeGpxRepository.renameSavedRecording(
+                                    recording = savedRecording,
+                                    requestedName = requestedFileName,
+                                )
+                            }
+                            if (displayedSavedRoute?.recordingId == savedRecording.id) {
+                                displayedSavedRoute = displayedSavedRoute?.copy(
+                                    recordingId = renamedRecording.id,
+                                    regionId = renamedRecording.regionMetadata.regionId,
+                                    name = renamedRecording.name,
+                                )
+                            }
+                            refreshSavedRecordings(regionId)
+                            pendingRecordingRename = null
+                            renameRouteFileName = ""
                         }
                     }
                 },
@@ -2798,42 +3032,66 @@ fun MapScreen(
         }
         val exportDialogContextValue = exportDialogContext
         if (exportDialogContextValue != null) {
+            val canExportSelectedDrawingAsGpx =
+                exportDialogContextValue.selectedDrawingSupportsGpx &&
+                        exportScope == ExportScope.SelectedDrawing
             CanvasExportDialog(
                 exportScope = exportScope,
                 availableScopes = exportDialogContextValue.availableScopes,
                 hasSelectedDrawing = exportDialogContextValue.hasSelectedDrawing,
+                showFormatOptions = canExportSelectedDrawingAsGpx,
                 hasActiveStroke = exportDialogContextValue.hasActiveStroke,
+                exportFormat = exportFormat,
                 exportFileName = exportFileName,
                 onExportScopeChange = { nextScope ->
                     if (nextScope in exportDialogContextValue.availableScopes) {
                         exportScope = nextScope
-                        exportFileName = stripGeoJsonFileExtension(
-                            buildGeoJsonExportFileName(
+                        if (nextScope != ExportScope.SelectedDrawing) {
+                            exportFormat = DrawingExportFormat.GeoJson
+                        }
+                        exportFileName = stripDrawingExportFileExtension(
+                            buildDrawingExportFileName(
                                 regionId = exportDialogContextValue.metadata.regionId,
                                 canvasName = exportDialogContextValue.metadata.canvasName,
                                 selectedDrawingId = exportDialogContextValue.selectedDrawingId,
                                 scope = nextScope,
+                                format = exportFormat,
                             )
                         )
                     }
                 },
-                onExportFileNameChange = { exportFileName = stripGeoJsonFileExtension(it) },
+                onExportFormatChange = { nextFormat ->
+                    exportFormat = nextFormat
+                },
+                onExportFileNameChange = { exportFileName = stripDrawingExportFileExtension(it) },
                 onDismiss = { exportDialogContext = null },
                 onConfirm = {
                     val requestFileName = exportFileName.trim()
                     if (requestFileName.isNotEmpty()) {
-                        val resolvedFileName = normalizeGeoJsonFileName(requestFileName)
+                        val resolvedFileName = normalizeDrawingExportFileName(
+                            fileName = requestFileName,
+                            format = exportFormat,
+                        )
                         pendingExportRequest = PendingDrawingExportRequest(
                             drawings = exportDialogContextValue.drawings,
                             metadata = exportDialogContextValue.metadata.copy(
                                 exportedAt = java.time.OffsetDateTime.now().toString(),
                             ),
+                            format = exportFormat,
                             scope = exportScope,
                             selectedDrawingId = exportDialogContextValue.selectedDrawingId,
                             fileName = resolvedFileName,
                         )
                         exportDialogContext = null
-                        exportDocumentLauncher.launch(resolvedFileName)
+                        when (exportFormat) {
+                            DrawingExportFormat.GeoJson -> exportGeoJsonDocumentLauncher.launch(
+                                resolvedFileName
+                            )
+
+                            DrawingExportFormat.Gpx -> exportDrawingGpxDocumentLauncher.launch(
+                                resolvedFileName
+                            )
+                        }
                     }
                 },
             )

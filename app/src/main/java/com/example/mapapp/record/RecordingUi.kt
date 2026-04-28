@@ -180,6 +180,40 @@ fun RecordingSaveDialog(
 }
 
 @Composable
+fun RecordingRenameDialog(
+    routeFileName: String,
+    onRouteFileNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename route") },
+        text = {
+            OutlinedTextField(
+                value = routeFileName,
+                onValueChange = onRouteFileNameChange,
+                label = { Text("File name") },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = routeFileName.trim().isNotEmpty(),
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
 fun RecordingCancelDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,

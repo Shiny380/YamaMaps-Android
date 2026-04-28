@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -53,6 +54,7 @@ fun CanvasPickerSheet(
     onCanvasSelected: (SavedCanvas) -> Unit,
     onCanvasImportRequested: () -> Unit,
     onCanvasExportRequested: (SavedCanvas) -> Unit,
+    onCanvasRenameRequested: (SavedCanvas) -> Unit,
     onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -100,6 +102,7 @@ fun CanvasPickerSheet(
                             isCurrent = canvas.id == currentCanvasId,
                             onClick = { onCanvasSelected(canvas) },
                             onExportClick = { onCanvasExportRequested(canvas) },
+                            onRenameClick = { onCanvasRenameRequested(canvas) },
                             onDeleteClick = { onCanvasDeleteRequested(canvas) },
                         )
                     }
@@ -115,6 +118,7 @@ private fun CanvasListItem(
     isCurrent: Boolean,
     onClick: () -> Unit,
     onExportClick: () -> Unit,
+    onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
     val (isMenuExpanded, setMenuExpanded) = remember { mutableStateOf(false) }
@@ -184,6 +188,19 @@ private fun CanvasListItem(
                         },
                     )
                     DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            setMenuExpanded(false)
+                            onRenameClick()
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("Delete") },
                         leadingIcon = {
                             Icon(
@@ -245,9 +262,12 @@ fun CanvasExportDialog(
     exportScope: ExportScope,
     availableScopes: List<ExportScope>,
     hasSelectedDrawing: Boolean,
+    showFormatOptions: Boolean,
     hasActiveStroke: Boolean,
+    exportFormat: DrawingExportFormat,
     exportFileName: String,
     onExportScopeChange: (ExportScope) -> Unit,
+    onExportFormatChange: (DrawingExportFormat) -> Unit,
     onExportFileNameChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
@@ -260,7 +280,7 @@ fun CanvasExportDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Export GeoJSON") },
+        title = { Text("Export drawing") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -281,6 +301,22 @@ fun CanvasExportDialog(
                             onClick = { onExportScopeChange(scope) },
                         )
                         Text(text = scope.label)
+                    }
+                }
+                if (showFormatOptions) {
+                    DrawingExportFormat.entries.forEach { format ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onExportFormatChange(format) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = exportFormat == format,
+                                onClick = { onExportFormatChange(format) },
+                            )
+                            Text(text = format.label)
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -312,6 +348,40 @@ fun CanvasExportDialog(
             TextButton(
                 onClick = onConfirm,
                 enabled = canConfirm,
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+fun CanvasRenameDialog(
+    canvasName: String,
+    onCanvasNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename canvas") },
+        text = {
+            OutlinedTextField(
+                value = canvasName,
+                onValueChange = onCanvasNameChange,
+                singleLine = true,
+                label = { Text("Canvas name") },
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = canvasName.trim().isNotEmpty(),
             ) {
                 Text("Save")
             }

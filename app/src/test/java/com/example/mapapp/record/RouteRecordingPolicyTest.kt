@@ -126,30 +126,21 @@ class RouteRecordingPolicyTest {
     }
 
     @Test
-    fun exitPoliciesPreserveDraftForBackAndDoneButClearAfterSaveOrDiscard() {
-        val back = resolveRouteRecordingExit(RouteRecordingExitTrigger.BACK)
-        val done = resolveRouteRecordingExit(RouteRecordingExitTrigger.DONE)
+    fun exitPoliciesPreserveDraftOnCloseButClearAfterSaveOrDiscard() {
+        val close = resolveRouteRecordingExit(RouteRecordingExitTrigger.CLOSE)
         val saveSuccess = resolveRouteRecordingExit(RouteRecordingExitTrigger.SAVE_SUCCESS)
         val discard = resolveRouteRecordingExit(RouteRecordingExitTrigger.DISCARD)
 
-        assertEquals(MapActivityState.DEFAULT, back.nextActivityState)
-        assertTrue(back.shouldStopBackgroundCapture)
-        assertFalse(back.shouldClearDraft)
-        assertTrue(back.shouldNavigateBack)
-
-        assertEquals(MapActivityState.DEFAULT, done.nextActivityState)
-        assertTrue(done.shouldStopBackgroundCapture)
-        assertFalse(done.shouldClearDraft)
-        assertFalse(done.shouldNavigateBack)
+        assertEquals(MapActivityState.DEFAULT, close.nextActivityState)
+        assertFalse(close.shouldStopBackgroundCapture)
+        assertFalse(close.shouldClearDraft)
 
         assertEquals(MapActivityState.DEFAULT, saveSuccess.nextActivityState)
         assertTrue(saveSuccess.shouldStopBackgroundCapture)
         assertTrue(saveSuccess.shouldClearDraft)
-        assertFalse(saveSuccess.shouldNavigateBack)
 
         assertEquals(MapActivityState.DEFAULT, discard.nextActivityState)
         assertTrue(discard.shouldStopBackgroundCapture)
         assertTrue(discard.shouldClearDraft)
-        assertFalse(discard.shouldNavigateBack)
     }
 }

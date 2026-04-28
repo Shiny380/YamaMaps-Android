@@ -10,7 +10,7 @@ class ServerUrlParsingTest {
     fun getFilteredStyleURL_returnsBaseUrl_whenNoSourcesSelected() {
         val url = getFilteredStyleURL("satellite", emptyList())
 
-        assertEquals("${getOnlineURL()}/api/filteredstyle/satellite", url)
+        assertEquals("${getOnlineURL()}/be/filteredstyle/satellite", url)
     }
 
     @Test
@@ -18,7 +18,7 @@ class ServerUrlParsingTest {
         val url = getFilteredStyleURL("satellite", listOf("roads", "contours"))
 
         assertEquals(
-            "${getOnlineURL()}/api/filteredstyle/satellite?source=roads&source=contours",
+            "${getOnlineURL()}/be/filteredstyle/satellite?source=roads&source=contours",
             url
         )
     }
@@ -28,7 +28,7 @@ class ServerUrlParsingTest {
         val url = getFilteredStyleURL("satellite", listOf("roads & tracks", "contours/10m"))
 
         assertEquals(
-            "${getOnlineURL()}/api/filteredstyle/satellite?source=roads+%26+tracks&source=contours%2F10m",
+            "${getOnlineURL()}/be/filteredstyle/satellite?source=roads+%26+tracks&source=contours%2F10m",
             url
         )
     }

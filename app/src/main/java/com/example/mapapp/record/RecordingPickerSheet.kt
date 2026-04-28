@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -22,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -40,8 +42,10 @@ fun RecordingPickerSheet(
     recordings: List<SavedRouteRecording>,
     regionName: String?,
     onDismiss: () -> Unit,
+    onRecordingImportRequested: () -> Unit,
     onRecordingSelected: (SavedRouteRecording) -> Unit,
     onRecordingExportRequested: (SavedRouteRecording) -> Unit,
+    onRecordingRenameRequested: (SavedRouteRecording) -> Unit,
     onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -58,6 +62,14 @@ fun RecordingPickerSheet(
                 text = regionName?.let { "Recordings for $it" } ?: "Recordings",
                 style = MaterialTheme.typography.titleLarge,
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onRecordingImportRequested) {
+                    Text("Import")
+                }
+            }
             if (recordings.isEmpty()) {
                 Text(
                     text = "No saved recordings for this region yet.",
@@ -72,6 +84,7 @@ fun RecordingPickerSheet(
                             recording = recording,
                             onClick = { onRecordingSelected(recording) },
                             onExportClick = { onRecordingExportRequested(recording) },
+                            onRenameClick = { onRecordingRenameRequested(recording) },
                             onDeleteClick = { onRecordingDeleteRequested(recording) },
                         )
                     }
@@ -86,6 +99,7 @@ private fun RecordingListItem(
     recording: SavedRouteRecording,
     onClick: () -> Unit,
     onExportClick: () -> Unit,
+    onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
     val (isMenuExpanded, setMenuExpanded) = remember { mutableStateOf(false) }
@@ -147,6 +161,19 @@ private fun RecordingListItem(
                         onClick = {
                             setMenuExpanded(false)
                             onExportClick()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            setMenuExpanded(false)
+                            onRenameClick()
                         },
                     )
                     DropdownMenuItem(

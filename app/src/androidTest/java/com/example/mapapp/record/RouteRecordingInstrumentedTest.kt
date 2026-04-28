@@ -274,7 +274,7 @@ class RouteRecordingInstrumentedTest {
         ).assertDoesNotExist()
 
         assertEquals(1, doneClicks)
-        assertFalse(resolveRouteRecordingExit(RouteRecordingExitTrigger.DONE).shouldClearDraft)
+        assertFalse(resolveRouteRecordingExit(RouteRecordingExitTrigger.CLOSE).shouldClearDraft)
         assertEquals(RouteRecordingStatus.PAUSED, session.currentState().status)
         assertTrue(session.currentState().hasDraft)
     }
