@@ -425,6 +425,7 @@ class MapViewModel(
     fun createOfflineRegion(
         region: RegionSelection,
         regionId: String,
+        sourceRegionName: String,
         styleUri: String,
         onlineStyleUri: String,
         sourceRegionBounds: LatLngBounds,
@@ -436,6 +437,7 @@ class MapViewModel(
         offlineRepository.createRegion(
             region = region,
             regionId = regionId,
+            sourceRegionName = sourceRegionName,
             styleUri = styleUri,
             onlineStyleUri = onlineStyleUri,
             sourceRegionBounds = sourceRegionBounds,

@@ -9,6 +9,7 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import com.example.mapapp.R
+import com.example.mapapp.utils.resolveLastKnownLocation
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
@@ -25,17 +26,27 @@ interface RouteRecorder {
     fun syncWithSession()
 }
 
-class AndroidRouteRecorder(
-    context: Context,
+class AndroidRouteRecorder internal constructor(
     private val session: RouteRecordingSessionState,
     private val elapsedRealtimeMillis: () -> Long = { SystemClock.elapsedRealtime() },
+    private val locationClient: RouteRecorderLocationClient,
+    private val hasLocationPermission: () -> Boolean,
+    private val nowEpochMillis: () -> Long = { System.currentTimeMillis() },
 ) : RouteRecorder {
-    private val appContext = context.applicationContext
-    private val fusedLocationClient: FusedLocationProviderClient =
-        LocationServices.getFusedLocationProviderClient(appContext)
     private val lock = Any()
     private var locationCallback: LocationCallback? = null
-    private val nowEpochMillis: () -> Long = { System.currentTimeMillis() }
+    private var activationToken = 0L
+
+    constructor(
+        context: Context,
+        session: RouteRecordingSessionState,
+        elapsedRealtimeMillis: () -> Long = { SystemClock.elapsedRealtime() },
+    ) : this(
+        session = session,
+        elapsedRealtimeMillis = elapsedRealtimeMillis,
+        locationClient = PlayServicesRouteRecorderLocationClient(context.applicationContext),
+        hasLocationPermission = { hasLocationPermission(context.applicationContext) },
+    )
 
     override fun start() {
         activateRecording { now -> session.start(now) }
@@ -47,6 +58,7 @@ class AndroidRouteRecorder(
 
     override fun pause() {
         synchronized(lock) {
+            activationToken += 1
             session.pause(elapsedRealtimeMillis())
             stopLocationUpdatesLocked()
         }
@@ -54,6 +66,7 @@ class AndroidRouteRecorder(
 
     override fun stop() {
         synchronized(lock) {
+            activationToken += 1
             session.pause(elapsedRealtimeMillis())
             stopLocationUpdatesLocked()
         }
@@ -70,7 +83,8 @@ class AndroidRouteRecorder(
     }
 
     private fun activateRecording(onRecordingActivated: (Long) -> Unit) {
-        synchronized(lock) {
+        val currentActivationToken = synchronized(lock) {
+            activationToken += 1
             if (!hasLocationPermission()) {
                 pauseForInterruptionLocked(
                     RouteRecordingInterruptionReason.PERMISSION_LOST,
@@ -78,9 +92,67 @@ class AndroidRouteRecorder(
                 )
                 return
             }
+            activationToken
+        }
 
-            onRecordingActivated(elapsedRealtimeMillis())
-            ensureLocationUpdatesLocked()
+        try {
+            locationClient.getLastKnownLocation(
+                onSuccess = { location ->
+                    synchronized(lock) {
+                        if (activationToken != currentActivationToken) {
+                            return@synchronized
+                        }
+                        if (!hasLocationPermission()) {
+                            pauseForInterruptionLocked(
+                                RouteRecordingInterruptionReason.PERMISSION_LOST,
+                                R.string.route_recording_interruption_location_permission_revoked,
+                            )
+                            return@synchronized
+                        }
+                        if (location == null) {
+                            pauseForInterruptionLocked(
+                                RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
+                                R.string.route_recording_interruption_location_unavailable,
+                            )
+                            return@synchronized
+                        }
+
+                        onRecordingActivated(elapsedRealtimeMillis())
+                        ensureLocationUpdatesLocked()
+                    }
+                },
+                onFailure = {
+                    synchronized(lock) {
+                        if (activationToken != currentActivationToken) {
+                            return@synchronized
+                        }
+                        pauseForInterruptionLocked(
+                            RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
+                            R.string.route_recording_interruption_location_unavailable,
+                        )
+                    }
+                },
+            )
+        } catch (_: SecurityException) {
+            synchronized(lock) {
+                if (activationToken != currentActivationToken) {
+                    return
+                }
+                pauseForInterruptionLocked(
+                    RouteRecordingInterruptionReason.PERMISSION_LOST,
+                    R.string.route_recording_interruption_location_permission_revoked,
+                )
+            }
+        } catch (_: RuntimeException) {
+            synchronized(lock) {
+                if (activationToken != currentActivationToken) {
+                    return
+                }
+                pauseForInterruptionLocked(
+                    RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
+                    R.string.route_recording_interruption_location_unavailable,
+                )
+            }
         }
     }
 
@@ -92,6 +164,7 @@ class AndroidRouteRecorder(
         val callback = object : LocationCallback() {
             override fun onLocationResult(locationResult: LocationResult) {
                 try {
+                    session.clearRecordingWarning()
                     locationResult.locations.forEach(::handleLocation)
                 } catch (_: RuntimeException) {
                     synchronized(lock) {
@@ -104,31 +177,31 @@ class AndroidRouteRecorder(
             }
 
             override fun onLocationAvailability(locationAvailability: LocationAvailability) {
-                if (!locationAvailability.isLocationAvailable) {
-                    synchronized(lock) {
-                        pauseForInterruptionLocked(
-                            RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
-                            R.string.route_recording_interruption_location_unavailable,
-                        )
-                    }
+                if (locationAvailability.isLocationAvailable) {
+                    session.clearRecordingWarning()
+                } else {
+                    session.setRecordingWarning(
+                        R.string.route_recording_warning_location_temporarily_unavailable
+                    )
                 }
             }
         }
         locationCallback = callback
 
         try {
-            fusedLocationClient.requestLocationUpdates(
-                buildLocationRequest(),
-                callback,
-                Looper.getMainLooper(),
-            ).addOnFailureListener {
-                synchronized(lock) {
-                    pauseForInterruptionLocked(
-                        RouteRecordingInterruptionReason.LOCATION_REQUEST_FAILED,
-                        R.string.route_recording_interruption_location_request_failed,
-                    )
-                }
-            }
+            locationClient.requestLocationUpdates(
+                request = buildLocationRequest(),
+                callback = callback,
+                looper = Looper.getMainLooper(),
+                onFailure = {
+                    synchronized(lock) {
+                        pauseForInterruptionLocked(
+                            RouteRecordingInterruptionReason.LOCATION_REQUEST_FAILED,
+                            R.string.route_recording_interruption_location_request_failed,
+                        )
+                    }
+                },
+            )
         } catch (_: SecurityException) {
             pauseForInterruptionLocked(
                 RouteRecordingInterruptionReason.PERMISSION_LOST,
@@ -172,20 +245,10 @@ class AndroidRouteRecorder(
 
     private fun stopLocationUpdatesLocked() {
         locationCallback?.let { callback ->
-            fusedLocationClient.removeLocationUpdates(callback)
+            locationClient.removeLocationUpdates(callback)
         }
         locationCallback = null
     }
-
-    private fun hasLocationPermission(): Boolean =
-        ContextCompat.checkSelfPermission(
-            appContext,
-            Manifest.permission.ACCESS_FINE_LOCATION,
-        ) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(
-                    appContext,
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                ) == PackageManager.PERMISSION_GRANTED
 
     private fun buildLocationRequest(): LocationRequest =
         LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, LOCATION_UPDATE_INTERVAL_MILLIS)
@@ -198,3 +261,64 @@ class AndroidRouteRecorder(
         private const val MIN_UPDATE_DISTANCE_METERS = 2f
     }
 }
+
+internal interface RouteRecorderLocationClient {
+    fun getLastKnownLocation(
+        onSuccess: (Location?) -> Unit,
+        onFailure: (Exception) -> Unit,
+    )
+
+    fun requestLocationUpdates(
+        request: LocationRequest,
+        callback: LocationCallback,
+        looper: Looper,
+        onFailure: (Exception) -> Unit,
+    )
+
+    fun removeLocationUpdates(callback: LocationCallback)
+}
+
+private class PlayServicesRouteRecorderLocationClient(
+    context: Context,
+) : RouteRecorderLocationClient {
+    private val fusedLocationClient: FusedLocationProviderClient =
+        LocationServices.getFusedLocationProviderClient(context)
+
+    override fun getLastKnownLocation(
+        onSuccess: (Location?) -> Unit,
+        onFailure: (Exception) -> Unit,
+    ) {
+        resolveLastKnownLocation(
+            fusedLocationClient = fusedLocationClient,
+            onSuccess = onSuccess,
+            onFailure = onFailure,
+        )
+    }
+
+    override fun requestLocationUpdates(
+        request: LocationRequest,
+        callback: LocationCallback,
+        looper: Looper,
+        onFailure: (Exception) -> Unit,
+    ) {
+        fusedLocationClient.requestLocationUpdates(
+            request,
+            callback,
+            looper,
+        ).addOnFailureListener(onFailure)
+    }
+
+    override fun removeLocationUpdates(callback: LocationCallback) {
+        fusedLocationClient.removeLocationUpdates(callback)
+    }
+}
+
+private fun hasLocationPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.ACCESS_FINE_LOCATION,
+    ) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED

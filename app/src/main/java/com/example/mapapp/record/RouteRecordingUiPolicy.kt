@@ -57,6 +57,21 @@ fun routeRecordingPaletteTitleRes(snapshot: RouteRecordingSessionSnapshot): Int 
         RouteRecordingStatus.IDLE -> R.string.route_recording_title_idle
     }
 
+@StringRes
+fun routeRecordingNotificationContentTextRes(snapshot: RouteRecordingSessionSnapshot): Int =
+    when (snapshot.status) {
+        RouteRecordingStatus.RECORDING ->
+            snapshot.recordingWarningMessageRes ?: R.string.route_recording_notification_active
+
+        RouteRecordingStatus.PAUSED ->
+            snapshot.interruptionMessageRes ?: R.string.route_recording_notification_paused
+
+        RouteRecordingStatus.IDLE -> R.string.route_recording_notification_ready
+    }
+
+fun shouldShowRouteRecordingStatusIndicator(snapshot: RouteRecordingSessionSnapshot): Boolean =
+    snapshot.hasStartedRecording
+
 fun formatRecordedDurationMillis(durationMillis: Long): String {
     val totalSeconds = max(0L, durationMillis) / 1_000L
     val hours = totalSeconds / 3_600L

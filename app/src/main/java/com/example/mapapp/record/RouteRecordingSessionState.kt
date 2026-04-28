@@ -10,7 +10,9 @@ data class RouteRecordingSessionSnapshot(
     val points: List<RecordedTrackPoint> = emptyList(),
     val accumulatedRecordedMillis: Long = 0L,
     val activeRecordingStartedElapsedRealtimeMillis: Long? = null,
+    val hasStartedRecording: Boolean = false,
     val regionMetadata: RecordingRegionMetadata? = null,
+    @StringRes val recordingWarningMessageRes: Int? = null,
     val interruptionReason: RouteRecordingInterruptionReason? = null,
     @StringRes val interruptionMessageRes: Int? = null,
 ) {
@@ -79,6 +81,8 @@ class RouteRecordingSessionState {
             _state.value = current.copy(
                 status = RouteRecordingStatus.RECORDING,
                 activeRecordingStartedElapsedRealtimeMillis = nowElapsedRealtimeMillis,
+                hasStartedRecording = true,
+                recordingWarningMessageRes = null,
                 interruptionReason = null,
                 interruptionMessageRes = null,
             )
@@ -106,6 +110,7 @@ class RouteRecordingSessionState {
                 status = RouteRecordingStatus.PAUSED,
                 accumulatedRecordedMillis = current.accumulatedRecordedMillis + additionalRecordedMillis,
                 activeRecordingStartedElapsedRealtimeMillis = null,
+                recordingWarningMessageRes = null,
                 interruptionReason = interruptionReason,
                 interruptionMessageRes = interruptionMessageRes,
             )
@@ -125,6 +130,28 @@ class RouteRecordingSessionState {
                 return
             }
             _state.value = current.copy(points = current.points + point)
+        }
+    }
+
+    fun setRecordingWarning(@StringRes warningMessageRes: Int) {
+        synchronized(lock) {
+            val current = _state.value
+            if (current.status != RouteRecordingStatus.RECORDING ||
+                current.recordingWarningMessageRes == warningMessageRes
+            ) {
+                return
+            }
+            _state.value = current.copy(recordingWarningMessageRes = warningMessageRes)
+        }
+    }
+
+    fun clearRecordingWarning() {
+        synchronized(lock) {
+            val current = _state.value
+            if (current.recordingWarningMessageRes == null) {
+                return
+            }
+            _state.value = current.copy(recordingWarningMessageRes = null)
         }
     }
 

@@ -142,27 +142,10 @@ class RouteRecordingForegroundService : Service() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val stopIntent = PendingIntent.getService(
-            this,
-            3,
-            Intent(this, RouteRecordingForegroundService::class.java).apply {
-                action = RouteRecordingServiceController.ACTION_STOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val contentText = when (snapshot.status) {
-            RouteRecordingStatus.RECORDING -> getString(R.string.route_recording_notification_active)
-            RouteRecordingStatus.PAUSED -> snapshot.interruptionMessageRes?.let(::getString)
-                ?: getString(R.string.route_recording_notification_paused)
-
-            RouteRecordingStatus.IDLE -> getString(R.string.route_recording_notification_ready)
-        }
-
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.iconrecord)
             .setContentTitle(getString(R.string.route_recording_notification_title))
-            .setContentText(contentText)
+            .setContentText(getString(routeRecordingNotificationContentTextRes(snapshot)))
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -180,13 +163,6 @@ class RouteRecordingForegroundService : Service() {
                         resumeIntent,
                     )
                 }
-            )
-            .addAction(
-                NotificationCompat.Action(
-                    0,
-                    getString(R.string.route_recording_action_stop),
-                    stopIntent,
-                )
             )
             .build()
     }

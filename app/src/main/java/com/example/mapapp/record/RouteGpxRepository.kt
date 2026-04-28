@@ -1,6 +1,7 @@
 package com.example.mapapp.record
 
 import android.content.Context
+import android.util.Log
 import io.jenetics.jpx.GPX
 import io.jenetics.jpx.Metadata
 import io.jenetics.jpx.Track
@@ -27,6 +28,40 @@ class RouteGpxRepository(private val filesDir: File) {
 
     fun routesDirectory(): File = File(filesDir, ROUTES_DIRECTORY_NAME).also(File::mkdirs)
 
+    fun listSavedRecordings(regionId: String): List<SavedRouteRecording> {
+        if (regionId.isBlank()) {
+            Log.d(TAG, "listSavedRecordings skipped because regionId is blank")
+            return emptyList()
+        }
+        val routeFiles = routesDirectory()
+            .listFiles()
+            .orEmpty()
+            .asSequence()
+            .filter { file -> file.isFile && file.extension.equals("gpx", ignoreCase = true) }
+            .toList()
+        Log.d(
+            TAG,
+            "listSavedRecordings requestedRegionId=$regionId routesDir=${routesDirectory().absolutePath} candidateFiles=${routeFiles.map { it.name }}"
+        )
+        val recordings = routeFiles
+            .asSequence()
+            .mapNotNull { file -> parseSavedRecording(file, regionId) }
+            .sortedByDescending(SavedRouteRecording::updatedAtEpochMs)
+            .toList()
+        Log.d(
+            TAG,
+            "listSavedRecordings resolved ${recordings.size} recordings for regionId=$regionId names=${
+                recordings.map(
+                    SavedRouteRecording::name
+                )
+            }"
+        )
+        return recordings
+    }
+
+    fun deleteSavedRecording(recording: SavedRouteRecording): Boolean =
+        recording.backingFile.delete()
+
     fun buildDefaultFileName(
         exportedAtEpochMillis: Long,
         regionSlug: String?,
@@ -35,7 +70,7 @@ class RouteGpxRepository(private val filesDir: File) {
             Instant.ofEpochMilli(exportedAtEpochMillis).atOffset(ZoneOffset.UTC)
         )
         val suffix = sanitizeRouteFileStem(regionSlug).ifBlank { "route" }
-        return "${timestamp}_${suffix}.gpx"
+        return "${timestamp}_${suffix}"
     }
 
     fun sanitizeRouteFileName(input: String): String {
@@ -65,12 +100,17 @@ class RouteGpxRepository(private val filesDir: File) {
 
     fun readRouteFile(path: Path): ParsedRouteGpx {
         val gpx = readGpx(path)
-        val document = XMLProvider.provider()
-            .documentBuilderFactory()
-            .newDocumentBuilder()
-            .parse(path.toFile())
+        val document = readRouteXmlDocument(path)
         return ParsedRouteGpx(gpx = gpx, document = document)
     }
+
+    fun readRouteDocument(path: Path): ParsedRouteDocument =
+        ParsedRouteDocument(document = readRouteXmlDocument(path))
+
+    private fun readRouteXmlDocument(path: Path): Document = XMLProvider.provider()
+        .documentBuilderFactory()
+        .newDocumentBuilder()
+        .parse(path.toFile())
 
     internal fun buildGpxDocument(route: RecordedRoute): Document {
         val serialized = ByteArrayOutputStream().use { outputStream ->
@@ -230,6 +270,63 @@ class RouteGpxRepository(private val filesDir: File) {
         ?.trim('_')
         .orEmpty()
 
+    private fun parseSavedRecording(
+        file: File,
+        expectedRegionId: String,
+    ): SavedRouteRecording? {
+        Log.d(
+            TAG,
+            "parseSavedRecording reading file=${file.absolutePath} expectedRegionId=$expectedRegionId"
+        )
+        val parsed = runCatching { readRouteDocument(file.toPath()) }
+            .onFailure { error ->
+                Log.w(TAG, "parseSavedRecording failed to parse file=${file.name}", error)
+            }
+            .getOrNull()
+            ?: return null
+        val regionMetadata = parsed.recordingRegionMetadata()
+        if (regionMetadata == null) {
+            Log.d(
+                TAG,
+                "parseSavedRecording skipped file=${file.name} because region metadata was missing"
+            )
+            return null
+        }
+        Log.d(
+            TAG,
+            "parseSavedRecording parsed file=${file.name} regionId=${regionMetadata.regionId} regionName=${regionMetadata.regionName} source=${regionMetadata.source} mapOpenKey=${regionMetadata.mapOpenKey}"
+        )
+        if (regionMetadata.regionId != expectedRegionId) {
+            Log.d(
+                TAG,
+                "parseSavedRecording skipped file=${file.name} because regionId=${regionMetadata.regionId} did not match expectedRegionId=$expectedRegionId"
+            )
+            return null
+        }
+
+        val savedAtEpochMs = parsed.routeExportedAtEpochMillis()
+            ?: file.lastModified().takeIf { it > 0L }
+            ?: 0L
+        val updatedAtEpochMs = file.lastModified()
+            .takeIf { it > 0L }
+            ?.coerceAtLeast(savedAtEpochMs)
+            ?: savedAtEpochMs
+
+        return SavedRouteRecording(
+            id = file.absolutePath,
+            name = parsed.routeName()?.takeUnless { it.isBlank() } ?: file.nameWithoutExtension,
+            savedAtEpochMs = savedAtEpochMs,
+            updatedAtEpochMs = updatedAtEpochMs,
+            backingFile = file,
+            regionMetadata = regionMetadata,
+        ).also { recording ->
+            Log.d(
+                TAG,
+                "parseSavedRecording accepted file=${file.name} recordingName=${recording.name} updatedAt=${recording.updatedAtEpochMs}"
+            )
+        }
+    }
+
     private fun Document.createExtensionsElement(): Element =
         createElement("extensions").apply {
             setAttribute("xmlns:mapapp", GPX_EXTENSIONS_NAMESPACE)
@@ -249,6 +346,7 @@ class RouteGpxRepository(private val filesDir: File) {
     }
 
     companion object {
+        private const val TAG = "RouteGpxRepository"
         private const val GPX_CREATOR = "MapApp"
         private const val ROUTES_DIRECTORY_NAME = "routes"
         private const val GPX_EXTENSIONS_NAMESPACE = "https://mapapp.example/gpx/extensions/v1"
@@ -259,10 +357,9 @@ class RouteGpxRepository(private val filesDir: File) {
     }
 }
 
-data class ParsedRouteGpx(
-    val gpx: GPX,
-    val document: Document,
-) {
+interface ParsedRouteDocumentView {
+    val document: Document
+
     fun metadataExtension(localName: String): String? = findExtensionText(
         parentTag = "metadata",
         localName = localName,
@@ -278,6 +375,29 @@ data class ParsedRouteGpx(
         return extensionElements.item(0)?.textContent
     }
 
+    fun routeName(): String? = routeExtensionElement()
+        ?.extensionChildText("name")
+        ?.takeUnless(String::isBlank)
+
+    fun routeExportedAtEpochMillis(): Long? = routeExtensionElement()
+        ?.extensionChildText("exportedAt")
+        ?.let { exportedAt -> runCatching { Instant.parse(exportedAt).toEpochMilli() }.getOrNull() }
+
+    fun recordingRegionMetadata(): RecordingRegionMetadata? {
+        val regionElement = routeExtensionElement()
+            ?.directExtensionChild("region")
+            ?: return null
+        val source = regionElement.extensionChildText("source") ?: return null
+        return RecordingRegionMetadata(
+            regionId = regionElement.extensionChildText("id"),
+            regionName = regionElement.extensionChildText("name"),
+            regionSlug = regionElement.extensionChildText("slug"),
+            source = source,
+            mapOpenKey = regionElement.extensionChildText("mapOpenKey"),
+            bounds = regionElement.directExtensionChild("bounds")?.toBoundsSnapshot(),
+        )
+    }
+
     private fun findExtensionText(parentTag: String, localName: String): String? {
         val parent = document.getElementsByTagName(parentTag).item(0) as? Element ?: return null
         val elements = parent.getElementsByTagNameNS(
@@ -286,4 +406,58 @@ data class ParsedRouteGpx(
         )
         return elements.item(0)?.textContent
     }
+
+    private fun routeExtensionElement(): Element? = metadataExtensionsElement()
+        ?.directExtensionChild("route")
+
+    private fun metadataExtensionsElement(): Element? {
+        val metadata = document.getElementsByTagName("metadata").item(0) as? Element ?: return null
+        val children = metadata.childNodes
+        for (index in 0 until children.length) {
+            val child = children.item(index) as? Element ?: continue
+            if (child.tagName == "extensions" || child.localName == "extensions") {
+                return child
+            }
+        }
+        return null
+    }
+}
+
+data class ParsedRouteDocument(
+    override val document: Document,
+) : ParsedRouteDocumentView
+
+data class ParsedRouteGpx(
+    val gpx: GPX,
+    override val document: Document,
+) : ParsedRouteDocumentView
+
+private fun Element.directExtensionChild(localName: String): Element? {
+    val children = childNodes
+    for (index in 0 until children.length) {
+        val child = children.item(index) as? Element ?: continue
+        if (child.namespaceURI == RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE &&
+            child.localName == localName
+        ) {
+            return child
+        }
+    }
+    return null
+}
+
+private fun Element.extensionChildText(localName: String): String? = directExtensionChild(localName)
+    ?.textContent
+    ?.takeUnless(String::isBlank)
+
+private fun Element.toBoundsSnapshot(): RegionBoundsSnapshot? {
+    val north = extensionChildText("north")?.toDoubleOrNull() ?: return null
+    val east = extensionChildText("east")?.toDoubleOrNull() ?: return null
+    val south = extensionChildText("south")?.toDoubleOrNull() ?: return null
+    val west = extensionChildText("west")?.toDoubleOrNull() ?: return null
+    return RegionBoundsSnapshot(
+        north = north,
+        east = east,
+        south = south,
+        west = west,
+    )
 }

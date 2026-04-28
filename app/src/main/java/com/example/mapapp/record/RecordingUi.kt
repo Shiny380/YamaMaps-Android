@@ -3,11 +3,13 @@ package com.example.mapapp.record
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -16,7 +18,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.mapapp.R
+import com.example.mapapp.ui.PaletteIconButton
 import org.maplibre.android.geometry.LatLng
 import org.ramani.compose.Circle
 import org.ramani.compose.Polyline
@@ -40,11 +42,11 @@ fun RecordingPalette(
     onPause: () -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
-    onDone: () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier,
+        modifier = modifier.widthIn(max = 172.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
@@ -52,18 +54,25 @@ fun RecordingPalette(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = stringResource(routeRecordingPaletteTitleRes(snapshot)),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
             )
             recordedDurationText?.let {
                 Text(
                     text = stringResource(R.string.route_recording_recorded_time, it),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            snapshot.recordingWarningMessageRes?.let { messageRes ->
+                Text(
+                    text = stringResource(messageRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
                 )
             }
             snapshot.interruptionMessageRes?.let { messageRes ->
@@ -75,13 +84,13 @@ fun RecordingPalette(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val primaryActionDescription = stringResource(
                     routeRecordingPrimaryActionDescriptionRes(snapshot)
                 )
-                IconButton(
+                PaletteIconButton(
                     onClick = if (snapshot.status == RouteRecordingStatus.RECORDING) onPause else onStartOrResume,
                 ) {
                     Icon(
@@ -93,26 +102,42 @@ fun RecordingPalette(
                         contentDescription = primaryActionDescription,
                     )
                 }
-                IconButton(onClick = onCancel) {
+                PaletteIconButton(
+                    onClick = onCancel,
+                    containerColor = Color(0xFFD32F2F).copy(alpha = 0.2f),
+                    contentColor = Color(0xFFD32F2F),
+                ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = stringResource(R.string.route_recording_cancel_description),
-                        tint = Color(0xFFD32F2F),
                     )
                 }
-                if (snapshot.canSave) {
-                    IconButton(onClick = onSave) {
-                        Icon(
-                            imageVector = Icons.Default.Save,
-                            contentDescription = stringResource(R.string.route_recording_save_description),
-                            tint = Color(0xFF2E7D32),
-                        )
-                    }
-                }
-                IconButton(onClick = onDone) {
+                PaletteIconButton(
+                    onClick = onSave,
+                    enabled = snapshot.canSave,
+                    containerColor = if (snapshot.canSave) {
+                        Color(0xFF2E7D32).copy(alpha = 0.2f)
+                    } else {
+                        null
+                    },
+                    contentColor = if (snapshot.canSave) {
+                        Color(0xFF2E7D32)
+                    } else {
+                        null
+                    },
+                ) {
                     Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = stringResource(R.string.route_recording_done_description),
+                        imageVector = Icons.Default.Save,
+                        contentDescription = stringResource(R.string.route_recording_save_description),
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                PaletteIconButton(
+                    onClick = onClose,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.route_recording_close_description),
                     )
                 }
             }
@@ -136,9 +161,6 @@ fun RecordingSaveDialog(
                 onValueChange = onRouteFileNameChange,
                 label = { Text(stringResource(R.string.route_recording_file_name_label)) },
                 singleLine = true,
-                supportingText = {
-                    Text(stringResource(R.string.route_recording_save_dialog_supporting_text))
-                },
             )
         },
         confirmButton = {

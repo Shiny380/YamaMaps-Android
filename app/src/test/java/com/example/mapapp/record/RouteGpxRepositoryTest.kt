@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
+import java.io.File
 import java.nio.file.Files
 import java.time.Instant
 
@@ -111,5 +112,132 @@ class RouteGpxRepositoryTest {
         assertEquals("route.gpx", repository.sanitizeRouteFileName("   "))
         assertEquals("my_route_01.gpx", repository.sanitizeRouteFileName(" My Route 01!!.gpx "))
         assertFalse(repository.sanitizeRouteFileName("My Route 01!!.gpx").contains(" "))
+    }
+
+    @Test
+    fun listSavedRecordingsReturnsOnlyRoutesForTheRequestedRegionNewestFirst() {
+        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-list-test").toFile())
+
+        saveRoute(
+            repository = repository,
+            fileName = "older-region-one",
+            routeName = "Older Region One",
+            exportedAt = 1_700_000_000_000L,
+            regionId = "region-1",
+        )
+        saveRoute(
+            repository = repository,
+            fileName = "other-region",
+            routeName = "Other Region",
+            exportedAt = 1_800_000_000_000L,
+            regionId = "region-2",
+        )
+        saveRoute(
+            repository = repository,
+            fileName = "newer-region-one",
+            routeName = "Newer Region One",
+            exportedAt = 1_900_000_000_000L,
+            regionId = "region-1",
+        )
+
+        val recordings = repository.listSavedRecordings("region-1")
+
+        assertEquals(listOf("Newer Region One", "Older Region One"), recordings.map(SavedRouteRecording::name))
+        assertTrue(recordings.all { it.regionMetadata.regionId == "region-1" })
+    }
+
+    @Test
+    fun listSavedRecordingsKeepsExactRegionMatchForCanonicalIds() {
+        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-canonical-test").toFile())
+        saveRoute(
+            repository = repository,
+            fileName = "canonical-region",
+            routeName = "Canonical Region",
+            exportedAt = 1_900_000_000_000L,
+            regionId = "kosciuszko",
+        )
+
+        assertEquals(
+            listOf("Canonical Region"),
+            repository.listSavedRecordings("kosciuszko").map(SavedRouteRecording::name),
+        )
+        assertTrue(repository.listSavedRecordings("download-1").isEmpty())
+    }
+
+    @Test
+    fun deleteSavedRecordingRemovesOnlyTheSelectedRoute() {
+        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-delete-test").toFile())
+        saveRoute(
+            repository = repository,
+            fileName = "keep-route",
+            routeName = "Keep Route",
+            exportedAt = 1_700_000_000_000L,
+            regionId = "region-1",
+        )
+        saveRoute(
+            repository = repository,
+            fileName = "delete-route",
+            routeName = "Delete Route",
+            exportedAt = 1_800_000_000_000L,
+            regionId = "region-1",
+        )
+
+        val recordings = repository.listSavedRecordings("region-1")
+        val recordingToDelete = recordings.first { it.name == "Delete Route" }
+
+        assertTrue(repository.deleteSavedRecording(recordingToDelete))
+
+        val remainingRecordings = repository.listSavedRecordings("region-1")
+        assertEquals(listOf("Keep Route"), remainingRecordings.map(SavedRouteRecording::name))
+    }
+
+    @Test
+    fun listSavedRecordingsSkipsMalformedFilesWithoutFailing() {
+        val workingDir = Files.createTempDirectory("route-gpx-malformed-test").toFile()
+        val repository = RouteGpxRepository(workingDir)
+        saveRoute(
+            repository = repository,
+            fileName = "valid-route",
+            routeName = "Valid Route",
+            exportedAt = 1_700_000_000_000L,
+            regionId = "region-1",
+        )
+        File(repository.routesDirectory(), "broken.gpx").writeText("<gpx><broken>")
+
+        val recordings = repository.listSavedRecordings("region-1")
+
+        assertEquals(listOf("Valid Route"), recordings.map(SavedRouteRecording::name))
+    }
+
+    private fun saveRoute(
+        repository: RouteGpxRepository,
+        fileName: String,
+        routeName: String,
+        exportedAt: Long,
+        regionId: String,
+    ): File {
+        val file = repository.saveRoute(
+            route = RecordedRoute(
+                name = routeName,
+                exportedAtEpochMillis = exportedAt,
+                recordedDurationMillis = 60_000L,
+                regionMetadata = RecordingRegionMetadata(
+                    regionId = regionId,
+                    regionName = "Region $regionId",
+                    regionSlug = regionId,
+                    source = "online",
+                ),
+                points = listOf(
+                    RecordedTrackPoint(
+                        latitude = -36.0,
+                        longitude = 148.0,
+                        timeEpochMillis = exportedAt,
+                    ),
+                ),
+            ),
+            requestedFileName = fileName,
+        )
+        file.setLastModified(exportedAt)
+        return file
     }
 }

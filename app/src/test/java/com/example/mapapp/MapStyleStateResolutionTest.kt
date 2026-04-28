@@ -77,11 +77,12 @@ class MapStyleStateResolutionTest {
     @Test
     fun parseOfflineRegionMetadata_readsSourceRegionId() {
         val metadata = parseOfflineRegionMetadata(
-            """{"region_id":"download-1","source_region_id":"kosciuszko","user_label":"My region","style_id":"satellite"}""",
+            """{"region_id":"download-1","source_region_id":"kosciuszko","source_region_name":"Kosciuszko National Park","user_label":"My region","style_id":"satellite"}""",
         )
 
         assertEquals("download-1", metadata.regionId)
         assertEquals("kosciuszko", metadata.sourceRegionId)
+        assertEquals("Kosciuszko National Park", metadata.sourceRegionName)
         assertEquals("My region", metadata.userLabel)
         assertEquals("satellite", metadata.styleId)
     }
@@ -131,6 +132,92 @@ class MapStyleStateResolutionTest {
         )
 
         assertNull(resolved)
+    }
+
+    @Test
+    fun resolveRecordingRegionId_prefersCanonicalOnlineRegionIdForOfflineRegion() {
+        val resolved = resolveRecordingRegionId(
+            onlineRegion = null,
+            offlineMetadata = OfflineRegionMetadata(
+                regionId = "download-1",
+                sourceRegionId = "kosciuszko",
+            ),
+            activeRegionId = "download-1",
+            offlineRegion = null,
+        )
+
+        assertEquals("kosciuszko", resolved)
+    }
+
+    @Test
+    fun resolveRecordingRegionId_fallsBackToActiveRegionIdWhenCanonicalSourceMissing() {
+        val resolved = resolveRecordingRegionId(
+            onlineRegion = null,
+            offlineMetadata = OfflineRegionMetadata(regionId = "download-1"),
+            activeRegionId = "download-1",
+            offlineRegion = null,
+        )
+
+        assertEquals("download-1", resolved)
+    }
+
+    @Test
+    fun resolveRecordingRegionId_prefersOnlineRegionIdWhenAvailable() {
+        val resolved = resolveRecordingRegionId(
+            onlineRegion = NavRegion(
+                id = "kosciuszko",
+                name = "Kosciuszko",
+                bounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+            ),
+            offlineMetadata = OfflineRegionMetadata(
+                regionId = "download-1",
+                sourceRegionId = "ignored-offline-source",
+            ),
+            activeRegionId = "download-1",
+            offlineRegion = null,
+        )
+
+        assertEquals("kosciuszko", resolved)
+    }
+
+    @Test
+    fun resolveOfflineRegionDisplayLabel_prefersCanonicalSourceName() {
+        val resolved = resolveOfflineRegionDisplayLabel(
+            offlineMetadata = OfflineRegionMetadata(
+                regionId = "download-1",
+                sourceRegionId = "kosciuszko",
+                sourceRegionName = "Kosciuszko National Park",
+            ),
+            activeRegionId = "download-1",
+            offlineRegion = null,
+        )
+
+        assertEquals("Kosciuszko National Park", resolved)
+    }
+
+    @Test
+    fun resolveOfflineRegionDisplayLabel_fallsBackToSourceRegionId() {
+        val resolved = resolveOfflineRegionDisplayLabel(
+            offlineMetadata = OfflineRegionMetadata(
+                regionId = "download-1",
+                sourceRegionId = "kosciuszko",
+            ),
+            activeRegionId = "download-1",
+            offlineRegion = null,
+        )
+
+        assertEquals("kosciuszko", resolved)
+    }
+
+    @Test
+    fun resolveOfflineRegionDisplayLabel_fallsBackToDownloadIdWhenSourceMissing() {
+        val resolved = resolveOfflineRegionDisplayLabel(
+            offlineMetadata = OfflineRegionMetadata(regionId = "download-1"),
+            activeRegionId = "download-1",
+            offlineRegion = null,
+        )
+
+        assertEquals("download-1", resolved)
     }
 
     @Test

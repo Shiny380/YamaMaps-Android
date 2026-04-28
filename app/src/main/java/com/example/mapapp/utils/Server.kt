@@ -45,7 +45,7 @@ fun getFilteredStyleURL(
     styleId: String,
     selectedSourceIds: List<String>
 ): String {
-    val baseUrl = getOnlineURL() + "/api/filteredstyle/$styleId"
+    val baseUrl = getOnlineURL() + "/be/filteredstyle/$styleId"
     if (selectedSourceIds.isEmpty()) return baseUrl
 
     val query = selectedSourceIds.joinToString("&") { sourceId ->

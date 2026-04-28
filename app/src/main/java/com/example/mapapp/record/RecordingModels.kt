@@ -49,3 +49,12 @@ data class RecordedRoute(
     val points: List<RecordedTrackPoint>,
     val regionMetadata: RecordingRegionMetadata? = null,
 )
+
+data class SavedRouteRecording(
+    val id: String,
+    val name: String,
+    val savedAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val backingFile: java.io.File,
+    val regionMetadata: RecordingRegionMetadata,
+)

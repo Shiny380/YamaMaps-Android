@@ -286,6 +286,7 @@ class OfflineRegionManager(context: Context) {
     fun createOfflineRegion(
         region: RegionSelection,
         regionId: String,
+        sourceRegionName: String,
         styleUri: String,
         onlineStyleUri: String,
         sourceRegionBounds: LatLngBounds,
@@ -315,6 +316,7 @@ class OfflineRegionManager(context: Context) {
         }
         ensureDefaultRegionExists(
             sourceRegionId = regionId,
+            sourceRegionName = sourceRegionName,
             sourceRegionBounds = sourceRegionBounds,
             onlineStyleUri = onlineStyleUri,
             defaultRegionMinZoom = defaultRegionMinZoom,
@@ -336,6 +338,7 @@ class OfflineRegionManager(context: Context) {
                     downloadId = downloadId,
                     userLabel = region.userLabel,
                     sourceRegionId = regionId,
+                    sourceRegionName = sourceRegionName,
                     styleUri = styleUri,
                     styleId = styleId,
                     bounds = bounds,
@@ -359,6 +362,7 @@ class OfflineRegionManager(context: Context) {
         downloadId: String,
         userLabel: String,
         sourceRegionId: String?,
+        sourceRegionName: String?,
         styleUri: String,
         styleId: String?,
         bounds: LatLngBounds,
@@ -374,6 +378,7 @@ class OfflineRegionManager(context: Context) {
         val metadataObj = JSONObject().apply {
             put("region_id", downloadId)
             put("source_region_id", sourceRegionId ?: JSONObject.NULL)
+            put("source_region_name", sourceRegionName ?: JSONObject.NULL)
             put("user_label", userLabel)
             put("url", styleUri)
             put("style_id", styleId ?: JSONObject.NULL)
@@ -437,6 +442,7 @@ class OfflineRegionManager(context: Context) {
 
     private fun ensureDefaultRegionExists(
         sourceRegionId: String,
+        sourceRegionName: String,
         sourceRegionBounds: LatLngBounds,
         onlineStyleUri: String,
         defaultRegionMinZoom: Double,
@@ -462,6 +468,7 @@ class OfflineRegionManager(context: Context) {
             downloadId = defaultDownloadId,
             userLabel = defaultDownloadId,
             sourceRegionId = sourceRegionId,
+            sourceRegionName = sourceRegionName,
             styleUri = onlineStyleUri,
             styleId = getStyleIdFromURL(onlineStyleUri),
             bounds = sourceRegionBounds,

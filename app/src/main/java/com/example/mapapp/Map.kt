@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -143,6 +144,7 @@ import com.example.mapapp.draw.resolveInitialExportScope
 import com.example.mapapp.draw.savedCanvasExportScopes
 import com.example.mapapp.record.RecordingCancelDialog
 import com.example.mapapp.record.RecordingPalette
+import com.example.mapapp.record.RecordingPickerSheet
 import com.example.mapapp.record.RecordingRegionMetadata
 import com.example.mapapp.record.RecordingSaveDialog
 import com.example.mapapp.record.RegionBoundsSnapshot
@@ -152,11 +154,13 @@ import com.example.mapapp.record.RouteRecordingInterruptionReason
 import com.example.mapapp.record.RouteRecordingOverlay
 import com.example.mapapp.record.RouteRecordingServiceController
 import com.example.mapapp.record.RouteRecordingStatus
+import com.example.mapapp.record.SavedRouteRecording
 import com.example.mapapp.record.canConfirmSaveRecordedRoute
 import com.example.mapapp.record.formatRecordedDurationMillis
 import com.example.mapapp.record.hasRouteRecordingNotificationPermission
 import com.example.mapapp.record.requiresRouteRecordingNotificationPermission
 import com.example.mapapp.record.resolveRouteRecordingExit
+import com.example.mapapp.record.shouldShowRouteRecordingStatusIndicator
 import com.example.mapapp.ui.theme.ActiveColorPreset
 import com.example.mapapp.ui.theme.AppDarkGray
 import com.example.mapapp.ui.theme.DefaultActiveColorPreset
@@ -302,6 +306,7 @@ data class ResolvedStyleSelection(
 data class OfflineRegionMetadata(
     val regionId: String? = null,
     val sourceRegionId: String? = null,
+    val sourceRegionName: String? = null,
     val userLabel: String? = null,
     val styleId: String? = null,
 )
@@ -366,15 +371,38 @@ fun parseOfflineRegionMetadata(metadataJson: String?): OfflineRegionMetadata {
     return OfflineRegionMetadata(
         regionId = extractString("region_id"),
         sourceRegionId = extractString("source_region_id"),
+        sourceRegionName = extractString("source_region_name"),
         userLabel = extractString("user_label"),
         styleId = extractString("style_id"),
     )
 }
 
+fun resolveOfflineRegionDisplayLabel(
+    offlineMetadata: OfflineRegionMetadata?,
+    activeRegionId: String?,
+    offlineRegion: OfflineRegion?,
+): String? = offlineMetadata?.sourceRegionName
+    ?: offlineMetadata?.sourceRegionId
+    ?: activeRegionId?.takeIf { it.isNotBlank() }
+    ?: offlineMetadata?.regionId?.takeIf { it.isNotBlank() }
+    ?: offlineRegion?.id?.toString()?.takeIf { it.isNotBlank() }
+
 fun resolveCanvasRegionId(
     onlineRegion: NavRegion?,
     offlineMetadata: OfflineRegionMetadata?,
 ): String? = onlineRegion?.id ?: offlineMetadata?.sourceRegionId
+
+fun resolveRecordingRegionId(
+    onlineRegion: NavRegion?,
+    offlineMetadata: OfflineRegionMetadata?,
+    activeRegionId: String?,
+    offlineRegion: OfflineRegion?,
+): String? = resolveCanvasRegionId(
+    onlineRegion = onlineRegion,
+    offlineMetadata = offlineMetadata,
+) ?: activeRegionId?.takeIf { it.isNotBlank() }
+?: onlineRegion?.id?.takeIf { it.isNotBlank() }
+?: offlineRegion?.id?.toString()?.takeIf { it.isNotBlank() }
 
 fun resolveOnlineMapOpenKey(region: NavRegion?): String? =
     region?.id?.takeIf { it.isNotBlank() }?.let { "online:$it" }
@@ -392,6 +420,36 @@ fun shouldDiscardWipForRegionOpen(
 ): Boolean = previousMapOpenKey != null &&
         nextMapOpenKey != null &&
         previousMapOpenKey != nextMapOpenKey
+
+internal enum class RouteRecordingEntryGuardResult {
+    NO_ACTIVE_REGION,
+    ALLOW_EXISTING_DRAFT,
+    REQUIRES_LOCATION_CHECK,
+}
+
+internal fun resolveRouteRecordingEntryGuard(
+    hasActiveRegion: Boolean,
+    hasRecordingDraft: Boolean,
+): RouteRecordingEntryGuardResult = when {
+    !hasActiveRegion -> RouteRecordingEntryGuardResult.NO_ACTIVE_REGION
+    hasRecordingDraft -> RouteRecordingEntryGuardResult.ALLOW_EXISTING_DRAFT
+    else -> RouteRecordingEntryGuardResult.REQUIRES_LOCATION_CHECK
+}
+
+internal enum class ActiveRegionLocationValidationResult {
+    CONTINUE,
+    CANCEL_OUTSIDE_ACTIVE_REGION,
+    LOCATION_UNAVAILABLE,
+}
+
+internal fun resolveActiveRegionLocationValidationResult(
+    hasResolvedLocation: Boolean,
+    isUserInsideActiveRegion: Boolean,
+): ActiveRegionLocationValidationResult = when {
+    !hasResolvedLocation -> ActiveRegionLocationValidationResult.LOCATION_UNAVAILABLE
+    !isUserInsideActiveRegion -> ActiveRegionLocationValidationResult.CANCEL_OUTSIDE_ACTIVE_REGION
+    else -> ActiveRegionLocationValidationResult.CONTINUE
+}
 
 fun resolveOnlineStyleSelection(
     baseMapStyles: List<MapStyle>,
@@ -818,8 +876,10 @@ fun MapScreen(
     val mapView: MapView = rememberMapViewWithLifecycle()
     val mapLibreMap = remember { mutableStateOf<MapLibreMap?>(null) }
     val drawingHandleViewportVersion = remember { mutableIntStateOf(0) }
+    val dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT
     val actionDockAlignment =
-        if (mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT) Alignment.BottomStart else Alignment.BottomEnd
+        if (dockOnLeft) Alignment.BottomStart else Alignment.BottomEnd
+    var isActionDockExpanded by rememberSaveable { mutableStateOf(false) }
     val userLocation = rememberSaveable { mutableStateOf(Location(null)) }
     val locationEngine = remember { MapLibreFusedLocationProviderImplCustom(thisContext) }
     val locationRequestProperties = rememberSaveable {
@@ -873,6 +933,50 @@ fun MapScreen(
             thisContext.getString(R.string.location_outside_region_tracking_disabled),
             Toast.LENGTH_SHORT
         ).show()
+    }
+
+    fun resolveCurrentLocationForActiveRegion(
+        onResolvedInsideRegion: (Location) -> Unit,
+        onResolvedOutsideRegion: () -> Unit = { notifyLocationOutsideRegion() },
+        onLocationUnavailable: () -> Unit = {
+            Toast.makeText(
+                thisContext,
+                thisContext.getString(R.string.location_unavailable),
+                Toast.LENGTH_SHORT
+            ).show()
+        },
+    ) {
+        locationEngine.getLastLocation(object : LocationEngineCallback<LocationEngineResult?> {
+            override fun onSuccess(result: LocationEngineResult?) {
+                val newLocation = result?.lastLocation
+                if (newLocation != null) {
+                    Log.d("MapScreen", "Last location: $newLocation")
+                    userLocation.value = newLocation
+                }
+
+                when (
+                    resolveActiveRegionLocationValidationResult(
+                        hasResolvedLocation = newLocation != null,
+                        isUserInsideActiveRegion = newLocation?.let(::isUserLocationInsideActiveRegion) == true,
+                    )
+                ) {
+                    ActiveRegionLocationValidationResult.CONTINUE -> onResolvedInsideRegion(
+                        requireNotNull(newLocation)
+                    )
+
+                    ActiveRegionLocationValidationResult.CANCEL_OUTSIDE_ACTIVE_REGION ->
+                        onResolvedOutsideRegion()
+
+                    ActiveRegionLocationValidationResult.LOCATION_UNAVAILABLE ->
+                        onLocationUnavailable()
+                }
+            }
+
+            override fun onFailure(exception: Exception) {
+                Log.d("MapScreen", "Last location error: ${exception.message}")
+                onLocationUnavailable()
+            }
+        })
     }
 
     DisposableEffect(mapView, currentMapOpenKey) {
@@ -929,58 +1033,49 @@ fun MapScreen(
     }
 
     val permissionLauncher = rememberLocationPermissionLauncher(onAccess = {
-        if (locationEnabled) {
-            Log.d("MapScreen", "Location Allowed returning early")
-            return@rememberLocationPermissionLauncher
-        }
-        locationEnabled = true
-        locationEngine.getLastLocation(object : LocationEngineCallback<LocationEngineResult?> {
-            override fun onSuccess(result: LocationEngineResult?) {
-                result?.lastLocation?.let { newLocation ->
-                    Log.d("MapScreen", "Last location: $newLocation")
-                    userLocation.value = newLocation
-                    if (!isUserLocationInsideActiveRegion(newLocation)) {
-                        notifyLocationOutsideRegion()
-                        resetLocationTrackingState()
-                        return
-                    }
-                    setNextCameraMode(
-                        cameraModeCustom, cameraMode, cameraPosition, userLocation.value
-                    )
+        resolveCurrentLocationForActiveRegion(
+            onResolvedInsideRegion = {
+                locationEnabled = true
+                setNextCameraMode(
+                    cameraModeCustom,
+                    cameraMode,
+                    cameraPosition,
+                    userLocation.value,
+                )
 
-                    mapView.getMapAsync { map ->
-                        Log.d("MapScreen", "Checking Location Cmp Activated")
-                        if (map.style == null) return@getMapAsync
+                mapView.getMapAsync { map ->
+                    Log.d("MapScreen", "Checking Location Cmp Activated")
+                    if (map.style == null) return@getMapAsync
 
-                        map.getStyle { style ->
-                            val locationComponent = map.locationComponent
-                            if (!locationComponent.isLocationComponentActivated) {
-                                val options = LocationComponentActivationOptions.builder(
-                                    thisContext, style
-                                ).build()
-                                locationComponent.activateLocationComponent(options)
-                                Log.d("MapScreen", "Setting Location Cmp Activated")
-                            }
-
-                            Log.d("MapScreen", "End Location Cmp Activated")
-                            locationComponent.isLocationComponentEnabled = true
-                            locationComponent.cameraMode = CameraMode.TRACKING
+                    map.getStyle { style ->
+                        val locationComponent = map.locationComponent
+                        if (!locationComponent.isLocationComponentActivated) {
+                            val options = LocationComponentActivationOptions.builder(
+                                thisContext, style
+                            ).build()
+                            locationComponent.activateLocationComponent(options)
+                            Log.d("MapScreen", "Setting Location Cmp Activated")
                         }
+
+                        Log.d("MapScreen", "End Location Cmp Activated")
+                        locationComponent.isLocationComponentEnabled = true
+                        locationComponent.cameraMode = CameraMode.TRACKING
                     }
                 }
-            }
-
-            override fun onFailure(exception: Exception) {
-                Log.d("MapScreen", "Last location error: ${exception.message}")
+            },
+            onResolvedOutsideRegion = {
+                notifyLocationOutsideRegion()
+                resetLocationTrackingState()
+            },
+            onLocationUnavailable = {
                 resetLocationTrackingState()
                 Toast.makeText(
                     thisContext,
                     thisContext.getString(R.string.location_unavailable),
                     Toast.LENGTH_SHORT
                 ).show()
-            }
-        })
-
+            },
+        )
         Log.i("MapScreen", "Location permission allowed")
     }, onFailed = { Log.w("MapScreen", "Location permission denied") })
     val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
@@ -1014,10 +1109,12 @@ fun MapScreen(
         drawingCanvasState.drawings.firstOrNull { it.id == selectedId }
     }
     var savedCanvases by remember { mutableStateOf<List<SavedCanvas>>(emptyList()) }
+    var savedRecordings by remember { mutableStateOf<List<SavedRouteRecording>>(emptyList()) }
     var activeRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeCanvasRegionId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeRegionName by rememberSaveable { mutableStateOf<String?>(null) }
     var showCanvasPicker by rememberSaveable { mutableStateOf(false) }
+    var showRecordingPicker by rememberSaveable { mutableStateOf(false) }
     var showSaveCanvasDialog by rememberSaveable { mutableStateOf(false) }
     var saveCanvasName by rememberSaveable { mutableStateOf("") }
     var exportScope by rememberSaveable { mutableStateOf(ExportScope.EntireCanvas) }
@@ -1046,9 +1143,35 @@ fun MapScreen(
         ?.trim('_')
         ?.takeIf { it.isNotBlank() }
 
+    fun resolveCurrentRecordingRegionId(): String? = resolveRecordingRegionId(
+        onlineRegion = onlineRegion,
+        offlineMetadata = offlineMetadata,
+        activeRegionId = activeRegionId,
+        offlineRegion = offlineRegion,
+    )
+
+    fun resolveRecordingPickerRegionLabel(): String? =
+        if (onlineRegion != null) {
+            activeRegionName ?: onlineRegion?.name ?: resolveCurrentRecordingRegionId()
+        } else {
+            resolveOfflineRegionDisplayLabel(
+                offlineMetadata = offlineMetadata,
+                activeRegionId = activeRegionId,
+                offlineRegion = offlineRegion,
+            ) ?: resolveCurrentRecordingRegionId()
+        }
+
     fun resolveCurrentRecordingRegionMetadata(): RecordingRegionMetadata? {
-        val regionName = activeRegionName ?: onlineRegion?.name ?: offlineMetadata?.userLabel
-        val regionId = activeRegionId ?: onlineRegion?.id ?: offlineRegion?.id?.toString()
+        val regionName = if (onlineRegion != null) {
+            activeRegionName ?: onlineRegion?.name
+        } else {
+            resolveOfflineRegionDisplayLabel(
+                offlineMetadata = offlineMetadata,
+                activeRegionId = activeRegionId,
+                offlineRegion = offlineRegion,
+            )
+        }
+        val regionId = resolveCurrentRecordingRegionId()
         if (regionName == null && regionId == null) {
             return null
         }
@@ -1317,6 +1440,17 @@ fun MapScreen(
         activityState.value = MapActivityState.RECORD
     }
 
+    val recordEntryPermissionLauncher = rememberLocationPermissionLauncher(
+        onAccess = {
+            resolveCurrentLocationForActiveRegion(
+                onResolvedInsideRegion = { enterRecordSession() },
+            )
+        },
+        onFailed = {
+            Log.w("MapScreen", "Location permission denied for record entry")
+        },
+    )
+
     fun beginDrawingForActiveRegion() {
         val regionId = activeCanvasRegionId ?: return
         loadDraftForRegion(regionId)
@@ -1324,10 +1458,27 @@ fun MapScreen(
     }
 
     fun beginRouteRecordingForActiveRegion() {
-        if (activeRegionId == null && onlineRegion == null && offlineRegion == null) {
+        when (
+            resolveRouteRecordingEntryGuard(
+                hasActiveRegion = activeRegionId != null || onlineRegion != null || offlineRegion != null,
+                hasRecordingDraft = recordingSnapshot.hasDraft,
+            )
+        ) {
+            RouteRecordingEntryGuardResult.NO_ACTIVE_REGION -> return
+            RouteRecordingEntryGuardResult.ALLOW_EXISTING_DRAFT -> {
+                enterRecordSession()
+                return
+            }
+
+            RouteRecordingEntryGuardResult.REQUIRES_LOCATION_CHECK -> Unit
+        }
+        if (!checkLocationPermissions(thisContext)) {
+            recordEntryPermissionLauncher.launch(locationPermissions)
             return
         }
-        enterRecordSession()
+        resolveCurrentLocationForActiveRegion(
+            onResolvedInsideRegion = { enterRecordSession() },
+        )
     }
 
     fun startRouteRecording() {
@@ -1370,6 +1521,10 @@ fun MapScreen(
         RouteRecordingServiceController.pause(thisContext)
     }
 
+    fun navigateBackToMainMenu() {
+        onBackToMainMenu()
+    }
+
     fun applyRouteRecordingExit(trigger: RouteRecordingExitTrigger) {
         val resolution = resolveRouteRecordingExit(trigger)
         pendingRouteRecordingPrimaryAction = null
@@ -1382,9 +1537,6 @@ fun MapScreen(
             RouteRecordingServiceController.stop(thisContext)
         }
         activityState.value = resolution.nextActivityState
-        if (resolution.shouldNavigateBack) {
-            onBackToMainMenu()
-        }
     }
 
     fun discardRecordedRoute() {
@@ -1392,15 +1544,11 @@ fun MapScreen(
     }
 
     fun exitRouteRecordingMode() {
-        applyRouteRecordingExit(RouteRecordingExitTrigger.DONE)
+        applyRouteRecordingExit(RouteRecordingExitTrigger.CLOSE)
     }
 
     BackHandler(enabled = backNavigationEnabled) {
-        if (activityState.value == MapActivityState.RECORD) {
-            applyRouteRecordingExit(RouteRecordingExitTrigger.BACK)
-            return@BackHandler
-        }
-        onBackToMainMenu()
+        navigateBackToMainMenu()
     }
 
     fun resetDrawingSessionForRegionOpen(discardCurrentDraft: Boolean) {
@@ -1421,6 +1569,7 @@ fun MapScreen(
         activityState.value = MapActivityState.DEFAULT
         isDrawingCanvasVisible = uiState.mapSessionState.isDrawingCanvasVisible
         showCanvasPicker = false
+        showRecordingPicker = false
         showSaveCanvasDialog = false
         exportDialogContext = null
         pendingExportRequest = null
@@ -1435,6 +1584,13 @@ fun MapScreen(
             drawingCanvasSession.wipCanvasesByRegion.putIfAbsent(regionId, CanvasDraft())
         }
         showCanvasPicker = true
+    }
+
+    fun openRecordingPicker() {
+        if (resolveCurrentRecordingRegionId() == null) {
+            return
+        }
+        showRecordingPicker = true
     }
 
     fun openExportDialog(
@@ -1486,6 +1642,16 @@ fun MapScreen(
             return
         }
         savedCanvases = canvasRepository.loadCanvases(userId, regionId)
+    }
+
+    suspend fun refreshSavedRecordings(regionId: String?) {
+        if (regionId == null) {
+            savedRecordings = emptyList()
+            return
+        }
+        savedRecordings = withContext(Dispatchers.IO) {
+            routeGpxRepository.listSavedRecordings(regionId)
+        }
     }
 
     fun detachDeletedCanvasFromDrafts(
@@ -1586,7 +1752,11 @@ fun MapScreen(
                 onlineRegion = null,
                 offlineMetadata = metadata,
             )
-            activeRegionName = metadata.userLabel ?: "Offline region"
+            activeRegionName = resolveOfflineRegionDisplayLabel(
+                offlineMetadata = metadata,
+                activeRegionId = activeRegionId,
+                offlineRegion = it,
+            ) ?: "Offline region"
             offlineStyleState = StyleStateBucket().withRequestedStyle(
                 resolveOfflineStyleSelection(
                     styleUri = offlineRegion.definition.styleURL,
@@ -1648,6 +1818,10 @@ fun MapScreen(
         if (pendingDiscardedCanvasRegionId == regionId) {
             pendingDiscardedCanvasRegionId = null
         }
+    }
+
+    LaunchedEffect(resolveCurrentRecordingRegionId(), regionNavigationNonce) {
+        refreshSavedRecordings(resolveCurrentRecordingRegionId())
     }
 
     val drawUiSettings = remember {
@@ -1882,6 +2056,7 @@ fun MapScreen(
                             mapViewModel.createOfflineRegion(
                                 region = savedDownloadRegion,
                                 regionId = onlineRegion.id,
+                                sourceRegionName = onlineRegion.name,
                                 styleUri = styleUriForOffline,
                                 onlineStyleUri = onlineStyleUriForDefaultRegion,
                                 sourceRegionBounds = onlineRegion.bounds,
@@ -1913,16 +2088,17 @@ fun MapScreen(
                 .align(actionDockAlignment)
                 .padding(16.dp)
         ) {
-            when (activityState.value) {
-                MapActivityState.DEFAULT -> MapActionDock(
-                    dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
+            val mapActionDock: @Composable () -> Unit = {
+                MapActionDock(
+                    dockOnLeft = dockOnLeft,
+                    expanded = isActionDockExpanded,
                     canDraw = activeRegionId != null,
                     canRecord = activeRegionId != null,
                     canDownloadRegion = onlineRegion != null,
-                    onMainMenuClick = {
-                        onBackToMainMenu()
-                    },
+                    onExpandedChange = { isActionDockExpanded = it },
+                    onMainMenuClick = ::navigateBackToMainMenu,
                     onCanvasPickerClick = { openCanvasPicker() },
+                    onRecordingsClick = { openRecordingPicker() },
                     onDrawClick = { beginDrawingForActiveRegion() },
                     onRecordClick = { beginRouteRecordingForActiveRegion() },
                     onDownloadRegionClick = {
@@ -1966,12 +2142,42 @@ fun MapScreen(
                         )
                     },
                 )
-
-                MapActivityState.CREATE_REGION -> RegionSelectionFAB(
-                    activityState, downloadRegionSelection
+            }
+            val recordingPalette: @Composable () -> Unit = {
+                RecordingPalette(
+                    snapshot = recordingSnapshot,
+                    recordedDurationText = if (recordingSnapshot.hasDraft) {
+                        formatRecordedDurationMillis(
+                            routeRecordingSession.recordedDurationMillis(
+                                recordingClockElapsedRealtime,
+                            )
+                        )
+                    } else {
+                        null
+                    },
+                    onStartOrResume = { startOrResumeRouteRecording() },
+                    onPause = { pauseRouteRecording() },
+                    onCancel = {
+                        if (recordingSnapshot.shouldConfirmCancel) {
+                            showRecordingCancelDialog = true
+                        } else {
+                            discardRecordedRoute()
+                        }
+                    },
+                    onSave = {
+                        routeFileName = routeGpxRepository.buildDefaultFileName(
+                            exportedAtEpochMillis = System.currentTimeMillis(),
+                            regionSlug = recordingSnapshot.regionMetadata?.regionSlug,
+                        )
+                        showSaveRouteDialog = true
+                    },
+                    onClose = {
+                        exitRouteRecordingMode()
+                    },
                 )
-
-                MapActivityState.DRAW -> DrawingPalette(
+            }
+            val drawingPalette: @Composable (Modifier) -> Unit = { modifier ->
+                DrawingPalette(
                     selectedMode = drawingCanvasState.selectedMode,
                     selectedColor = drawingCanvasState.selectedColor,
                     selectedDrawing = selectedDrawingForSheet,
@@ -1984,10 +2190,6 @@ fun MapScreen(
                     canRedo = drawingCanvasState.canRedo,
                     canCompleteActiveShape = drawingCanvasState.canCompleteActiveShape,
                     canCancelActiveShape = drawingCanvasState.canCancelActiveShape,
-                    isCanvasVisible = isDrawingCanvasVisible,
-                    onCanvasVisibilityToggle = {
-                        isDrawingCanvasVisible = !isDrawingCanvasVisible
-                    },
                     onModeSelected = drawingCanvasState::setMode,
                     onColorSelected = drawingCanvasState::setColor,
                     onOpenCanvasPicker = { openCanvasPicker() },
@@ -2016,43 +2218,59 @@ fun MapScreen(
                     onCancelActiveShape = drawingCanvasState::cancelActiveStroke,
                     onCompleteActiveShape = drawingCanvasState::finishStroke,
                     onDeselectSelectedDrawing = drawingCanvasState::clearSelectionState,
-                    onDone = {
+                    onClose = {
                         cacheCurrentDraft()
                         activityState.value = MapActivityState.DEFAULT
                     },
+                    modifier = modifier,
+                )
+            }
+
+            when (activityState.value) {
+                MapActivityState.DEFAULT -> mapActionDock()
+
+                MapActivityState.RECORD -> {
+                    if (isActionDockExpanded) {
+                        mapActionDock()
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            if (dockOnLeft) {
+                                mapActionDock()
+                                recordingPalette()
+                            } else {
+                                recordingPalette()
+                                mapActionDock()
+                            }
+                        }
+                    }
+                }
+
+                MapActivityState.CREATE_REGION -> RegionSelectionFAB(
+                    activityState, downloadRegionSelection
                 )
 
-                MapActivityState.RECORD -> RecordingPalette(
-                    snapshot = recordingSnapshot,
-                    recordedDurationText = if (recordingSnapshot.hasDraft) {
-                        formatRecordedDurationMillis(
-                            routeRecordingSession.recordedDurationMillis(
-                                recordingClockElapsedRealtime,
-                            )
-                        )
+                MapActivityState.DRAW -> {
+                    if (isActionDockExpanded) {
+                        mapActionDock()
                     } else {
-                        null
-                    },
-                    onStartOrResume = { startOrResumeRouteRecording() },
-                    onPause = { pauseRouteRecording() },
-                    onCancel = {
-                        if (recordingSnapshot.shouldConfirmCancel) {
-                            showRecordingCancelDialog = true
-                        } else {
-                            discardRecordedRoute()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            if (dockOnLeft) {
+                                mapActionDock()
+                                drawingPalette(Modifier.weight(1f))
+                            } else {
+                                drawingPalette(Modifier.weight(1f))
+                                mapActionDock()
+                            }
                         }
-                    },
-                    onSave = {
-                        routeFileName = routeGpxRepository.buildDefaultFileName(
-                            exportedAtEpochMillis = System.currentTimeMillis(),
-                            regionSlug = recordingSnapshot.regionMetadata?.regionSlug,
-                        )
-                        showSaveRouteDialog = true
-                    },
-                    onDone = {
-                        exitRouteRecordingMode()
-                    },
-                )
+                    }
+                }
             }
         }
         BearingBox(
@@ -2076,6 +2294,19 @@ fun MapScreen(
             expanded = isBearingBoxExpanded,
             onExpandedChange = { isBearingBoxExpanded = !isBearingBoxExpanded },
         )
+        if (shouldShowRouteRecordingStatusIndicator(recordingSnapshot)) {
+            RouteRecordingStatusIndicator(
+                isPaused = recordingSnapshot.status == RouteRecordingStatus.PAUSED,
+                onClick = { beginRouteRecordingForActiveRegion() },
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .padding(
+                        start = 16.dp,
+                        top = if (shouldShowConnectionBanner) 36.dp else 8.dp,
+                    )
+                    .align(Alignment.TopStart),
+            )
+        }
         if (shouldShowConnectionBanner) {
             ConnectionStatusBanner(
                 translucent = true,
@@ -2178,7 +2409,15 @@ fun MapScreen(
             CanvasPickerSheet(
                 canvases = savedCanvases,
                 currentCanvasId = drawingCanvasSession.currentCanvasSourceId,
-                regionName = activeRegionName,
+                regionName = if (onlineRegion != null) {
+                    activeRegionName ?: onlineRegion?.name
+                } else {
+                    resolveOfflineRegionDisplayLabel(
+                        offlineMetadata = offlineMetadata,
+                        activeRegionId = activeRegionId,
+                        offlineRegion = offlineRegion,
+                    )
+                },
                 hasWipCanvas = activeCanvasRegionId?.let { regionId ->
                     val draft = drawingCanvasSession.wipCanvasesByRegion[regionId]
                     draft?.drawings?.isNotEmpty() == true || draft?.sourceCanvasId != null
@@ -2260,6 +2499,24 @@ fun MapScreen(
                 },
             )
         }
+        if (showRecordingPicker) {
+            RecordingPickerSheet(
+                recordings = savedRecordings,
+                regionName = resolveRecordingPickerRegionLabel(),
+                onDismiss = { showRecordingPicker = false },
+                onRecordingDeleteRequested = { savedRecording ->
+                    val regionId = resolveCurrentRecordingRegionId()
+                    if (regionId != null) {
+                        coroutineScope.launch {
+                            withContext(Dispatchers.IO) {
+                                routeGpxRepository.deleteSavedRecording(savedRecording)
+                            }
+                            refreshSavedRecordings(regionId)
+                        }
+                    }
+                },
+            )
+        }
         if (showSaveCanvasDialog) {
             CanvasSaveDialog(
                 canvasName = saveCanvasName,
@@ -2313,11 +2570,13 @@ fun MapScreen(
                         ).show()
                     } else {
                         coroutineScope.launch {
+                            val sanitizedFileName =
+                                routeGpxRepository.sanitizeRouteFileName(requestedFileName)
                             val saveResult = runCatching {
                                 withContext(Dispatchers.IO) {
                                     routeGpxRepository.saveRoute(
                                         route = routeRecordingSession.snapshotRoute(
-                                            name = requestedFileName.removeSuffix(".gpx"),
+                                            name = sanitizedFileName.removeSuffix(".gpx"),
                                             exportedAtEpochMillis = System.currentTimeMillis(),
                                             nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
                                         ),
@@ -2326,6 +2585,7 @@ fun MapScreen(
                                 }
                             }
                             saveResult.onSuccess { savedFile ->
+                                refreshSavedRecordings(resolveCurrentRecordingRegionId())
                                 Toast.makeText(
                                     thisContext,
                                     thisContext.getString(
@@ -2716,18 +2976,19 @@ fun LayerSelection(
 @Composable
 fun MapActionDock(
     dockOnLeft: Boolean,
+    expanded: Boolean,
     canDraw: Boolean,
     canRecord: Boolean,
     canDownloadRegion: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     onMainMenuClick: () -> Unit,
     onCanvasPickerClick: () -> Unit,
+    onRecordingsClick: () -> Unit,
     onDrawClick: () -> Unit,
     onRecordClick: () -> Unit,
     onDownloadRegionClick: () -> Unit,
     utilityButtons: @Composable ColumnScope.() -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
     Column(
         horizontalAlignment = if (dockOnLeft) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -2743,18 +3004,18 @@ fun MapActionDock(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Text(
+                        text = "Menus",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     DockActionButton(
                         icon = R.drawable.iconsearchlist,
                         label = "Main menu",
                         onClick = {
                             onMainMenuClick()
-                            expanded = false
+                            onExpandedChange(false)
                         },
-                    )
-                    Text(
-                        text = "Map tools",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     DockActionButton(
                         icon = R.drawable.iconcanvasfolder,
@@ -2762,7 +3023,35 @@ fun MapActionDock(
                         enabled = canDraw,
                         onClick = {
                             onCanvasPickerClick()
-                            expanded = false
+                            onExpandedChange(false)
+                        },
+                    )
+                    DockActionButton(
+                        icon = R.drawable.iconrecord,
+                        label = stringResource(R.string.route_recordings_dock_label),
+                        enabled = canRecord,
+                        onClick = {
+                            if (canRecord) {
+                                onRecordingsClick()
+                            }
+                            onExpandedChange(false)
+                        },
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Tools",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    DockActionButton(
+                        icon = R.drawable.iconrecord,
+                        label = stringResource(R.string.route_recording_dock_label),
+                        enabled = canRecord,
+                        onClick = {
+                            if (canRecord) {
+                                onRecordClick()
+                            }
+                            onExpandedChange(false)
                         },
                     )
                     DockActionButton(
@@ -2773,18 +3062,7 @@ fun MapActionDock(
                             if (canDraw) {
                                 onDrawClick()
                             }
-                            expanded = false
-                        },
-                    )
-                    DockActionButton(
-                        icon = R.drawable.iconrecord,
-                        label = stringResource(R.string.route_recording_dock_label),
-                        enabled = canRecord,
-                        onClick = {
-                            if (canRecord) {
-                                onRecordClick()
-                            }
-                            expanded = false
+                            onExpandedChange(false)
                         },
                     )
                     DockActionButton(
@@ -2793,7 +3071,7 @@ fun MapActionDock(
                         enabled = canDownloadRegion,
                         onClick = {
                             onDownloadRegionClick()
-                            expanded = false
+                            onExpandedChange(false)
                         },
                     )
                 }
@@ -2810,7 +3088,7 @@ fun MapActionDock(
         }
 
         FloatingActionButton(
-            onClick = { expanded = !expanded },
+            onClick = { onExpandedChange(!expanded) },
             containerColor = MaterialTheme.colorScheme.secondary,
             contentColor = Color.White,
         ) {
@@ -3396,6 +3674,34 @@ private fun BearingBox(
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun RouteRecordingStatusIndicator(
+    isPaused: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+    ) {
+        Box(
+            modifier = Modifier.padding(8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.iconrecord),
+                contentDescription = if (isPaused) "Recording paused" else "Recording in progress",
+                tint = if (isPaused) Color.Gray else Color.Red,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

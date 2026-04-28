@@ -1,6 +1,8 @@
 package com.example.mapapp.record
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -112,7 +114,9 @@ class RouteRecordingInstrumentedTest {
     fun mapActionDockShowsRecordToolAndHonorsRegionAvailability() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val recordLabel = context.getString(R.string.route_recording_dock_label)
+        val recordingsLabel = context.getString(R.string.route_recordings_dock_label)
         var disabledRecordClicks = 0
+        var disabledRecordingsClicks = 0
 
         composeRule.setContent {
             MaterialTheme {
@@ -123,6 +127,7 @@ class RouteRecordingInstrumentedTest {
                     canDownloadRegion = false,
                     onMainMenuClick = {},
                     onCanvasPickerClick = {},
+                    onRecordingsClick = { disabledRecordingsClicks += 1 },
                     onDrawClick = {},
                     onRecordClick = { disabledRecordClicks += 1 },
                     onDownloadRegionClick = {},
@@ -133,10 +138,14 @@ class RouteRecordingInstrumentedTest {
 
         composeRule.onNodeWithContentDescription("Open action dock").performClick()
         composeRule.onNodeWithText(recordLabel).assertExists()
+        composeRule.onNodeWithText(recordingsLabel).assertExists()
         composeRule.onNodeWithText(recordLabel).performClick()
+        composeRule.onNodeWithText(recordingsLabel).performClick()
         assertEquals(0, disabledRecordClicks)
+        assertEquals(0, disabledRecordingsClicks)
 
         var enabledRecordClicks = 0
+        var enabledRecordingsClicks = 0
         composeRule.setContent {
             MaterialTheme {
                 MapActionDock(
@@ -146,6 +155,7 @@ class RouteRecordingInstrumentedTest {
                     canDownloadRegion = false,
                     onMainMenuClick = {},
                     onCanvasPickerClick = {},
+                    onRecordingsClick = { enabledRecordingsClicks += 1 },
                     onDrawClick = {},
                     onRecordClick = { enabledRecordClicks += 1 },
                     onDownloadRegionClick = {},
@@ -155,8 +165,68 @@ class RouteRecordingInstrumentedTest {
         }
 
         composeRule.onNodeWithContentDescription("Open action dock").performClick()
+        composeRule.onNodeWithText(recordingsLabel).performClick()
+        composeRule.onNodeWithContentDescription("Open action dock").performClick()
         composeRule.onNodeWithText(recordLabel).performClick()
         assertEquals(1, enabledRecordClicks)
+        assertEquals(1, enabledRecordingsClicks)
+    }
+
+    @Test
+    fun recordingPickerSheetShowsEmptyStateWhenThereAreNoSavedRoutes() {
+        composeRule.setContent {
+            MaterialTheme {
+                RecordingPickerSheet(
+                    recordings = emptyList(),
+                    regionName = "Ridge",
+                    onDismiss = {},
+                    onRecordingDeleteRequested = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Recordings for Ridge").assertExists()
+        composeRule.onNodeWithText("No saved recordings for this region yet.").assertExists()
+    }
+
+    @Test
+    fun recordingPickerSheetShowsDeleteMenuAndRowTapIsAPlaceholder() {
+        var deleteClicks = 0
+        composeRule.setContent {
+            MaterialTheme {
+                RecordingPickerSheet(
+                    recordings = listOf(
+                        SavedRouteRecording(
+                            id = "route-1",
+                            name = "Morning Walk",
+                            savedAtEpochMs = 1_700_000_000_000L,
+                            updatedAtEpochMs = 1_700_000_000_000L,
+                            backingFile = InstrumentationRegistry.getInstrumentation()
+                                .targetContext
+                                .filesDir
+                                .resolve("route-1.gpx"),
+                            regionMetadata = RecordingRegionMetadata(
+                                regionId = "region-1",
+                                regionName = "Ridge",
+                                regionSlug = "ridge",
+                                source = "online",
+                            ),
+                        )
+                    ),
+                    regionName = "Ridge",
+                    onDismiss = {},
+                    onRecordingDeleteRequested = { deleteClicks += 1 },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Morning Walk").performClick()
+        assertEquals(0, deleteClicks)
+
+        composeRule.onNodeWithContentDescription("Recording actions").performClick()
+        composeRule.onNodeWithText("Delete").assertExists()
+        composeRule.onNodeWithText("Delete").performClick()
+        assertEquals(1, deleteClicks)
     }
 
     @Test
