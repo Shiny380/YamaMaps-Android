@@ -4,19 +4,18 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
-import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import com.example.mapapp.R
-import com.example.mapapp.utils.resolveLastKnownLocation
-import com.google.android.gms.location.FusedLocationProviderClient
+import com.example.mapapp.utils.AppLocationClient
+import com.example.mapapp.utils.AppLocationSubscription
+import com.example.mapapp.utils.PlayServicesAppLocationClient
+import com.example.mapapp.utils.SHARED_LOCATION_MIN_UPDATE_DISTANCE_METERS
+import com.example.mapapp.utils.SHARED_LOCATION_UPDATE_INTERVAL_MILLIS
+import com.example.mapapp.utils.buildSharedHighAccuracyLocationRequest
 import com.google.android.gms.location.LocationAvailability
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
 
 interface RouteRecorder {
     fun start()
@@ -29,12 +28,12 @@ interface RouteRecorder {
 class AndroidRouteRecorder internal constructor(
     private val session: RouteRecordingSessionState,
     private val elapsedRealtimeMillis: () -> Long = { SystemClock.elapsedRealtime() },
-    private val locationClient: RouteRecorderLocationClient,
+    private val locationClient: AppLocationClient,
     private val hasLocationPermission: () -> Boolean,
     private val nowEpochMillis: () -> Long = { System.currentTimeMillis() },
 ) : RouteRecorder {
     private val lock = Any()
-    private var locationCallback: LocationCallback? = null
+    private var locationSubscription: AppLocationSubscription? = null
     private var activationToken = 0L
 
     constructor(
@@ -44,7 +43,7 @@ class AndroidRouteRecorder internal constructor(
     ) : this(
         session = session,
         elapsedRealtimeMillis = elapsedRealtimeMillis,
-        locationClient = PlayServicesRouteRecorderLocationClient(context.applicationContext),
+        locationClient = PlayServicesAppLocationClient(context.applicationContext),
         hasLocationPermission = { hasLocationPermission(context.applicationContext) },
     )
 
@@ -157,42 +156,16 @@ class AndroidRouteRecorder internal constructor(
     }
 
     private fun ensureLocationUpdatesLocked() {
-        if (locationCallback != null) {
+        if (locationSubscription != null) {
             return
         }
 
-        val callback = object : LocationCallback() {
-            override fun onLocationResult(locationResult: LocationResult) {
-                try {
-                    session.clearRecordingWarning()
-                    locationResult.locations.forEach(::handleLocation)
-                } catch (_: RuntimeException) {
-                    synchronized(lock) {
-                        pauseForInterruptionLocked(
-                            RouteRecordingInterruptionReason.PROVIDER_CALLBACK_FAILED,
-                            R.string.route_recording_interruption_provider_callback_failed,
-                        )
-                    }
-                }
-            }
-
-            override fun onLocationAvailability(locationAvailability: LocationAvailability) {
-                if (locationAvailability.isLocationAvailable) {
-                    session.clearRecordingWarning()
-                } else {
-                    session.setRecordingWarning(
-                        R.string.route_recording_warning_location_temporarily_unavailable
-                    )
-                }
-            }
-        }
-        locationCallback = callback
-
         try {
-            locationClient.requestLocationUpdates(
+            locationSubscription = locationClient.requestLocationUpdates(
                 request = buildLocationRequest(),
-                callback = callback,
-                looper = Looper.getMainLooper(),
+                looper = null,
+                onLocationResult = ::handleLiveLocationResult,
+                onLocationAvailabilityChanged = ::handleLocationAvailability,
                 onFailure = {
                     synchronized(lock) {
                         pauseForInterruptionLocked(
@@ -211,6 +184,30 @@ class AndroidRouteRecorder internal constructor(
             pauseForInterruptionLocked(
                 RouteRecordingInterruptionReason.PROVIDER_INTERRUPTED,
                 R.string.route_recording_interruption_provider_interrupted,
+            )
+        }
+    }
+
+    private fun handleLiveLocationResult(locationResult: LocationResult) {
+        try {
+            session.clearRecordingWarning()
+            locationResult.locations.forEach(::handleLocation)
+        } catch (_: RuntimeException) {
+            synchronized(lock) {
+                pauseForInterruptionLocked(
+                    RouteRecordingInterruptionReason.PROVIDER_CALLBACK_FAILED,
+                    R.string.route_recording_interruption_provider_callback_failed,
+                )
+            }
+        }
+    }
+
+    private fun handleLocationAvailability(locationAvailability: LocationAvailability) {
+        if (locationAvailability.isLocationAvailable) {
+            session.clearRecordingWarning()
+        } else {
+            session.setRecordingWarning(
+                R.string.route_recording_warning_location_temporarily_unavailable
             )
         }
     }
@@ -244,73 +241,14 @@ class AndroidRouteRecorder internal constructor(
     }
 
     private fun stopLocationUpdatesLocked() {
-        locationCallback?.let { callback ->
-            locationClient.removeLocationUpdates(callback)
-        }
-        locationCallback = null
+        locationSubscription?.stop()
+        locationSubscription = null
     }
 
-    private fun buildLocationRequest(): LocationRequest =
-        LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, LOCATION_UPDATE_INTERVAL_MILLIS)
-            .setMinUpdateIntervalMillis(LOCATION_UPDATE_INTERVAL_MILLIS)
-            .setMinUpdateDistanceMeters(MIN_UPDATE_DISTANCE_METERS)
-            .build()
-
-    companion object {
-        private const val LOCATION_UPDATE_INTERVAL_MILLIS = 750L
-        private const val MIN_UPDATE_DISTANCE_METERS = 2f
-    }
-}
-
-internal interface RouteRecorderLocationClient {
-    fun getLastKnownLocation(
-        onSuccess: (Location?) -> Unit,
-        onFailure: (Exception) -> Unit,
+    private fun buildLocationRequest() = buildSharedHighAccuracyLocationRequest(
+        intervalMillis = SHARED_LOCATION_UPDATE_INTERVAL_MILLIS,
+        minUpdateDistanceMeters = SHARED_LOCATION_MIN_UPDATE_DISTANCE_METERS,
     )
-
-    fun requestLocationUpdates(
-        request: LocationRequest,
-        callback: LocationCallback,
-        looper: Looper,
-        onFailure: (Exception) -> Unit,
-    )
-
-    fun removeLocationUpdates(callback: LocationCallback)
-}
-
-private class PlayServicesRouteRecorderLocationClient(
-    context: Context,
-) : RouteRecorderLocationClient {
-    private val fusedLocationClient: FusedLocationProviderClient =
-        LocationServices.getFusedLocationProviderClient(context)
-
-    override fun getLastKnownLocation(
-        onSuccess: (Location?) -> Unit,
-        onFailure: (Exception) -> Unit,
-    ) {
-        resolveLastKnownLocation(
-            fusedLocationClient = fusedLocationClient,
-            onSuccess = onSuccess,
-            onFailure = onFailure,
-        )
-    }
-
-    override fun requestLocationUpdates(
-        request: LocationRequest,
-        callback: LocationCallback,
-        looper: Looper,
-        onFailure: (Exception) -> Unit,
-    ) {
-        fusedLocationClient.requestLocationUpdates(
-            request,
-            callback,
-            looper,
-        ).addOnFailureListener(onFailure)
-    }
-
-    override fun removeLocationUpdates(callback: LocationCallback) {
-        fusedLocationClient.removeLocationUpdates(callback)
-    }
 }
 
 private fun hasLocationPermission(context: Context): Boolean =

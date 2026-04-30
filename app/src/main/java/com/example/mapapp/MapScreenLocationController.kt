@@ -6,15 +6,14 @@ import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
-import com.example.mapapp.utils.MapLibreFusedLocationProviderImplCustom
+import com.example.mapapp.utils.AppLocationClient
 import com.example.mapapp.utils.isCoordinateInsideBounds
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
-import org.maplibre.android.location.engine.LocationEngineCallback
-import org.maplibre.android.location.engine.LocationEngineResult
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.maps.MapView
 import org.ramani.compose.CameraPosition
+import java.util.concurrent.TimeUnit
 
 internal fun resetLocationTrackingState(
     cameraModeCustom: MutableState<CameraModeCustom>,
@@ -55,30 +54,133 @@ internal fun notifyLocationUnavailable(context: Context) {
     ).show()
 }
 
+internal enum class LocationButtonAction {
+    REQUEST_PERMISSION,
+    RESOLVE_CURRENT_LOCATION,
+    NOTIFY_OUTSIDE_REGION,
+    TOGGLE_TRACKING,
+}
+
+internal fun hasFreshResolvedUserLocation(
+    location: Location,
+    nowElapsedRealtimeNanos: Long,
+    maxAgeMillis: Long = MAX_USER_LOCATION_AGE_MILLIS,
+    maxAccuracyMeters: Float = MAX_USER_LOCATION_ACCURACY_METERS,
+): Boolean = isFreshResolvedUserLocation(
+    locationProvider = location.provider,
+    hasAccuracy = location.hasAccuracy(),
+    accuracyMeters = location.accuracy,
+    locationElapsedRealtimeNanos = location.elapsedRealtimeNanos,
+    nowElapsedRealtimeNanos = nowElapsedRealtimeNanos,
+    maxAgeMillis = maxAgeMillis,
+    maxAccuracyMeters = maxAccuracyMeters,
+)
+
+internal fun isFreshResolvedUserLocation(
+    locationProvider: String?,
+    hasAccuracy: Boolean,
+    accuracyMeters: Float,
+    locationElapsedRealtimeNanos: Long,
+    nowElapsedRealtimeNanos: Long,
+    maxAgeMillis: Long = MAX_USER_LOCATION_AGE_MILLIS,
+    maxAccuracyMeters: Float = MAX_USER_LOCATION_ACCURACY_METERS,
+): Boolean {
+    if (locationProvider == null) return false
+    if (!hasAccuracy) return false
+    if (!accuracyMeters.isFinite() || accuracyMeters > maxAccuracyMeters) return false
+    if (locationElapsedRealtimeNanos <= 0L) return false
+    val ageNanos = nowElapsedRealtimeNanos - locationElapsedRealtimeNanos
+    if (ageNanos < 0L) return false
+    return TimeUnit.NANOSECONDS.toMillis(ageNanos) <= maxAgeMillis
+}
+
+internal fun resolveLocationButtonAction(
+    hasLocationPermission: Boolean,
+    hasFreshResolvedUserLocation: Boolean,
+    isUserInsideActiveRegion: Boolean,
+): LocationButtonAction = when {
+    !hasLocationPermission -> LocationButtonAction.REQUEST_PERMISSION
+    !hasFreshResolvedUserLocation -> LocationButtonAction.RESOLVE_CURRENT_LOCATION
+    !isUserInsideActiveRegion -> LocationButtonAction.NOTIFY_OUTSIDE_REGION
+    else -> LocationButtonAction.TOGGLE_TRACKING
+}
+
+internal data class PassiveTrackingUpdateDecision(
+    val shouldResetTracking: Boolean,
+    val shouldNotifyOutsideRegion: Boolean,
+)
+
+internal fun resolvePassiveTrackingUpdateDecision(
+    isTrackingActive: Boolean,
+    isUserInsideActiveRegion: Boolean,
+    hasShownOutsideRegionNotice: Boolean,
+): PassiveTrackingUpdateDecision = when {
+    !isTrackingActive || isUserInsideActiveRegion -> PassiveTrackingUpdateDecision(
+        shouldResetTracking = false,
+        shouldNotifyOutsideRegion = false,
+    )
+
+    hasShownOutsideRegionNotice -> PassiveTrackingUpdateDecision(
+        shouldResetTracking = false,
+        shouldNotifyOutsideRegion = false,
+    )
+
+    else -> PassiveTrackingUpdateDecision(
+        shouldResetTracking = true,
+        shouldNotifyOutsideRegion = true,
+    )
+}
+
+internal data class PassiveLocationFailureDecision(
+    val shouldResetTracking: Boolean,
+    val shouldNotifyUnavailable: Boolean,
+)
+
+internal fun resolvePassiveLocationFailureDecision(
+    isTrackingActive: Boolean,
+    hasShownUnavailableNotice: Boolean,
+): PassiveLocationFailureDecision = when {
+    !isTrackingActive -> PassiveLocationFailureDecision(
+        shouldResetTracking = false,
+        shouldNotifyUnavailable = false,
+    )
+
+    else -> PassiveLocationFailureDecision(
+        shouldResetTracking = true,
+        shouldNotifyUnavailable = !hasShownUnavailableNotice,
+    )
+}
+
+internal fun isTrackingActive(cameraModeCustom: CameraModeCustom): Boolean =
+    cameraModeCustom != CameraModeCustom.NONE
+
 internal fun resolveCurrentLocationForActiveRegion(
-    locationEngine: MapLibreFusedLocationProviderImplCustom,
+    locationClient: AppLocationClient,
     userLocation: MutableState<Location>,
     isUserLocationInsideActiveRegion: (Location) -> Boolean,
+    isResolvedLocationUsable: (Location) -> Boolean = { true },
     onResolvedInsideRegion: (Location) -> Unit,
     onResolvedOutsideRegion: () -> Unit,
     onLocationUnavailable: () -> Unit,
 ) {
-    locationEngine.getLastLocation(object : LocationEngineCallback<LocationEngineResult?> {
-        override fun onSuccess(result: LocationEngineResult?) {
-            val newLocation = result?.lastLocation
-            if (newLocation != null) {
+    locationClient.getLastKnownLocation(
+        onSuccess = { newLocation ->
+            val resolvedLocation = newLocation?.takeIf(isResolvedLocationUsable)
+            if (resolvedLocation != null) {
                 Log.d(MAP_SCREEN_TAG, "Last location: $newLocation")
-                userLocation.value = newLocation
+                userLocation.value = resolvedLocation
             }
 
             when (
                 resolveActiveRegionLocationValidationResult(
-                    hasResolvedLocation = newLocation != null,
-                    isUserInsideActiveRegion = newLocation?.let(isUserLocationInsideActiveRegion) == true,
+                    hasResolvedLocation = resolvedLocation != null,
+                    isUserInsideActiveRegion = resolvedLocation?.let(
+                        isUserLocationInsideActiveRegion
+                    ) == true,
                 )
             ) {
                 ActiveRegionLocationValidationResult.CONTINUE ->
-                    onResolvedInsideRegion(requireNotNull(newLocation))
+                    onResolvedInsideRegion(requireNotNull(resolvedLocation))
 
                 ActiveRegionLocationValidationResult.CANCEL_OUTSIDE_ACTIVE_REGION ->
                     onResolvedOutsideRegion()
@@ -86,13 +188,12 @@ internal fun resolveCurrentLocationForActiveRegion(
                 ActiveRegionLocationValidationResult.LOCATION_UNAVAILABLE ->
                     onLocationUnavailable()
             }
-        }
-
-        override fun onFailure(exception: Exception) {
+        },
+        onFailure = { exception ->
             Log.d(MAP_SCREEN_TAG, "Last location error: ${exception.message}")
             onLocationUnavailable()
-        }
-    })
+        },
+    )
 }
 
 internal fun handleLocationPermissionGranted(
@@ -104,13 +205,13 @@ internal fun handleLocationPermissionGranted(
     userLocation: MutableState<Location>,
     onLocationEnabledChange: (Boolean) -> Unit,
 ) {
-    onLocationEnabledChange(true)
-    setNextCameraMode(
+    val nextMode = setNextCameraMode(
         cameraModeCustom = cameraModeCustom,
         cameraMode = cameraMode,
         cameraPosition = cameraPosition,
         userLocation = userLocation.value,
     )
+    onLocationEnabledChange(nextMode != CameraModeCustom.NONE)
 
     mapView.getMapAsync { map ->
         Log.d(MAP_SCREEN_TAG, "Checking Location Cmp Activated")
@@ -133,3 +234,6 @@ internal fun handleLocationPermissionGranted(
         }
     }
 }
+
+internal const val MAX_USER_LOCATION_AGE_MILLIS = 15_000L
+internal const val MAX_USER_LOCATION_ACCURACY_METERS = 100f

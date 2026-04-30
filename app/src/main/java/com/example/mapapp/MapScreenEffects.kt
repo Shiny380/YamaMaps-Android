@@ -3,6 +3,7 @@ package com.example.mapapp
 import android.content.Context
 import android.location.Location
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,9 +20,12 @@ import com.example.mapapp.record.RecordingRegionMetadata
 import com.example.mapapp.record.RouteRecordingInterruptionReason
 import com.example.mapapp.record.RouteRecordingServiceController
 import com.example.mapapp.record.RouteRecordingStatus
+import com.example.mapapp.utils.AppLocationClient
+import com.example.mapapp.utils.buildSharedHighAccuracyLocationRequest
 import com.example.mapapp.utils.checkLocationPermissions
 import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
+import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -47,8 +51,8 @@ internal fun MapScreenCameraListenersEffect(
     cameraPosition: MutableState<CameraPosition>,
     bearingBoxCameraPosition: MutableState<CameraPosition>,
     cameraModeCustom: MutableState<CameraModeCustom>,
-    cameraMode: MutableIntState,
     userLocation: MutableState<Location>,
+    onTrackingReset: () -> Unit,
 ) {
     DisposableEffect(mapView, currentMapOpenKey) {
         var attachedMap: MapLibreMap? = null
@@ -70,10 +74,9 @@ internal fun MapScreenCameraListenersEffect(
                     mapViewModel.updateCameraForMap(mapOpenKey, syncedCamera)
                 }
                 if (cameraModeCustom.value == CameraModeCustom.TRACKING &&
-                    target.latitude != userLocation.value.latitude
+                    !isCameraTargetFollowingUserLocation(target, userLocation.value)
                 ) {
-                    cameraModeCustom.value = CameraModeCustom.NONE
-                    cameraMode.intValue = org.maplibre.android.location.modes.CameraMode.NONE
+                    onTrackingReset()
                 }
             }
         }
@@ -91,8 +94,7 @@ internal fun MapScreenCameraListenersEffect(
         val moveListener = object : MapLibreMap.OnMoveListener {
             override fun onMoveBegin(detector: MoveGestureDetector) {
                 if (cameraModeCustom.value != CameraModeCustom.NONE) {
-                    cameraModeCustom.value = CameraModeCustom.NONE
-                    cameraMode.intValue = org.maplibre.android.location.modes.CameraMode.NONE
+                    onTrackingReset()
                 }
             }
 
@@ -114,6 +116,106 @@ internal fun MapScreenCameraListenersEffect(
             if (mapLibreMap.value === attachedMap) {
                 mapLibreMap.value = null
             }
+        }
+    }
+}
+
+@Composable
+internal fun MapScreenPassiveLocationEffect(
+    hasLocationPermission: Boolean,
+    locationClient: AppLocationClient,
+    userLocation: MutableState<Location>,
+    cameraModeCustom: MutableState<CameraModeCustom>,
+    isUserLocationInsideActiveRegion: (Location) -> Boolean,
+    restartToken: Int,
+    onPassiveLocationStarted: () -> Unit,
+    onPassiveLocationUpdated: () -> Unit,
+    onPassiveLocationFailure: () -> Unit,
+    onTrackingResetOutsideRegion: () -> Unit,
+) {
+    DisposableEffect(hasLocationPermission, locationClient, restartToken) {
+        if (!hasLocationPermission) {
+            return@DisposableEffect onDispose { }
+        }
+
+        var hasShownOutsideRegionNotice = false
+        locationClient.getLastKnownLocation(
+            onSuccess = { location ->
+                location?.let { userLocation.value = it }
+            },
+            onFailure = { exception ->
+                Log.d(MAP_SCREEN_TAG, "Passive last location error: ${exception.message}")
+            },
+        )
+        val subscription = try {
+            val activeSubscription = locationClient.requestLocationUpdates(
+                request = buildSharedHighAccuracyLocationRequest(),
+                looper = android.os.Looper.getMainLooper(),
+                onLocationResult = onLocationResult@{ locationResult ->
+                    val location = locationResult.lastLocation ?: return@onLocationResult
+                    onPassiveLocationUpdated()
+                    userLocation.value = location
+                    val decision = resolvePassiveTrackingUpdateDecision(
+                        isTrackingActive = isTrackingActive(cameraModeCustom.value),
+                        isUserInsideActiveRegion = isUserLocationInsideActiveRegion(location),
+                        hasShownOutsideRegionNotice = hasShownOutsideRegionNotice,
+                    )
+                    if (!isTrackingActive(cameraModeCustom.value) ||
+                        isUserLocationInsideActiveRegion(location)
+                    ) {
+                        hasShownOutsideRegionNotice = false
+                    }
+                    if (decision.shouldResetTracking) {
+                        onTrackingResetOutsideRegion()
+                        hasShownOutsideRegionNotice = decision.shouldNotifyOutsideRegion
+                    }
+                },
+                onFailure = { exception ->
+                    Log.d(MAP_SCREEN_TAG, "Passive location update error: ${exception.message}")
+                    onPassiveLocationFailure()
+                },
+            )
+            onPassiveLocationStarted()
+            activeSubscription
+        } catch (_: SecurityException) {
+            onPassiveLocationFailure()
+            null
+        } catch (_: RuntimeException) {
+            onPassiveLocationFailure()
+            null
+        }
+        onDispose {
+            subscription?.stop()
+        }
+    }
+}
+
+@Composable
+internal fun MapScreenLocationPermissionSyncEffect(
+    lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    context: Context,
+    isPassiveLocationHealthy: Boolean,
+    onPermissionStateResolved: (Boolean) -> Unit,
+    onPermissionLost: () -> Unit,
+    onPassiveLocationRetryRequested: () -> Unit,
+) {
+    DisposableEffect(lifecycleOwner, context, isPassiveLocationHealthy) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+
+            val hasLocationPermission = checkLocationPermissions(context)
+            onPermissionStateResolved(hasLocationPermission)
+            if (!hasLocationPermission) {
+                onPermissionLost()
+                return@LifecycleEventObserver
+            }
+            if (!isPassiveLocationHealthy) {
+                onPassiveLocationRetryRequested()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 }
@@ -244,6 +346,18 @@ internal fun MapScreenOnlineStyleSyncEffect(
         )
     }
 }
+
+private fun isCameraTargetFollowingUserLocation(
+    target: LatLng,
+    userLocation: Location,
+): Boolean {
+    val latitudeDelta = kotlin.math.abs(target.latitude - userLocation.latitude)
+    val longitudeDelta = kotlin.math.abs(target.longitude - userLocation.longitude)
+    return latitudeDelta < CAMERA_TRACKING_LOCATION_EPSILON &&
+            longitudeDelta < CAMERA_TRACKING_LOCATION_EPSILON
+}
+
+private const val CAMERA_TRACKING_LOCATION_EPSILON = 0.000001
 
 @Composable
 internal fun MapScreenCanvasDraftCacheDisposeEffect(

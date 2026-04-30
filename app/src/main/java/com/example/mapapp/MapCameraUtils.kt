@@ -165,7 +165,7 @@ fun setNextCameraMode(
     cameraMode: MutableIntState,
     cameraPosition: MutableState<CameraPosition>,
     userLocation: Location,
-) {
+): CameraModeCustom {
     when (cameraModeCustom.value) {
         CameraModeCustom.NONE -> {
             cameraModeCustom.value = CameraModeCustom.TRACKING
@@ -173,11 +173,13 @@ fun setNextCameraMode(
             val newCam = CameraPosition(cameraPosition.value)
             newCam.target = LatLng(userLocation.latitude, userLocation.longitude)
             cameraPosition.value = newCam
+            return CameraModeCustom.TRACKING
         }
 
         CameraModeCustom.TRACKING -> {
             cameraModeCustom.value = CameraModeCustom.TRACKING_COMPASS
             cameraMode.intValue = CameraMode.TRACKING_COMPASS
+            return CameraModeCustom.TRACKING_COMPASS
         }
 
         else -> {
@@ -187,6 +189,7 @@ fun setNextCameraMode(
             newCam.bearing = 0.0
             newCam.target = LatLng(userLocation.latitude, userLocation.longitude)
             cameraPosition.value = newCam
+            return CameraModeCustom.NONE
         }
     }
 }

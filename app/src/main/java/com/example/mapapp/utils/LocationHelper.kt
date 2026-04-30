@@ -13,14 +13,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresPermission
 import androidx.compose.runtime.Composable
 import androidx.core.content.ContextCompat
-import com.google.android.gms.location.FusedLocationProviderClient
-import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.LocationSettingsResponse
-import com.google.android.gms.location.Priority
 import com.google.android.gms.location.SettingsClient
 import com.google.android.gms.tasks.Task
 import org.maplibre.android.location.engine.LocationEngine
@@ -35,16 +31,14 @@ class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEn
         Log.d("LOCATION", "MapLibreFusedLocationProviderImplCustom initialized")
     }
 
-    var fusedLocationClient: FusedLocationProviderClient =
-        LocationServices.getFusedLocationProviderClient(context)
+    private val locationClient: AppLocationClient = PlayServicesAppLocationClient(context)
     private val callbackRegistry =
-        ConcurrentHashMap<LocationEngineCallback<LocationEngineResult?>, LocationCallback>()
+        ConcurrentHashMap<LocationEngineCallback<LocationEngineResult?>, AppLocationSubscription>()
 
     @RequiresPermission(anyOf = [permission.ACCESS_COARSE_LOCATION, permission.ACCESS_FINE_LOCATION])
     @Throws(SecurityException::class)
     override fun getLastLocation(callback: LocationEngineCallback<LocationEngineResult?>) {
-        resolveLastKnownLocation(
-            fusedLocationClient = fusedLocationClient,
+        locationClient.getLastKnownLocation(
             onSuccess = { location: Location? ->
                 val engResult = LocationEngineResult.create(location)
                 callback.onSuccess(engResult)
@@ -61,8 +55,7 @@ class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEn
         onSuccess: (Location?) -> Unit,
         onFailure: (Exception) -> Unit,
     ) {
-        resolveLastKnownLocation(
-            fusedLocationClient = fusedLocationClient,
+        locationClient.getLastKnownLocation(
             onSuccess = onSuccess,
             onFailure = onFailure,
         )
@@ -75,27 +68,22 @@ class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEn
         callback: LocationEngineCallback<LocationEngineResult?>,
         looper: Looper?
     ) {
-        val locationRequest =
-            LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, request.interval)
-                .setMinUpdateIntervalMillis(request.maxWaitTime)
-                .setMinUpdateDistanceMeters(request.displacement).build()
+        val locationRequest = buildLocationRequest(request)
         val builder = LocationSettingsRequest.Builder().addLocationRequest(locationRequest)
         val client: SettingsClient = LocationServices.getSettingsClient(context)
         val task: Task<LocationSettingsResponse> = client.checkLocationSettings(builder.build())
         task.addOnSuccessListener { _ ->
-            val locationCallback = object : LocationCallback() {
-                override fun onLocationResult(locationResult: LocationResult) {
+            callbackRegistry[callback] = locationClient.requestLocationUpdates(
+                request = locationRequest,
+                looper = looper ?: Looper.getMainLooper(),
+                onLocationResult = { locationResult ->
                     val engResult = LocationEngineResult.create(locationResult.lastLocation)
                     callback.onSuccess(engResult)
-                }
-            }
-            callbackRegistry[callback] = locationCallback
-            fusedLocationClient.requestLocationUpdates(
-                locationRequest,
-                locationCallback,
-                looper ?: Looper.getMainLooper()
+                },
+                onFailure = { exception ->
+                    callback.onFailure(exception)
+                },
             )
-
         }
 
         task.addOnFailureListener { exception ->
@@ -121,28 +109,20 @@ class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEn
     }
 
     override fun removeLocationUpdates(callback: LocationEngineCallback<LocationEngineResult?>) {
-        callbackRegistry.remove(callback)?.let { locationCallback ->
-            fusedLocationClient.removeLocationUpdates(locationCallback)
-        }
+        callbackRegistry.remove(callback)?.stop()
     }
 
     override fun removeLocationUpdates(pendingIntent: PendingIntent?) {}
 }
 
-@RequiresPermission(anyOf = [permission.ACCESS_COARSE_LOCATION, permission.ACCESS_FINE_LOCATION])
-@Throws(SecurityException::class)
-fun resolveLastKnownLocation(
-    fusedLocationClient: FusedLocationProviderClient,
-    onSuccess: (Location?) -> Unit,
-    onFailure: (Exception) -> Unit,
-) {
-    fusedLocationClient.lastLocation.addOnSuccessListener { location: Location? ->
-        onSuccess(location)
-    }
-    fusedLocationClient.lastLocation.addOnFailureListener { exception: Exception ->
-        onFailure(exception)
-    }
-}
+private fun buildLocationRequest(request: LocationEngineRequest): LocationRequest =
+    LocationRequest.Builder(
+        com.google.android.gms.location.Priority.PRIORITY_HIGH_ACCURACY,
+        request.interval
+    )
+        .setMinUpdateIntervalMillis(request.maxWaitTime)
+        .setMinUpdateDistanceMeters(request.displacement)
+        .build()
 
 val locationPermissions =
     arrayOf(permission.ACCESS_FINE_LOCATION, permission.ACCESS_COARSE_LOCATION)
