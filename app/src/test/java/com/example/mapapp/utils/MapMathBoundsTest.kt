@@ -3,6 +3,7 @@ package com.example.mapapp.utils
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 
 class MapMathBoundsTest {
@@ -38,7 +39,10 @@ class MapMathBoundsTest {
 
     @Test
     fun isCoordinateInsideBounds_supportsAntiMeridianBounds() {
-        val antiMeridianBounds = LatLngBounds.from(10.0, -170.0, -10.0, 170.0)
+        val antiMeridianBounds = LatLngBounds.Builder()
+            .include(LatLng(10.0, 170.0))
+            .include(LatLng(-10.0, -170.0))
+            .build()
 
         assertTrue(isCoordinateInsideBounds(0.0, 175.0, antiMeridianBounds))
         assertTrue(isCoordinateInsideBounds(0.0, -175.0, antiMeridianBounds))

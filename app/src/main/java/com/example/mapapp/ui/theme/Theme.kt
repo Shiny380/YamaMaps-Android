@@ -69,6 +69,7 @@ fun MaplibreComposeTheme(
                     onPrimary = onActiveColor,
                     secondary = AppDarkGray,
                 )
+
             else ->
                 LightColorScheme.copy(
                     primary = activeColor,

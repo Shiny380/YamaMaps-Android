@@ -48,7 +48,9 @@ class ServerConnectionTrackingInterceptor(
             }
         } catch (exception: IOException) {
             if (isTrackedRequest) {
-                monitor.reportConnectionFailure()
+                if (exception.message != "Canceled") {
+                    monitor.reportConnectionFailure()
+                }
             }
             throw exception
         }

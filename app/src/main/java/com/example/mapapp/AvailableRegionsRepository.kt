@@ -32,7 +32,7 @@ class AvailableRegionsRepository(
                 )
             )
         } else {
-            Log.d(LOG_TAG, "Available regions unchanged; skipping cache write")
+            runCatching { Log.d(LOG_TAG, "Available regions unchanged; skipping cache write") }
         }
         return parsedRegion
     }

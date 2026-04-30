@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -24,6 +26,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -32,7 +35,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.example.mapapp.R
 import java.text.DateFormat
 import java.util.Date
 
@@ -47,6 +52,9 @@ fun CanvasPickerSheet(
     onNewCanvas: () -> Unit,
     onOpenWipCanvas: () -> Unit,
     onCanvasSelected: (SavedCanvas) -> Unit,
+    onCanvasImportRequested: () -> Unit,
+    onCanvasExportRequested: (SavedCanvas) -> Unit,
+    onCanvasRenameRequested: (SavedCanvas) -> Unit,
     onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -72,6 +80,9 @@ fun CanvasPickerSheet(
                         Text("Open current WIP")
                     }
                 }
+                TextButton(onClick = onCanvasImportRequested) {
+                    Text("Import")
+                }
                 TextButton(onClick = onNewCanvas) {
                     Text("New canvas")
                 }
@@ -90,6 +101,8 @@ fun CanvasPickerSheet(
                             canvas = canvas,
                             isCurrent = canvas.id == currentCanvasId,
                             onClick = { onCanvasSelected(canvas) },
+                            onExportClick = { onCanvasExportRequested(canvas) },
+                            onRenameClick = { onCanvasRenameRequested(canvas) },
                             onDeleteClick = { onCanvasDeleteRequested(canvas) },
                         )
                     }
@@ -104,6 +117,8 @@ private fun CanvasListItem(
     canvas: SavedCanvas,
     isCurrent: Boolean,
     onClick: () -> Unit,
+    onExportClick: () -> Unit,
+    onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
     val (isMenuExpanded, setMenuExpanded) = remember { mutableStateOf(false) }
@@ -159,6 +174,33 @@ private fun CanvasListItem(
                     onDismissRequest = { setMenuExpanded(false) },
                 ) {
                     DropdownMenuItem(
+                        text = { Text("Export") },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.iconexport),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onClick = {
+                            setMenuExpanded(false)
+                            onExportClick()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            setMenuExpanded(false)
+                            onRenameClick()
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("Delete") },
                         leadingIcon = {
                             Icon(
@@ -203,6 +245,143 @@ fun CanvasSaveDialog(
             TextButton(
                 onClick = onConfirm,
                 enabled = trimmedName.isNotEmpty(),
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+fun CanvasExportDialog(
+    exportScope: ExportScope,
+    availableScopes: List<ExportScope>,
+    hasSelectedDrawing: Boolean,
+    showFormatOptions: Boolean,
+    hasActiveStroke: Boolean,
+    exportFormat: DrawingExportFormat,
+    exportFileName: String,
+    onExportScopeChange: (ExportScope) -> Unit,
+    onExportFormatChange: (DrawingExportFormat) -> Unit,
+    onExportFileNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val trimmedFileName = exportFileName.trim()
+    val canConfirm = trimmedFileName.isNotEmpty() &&
+            exportScope in availableScopes &&
+            !hasActiveStroke &&
+            (exportScope != ExportScope.SelectedDrawing || hasSelectedDrawing)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Export drawing") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Choose what to export and confirm the file name before picking a destination.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                availableScopes.forEach { scope ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onExportScopeChange(scope) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = exportScope == scope,
+                            onClick = { onExportScopeChange(scope) },
+                        )
+                        Text(text = scope.label)
+                    }
+                }
+                if (showFormatOptions) {
+                    DrawingExportFormat.entries.forEach { format ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onExportFormatChange(format) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = exportFormat == format,
+                                onClick = { onExportFormatChange(format) },
+                            )
+                            Text(text = format.label)
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = exportFileName,
+                    onValueChange = onExportFileNameChange,
+                    singleLine = true,
+                    label = { Text("File name") },
+                    supportingText = {
+                        Text("The Android document picker will open after you tap Save.")
+                    },
+                )
+                if (exportScope == ExportScope.SelectedDrawing && !hasSelectedDrawing) {
+                    Text(
+                        text = "Select a drawing first, or switch to Entire canvas.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (hasActiveStroke) {
+                    Text(
+                        text = "Finish or cancel the active stroke before exporting committed drawings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = canConfirm,
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+fun CanvasRenameDialog(
+    canvasName: String,
+    onCanvasNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename canvas") },
+        text = {
+            OutlinedTextField(
+                value = canvasName,
+                onValueChange = onCanvasNameChange,
+                singleLine = true,
+                label = { Text("Canvas name") },
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = canvasName.trim().isNotEmpty(),
             ) {
                 Text("Save")
             }

@@ -1,44 +1,81 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
-`MapApp` is a single-module Android app. Application code lives in `app/src/main/java/com/example/mapapp`, with auth code under `auth/`, shared helpers under `utils/`, and Compose theme files under `ui/theme/`. Resources and packaged assets live in `app/src/main/res` and `app/src/main/assets`. Local JVM tests belong in `app/src/test`, and device/emulator tests belong in `app/src/androidTest`.
+## Response Mode
+Always use `caveman:caveman` skill for work in this repo unless user explicitly says `stop caveman` or `normal mode`.
 
-The project uses Gradle Kotlin DSL: root configuration is in `build.gradle.kts`, `settings.gradle.kts`, and `gradle/libs.versions.toml`.
+## Project Structure & Module Organization
+`MapApp` is single-module Android app with `:app` only. Root build files live in `build.gradle.kts`, `settings.gradle.kts`, and `gradle/libs.versions.toml`.
+
+Main code lives in `app/src/main/java/com/example/mapapp`:
+
+- root package holds app entry points, map screen orchestration, offline region flows, style/layer policy, repositories, and shared map UI files
+- `auth/` holds sign-in models, providers, token/session handling, interceptor/authenticator, and user management
+- `draw/` holds drawing canvas state, overlays, import/export, persistence, hit testing, and save/export policy
+- `record/` holds route recording UI, runtime, foreground service, GPX repository, capture policy, and permissions
+- `ui/` holds shared Compose components
+- `ui/theme/` holds theme, type, colors, and active color preset
+- `utils/` holds stores, server helpers, math, file naming, validation, and location helpers
+
+Resources live in `app/src/main/res`. Packaged assets live in `app/src/main/assets`. JVM resource files live in `app/src/main/resources`.
+
+Local tests live in `app/src/test/java/com/example/mapapp`, split across root package plus `draw/`, `record/`, and `utils/`. Instrumented tests live in `app/src/androidTest`.
+
+Project docs live in `docs/`. Local device reverse proxy helper lives in `reverse-tcp.sh`.
 
 ## Build, Test, and Development Commands
-Run commands from the repository root:
+Run from repo root:
 
-- `./gradlew assembleDebug` builds the debug APK.
-- `./gradlew installDebug` installs the debug build on a connected device or emulator.
-- `./gradlew testDebugUnitTest` runs local unit tests in `app/src/test`.
-- `./gradlew connectedDebugAndroidTest` runs instrumented tests in `app/src/androidTest`.
-- `./gradlew lintDebug` runs Android lint checks.
+- `./gradlew assembleDebug`
+- `./gradlew installDebug`
+- `./gradlew testDebugUnitTest`
+- `./gradlew connectedDebugAndroidTest`
+- `./gradlew lintDebug`
 
-Use Android Studio for iterative Compose preview and emulator work when possible.
+Use Android Studio for Compose previews, emulator work, and final formatting pass.
 
 ## Coding Style & Naming Conventions
-Follow Kotlin conventions already used in the app: 4-space indentation, `UpperCamelCase` for classes/composables (`MainActivity`, `SettingsScreen`), and `lowerCamelCase` for functions and properties (`loadUser`, `signInProvider`). Keep packages under `com.example.mapapp.*` and group files by feature or concern rather than by type alone.
+Follow Kotlin style already in repo:
 
-There is no dedicated formatter or ktlint setup in this repo, so rely on Android Studio’s Kotlin formatter and keep changes consistent with nearby code.
+- 4-space indentation
+- `UpperCamelCase` for classes, objects, composables
+- `lowerCamelCase` for functions, properties, params
+- keep packages under `com.example.mapapp.*`
+- place new files by feature area, not by type alone
+
+No repo formatter or ktlint setup. Match nearby code and use Android Studio formatter.
 
 ## Testing Guidelines
-Use JUnit4 for local tests and AndroidX JUnit/Espresso for instrumented tests. Name test classes after the target file or feature, and use descriptive method names such as `loadUser_returnsNullWhenPrefsEmpty`. Add or update tests for logic changes in `utils/` and auth flows when behavior changes.
+Use JUnit4 for local tests. Use AndroidX JUnit and Espresso for instrumented tests.
+
+Add or update tests when changing logic in `auth/`, `draw/`, `record/`, `utils/`, or map policy/state files. Mirror target feature/package when adding tests. Use descriptive test names like `loadUser_returnsNullWhenPrefsEmpty`.
 
 ## Commit & Pull Request Guidelines
-Recent commits use short, imperative summaries such as `redo nav and improve layer settings` and `lock map to region`. Keep commit subjects brief, present tense, and focused on one change. For pull requests, include a clear description, note any emulator/device coverage, link related issues, and attach screenshots or recordings for UI changes.
+Keep commit subjects short, imperative, present tense, one change per commit. Recent style: `lock map to region`, `redo nav and improve layer settings`.
+
+PRs should include:
+
+- short behavior summary
+- test/device coverage
+- linked issue if any
+- screenshots or recording for UI changes
 
 ## Configuration & Security Tips
-`app/build.gradle.kts` reads `google.server.clientId` from `local.properties`; keep machine-specific secrets there and out of version control. The default `SERVER_URL` points to `http://127.0.0.1:8080`, and `reverse-tcp.sh` is available for local device-to-host networking.
+Keep machine-specific values in `local.properties`. Current Gradle config reads:
+
+- `serverUrl` with default `http://127.0.0.1:8080`
+- `enableTemporaryLoginSkip` with default `false`
+
+Do not commit local secrets or machine-only overrides.
 
 ## Preferred Specialists
-When delegation is available, prefer these repo-local skills for focused work. They live under `.agents/skills/` and should be invoked by explicit repo-relative path.
+When delegation available, prefer repo-local skills:
 
-- `android-compose-ui-expert` at `.agents/skills/android-compose-ui-expert` for Jetpack Compose, resources, theming, accessibility, and UI/UX tasks.
-- `maplibre-ramani-expert` at `.agents/skills/maplibre-ramani-expert` for MapLibre Android, the Ramani wrapper, styles, layers, offline maps, and map behavior.
-- `mapapp-project-architect` at `.agents/skills/mapapp-project-architect` for feature placement, package boundaries, refactors, and repository structure decisions.
+- `android-compose-ui-expert` at `.agents/skills/android-compose-ui-expert` for Compose UI, resources, theming, accessibility, and UX polish
+- `maplibre-ramani-expert` at `.agents/skills/maplibre-ramani-expert` for MapLibre, Ramani, styles, layers, offline maps, and map behavior
+- `mapapp-project-architect` at `.agents/skills/mapapp-project-architect` for feature placement, refactors, package boundaries, and repo structure
 
-When using them, be explicit in the prompt. Examples:
+Be explicit in prompt when using them:
 
-- `Use $android-compose-ui-expert at .agents/skills/android-compose-ui-expert to handle this screen redesign.`
-- `Use $maplibre-ramani-expert at .agents/skills/maplibre-ramani-expert to debug this offline map issue.`
-- `Use $mapapp-project-architect at .agents/skills/mapapp-project-architect to decide where this feature should live before coding.`
+- `Use $android-compose-ui-expert at .agents/skills/android-compose-ui-expert for this screen change.`
+- `Use $maplibre-ramani-expert at .agents/skills/maplibre-ramani-expert for this map bug.`
+- `Use $mapapp-project-architect at .agents/skills/mapapp-project-architect before coding this refactor.`

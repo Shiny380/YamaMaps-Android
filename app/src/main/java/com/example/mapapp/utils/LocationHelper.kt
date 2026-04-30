@@ -43,13 +43,29 @@ class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEn
     @RequiresPermission(anyOf = [permission.ACCESS_COARSE_LOCATION, permission.ACCESS_FINE_LOCATION])
     @Throws(SecurityException::class)
     override fun getLastLocation(callback: LocationEngineCallback<LocationEngineResult?>) {
-        fusedLocationClient.lastLocation.addOnSuccessListener { location: Location? ->
-            val engResult = LocationEngineResult.create(location)
-            callback.onSuccess(engResult)
-        }
-        fusedLocationClient.lastLocation.addOnFailureListener { exception: Exception ->
-            callback.onFailure(exception)
-        }
+        resolveLastKnownLocation(
+            fusedLocationClient = fusedLocationClient,
+            onSuccess = { location: Location? ->
+                val engResult = LocationEngineResult.create(location)
+                callback.onSuccess(engResult)
+            },
+            onFailure = { exception: Exception ->
+                callback.onFailure(exception)
+            },
+        )
+    }
+
+    @RequiresPermission(anyOf = [permission.ACCESS_COARSE_LOCATION, permission.ACCESS_FINE_LOCATION])
+    @Throws(SecurityException::class)
+    fun resolveLastKnownLocation(
+        onSuccess: (Location?) -> Unit,
+        onFailure: (Exception) -> Unit,
+    ) {
+        resolveLastKnownLocation(
+            fusedLocationClient = fusedLocationClient,
+            onSuccess = onSuccess,
+            onFailure = onFailure,
+        )
     }
 
     @RequiresPermission(anyOf = [permission.ACCESS_COARSE_LOCATION, permission.ACCESS_FINE_LOCATION])
@@ -113,6 +129,21 @@ class MapLibreFusedLocationProviderImplCustom(val context: Context) : LocationEn
     override fun removeLocationUpdates(pendingIntent: PendingIntent?) {}
 }
 
+@RequiresPermission(anyOf = [permission.ACCESS_COARSE_LOCATION, permission.ACCESS_FINE_LOCATION])
+@Throws(SecurityException::class)
+fun resolveLastKnownLocation(
+    fusedLocationClient: FusedLocationProviderClient,
+    onSuccess: (Location?) -> Unit,
+    onFailure: (Exception) -> Unit,
+) {
+    fusedLocationClient.lastLocation.addOnSuccessListener { location: Location? ->
+        onSuccess(location)
+    }
+    fusedLocationClient.lastLocation.addOnFailureListener { exception: Exception ->
+        onFailure(exception)
+    }
+}
+
 val locationPermissions =
     arrayOf(permission.ACCESS_FINE_LOCATION, permission.ACCESS_COARSE_LOCATION)
 
@@ -122,6 +153,13 @@ fun checkLocationPermissions(context: Context): Boolean {
             context, permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED -> {
             Log.d("LOCATION", "Fine location permission checked and allowed")
+            return true
+        }
+
+        ContextCompat.checkSelfPermission(
+            context, permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED -> {
+            Log.d("LOCATION", "Coarse location permission checked and allowed")
             return true
         }
 //    ActivityCompat.shouldShowRequestPermissionRationale(

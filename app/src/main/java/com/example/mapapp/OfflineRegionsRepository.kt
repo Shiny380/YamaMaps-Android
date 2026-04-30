@@ -26,6 +26,7 @@ class OfflineRegionsRepository(private val appContext: Context) {
     fun createRegion(
         region: RegionSelection,
         regionId: String,
+        sourceRegionName: String,
         styleUri: String,
         onlineStyleUri: String,
         sourceRegionBounds: LatLngBounds,
@@ -38,6 +39,7 @@ class OfflineRegionsRepository(private val appContext: Context) {
         offlineRegionManager.createOfflineRegion(
             region = region,
             regionId = regionId,
+            sourceRegionName = sourceRegionName,
             styleUri = styleUri,
             onlineStyleUri = onlineStyleUri,
             sourceRegionBounds = sourceRegionBounds,
