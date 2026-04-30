@@ -314,6 +314,46 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
+    fun loadSavedRoute_keepsMissingRecordedDurationAsNull() {
+        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-load-no-duration").toFile())
+        val file = File(repository.routesDirectory(), "no_duration.gpx").apply {
+            writeText(
+                """
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+                  <trk>
+                    <name>No Duration</name>
+                    <trkseg>
+                      <trkpt lat="-36.0" lon="148.0">
+                        <time>2024-03-09T16:00:00Z</time>
+                      </trkpt>
+                    </trkseg>
+                  </trk>
+                </gpx>
+                """.trimIndent()
+            )
+        }
+
+        val loadedRoute = repository.loadSavedRoute(
+            SavedRouteRecording(
+                id = file.absolutePath,
+                name = "No Duration",
+                savedAtEpochMs = 0L,
+                updatedAtEpochMs = 0L,
+                backingFile = file,
+                regionMetadata = RecordingRegionMetadata(
+                    regionId = "region-1",
+                    regionName = "Region 1",
+                    regionSlug = "region-1",
+                    source = "online",
+                ),
+            )
+        )
+
+        assertNotNull(loadedRoute)
+        assertEquals(null, loadedRoute!!.recordedDurationMillis)
+    }
+
+    @Test
     fun importRouteBytesUsesExistingMetadataWhenRegionIdPresent() {
         val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-import-existing-meta").toFile())
         val sourceFile = repository.saveRoute(

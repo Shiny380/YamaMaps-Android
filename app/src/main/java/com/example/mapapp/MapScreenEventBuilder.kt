@@ -58,6 +58,7 @@ internal data class MapScreenEventBuilderCallbacks(
     val requestOnlineBaseMap: (ResolvedStyleSelection) -> Unit,
     val toggleBearingBoxExpanded: () -> Unit,
     val showRecordingCancelDialog: () -> Unit,
+    val clearDisplayedSavedRoute: () -> Unit,
 )
 
 internal fun buildMapScreenEvents(
@@ -96,6 +97,7 @@ internal fun buildMapScreenEvents(
     ),
     onSaveRecording = callbacks.showSaveRouteDialog,
     onCloseRecording = callbacks.exitRouteRecordingMode,
+    onCloseSavedRoute = callbacks.clearDisplayedSavedRoute,
     onDrawingModeSelected = state.drawingCanvasState::setMode,
     onDrawingColorSelected = state.drawingCanvasState::setColor,
     onSaveDrawing = callbacks.showSaveDrawingDialog,

@@ -22,6 +22,7 @@ import com.example.mapapp.record.RouteGpxRepository
 import com.example.mapapp.record.RouteRecordingExitTrigger
 import com.example.mapapp.record.RouteRecordingSessionState
 import com.example.mapapp.record.SavedRouteRecording
+import com.example.mapapp.record.calculateRecordedRouteDistanceMeters
 import com.example.mapapp.record.canConfirmSaveRecordedRoute
 import com.example.mapapp.utils.stripOptionalFileExtension
 import kotlinx.coroutines.CoroutineScope
@@ -254,6 +255,10 @@ internal fun buildMapScreenDialogEvents(
                                 recordingId = savedRecording.id,
                                 routeRegionId = savedRecording.regionMetadata.regionId,
                                 name = loadedRoute?.name ?: savedRecording.name,
+                                recordedDurationMillis = loadedRoute?.recordedDurationMillis,
+                                totalDistanceMeters = calculateRecordedRouteDistanceMeters(
+                                    loadedPoints
+                                ),
                                 points = loadedPoints,
                                 originOfflineRegionId = state.currentOfflineRegionId,
                                 targetOfflineRegionId = fallbackRegion.offlineRegion.id,
@@ -279,6 +284,8 @@ internal fun buildMapScreenDialogEvents(
                     recordingId = savedRecording.id,
                     regionId = savedRecording.regionMetadata.regionId,
                     name = loadedRoute?.name ?: savedRecording.name,
+                    recordedDurationMillis = loadedRoute?.recordedDurationMillis,
+                    totalDistanceMeters = calculateRecordedRouteDistanceMeters(loadedPoints),
                     points = loadedPoints,
                 ),
             )

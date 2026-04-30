@@ -45,7 +45,7 @@ data class RecordedTrackPoint(
 data class RecordedRoute(
     val name: String,
     val exportedAtEpochMillis: Long,
-    val recordedDurationMillis: Long,
+    val recordedDurationMillis: Long?,
     val points: List<RecordedTrackPoint>,
     val regionMetadata: RecordingRegionMetadata? = null,
 )

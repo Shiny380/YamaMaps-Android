@@ -91,6 +91,8 @@ internal data class DisplayedSavedRoute(
     val recordingId: String,
     val regionId: String?,
     val name: String,
+    val recordedDurationMillis: Long?,
+    val totalDistanceMeters: Double,
     val points: List<RecordedTrackPoint>,
 )
 
@@ -98,6 +100,8 @@ internal data class PendingOfflineRouteOpenRequest(
     val recordingId: String,
     val routeRegionId: String?,
     val name: String,
+    val recordedDurationMillis: Long?,
+    val totalDistanceMeters: Double,
     val points: List<RecordedTrackPoint>,
     val originOfflineRegionId: Long?,
     val targetOfflineRegionId: Long,
@@ -545,9 +549,6 @@ fun MapScreen(
     }
 
     fun enterDrawSession() {
-        if (displayedSavedRoute != null && !isDisplayedSavedRouteVisible) {
-            isDisplayedSavedRouteVisible = true
-        }
         isDrawingCanvasVisible = true
         activityState.value = MapActivityState.DRAW
     }
@@ -1166,6 +1167,7 @@ fun MapScreen(
             },
             toggleBearingBoxExpanded = { isBearingBoxExpanded = !isBearingBoxExpanded },
             showRecordingCancelDialog = { showRecordingCancelDialog = true },
+            clearDisplayedSavedRoute = ::clearDisplayedSavedRoute,
         ),
     )
     val dialogState = MapScreenDialogState(

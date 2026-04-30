@@ -44,4 +44,7 @@
     <string name="route_recording_notification_permission_required_toast">Background recording requires notification permission.</string>
     <string name="route_recording_save_success">Saved %1$s.</string>
     <string name="route_recording_save_failed">GPX save failed.</string>
+    <string name="saved_route_palette_total_time">Total time %1$s</string>
+    <string name="saved_route_palette_total_distance">Total distance %1$s</string>
+    <string name="saved_route_palette_close_description">Close saved route</string>
 </resources>

@@ -479,6 +479,8 @@ internal fun MapScreenPendingOfflineRouteOpenEffect(
                         recordingId = pending.recordingId,
                         regionId = pending.routeRegionId,
                         name = pending.name,
+                        recordedDurationMillis = pending.recordedDurationMillis,
+                        totalDistanceMeters = pending.totalDistanceMeters,
                         points = pending.points,
                     ),
                 )

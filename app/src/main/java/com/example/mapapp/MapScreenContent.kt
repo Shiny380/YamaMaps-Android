@@ -45,6 +45,7 @@ import com.example.mapapp.record.RecordingPalette
 import com.example.mapapp.record.RouteRecordingOverlay
 import com.example.mapapp.record.RouteRecordingSessionSnapshot
 import com.example.mapapp.record.RouteRecordingStatus
+import com.example.mapapp.record.SavedRoutePalette
 import com.example.mapapp.record.shouldShowRouteRecordingStatusIndicator
 import okhttp3.OkHttpClient
 import org.maplibre.android.maps.MapLibreMap
@@ -138,6 +139,7 @@ internal data class MapScreenEvents(
     val onCancelRecording: () -> Unit,
     val onSaveRecording: () -> Unit,
     val onCloseRecording: () -> Unit,
+    val onCloseSavedRoute: () -> Unit,
     val onDrawingModeSelected: (DrawMode) -> Unit,
     val onDrawingColorSelected: (DrawingColor) -> Unit,
     val onSaveDrawing: () -> Unit,
@@ -402,9 +404,37 @@ private fun BoxScope.MapScreenActionArea(
                 modifier = paletteModifier,
             )
         }
+        val savedRoutePalette: @Composable () -> Unit = {
+            actionState.displayedSavedRoute?.let { savedRoute ->
+                SavedRoutePalette(
+                    routeName = savedRoute.name,
+                    recordedDurationMillis = savedRoute.recordedDurationMillis,
+                    totalDistanceMeters = savedRoute.totalDistanceMeters,
+                    onClose = events.onCloseSavedRoute,
+                )
+            }
+        }
 
         when (actionState.activityState) {
-            MapActivityState.DEFAULT -> mapActionDock()
+            MapActivityState.DEFAULT -> {
+                if (actionState.isActionDockExpanded || actionState.displayedSavedRoute == null) {
+                    mapActionDock()
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        if (actionState.dockOnLeft) {
+                            mapActionDock()
+                            savedRoutePalette()
+                        } else {
+                            savedRoutePalette()
+                            mapActionDock()
+                        }
+                    }
+                }
+            }
+
             MapActivityState.RECORD -> {
                 if (actionState.isActionDockExpanded) {
                     mapActionDock()

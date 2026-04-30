@@ -201,7 +201,7 @@ class RouteGpxRepository(private val filesDir: File) {
             route = RecordedRoute(
                 name = importedName,
                 exportedAtEpochMillis = parsed.importedRouteExportedAtEpochMillis(),
-                recordedDurationMillis = parsed.routeRecordedDurationMillis() ?: 0L,
+                recordedDurationMillis = parsed.routeRecordedDurationMillis(),
                 points = points,
                 regionMetadata = resolvedRegionMetadata,
             ),
@@ -217,7 +217,7 @@ class RouteGpxRepository(private val filesDir: File) {
             name = parsed.routeName()?.takeUnless { it.isBlank() } ?: recording.name,
             exportedAtEpochMillis = parsed.routeExportedAtEpochMillis()
                 ?: recording.savedAtEpochMs,
-            recordedDurationMillis = parsed.routeRecordedDurationMillis() ?: 0L,
+            recordedDurationMillis = parsed.routeRecordedDurationMillis(),
             points = points,
             regionMetadata = parsed.recordingRegionMetadata() ?: recording.regionMetadata,
         )
@@ -330,10 +330,12 @@ class RouteGpxRepository(private val filesDir: File) {
             "exportedAt",
             Instant.ofEpochMilli(route.exportedAtEpochMillis).toString()
         )
-        routeElement.appendTextChild(
-            "recordedDurationMillis",
-            route.recordedDurationMillis.toString()
-        )
+        route.recordedDurationMillis?.let { durationMillis ->
+            routeElement.appendTextChild(
+                "recordedDurationMillis",
+                durationMillis.toString()
+            )
+        }
         route.regionMetadata?.let { metadata ->
             val regionElement = document.createMapAppElement("region")
             metadata.regionId?.let { regionElement.appendTextChild("id", it) }
@@ -800,10 +802,12 @@ private fun Document.prepareImportedRouteDocument(route: RecordedRoute) {
         "exportedAt",
         Instant.ofEpochMilli(route.exportedAtEpochMillis).toString(),
     )
-    routeElement.setExtensionChildText(
-        "recordedDurationMillis",
-        route.recordedDurationMillis.toString(),
-    )
+    route.recordedDurationMillis?.let { durationMillis ->
+        routeElement.setExtensionChildText(
+            "recordedDurationMillis",
+            durationMillis.toString(),
+        )
+    } ?: routeElement.removeExtensionChild("recordedDurationMillis")
     route.regionMetadata?.let { metadata ->
         val regionElement = routeElement.directExtensionChild("region")
             ?: createElementNS(
@@ -854,4 +858,8 @@ private fun Element.setExtensionChildText(
             "mapapp:$localName",
         ).also(::appendChild)
     child.textContent = value
+}
+
+private fun Element.removeExtensionChild(localName: String) {
+    directExtensionChild(localName)?.let(::removeChild)
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.mapapp.R
+import com.example.mapapp.draw.formatMeasurementDistance
 import com.example.mapapp.ui.PaletteIconButton
 import org.maplibre.android.geometry.LatLng
 import org.ramani.compose.Circle
@@ -139,6 +140,72 @@ fun RecordingPalette(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.route_recording_close_description),
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SavedRoutePalette(
+    routeName: String,
+    recordedDurationMillis: Long?,
+    totalDistanceMeters: Double,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.widthIn(max = 220.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = routeName,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.saved_route_palette_total_time,
+                            formatSavedRouteDurationMillis(recordedDurationMillis),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.saved_route_palette_total_distance,
+                            formatMeasurementDistance(totalDistanceMeters),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    PaletteIconButton(onClick = onClose) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.saved_route_palette_close_description),
+                        )
+                    }
                 }
             }
         }
