@@ -33,6 +33,24 @@ fun parseOfflineRegionMetadata(metadataJson: String?): OfflineRegionMetadata {
     }
 }
 
+internal fun renameOfflineRegionMetadataUserLabel(
+    metadataJson: String?,
+    userLabel: String,
+): String? {
+    if (metadataJson.isNullOrBlank()) return null
+
+    return try {
+        JSONObject(metadataJson).apply {
+            put("user_label", userLabel)
+        }.toString()
+    } catch (exception: JSONException) {
+        runCatching {
+            Log.w(MAP_SCREEN_TAG, "Failed to rewrite offline region metadata", exception)
+        }
+        null
+    }
+}
+
 fun resolveOfflineRegionDisplayLabel(
     offlineMetadata: OfflineRegionMetadata?,
     activeRegionId: String?,

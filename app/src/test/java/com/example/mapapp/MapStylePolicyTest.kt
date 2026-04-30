@@ -1,5 +1,6 @@
 package com.example.mapapp
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,6 +36,29 @@ class MapStylePolicyTest {
         val metadata = parseOfflineRegionMetadata("{bad json")
 
         assertEquals(OfflineRegionMetadata(), metadata)
+    }
+
+    @Test
+    fun renameOfflineRegionMetadataUserLabel_updatesOnlyUserLabel() {
+        val renamedMetadata = renameOfflineRegionMetadataUserLabel(
+            """{"region_id":"r1","source_region_id":"src","source_region_name":"Snowy","user_label":"Old","style_id":"style-1","is_hidden":false}""",
+            "New Name",
+        )
+        val json = JSONObject(renamedMetadata ?: error("Expected renamed metadata"))
+
+        assertEquals("r1", json.getString("region_id"))
+        assertEquals("src", json.getString("source_region_id"))
+        assertEquals("Snowy", json.getString("source_region_name"))
+        assertEquals("New Name", json.getString("user_label"))
+        assertEquals("style-1", json.getString("style_id"))
+        assertEquals(false, json.getBoolean("is_hidden"))
+    }
+
+    @Test
+    fun renameOfflineRegionMetadataUserLabel_returnsNullForMalformedJson() {
+        val renamedMetadata = renameOfflineRegionMetadataUserLabel("{bad json", "New Name")
+
+        assertNull(renamedMetadata)
     }
 
     @Test

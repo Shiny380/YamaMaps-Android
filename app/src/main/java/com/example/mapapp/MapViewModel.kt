@@ -452,6 +452,10 @@ class MapViewModel(
         offlineRepository.deleteRegion(region)
     }
 
+    suspend fun renameOfflineRegion(region: OfflineRegionItem, requestedName: String) {
+        offlineRepository.renameRegion(region, requestedName)
+    }
+
     fun updateMapSession(transform: (MapSessionState) -> MapSessionState) {
         _uiState.update { state ->
             val updatedSession = transform(state.mapSessionState)

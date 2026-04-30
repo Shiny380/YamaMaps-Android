@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -123,6 +124,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                             mapViewModel.onMapReturnTabChange(MainMenuTab.DOWNLOADED.name)
                             navController.navigate(Destination.MAP.route) { launchSingleTop = true }
                         },
+                        onRenameOfflineRegion = { region, requestedName ->
+                            mapViewModel.renameOfflineRegion(region, requestedName)
+                        },
                         onDeleteOfflineRegion = mapViewModel::deleteOfflineRegion,
                         onBackClick = mapViewModel::onRegionBackClick,
                         actionDockPosition = mapUiPreferences.actionDockPosition,
@@ -205,6 +209,7 @@ private fun MainMenuScreen(
     onRefreshPulled: suspend () -> Unit,
     onOnlineRegionClicked: (NavRegion) -> Unit,
     onOfflineRegionClicked: (OfflineRegionItem) -> Unit,
+    onRenameOfflineRegion: suspend (OfflineRegionItem, String) -> Unit,
     onDeleteOfflineRegion: (OfflineRegionItem) -> Unit,
     onBackClick: () -> Unit,
     actionDockPosition: ActionDockPosition,
@@ -218,6 +223,11 @@ private fun MainMenuScreen(
 ) {
     val currentTab = MainMenuTab.entries.firstOrNull { it.name == selectedTab }
         ?: MainMenuTab.REGIONS
+    val coroutineScope = rememberCoroutineScope()
+    var pendingOfflineRegionRename by remember {
+        mutableStateOf<OfflineRegionItem?>(null)
+    }
+    var renameOfflineRegionName by rememberSaveable { mutableStateOf("") }
 
     Scaffold(
         modifier = modifier,
@@ -261,6 +271,37 @@ private fun MainMenuScreen(
                     regions = offlineRegions,
                     modifier = Modifier.padding(innerPadding),
                     onRegionClicked = onOfflineRegionClicked,
+                    onRegionRenameRequested = { region ->
+                        pendingOfflineRegionRename = region
+                        renameOfflineRegionName = region.userLabel
+                    },
+                    pendingRegionRename = pendingOfflineRegionRename,
+                    renameRegionName = renameOfflineRegionName,
+                    onRenameRegionNameChange = { renameOfflineRegionName = it },
+                    onDismissRegionRename = {
+                        pendingOfflineRegionRename = null
+                        renameOfflineRegionName = ""
+                    },
+                    onConfirmRegionRename = {
+                        val region = pendingOfflineRegionRename
+                        val trimmedName = renameOfflineRegionName.trim()
+                        if (region != null && trimmedName.isNotEmpty()) {
+                            coroutineScope.launch {
+                                runCatching {
+                                    onRenameOfflineRegion(region, trimmedName)
+                                }.onSuccess {
+                                    pendingOfflineRegionRename = null
+                                    renameOfflineRegionName = ""
+                                }.onFailure { exception ->
+                                    Log.e(
+                                        MAP_SCREEN_TAG,
+                                        "Failed to rename offline region ${region.id}",
+                                        exception,
+                                    )
+                                }
+                            }
+                        }
+                    },
                     onRegionDeleted = onDeleteOfflineRegion,
                 )
             }

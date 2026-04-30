@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -26,8 +29,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +54,7 @@ import com.example.mapapp.utils.verticesToBounds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.MapLibre
@@ -63,6 +69,8 @@ import java.net.URL
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 
 // TODO: remove and avoid this approach and just copy the entire data object to update the UI
@@ -195,6 +203,21 @@ class OfflineRegionManager(context: Context) {
             mutateRegions { currentRegions ->
                 currentRegions.map { region ->
                     if (region.id == downloadId) region.copy(downloadPercent = percent) else region
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            updateBlock()
+        } else {
+            mainHandler.post { updateBlock() }
+        }
+    }
+
+    private fun updateRegionUserLabel(downloadId: String, userLabel: String) {
+        val updateBlock = {
+            mutateRegions { currentRegions ->
+                currentRegions.map { region ->
+                    if (region.id == downloadId) region.copy(userLabel = userLabel) else region
                 }
             }
         }
@@ -401,6 +424,49 @@ class OfflineRegionManager(context: Context) {
         deleteOfflineRegionInternal(region, allowCascade = true)
     }
 
+    suspend fun renameOfflineRegion(region: OfflineRegionItem, requestedName: String) {
+        val trimmedName = requestedName.trim()
+        if (trimmedName.isEmpty()) return
+
+        val metadataJson = runCatching {
+            String(region.offlineRegion.metadata, Charsets.UTF_8)
+        }.getOrElse { exception ->
+            throw IllegalStateException(
+                "Failed to read offline region metadata for ${region.id}",
+                exception,
+            )
+        }
+        val updatedMetadataJson = renameOfflineRegionMetadataUserLabel(
+            metadataJson = metadataJson,
+            userLabel = trimmedName,
+        )
+            ?: throw IllegalStateException("Failed to rewrite offline region metadata for ${region.id}")
+
+        suspendCancellableCoroutine<Unit> { continuation ->
+            region.offlineRegion.updateMetadata(
+                updatedMetadataJson.toByteArray(Charsets.UTF_8),
+                object : OfflineRegion.OfflineRegionUpdateMetadataCallback {
+                    override fun onUpdate(metadata: ByteArray) {
+                        updateRegionUserLabel(region.id, trimmedName)
+                        if (continuation.isActive) {
+                            continuation.resume(Unit)
+                        }
+                    }
+
+                    override fun onError(error: String) {
+                        if (continuation.isActive) {
+                            continuation.resumeWithException(
+                                IllegalStateException(
+                                    "Failed to rename offline region ${region.id}: $error",
+                                ),
+                            )
+                        }
+                    }
+                },
+            )
+        }
+    }
+
     private fun createOfflineRegionInternal(
         downloadId: String,
         userLabel: String,
@@ -571,9 +637,14 @@ fun SavedRegionsScreen(
     regions: List<OfflineRegionItem>,
     modifier: Modifier = Modifier,
     onRegionClicked: (OfflineRegionItem) -> Unit,
+    onRegionRenameRequested: (OfflineRegionItem) -> Unit,
+    pendingRegionRename: OfflineRegionItem? = null,
+    renameRegionName: String = "",
+    onRenameRegionNameChange: (String) -> Unit = {},
+    onDismissRegionRename: () -> Unit = {},
+    onConfirmRegionRename: () -> Unit = {},
     onRegionDeleted: (OfflineRegionItem) -> Unit,
 ) {
-
     Scaffold(
         modifier = modifier, topBar = {
             TopAppBar(
@@ -603,6 +674,7 @@ fun SavedRegionsScreen(
                         OfflineRegionItemCard(
                             region,
                             onClick = { onRegionClicked(region) },
+                            onRegionRenameRequested = { onRegionRenameRequested(region) },
                             onRegionDeleted = { onRegionDeleted(region) },
                         )
                     }
@@ -610,12 +682,22 @@ fun SavedRegionsScreen(
             }
         }
     }
+
+    pendingRegionRename?.let {
+        OfflineRegionRenameDialog(
+            regionName = renameRegionName,
+            onRegionNameChange = onRenameRegionNameChange,
+            onDismiss = onDismissRegionRename,
+            onConfirm = onConfirmRegionRename,
+        )
+    }
 }
 
 @Composable
 fun OfflineRegionItemCard(
     region: OfflineRegionItem,
     onClick: () -> Unit,
+    onRegionRenameRequested: () -> Unit,
     onRegionDeleted: () -> Unit,
 ) {
     Card(
@@ -666,7 +748,20 @@ fun OfflineRegionItemCard(
                     onDismissRequest = { expandedMenu = false },
                 ) {
                     DropdownMenuItem(
+                        text = { Text("Rename") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Edit, contentDescription = null)
+                        },
+                        onClick = {
+                            expandedMenu = false
+                            onRegionRenameRequested()
+                        },
+                    )
+                    DropdownMenuItem(
                         text = { Text("Delete") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Delete, contentDescription = null)
+                        },
                         onClick = {
                             expandedMenu = false
                             onRegionDeleted()
@@ -676,4 +771,39 @@ fun OfflineRegionItemCard(
             }
         }
     }
+}
+
+@Composable
+private fun OfflineRegionRenameDialog(
+    regionName: String,
+    onRegionNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val trimmedRegionName = regionName.trim()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename saved region") },
+        text = {
+            OutlinedTextField(
+                value = regionName,
+                onValueChange = onRegionNameChange,
+                singleLine = true,
+                label = { Text("Region name") },
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = trimmedRegionName.isNotEmpty(),
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }

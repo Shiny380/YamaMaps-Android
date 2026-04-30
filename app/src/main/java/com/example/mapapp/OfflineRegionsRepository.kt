@@ -55,4 +55,9 @@ class OfflineRegionsRepository(private val appContext: Context) {
         initializeIfNeeded()
         offlineRegionManager.deleteOfflineRegion(region)
     }
+
+    suspend fun renameRegion(region: OfflineRegionItem, requestedName: String) {
+        initializeIfNeeded()
+        offlineRegionManager.renameOfflineRegion(region, requestedName)
+    }
 }
