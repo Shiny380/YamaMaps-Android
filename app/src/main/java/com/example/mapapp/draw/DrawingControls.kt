@@ -12,27 +12,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.mapapp.R
+import com.example.mapapp.ui.PaletteIconButton
 
 @Composable
 fun DrawingPalette(
@@ -57,8 +52,6 @@ fun DrawingPalette(
     canRedo: Boolean,
     canCompleteActiveShape: Boolean,
     canCancelActiveShape: Boolean,
-    isCanvasVisible: Boolean,
-    onCanvasVisibilityToggle: () -> Unit,
     onModeSelected: (DrawMode) -> Unit,
     onColorSelected: (DrawingColor) -> Unit,
     onOpenCanvasPicker: () -> Unit,
@@ -70,11 +63,11 @@ fun DrawingPalette(
     onCancelActiveShape: () -> Unit,
     onCompleteActiveShape: () -> Unit,
     onDeselectSelectedDrawing: () -> Unit,
-    onDone: () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
@@ -82,13 +75,13 @@ fun DrawingPalette(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (canCancelActiveShape || canCompleteActiveShape) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PaletteIconButton(
@@ -102,7 +95,6 @@ fun DrawingPalette(
                             contentDescription = "Cancel active shape",
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
                     PaletteIconButton(
                         onClick = onCompleteActiveShape,
                         enabled = canCompleteActiveShape,
@@ -117,7 +109,7 @@ fun DrawingPalette(
                 }
             }
             if (selectedMode != DrawMode.HAND && selectedMode != DrawMode.ERASER) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DrawingColor.options.forEach { colorOption ->
                         ColorSwatch(
                             color = colorOption,
@@ -135,26 +127,9 @@ fun DrawingPalette(
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PaletteIconButton(
-                        onClick = onCanvasVisibilityToggle,
-                        selected = isCanvasVisible,
-                    ) {
-                        Icon(
-                            imageVector = if (isCanvasVisible) {
-                                Icons.Default.Visibility
-                            } else {
-                                Icons.Default.VisibilityOff
-                            },
-                            contentDescription = if (isCanvasVisible) {
-                                "Hide drawing canvas"
-                            } else {
-                                "Show drawing canvas"
-                            },
-                        )
-                    }
                     PaletteIconButton(
                         onClick = { onModeSelected(DrawMode.HAND) },
                         selected = selectedMode == DrawMode.HAND,
@@ -204,6 +179,7 @@ fun DrawingPalette(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PaletteIconButton(
@@ -224,10 +200,19 @@ fun DrawingPalette(
                         contentDescription = "Redo",
                     )
                 }
-                Box(modifier = Modifier.width(10.dp))
                 PaletteIconButton(
                     onClick = onClear,
                     enabled = hasCanvasContent,
+                    containerColor = if (hasCanvasContent) {
+                        Color(0xFFD32F2F).copy(alpha = 0.2f)
+                    } else {
+                        null
+                    },
+                    contentColor = if (hasCanvasContent) {
+                        Color(0xFFD32F2F)
+                    } else {
+                        null
+                    },
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
@@ -237,6 +222,16 @@ fun DrawingPalette(
                 PaletteIconButton(
                     onClick = onSave,
                     enabled = hasCanvasContent,
+                    containerColor = if (hasCanvasContent) {
+                        Color(0xFF2E7D32).copy(alpha = 0.2f)
+                    } else {
+                        null
+                    },
+                    contentColor = if (hasCanvasContent) {
+                        Color(0xFF2E7D32)
+                    } else {
+                        null
+                    },
                 ) {
                     Icon(
                         imageVector = Icons.Default.Save,
@@ -251,18 +246,17 @@ fun DrawingPalette(
                 ) {
                     onExport()
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                Box(modifier = Modifier.width(10.dp))
                 PaletteIconButton(onClick = onOpenCanvasPicker) {
                     Icon(
                         imageVector = Icons.Default.FolderOpen,
                         contentDescription = "Open saved canvases",
                     )
                 }
-                PaletteIconButton(onClick = onDone) {
+                Spacer(modifier = Modifier.weight(1f))
+                PaletteIconButton(onClick = onClose) {
                     Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Done drawing",
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close drawing tools",
                     )
                 }
             }
@@ -348,41 +342,6 @@ private fun ToolIconButton(
 }
 
 @Composable
-private fun PaletteIconButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    selected: Boolean = false,
-    enabled: Boolean = true,
-    containerColor: Color? = null,
-    contentColor: Color? = null,
-    content: @Composable () -> Unit,
-) {
-    val resolvedContainerColor = containerColor ?: when {
-        selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-        enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
-    }
-    val resolvedContentColor = contentColor ?: when {
-        selected -> MaterialTheme.colorScheme.primary
-        enabled -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-    }
-
-    Surface(
-        modifier = modifier.size(42.dp),
-        shape = CircleShape,
-        color = resolvedContainerColor,
-        contentColor = resolvedContentColor,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        IconButton(onClick = onClick, enabled = enabled) {
-            content()
-        }
-    }
-}
-
-@Composable
 private fun ColorSwatch(
     color: DrawingColor,
     selected: Boolean,
@@ -396,7 +355,7 @@ private fun ColorSwatch(
 
     Box(
         modifier = Modifier
-            .size(22.dp)
+            .size(18.dp)
             .clip(CircleShape)
             .background(color.swatchColor)
             .border(width = 2.dp, color = borderColor, shape = CircleShape)

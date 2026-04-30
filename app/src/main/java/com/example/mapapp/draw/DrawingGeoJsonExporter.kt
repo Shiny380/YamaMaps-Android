@@ -17,6 +17,23 @@ enum class ExportScope(
     ),
 }
 
+enum class DrawingExportFormat(
+    val label: String,
+    val mimeType: String,
+    val fileExtension: String,
+) {
+    GeoJson(
+        label = "GeoJSON",
+        mimeType = "application/geo+json",
+        fileExtension = ".geojson",
+    ),
+    Gpx(
+        label = "GPX",
+        mimeType = "application/gpx+xml",
+        fileExtension = ".gpx",
+    ),
+}
+
 data class ExportableCanvasMetadata(
     val regionId: String? = null,
     val canvasName: String? = null,

@@ -117,6 +117,54 @@ class MapSessionHelpersTest {
     }
 
     @Test
+    fun updateLayerGroups_updatesMatchingGroup_withoutMutatingOriginalLayers() {
+        val originalLayers = mutableListOf(LayerProps("layer-a"))
+        val currentGroups = mapOf(
+            "roads" to LayerGroup(
+                id = "roads",
+                label = "Roads",
+                visible = true,
+                opacity = 0.6f,
+                layers = originalLayers,
+            ),
+            "water" to LayerGroup(
+                id = "water",
+                label = "Water",
+                visible = false,
+                opacity = 0.4f,
+                layers = mutableListOf(LayerProps("layer-b")),
+            ),
+        )
+
+        val updated = updateLayerGroups(currentGroups, "roads") {
+            it.copy(visible = false, opacity = 0.2f)
+        }
+
+        assertEquals(false, updated.getValue("roads").visible)
+        assertEquals(0.2f, updated.getValue("roads").opacity)
+        assertEquals(false, updated.getValue("water").visible)
+        assertEquals(0.4f, updated.getValue("water").opacity)
+        assertNotSame(currentGroups.getValue("roads").layers, updated.getValue("roads").layers)
+        assertEquals(listOf(LayerProps("layer-a")), updated.getValue("roads").layers)
+        assertEquals(listOf(LayerProps("layer-a")), originalLayers)
+    }
+
+    @Test
+    fun updateLayerGroups_returnsOriginalMap_whenGroupMissing() {
+        val currentGroups = mapOf(
+            "roads" to LayerGroup(
+                id = "roads",
+                label = "Roads",
+                layers = mutableListOf(LayerProps("layer-a")),
+            ),
+        )
+
+        val updated = updateLayerGroups(currentGroups, "water") { it.copy(visible = false) }
+
+        assertTrue(updated === currentGroups)
+    }
+
+    @Test
     fun encodeAndDecodeSavedCameras_roundTripsCameraState() {
         val encoded = MapViewModel.encodeSavedCameras(
             mapOf(

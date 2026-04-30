@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.mapapp.auth.SuperTokensAuthInterceptor
 import com.example.mapapp.auth.SuperTokensRefreshAuthenticator
 import com.example.mapapp.draw.DrawingCanvasSessionState
+import com.example.mapapp.record.RouteRecordingRuntime
+import com.example.mapapp.record.RouteRecordingSessionState
 import com.example.mapapp.utils.AvailableRegionsStore
 import com.example.mapapp.utils.BaseMapStylesStore
 import com.example.mapapp.utils.MapSessionStore
@@ -71,6 +73,7 @@ class MapViewModel(
     private val savedStateHandle: SavedStateHandle,
 ) : AndroidViewModel(application) {
     val drawingCanvasSession = DrawingCanvasSessionState()
+    val routeRecordingSession: RouteRecordingSessionState = RouteRecordingRuntime.session
 
     private fun formatRegionPath(pathNames: List<String>): String =
         pathNames.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
@@ -422,6 +425,7 @@ class MapViewModel(
     fun createOfflineRegion(
         region: RegionSelection,
         regionId: String,
+        sourceRegionName: String,
         styleUri: String,
         onlineStyleUri: String,
         sourceRegionBounds: LatLngBounds,
@@ -433,6 +437,7 @@ class MapViewModel(
         offlineRepository.createRegion(
             region = region,
             regionId = regionId,
+            sourceRegionName = sourceRegionName,
             styleUri = styleUri,
             onlineStyleUri = onlineStyleUri,
             sourceRegionBounds = sourceRegionBounds,

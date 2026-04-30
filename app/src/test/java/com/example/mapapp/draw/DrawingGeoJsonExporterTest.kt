@@ -195,6 +195,14 @@ class DrawingGeoJsonExporterTest {
         )
     }
 
+    @Test
+    fun stripGeoJsonFileExtension_removesExtensionWhenPresent() {
+        assertEquals(
+            "field-export",
+            stripGeoJsonFileExtension(" field-export.geojson "),
+        )
+    }
+
     private fun metadata() = ExportableCanvasMetadata(
         regionId = "region-42",
         canvasName = "Survey notes",
