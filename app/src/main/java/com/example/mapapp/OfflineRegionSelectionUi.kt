@@ -36,8 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.mapapp.draw.RectangleCornerHandle
 import com.example.mapapp.utils.calculateTileCount
-import com.example.mapapp.utils.rotatePolygon
 import com.example.mapapp.utils.verticesToBounds
 import org.ramani.compose.Circle
 import org.ramani.compose.Polygon
@@ -54,7 +54,10 @@ fun RegionSelectionFAB(
         ) {
             FloatingActionButton(
                 onClick = {
-                    regionSelection.value.pendingAccept.value = true
+                    if (!regionSelection.value.isEmpty()) {
+                        regionSelection.value.normalizeToRectangle()
+                        regionSelection.value.pendingAccept.value = true
+                    }
                 },
                 containerColor = Color.Green,
                 contentColor = Color.Black,
@@ -91,37 +94,40 @@ fun DownloadRegionSelector(
     onSave: (List<TileSource>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    region.value.vertices.value.forEachIndexed { index, vertex ->
-        Circle(
-            center = vertex,
-            radius = 10.0F,
-            color = selectionColor,
-            zIndex = 1,
+    val rectangle = region.value.currentRectangleGeometry()
+    val rectangleVertices = region.value.currentRectangleVertices()
+
+    if (rectangle != null) {
+        RectangleCornerHandle.values().forEach { corner ->
+            Circle(
+                center = rectangle.pointFor(corner).toLatLng(),
+                radius = 10.0F,
+                color = selectionColor,
+                zIndex = 1,
+                isDraggable = true,
+                onCenterDragged = { newCenter ->
+                    region.value.updateRectangleCorner(
+                        corner = corner,
+                        newCorner = newCenter,
+                    )
+                },
+            )
+        }
+    }
+    if (rectangleVertices.isNotEmpty()) {
+        Polygon(
+            vertices = rectangleVertices,
             isDraggable = true,
-            onCenterDragged = { newCenter ->
-                region.value.vertices.value =
-                    region.value.vertices.value.toMutableList().apply { this[index] = newCenter }
+            draggerImageId = R.drawable.icondrag_bitmap,
+            fillColor = selectionColor,
+            borderColor = selectionColor,
+            opacity = 0.2f,
+            onVerticesChanged = { newVertices ->
+                region.value.setVerticesAsRectangle(newVertices)
             },
         )
     }
-    Polygon(
-        vertices = region.value.vertices.value,
-        azimuth = 1.9f,
-        isDraggable = true,
-        draggerImageId = R.drawable.icondrag_bitmap,
-        fillColor = selectionColor,
-        borderColor = selectionColor,
-        opacity = 0.2f,
-        onCenterChanged = { newCenter -> region.value.center.value = newCenter },
-        onVerticesChanged = { newVertices -> region.value.vertices.value = newVertices },
-        onAzimuthChanged = { newAzimuth ->
-            val azimuthDelta = newAzimuth - region.value.azimuth.floatValue
-            region.value.vertices.value =
-                rotatePolygon(region.value.vertices.value, region.value.center.value, azimuthDelta)
-            region.value.azimuth.floatValue = newAzimuth
-        },
-    )
-    if (region.value.pendingAccept.value) {
+    if (region.value.pendingAccept.value && rectangleVertices.isNotEmpty()) {
         SaveDialog(
             region.value,
             startZoom,
@@ -170,8 +176,12 @@ fun SaveDialog(
     }
 
     val tileCount = remember(region.vertices.value, zoom, tilesetsSelected) {
+        val rectangleVertices = region.currentRectangleVertices()
+        if (rectangleVertices.isEmpty()) {
+            return@remember 0
+        }
         calculateTileCount(
-            verticesToBounds(region.vertices.value),
+            verticesToBounds(rectangleVertices),
             zoom.start.toInt(),
             zoom.endInclusive.toInt(),
             tilesetsSelected,

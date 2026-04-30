@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
 import org.ramani.compose.CameraPosition
 import java.time.OffsetDateTime
@@ -58,6 +59,11 @@ internal data class MapScreenDialogEventBuilderState(
     val exportFormat: DrawingExportFormat,
     val exportFileName: String,
     val displayedSavedRoute: DisplayedSavedRoute?,
+    val mapMode: MapMode,
+    val currentOfflineRegionId: Long?,
+    val currentOfflineRegionBounds: LatLngBounds?,
+    val currentOfflineSourceRegionId: String?,
+    val offlineRegions: List<OfflineRegionItem>,
 )
 
 internal data class MapScreenDialogEventBuilderCallbacks(
@@ -77,6 +83,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val resolveCurrentRecordingRegionId: () -> String?,
     val refreshSavedCanvases: suspend (String?) -> Unit,
     val refreshSavedRecordings: suspend (String?) -> Unit,
+    val onOfflineRegionSelected: (OfflineRegionItem) -> Unit,
     val applyRenamedCanvasToDrafts: (String, SavedCanvas) -> Unit,
     val snapshotCurrentDraft: (String?, String?) -> CanvasDraft,
     val applyRouteRecordingExit: (RouteRecordingExitTrigger) -> Unit,
@@ -93,6 +100,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val setSaveCanvasName: (String) -> Unit,
     val setDisplayedSavedRoute: (DisplayedSavedRoute?) -> Unit,
     val setDisplayedSavedRouteVisible: (Boolean) -> Unit,
+    val setPendingOfflineRouteOpen: (PendingOfflineRouteOpenRequest?) -> Unit,
     val setShowSaveRouteDialog: (Boolean) -> Unit,
     val setRouteFileName: (String) -> Unit,
     val setShowRecordingCancelDialog: (Boolean) -> Unit,
@@ -216,6 +224,56 @@ internal fun buildMapScreenDialogEvents(
                 MAP_SCREEN_TAG,
                 "Saved route selection finished recordingId=${savedRecording.id} totalElapsedMs=${SystemClock.elapsedRealtime() - selectionStartElapsed}",
             )
+            val resolvedOfflineOpen = if (state.mapMode == MapMode.OFFLINE) {
+                resolveOfflineSavedRouteOpen(
+                    routePoints = loadedPoints,
+                    currentOfflineRegionId = state.currentOfflineRegionId,
+                    currentOfflineRegionBounds = state.currentOfflineRegionBounds,
+                    currentSourceRegionId = state.currentOfflineSourceRegionId,
+                    offlineRegions = state.offlineRegions.map { region ->
+                        OfflineSavedRouteCandidate(
+                            offlineRegionId = region.offlineRegion.id,
+                            bounds = region.bounds,
+                            sourceRegionId = region.sourceRegionId,
+                        )
+                    },
+                )
+            } else {
+                null
+            }
+            if (state.mapMode == MapMode.OFFLINE) {
+                val fallbackRegion =
+                    resolvedOfflineOpen?.targetOfflineRegionId?.let { targetOfflineRegionId ->
+                        state.offlineRegions.firstOrNull { it.offlineRegion.id == targetOfflineRegionId }
+                    }
+                when {
+                    resolvedOfflineOpen?.openInCurrentRegion == true -> Unit
+                    fallbackRegion != null -> {
+                        callbacks.setPendingOfflineRouteOpen(
+                            PendingOfflineRouteOpenRequest(
+                                recordingId = savedRecording.id,
+                                routeRegionId = savedRecording.regionMetadata.regionId,
+                                name = loadedRoute?.name ?: savedRecording.name,
+                                points = loadedPoints,
+                                originOfflineRegionId = state.currentOfflineRegionId,
+                                targetOfflineRegionId = fallbackRegion.offlineRegion.id,
+                            ),
+                        )
+                        callbacks.dismissRecordingPicker()
+                        callbacks.onOfflineRegionSelected(fallbackRegion)
+                        return@launch
+                    }
+
+                    else -> {
+                        Toast.makeText(
+                            state.context,
+                            "No offline region for route",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        return@launch
+                    }
+                }
+            }
             callbacks.setDisplayedSavedRoute(
                 DisplayedSavedRoute(
                     recordingId = savedRecording.id,

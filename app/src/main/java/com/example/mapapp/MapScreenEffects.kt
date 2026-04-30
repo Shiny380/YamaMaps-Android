@@ -459,6 +459,47 @@ internal fun MapScreenRecordingRegionRefreshEffect(
 }
 
 @Composable
+internal fun MapScreenPendingOfflineRouteOpenEffect(
+    pendingOfflineRouteOpen: PendingOfflineRouteOpenRequest?,
+    offlineRegion: org.maplibre.android.offline.OfflineRegion?,
+    regionNavigationNonce: Int,
+    mapView: MapView,
+    cameraPosition: MutableState<CameraPosition>,
+    setDisplayedSavedRoute: (DisplayedSavedRoute) -> Unit,
+    setDisplayedSavedRouteVisible: (Boolean) -> Unit,
+    clearPendingOfflineRouteOpen: () -> Unit,
+) {
+    LaunchedEffect(pendingOfflineRouteOpen, offlineRegion?.id, regionNavigationNonce) {
+        val pending = pendingOfflineRouteOpen ?: return@LaunchedEffect
+        val activeOfflineRegionId = offlineRegion?.id
+        when {
+            activeOfflineRegionId == pending.targetOfflineRegionId -> {
+                setDisplayedSavedRoute(
+                    DisplayedSavedRoute(
+                        recordingId = pending.recordingId,
+                        regionId = pending.routeRegionId,
+                        name = pending.name,
+                        points = pending.points,
+                    ),
+                )
+                setDisplayedSavedRouteVisible(true)
+                centerMapOnRecordedRoute(
+                    mapView = mapView,
+                    routePoints = pending.points,
+                    cameraPosition = cameraPosition,
+                )
+                clearPendingOfflineRouteOpen()
+            }
+
+            activeOfflineRegionId == null ||
+                    activeOfflineRegionId != pending.originOfflineRegionId -> {
+                clearPendingOfflineRouteOpen()
+            }
+        }
+    }
+}
+
+@Composable
 internal fun MapScreenActivityCleanupEffect(
     activityState: MapActivityState,
     downloadRegionSelection: MutableState<RememberRegionSelection>,

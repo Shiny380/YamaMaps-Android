@@ -244,6 +244,119 @@ class MapStyleStateResolutionTest {
     }
 
     @Test
+    fun resolveOfflineSavedRouteOpen_returnsCurrentRegionWhenBoundsMatch() {
+        val resolved = resolveOfflineSavedRouteOpen(
+            routePoints = routePoints(
+                startLat = -36.1,
+                startLon = 148.8,
+                endLat = -36.2,
+                endLon = 148.9,
+            ),
+            currentOfflineRegionId = 11L,
+            currentOfflineRegionBounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+            currentSourceRegionId = "kosciuszko",
+            offlineRegions = listOf(
+                OfflineSavedRouteCandidate(
+                    offlineRegionId = 11L,
+                    bounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+                    sourceRegionId = "kosciuszko",
+                ),
+            ),
+        )
+
+        assertEquals(true, resolved?.openInCurrentRegion)
+        assertEquals(11L, resolved?.targetOfflineRegionId)
+    }
+
+    @Test
+    fun resolveOfflineSavedRouteOpen_fallsBackToFirstMatchingSiblingRegion() {
+        val resolved = resolveOfflineSavedRouteOpen(
+            routePoints = routePoints(
+                startLat = -36.8,
+                startLon = 149.6,
+                endLat = -36.9,
+                endLon = 149.7,
+            ),
+            currentOfflineRegionId = 11L,
+            currentOfflineRegionBounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+            currentSourceRegionId = "kosciuszko",
+            offlineRegions = listOf(
+                OfflineSavedRouteCandidate(
+                    offlineRegionId = 11L,
+                    bounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+                    sourceRegionId = "kosciuszko",
+                ),
+                OfflineSavedRouteCandidate(
+                    offlineRegionId = 22L,
+                    bounds = LatLngBounds.from(-36.7, 149.9, -37.1, 149.5),
+                    sourceRegionId = "other-region",
+                ),
+                OfflineSavedRouteCandidate(
+                    offlineRegionId = 33L,
+                    bounds = LatLngBounds.from(-36.7, 149.9, -37.1, 149.5),
+                    sourceRegionId = "kosciuszko",
+                ),
+                OfflineSavedRouteCandidate(
+                    offlineRegionId = 44L,
+                    bounds = LatLngBounds.from(-36.7, 149.9, -37.1, 149.5),
+                    sourceRegionId = "kosciuszko",
+                ),
+            ),
+        )
+
+        assertEquals(false, resolved?.openInCurrentRegion)
+        assertEquals(33L, resolved?.targetOfflineRegionId)
+    }
+
+    @Test
+    fun resolveOfflineSavedRouteOpen_returnsNullWithoutMatchingCanonicalRegion() {
+        val resolved = resolveOfflineSavedRouteOpen(
+            routePoints = routePoints(
+                startLat = -36.8,
+                startLon = 149.6,
+                endLat = -36.9,
+                endLon = 149.7,
+            ),
+            currentOfflineRegionId = 11L,
+            currentOfflineRegionBounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+            currentSourceRegionId = "kosciuszko",
+            offlineRegions = listOf(
+                OfflineSavedRouteCandidate(
+                    offlineRegionId = 22L,
+                    bounds = LatLngBounds.from(-36.7, 149.9, -37.1, 149.5),
+                    sourceRegionId = "other-region",
+                ),
+            ),
+        )
+
+        assertNull(resolved)
+    }
+
+    @Test
+    fun resolveOfflineSavedRouteOpen_returnsNullWhenCanonicalSourceMissing() {
+        val resolved = resolveOfflineSavedRouteOpen(
+            routePoints = routePoints(
+                startLat = -36.8,
+                startLon = 149.6,
+                endLat = -36.9,
+                endLon = 149.7,
+            ),
+            currentOfflineRegionId = 11L,
+            currentOfflineRegionBounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+            currentSourceRegionId = null,
+            offlineRegions = listOf(
+                OfflineSavedRouteCandidate(
+                    offlineRegionId = 33L,
+                    bounds = LatLngBounds.from(-36.7, 149.9, -37.1, 149.5),
+                    sourceRegionId = "kosciuszko",
+                ),
+            ),
+        )
+
+        assertNull(resolved)
+    }
+
+    @Test
     fun shouldDiscardWipForRegionOpen_returnsFalse_forInitialOpen() {
         val shouldDiscard = shouldDiscardWipForRegionOpen(
             previousMapOpenKey = null,
@@ -425,4 +538,22 @@ class MapStyleStateResolutionTest {
 
         assertEquals(setOf("road_network"), selected)
     }
+
+    private fun routePoints(
+        startLat: Double,
+        startLon: Double,
+        endLat: Double,
+        endLon: Double,
+    ) = listOf(
+        com.example.mapapp.record.RecordedTrackPoint(
+            latitude = startLat,
+            longitude = startLon,
+            timeEpochMillis = 1L,
+        ),
+        com.example.mapapp.record.RecordedTrackPoint(
+            latitude = endLat,
+            longitude = endLon,
+            timeEpochMillis = 2L,
+        ),
+    )
 }

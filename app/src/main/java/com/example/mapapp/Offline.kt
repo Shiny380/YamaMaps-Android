@@ -31,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +40,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.mapapp.draw.GeoPoint
+import com.example.mapapp.draw.RectangleCornerHandle
+import com.example.mapapp.draw.RectangleGeometry
 import com.example.mapapp.utils.getStyleIdFromURL
 import com.example.mapapp.utils.validCoordinates
 import com.example.mapapp.utils.verticesToBounds
@@ -66,8 +68,6 @@ import java.util.UUID
 // TODO: remove and avoid this approach and just copy the entire data object to update the UI
 data class RememberRegionSelection(val verticesDefault: List<LatLng> = emptyList()) {
     var vertices = mutableStateOf<List<LatLng>>(emptyList())
-    var center = mutableStateOf(LatLng())
-    var azimuth = mutableFloatStateOf(0.0f)
     var userLabel = ""
     var pendingAccept = mutableStateOf(false)
     var minZoom = mutableStateOf(0.0)
@@ -84,21 +84,64 @@ data class RememberRegionSelection(val verticesDefault: List<LatLng> = emptyList
 
 data class RegionSelection(val rememberRegionSelection: RememberRegionSelection) {
     var vertices: List<LatLng>
-    var center: LatLng
-    var azimuth: Float
     var userLabel: String
     var minZoom: Double
     var maxZoom: Double
 
     init {
-        vertices = rememberRegionSelection.vertices.value
-        center = rememberRegionSelection.center.value
-        azimuth = rememberRegionSelection.azimuth.floatValue
+        vertices = rememberRegionSelection.currentRectangleVertices()
         userLabel = rememberRegionSelection.userLabel
         minZoom = rememberRegionSelection.minZoom.value
         maxZoom = rememberRegionSelection.maxZoom.value
     }
 }
+
+internal fun RememberRegionSelection.currentRectangleGeometry(): RectangleGeometry? =
+    vertices.value.toAxisAlignedRectangleGeometry()
+
+internal fun RememberRegionSelection.currentRectangleVertices(): List<LatLng> =
+    currentRectangleGeometry()?.toLatLngVertices().orEmpty()
+
+internal fun RememberRegionSelection.setRectangleFromCorners(
+    firstCorner: LatLng,
+    secondCorner: LatLng,
+) {
+    val rectangle = RectangleGeometry.fromCorners(
+        firstCorner = GeoPoint.fromLatLng(firstCorner),
+        secondCorner = GeoPoint.fromLatLng(secondCorner),
+        rotationDegrees = 0.0,
+    )
+    vertices.value = rectangle.toLatLngVertices()
+}
+
+internal fun RememberRegionSelection.normalizeToRectangle() {
+    vertices.value = currentRectangleVertices()
+}
+
+internal fun RememberRegionSelection.updateRectangleCorner(
+    corner: RectangleCornerHandle,
+    newCorner: LatLng,
+) {
+    val rectangle = currentRectangleGeometry() ?: return
+    val updatedRectangle = rectangle.moveCorner(
+        corner = corner,
+        newPoint = GeoPoint.fromLatLng(newCorner),
+    )
+    vertices.value = updatedRectangle.toLatLngVertices()
+}
+
+internal fun RememberRegionSelection.setVerticesAsRectangle(vertices: List<LatLng>) {
+    val rectangle = vertices.toAxisAlignedRectangleGeometry()
+    this.vertices.value = rectangle?.toLatLngVertices().orEmpty()
+}
+
+internal fun List<LatLng>.toAxisAlignedRectangleGeometry(): RectangleGeometry? {
+    if (size < 2) return null
+    return RectangleGeometry.fromRenderPoints(map(GeoPoint::fromLatLng))
+}
+
+internal fun RectangleGeometry.toLatLngVertices(): List<LatLng> =
+    renderPoints().map(GeoPoint::toLatLng)
 
 data class OfflineRegionItem(
     val id: String,

@@ -46,7 +46,6 @@ import com.example.mapapp.record.RouteRecordingOverlay
 import com.example.mapapp.record.RouteRecordingSessionSnapshot
 import com.example.mapapp.record.RouteRecordingStatus
 import com.example.mapapp.record.shouldShowRouteRecordingStatusIndicator
-import com.example.mapapp.utils.createNewPolygon
 import okhttp3.OkHttpClient
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -202,12 +201,6 @@ internal fun MapScreenContent(
                 if (sceneState.onlineRegion != null &&
                     sceneState.activityState == MapActivityState.CREATE_REGION
                 ) {
-                    if (sceneState.downloadRegionSelection.value.isEmpty()) {
-                        val zoom = sceneState.cameraPosition.value.zoom
-                        val center = sceneState.cameraPosition.value.target
-                        sceneState.downloadRegionSelection.value.vertices.value =
-                            createNewPolygon(center!!, zoom!!)
-                    }
                     val startZoom by remember {
                         mutableStateOf(sceneState.cameraPosition.value.zoom?.toInt() ?: 10)
                     }
@@ -234,6 +227,16 @@ internal fun MapScreenContent(
                 map = sceneState.mapLibreMap,
                 canvasState = actionState.drawingCanvasState,
                 enabled = true,
+            )
+        }
+        if (sceneState.onlineRegion != null &&
+            actionState.activityState == MapActivityState.CREATE_REGION
+        ) {
+            DownloadRegionGestureOverlay(
+                mapView = sceneState.mapView,
+                map = sceneState.mapLibreMap,
+                regionSelection = sceneState.downloadRegionSelection.value,
+                enabled = sceneState.activeStyleState.loadedStyleUri == sceneState.currentStyleUri,
             )
         }
         if (sceneState.activeStyleState.loadedStyleUri == sceneState.currentStyleUri) {

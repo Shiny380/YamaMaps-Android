@@ -94,6 +94,15 @@ internal data class DisplayedSavedRoute(
     val points: List<RecordedTrackPoint>,
 )
 
+internal data class PendingOfflineRouteOpenRequest(
+    val recordingId: String,
+    val routeRegionId: String?,
+    val name: String,
+    val points: List<RecordedTrackPoint>,
+    val originOfflineRegionId: Long?,
+    val targetOfflineRegionId: Long,
+)
+
 internal data class ExportDialogContext(
     val drawings: List<MapDrawing>,
     val metadata: ExportableCanvasMetadata,
@@ -385,6 +394,7 @@ fun MapScreen(
     var displayedSavedRoute by remember { mutableStateOf<DisplayedSavedRoute?>(null) }
     var isDisplayedSavedRouteVisible by rememberSaveable { mutableStateOf(false) }
     var savedRouteSelectionRequestToken by remember { mutableStateOf(0) }
+    var pendingOfflineRouteOpen by remember { mutableStateOf<PendingOfflineRouteOpenRequest?>(null) }
 
     fun resolveCurrentRecordingRegionId(): String? = resolveRecordingRegionId(
         onlineRegion = onlineRegion,
@@ -884,6 +894,16 @@ fun MapScreen(
         clearDisplayedSavedRoute = ::clearDisplayedSavedRoute,
         refreshSavedRecordings = ::refreshSavedRecordings,
     )
+    MapScreenPendingOfflineRouteOpenEffect(
+        pendingOfflineRouteOpen = pendingOfflineRouteOpen,
+        offlineRegion = offlineRegion,
+        regionNavigationNonce = regionNavigationNonce,
+        mapView = mapView,
+        cameraPosition = cameraPosition,
+        setDisplayedSavedRoute = { displayedSavedRoute = it },
+        setDisplayedSavedRouteVisible = { isDisplayedSavedRouteVisible = it },
+        clearPendingOfflineRouteOpen = { pendingOfflineRouteOpen = null },
+    )
 
     val drawUiSettings = remember {
         UiSettings(
@@ -1198,6 +1218,11 @@ fun MapScreen(
             exportFormat = exportFormat,
             exportFileName = exportFileName,
             displayedSavedRoute = displayedSavedRoute,
+            mapMode = activeMode,
+            currentOfflineRegionId = offlineRegion?.id,
+            currentOfflineRegionBounds = offlineRegion?.definition?.bounds,
+            currentOfflineSourceRegionId = offlineMetadata?.sourceRegionId,
+            offlineRegions = uiState.offlineRegions,
         ),
         callbacks = MapScreenDialogEventBuilderCallbacks(
             enterDrawSession = ::enterDrawSession,
@@ -1224,6 +1249,7 @@ fun MapScreen(
             resolveCurrentRecordingRegionId = ::resolveCurrentRecordingRegionId,
             refreshSavedCanvases = ::refreshSavedCanvases,
             refreshSavedRecordings = ::refreshSavedRecordings,
+            onOfflineRegionSelected = mapViewModel::onOfflineRegionClicked,
             applyRenamedCanvasToDrafts = ::applyRenamedCanvasToDrafts,
             snapshotCurrentDraft = ::snapshotCurrentDraft,
             applyRouteRecordingExit = ::applyRouteRecordingExit,
@@ -1244,6 +1270,7 @@ fun MapScreen(
             setSaveCanvasName = { saveCanvasName = it },
             setDisplayedSavedRoute = { displayedSavedRoute = it },
             setDisplayedSavedRouteVisible = { isDisplayedSavedRouteVisible = it },
+            setPendingOfflineRouteOpen = { pendingOfflineRouteOpen = it },
             setShowSaveRouteDialog = { showSaveRouteDialog = it },
             setRouteFileName = { routeFileName = it },
             setShowRecordingCancelDialog = { showRecordingCancelDialog = it },

@@ -2,10 +2,23 @@ package com.example.mapapp
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.example.mapapp.record.RecordedTrackPoint
 import com.example.mapapp.record.RecordingRegionMetadata
 import com.example.mapapp.record.RegionBoundsSnapshot
+import com.example.mapapp.utils.isCoordinateInsideBounds
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.offline.OfflineRegion
+
+internal data class ResolvedOfflineSavedRouteOpen(
+    val openInCurrentRegion: Boolean,
+    val targetOfflineRegionId: Long? = null,
+)
+
+internal data class OfflineSavedRouteCandidate(
+    val offlineRegionId: Long,
+    val bounds: LatLngBounds,
+    val sourceRegionId: String?,
+)
 
 internal fun Color.toRamaniColorString(): String {
     val rgb = toArgb() and 0x00FFFFFF
@@ -89,3 +102,41 @@ private fun slugifyForRecording(value: String?): String? = value
     ?.replace(Regex("_+"), "_")
     ?.trim('_')
     ?.takeIf { it.isNotBlank() }
+
+internal fun resolveOfflineSavedRouteOpen(
+    routePoints: List<RecordedTrackPoint>,
+    currentOfflineRegionId: Long?,
+    currentOfflineRegionBounds: LatLngBounds?,
+    currentSourceRegionId: String?,
+    offlineRegions: List<OfflineSavedRouteCandidate>,
+): ResolvedOfflineSavedRouteOpen? {
+    if (!routeMatchesBounds(routePoints, currentOfflineRegionBounds)) {
+        val canonicalSourceRegionId =
+            currentSourceRegionId?.takeIf { it.isNotBlank() } ?: return null
+        val fallbackRegion = offlineRegions.firstOrNull { region ->
+            region.offlineRegionId != currentOfflineRegionId &&
+                    region.sourceRegionId == canonicalSourceRegionId &&
+                    routeMatchesBounds(routePoints, region.bounds)
+        } ?: return null
+        return ResolvedOfflineSavedRouteOpen(
+            openInCurrentRegion = false,
+            targetOfflineRegionId = fallbackRegion.offlineRegionId,
+        )
+    }
+
+    return ResolvedOfflineSavedRouteOpen(
+        openInCurrentRegion = true,
+        targetOfflineRegionId = currentOfflineRegionId,
+    )
+}
+
+private fun routeMatchesBounds(
+    routePoints: List<RecordedTrackPoint>,
+    bounds: LatLngBounds?,
+): Boolean {
+    bounds ?: return false
+    val routeStart = routePoints.firstOrNull() ?: return false
+    val routeEnd = routePoints.lastOrNull() ?: return false
+    return isCoordinateInsideBounds(routeStart.latitude, routeStart.longitude, bounds) &&
+            isCoordinateInsideBounds(routeEnd.latitude, routeEnd.longitude, bounds)
+}
