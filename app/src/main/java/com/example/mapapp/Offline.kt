@@ -648,7 +648,7 @@ fun SavedRegionsScreen(
     Scaffold(
         modifier = modifier, topBar = {
             TopAppBar(
-                title = { Text("Saved Regions") })
+                title = { Text("Downloaded Regions") })
         }) { padding ->
         Box(
             modifier = Modifier
