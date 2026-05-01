@@ -256,13 +256,17 @@ fun MapScreen(
     )
     val compassBearing by rememberCompassBearing()
 
-    var hasLocationPermission by rememberSaveable {
+    val hasLocationPermission = rememberSaveable {
         mutableStateOf(checkLocationPermissions(thisContext))
     }
-    var isPassiveLocationHealthy by rememberSaveable { mutableStateOf(hasLocationPermission) }
-    var passiveLocationRestartToken by rememberSaveable { mutableIntStateOf(0) }
-    var hasShownPassiveLocationUnavailableNotice by rememberSaveable { mutableStateOf(false) }
-    var locationEnabled by rememberSaveable { mutableStateOf(false) }
+    val isPassiveLocationHealthy = rememberSaveable {
+        mutableStateOf(hasLocationPermission.value)
+    }
+    val passiveLocationRestartToken = rememberSaveable { mutableIntStateOf(0) }
+    val hasShownPassiveLocationUnavailableNotice = rememberSaveable {
+        mutableStateOf(false)
+    }
+    val locationEnabled = rememberSaveable { mutableStateOf(false) }
     val defaultCameraPosition = savedCameraForCurrentMap?.toRamaniCameraPosition()
         ?: CameraPosition(
             target = LatLng(
@@ -284,64 +288,20 @@ fun MapScreen(
         offlineRegion = offlineRegion,
     )
 
-    fun resetLocationTracking() {
-        resetLocationTrackingState(
-            cameraModeCustom = cameraModeCustom,
-            cameraMode = cameraMode,
-            onLocationEnabledChange = { locationEnabled = it },
-        )
-    }
-
-    fun currentLocationIsFresh(location: Location): Boolean = hasFreshResolvedUserLocation(
-        location = location,
-        nowElapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos(),
-    )
-
-    fun syncLocationPermissionState(hasPermission: Boolean) {
-        hasLocationPermission = hasPermission
-        if (!hasPermission) {
-            isPassiveLocationHealthy = false
-        }
-    }
-
-    fun notifyLocationUnavailableOnce() {
-        if (hasShownPassiveLocationUnavailableNotice) return
-        notifyLocationUnavailable(thisContext)
-        hasShownPassiveLocationUnavailableNotice = true
-    }
-
-    fun markPassiveLocationStarted() {
-        isPassiveLocationHealthy = true
-    }
-
-    fun markPassiveLocationUpdated() {
-        isPassiveLocationHealthy = true
-        hasShownPassiveLocationUnavailableNotice = false
-    }
-
-    fun requestPassiveLocationRetry() {
-        if (hasLocationPermission && !isPassiveLocationHealthy) {
-            passiveLocationRestartToken += 1
-        }
-    }
-
-    fun handlePassiveLocationFailure() {
-        isPassiveLocationHealthy = false
-        val decision = resolvePassiveLocationFailureDecision(
-            isTrackingActive = isTrackingActive(cameraModeCustom.value),
-            hasShownUnavailableNotice = hasShownPassiveLocationUnavailableNotice,
-        )
-        if (decision.shouldResetTracking) {
-            resetLocationTracking()
-        }
-        if (decision.shouldNotifyUnavailable) {
-            notifyLocationUnavailableOnce()
-        }
-    }
-
-    fun userInsideActiveRegion(location: Location): Boolean = isUserLocationInsideActiveRegion(
-        location = location,
+    val locationController = MapScreenLocationController(
+        context = thisContext,
+        mapView = mapView,
+        locationClient = locationClient,
+        userLocation = userLocation,
         activeRegionBounds = activeRegionBounds,
+        cameraModeCustom = cameraModeCustom,
+        cameraMode = cameraMode,
+        cameraPosition = cameraPosition,
+        hasLocationPermission = hasLocationPermission,
+        isPassiveLocationHealthy = isPassiveLocationHealthy,
+        passiveLocationRestartToken = passiveLocationRestartToken,
+        hasShownPassiveLocationUnavailableNotice = hasShownPassiveLocationUnavailableNotice,
+        locationEnabled = locationEnabled,
     )
 
     MapScreenCameraListenersEffect(
@@ -354,64 +314,52 @@ fun MapScreen(
         bearingBoxCameraPosition = bearingBoxCameraPosition,
         cameraModeCustom = cameraModeCustom,
         userLocation = userLocation,
-        onTrackingReset = ::resetLocationTracking,
+        onTrackingReset = locationController::resetLocationTracking,
     )
     MapScreenPassiveLocationEffect(
-        hasLocationPermission = hasLocationPermission,
+        hasLocationPermission = hasLocationPermission.value,
         locationClient = locationClient,
         userLocation = userLocation,
         cameraModeCustom = cameraModeCustom,
-        isUserLocationInsideActiveRegion = ::userInsideActiveRegion,
-        restartToken = passiveLocationRestartToken,
-        onPassiveLocationStarted = ::markPassiveLocationStarted,
-        onPassiveLocationUpdated = ::markPassiveLocationUpdated,
-        onPassiveLocationFailure = ::handlePassiveLocationFailure,
+        isUserLocationInsideActiveRegion = locationController::userInsideActiveRegion,
+        restartToken = passiveLocationRestartToken.intValue,
+        onPassiveLocationStarted = locationController::markPassiveLocationStarted,
+        onPassiveLocationUpdated = locationController::markPassiveLocationUpdated,
+        onPassiveLocationFailure = locationController::handlePassiveLocationFailure,
         onTrackingResetOutsideRegion = {
             notifyLocationOutsideRegion(thisContext)
-            resetLocationTracking()
+            locationController.resetLocationTracking()
         },
     )
     MapScreenLocationPermissionSyncEffect(
         lifecycleOwner = lifecycleOwner,
         context = thisContext,
-        isPassiveLocationHealthy = isPassiveLocationHealthy,
-        onPermissionStateResolved = ::syncLocationPermissionState,
-        onPermissionLost = ::resetLocationTracking,
-        onPassiveLocationRetryRequested = ::requestPassiveLocationRetry,
+        isPassiveLocationHealthy = isPassiveLocationHealthy.value,
+        onPermissionStateResolved = locationController::syncLocationPermissionState,
+        onPermissionLost = locationController::resetLocationTracking,
+        onPassiveLocationRetryRequested = locationController::requestPassiveLocationRetry,
     )
 
     val permissionLauncher = rememberLocationPermissionLauncher(onAccess = {
-        hasLocationPermission = true
-        resolveCurrentLocationForActiveRegion(
-            locationClient = locationClient,
-            userLocation = userLocation,
-            isUserLocationInsideActiveRegion = ::userInsideActiveRegion,
-            isResolvedLocationUsable = ::currentLocationIsFresh,
+        hasLocationPermission.value = true
+        locationController.resolveCurrentLocationForTracking(
             onResolvedInsideRegion = {
-                hasShownPassiveLocationUnavailableNotice = false
-                handleLocationPermissionGranted(
-                    context = thisContext,
-                    mapView = mapView,
-                    cameraModeCustom = cameraModeCustom,
-                    cameraMode = cameraMode,
-                    cameraPosition = cameraPosition,
-                    userLocation = userLocation,
-                    onLocationEnabledChange = { locationEnabled = it },
-                )
+                hasShownPassiveLocationUnavailableNotice.value = false
+                locationController.handlePermissionGrantedForTracking()
             },
             onResolvedOutsideRegion = {
-                hasShownPassiveLocationUnavailableNotice = false
+                hasShownPassiveLocationUnavailableNotice.value = false
                 notifyLocationOutsideRegion(thisContext)
-                resetLocationTracking()
+                locationController.resetLocationTracking()
             },
             onLocationUnavailable = {
-                resetLocationTracking()
-                notifyLocationUnavailableOnce()
+                locationController.resetLocationTracking()
+                locationController.notifyLocationUnavailableOnce()
             },
         )
         Log.i("MapScreen", "Location permission allowed")
     }, onFailed = {
-        hasLocationPermission = false
+        hasLocationPermission.value = false
         Log.w("MapScreen", "Location permission denied")
     })
     val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
@@ -533,11 +481,11 @@ fun MapScreen(
 
     val recordingPermissionLauncher = rememberLocationPermissionLauncher(
         onAccess = {
-            hasLocationPermission = true
+            hasLocationPermission.value = true
             continuePendingRouteRecordingAction()
         },
         onFailed = {
-            hasLocationPermission = false
+            hasLocationPermission.value = false
             pendingRouteRecordingPrimaryAction = null
             routeRecordingSession.pause(
                 nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
@@ -645,19 +593,15 @@ fun MapScreen(
 
     val recordEntryPermissionLauncher = rememberLocationPermissionLauncher(
         onAccess = {
-            hasLocationPermission = true
-            resolveCurrentLocationForActiveRegion(
-                locationClient = locationClient,
-                userLocation = userLocation,
-                isUserLocationInsideActiveRegion = ::userInsideActiveRegion,
-                isResolvedLocationUsable = ::currentLocationIsFresh,
+            hasLocationPermission.value = true
+            locationController.resolveCurrentLocationForTracking(
                 onResolvedInsideRegion = { enterRecordSession() },
                 onResolvedOutsideRegion = { notifyLocationOutsideRegion(thisContext) },
-                onLocationUnavailable = { notifyLocationUnavailableOnce() },
+                onLocationUnavailable = { locationController.notifyLocationUnavailableOnce() },
             )
         },
         onFailed = {
-            hasLocationPermission = false
+            hasLocationPermission.value = false
             Log.w("MapScreen", "Location permission denied for record entry")
         },
     )
@@ -669,34 +613,13 @@ fun MapScreen(
     }
 
     fun beginRouteRecordingForActiveRegion() {
-        when (
-            resolveRouteRecordingEntryGuard(
-                hasActiveRegion = activeRegionId != null || onlineRegion != null || offlineRegion != null,
-                hasRecordingDraft = recordingSnapshot.hasDraft,
-            )
-        ) {
-            RouteRecordingEntryGuardResult.NO_ACTIVE_REGION -> return
-            RouteRecordingEntryGuardResult.ALLOW_EXISTING_DRAFT -> {
-                enterRecordSession()
-                return
-            }
-
-            RouteRecordingEntryGuardResult.REQUIRES_LOCATION_CHECK -> Unit
-        }
-        if (!checkLocationPermissions(thisContext)) {
-            hasLocationPermission = false
-            recordEntryPermissionLauncher.launch(locationPermissions)
-            return
-        }
-        hasLocationPermission = true
-        resolveCurrentLocationForActiveRegion(
-            locationClient = locationClient,
-            userLocation = userLocation,
-            isUserLocationInsideActiveRegion = ::userInsideActiveRegion,
-            isResolvedLocationUsable = ::currentLocationIsFresh,
-            onResolvedInsideRegion = { enterRecordSession() },
-            onResolvedOutsideRegion = { notifyLocationOutsideRegion(thisContext) },
-            onLocationUnavailable = { notifyLocationUnavailableOnce() },
+        locationController.beginRouteRecordingForActiveRegion(
+            hasActiveRegion = activeRegionId != null || onlineRegion != null || offlineRegion != null,
+            hasRecordingDraft = recordingSnapshot.hasDraft,
+            requestPermission = {
+                recordEntryPermissionLauncher.launch(locationPermissions)
+            },
+            enterRecordSession = { enterRecordSession() },
         )
     }
 
@@ -710,11 +633,11 @@ fun MapScreen(
             return
         }
         if (!checkLocationPermissions(thisContext)) {
-            hasLocationPermission = false
+            hasLocationPermission.value = false
             recordingPermissionLauncher.launch(locationPermissions)
             return
         }
-        hasLocationPermission = true
+        hasLocationPermission.value = true
         continuePendingRouteRecordingAction()
     }
 
@@ -728,11 +651,11 @@ fun MapScreen(
             return
         }
         if (!checkLocationPermissions(thisContext)) {
-            hasLocationPermission = false
+            hasLocationPermission.value = false
             recordingPermissionLauncher.launch(locationPermissions)
             return
         }
-        hasLocationPermission = true
+        hasLocationPermission.value = true
         continuePendingRouteRecordingAction()
     }
 
@@ -1079,68 +1002,9 @@ fun MapScreen(
     }
 
     fun handleLocationButtonClick() {
-        val hasPermission = checkLocationPermissions(thisContext)
-        syncLocationPermissionState(hasPermission)
-        if (hasPermission && !isPassiveLocationHealthy) {
-            requestPassiveLocationRetry()
-        }
-        when (
-            resolveLocationButtonAction(
-                hasLocationPermission = hasPermission,
-                hasFreshResolvedUserLocation = currentLocationIsFresh(userLocation.value),
-                isUserInsideActiveRegion = userInsideActiveRegion(userLocation.value),
-            )
-        ) {
-            LocationButtonAction.REQUEST_PERMISSION -> {
-                hasLocationPermission = false
-                permissionLauncher.launch(locationPermissions)
-            }
-
-            LocationButtonAction.RESOLVE_CURRENT_LOCATION -> {
-                hasLocationPermission = true
-                resolveCurrentLocationForActiveRegion(
-                    locationClient = locationClient,
-                    userLocation = userLocation,
-                    isUserLocationInsideActiveRegion = ::userInsideActiveRegion,
-                    isResolvedLocationUsable = ::currentLocationIsFresh,
-                    onResolvedInsideRegion = {
-                        hasShownPassiveLocationUnavailableNotice = false
-                        val nextMode = setNextCameraMode(
-                            cameraModeCustom,
-                            cameraMode,
-                            cameraPosition,
-                            userLocation.value,
-                        )
-                        locationEnabled = nextMode != CameraModeCustom.NONE
-                    },
-                    onResolvedOutsideRegion = {
-                        hasShownPassiveLocationUnavailableNotice = false
-                        notifyLocationOutsideRegion(thisContext)
-                        resetLocationTracking()
-                    },
-                    onLocationUnavailable = {
-                        resetLocationTracking()
-                        notifyLocationUnavailableOnce()
-                    },
-                )
-            }
-
-            LocationButtonAction.NOTIFY_OUTSIDE_REGION -> {
-                notifyLocationOutsideRegion(thisContext)
-                resetLocationTracking()
-            }
-
-            LocationButtonAction.TOGGLE_TRACKING -> {
-                hasLocationPermission = true
-                val nextMode = setNextCameraMode(
-                    cameraModeCustom,
-                    cameraMode,
-                    cameraPosition,
-                    userLocation.value,
-                )
-                locationEnabled = nextMode != CameraModeCustom.NONE
-            }
-        }
+        locationController.handleLocationButtonClick(
+            requestPermission = { permissionLauncher.launch(locationPermissions) },
+        )
     }
 
     val layerController = createMapScreenLayerController(
@@ -1229,7 +1093,7 @@ fun MapScreen(
         bearingBoxCameraPosition = bearingBoxCameraPosition.value,
         compassBearing = compassBearing,
         userLocation = userLocation.value,
-        locationEnabled = locationEnabled,
+        locationEnabled = locationEnabled.value,
         isBearingBoxExpanded = isBearingBoxExpanded,
         cameraModeCustom = cameraModeCustom.value,
     )
