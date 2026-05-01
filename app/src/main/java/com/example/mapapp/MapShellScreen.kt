@@ -32,6 +32,9 @@ import com.example.mapapp.ui.theme.ActiveColorPreset
 import com.example.mapapp.ui.theme.AppDarkGray
 import com.example.mapapp.ui.theme.MaplibreComposeTheme
 import com.example.mapapp.utils.MapUiPreferencesStore
+import com.example.mapapp.utils.getCurrentServerBaseUrl
+import com.example.mapapp.utils.resetDebugServerBaseUrlOverride
+import com.example.mapapp.utils.setDebugServerBaseUrlOverride
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,6 +44,9 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
     val coroutineScope = rememberCoroutineScope()
     var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
         mutableStateOf(MapUiPreferences())
+    }
+    var currentServerBaseUrl by rememberSaveable {
+        mutableStateOf(getCurrentServerBaseUrl())
     }
     val mapViewModel: MapViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val uiState by mapViewModel.uiState.collectAsState()
@@ -180,6 +186,17 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                                 feedback = feedback,
                             )
                         },
+                        currentServerBaseUrl = currentServerBaseUrl,
+                        onApplyServerBaseUrl = { newBaseUrl ->
+                            setDebugServerBaseUrlOverride(newBaseUrl)
+                            currentServerBaseUrl = getCurrentServerBaseUrl()
+                            mapViewModel.onServerBaseUrlChanged()
+                        },
+                        onResetServerBaseUrl = {
+                            resetDebugServerBaseUrlOverride()
+                            currentServerBaseUrl = getCurrentServerBaseUrl()
+                            mapViewModel.onServerBaseUrlChanged()
+                        },
                         onSignOut = onSignOut,
                     )
                 }
@@ -219,6 +236,9 @@ private fun MainMenuScreen(
     userId: String?,
     userEmail: String?,
     onSubmitFeedback: suspend (userId: String, name: String?, email: String?, feedback: String) -> Unit,
+    currentServerBaseUrl: String,
+    onApplyServerBaseUrl: (String) -> Unit,
+    onResetServerBaseUrl: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val currentTab = MainMenuTab.entries.firstOrNull { it.name == selectedTab }
@@ -315,6 +335,9 @@ private fun MainMenuScreen(
                     onActionDockPositionChange = onActionDockPositionChange,
                     activeColorPreset = activeColorPreset,
                     onActiveColorPresetChange = onActiveColorPresetChange,
+                    currentServerBaseUrl = currentServerBaseUrl,
+                    onApplyServerBaseUrl = onApplyServerBaseUrl,
+                    onResetServerBaseUrl = onResetServerBaseUrl,
                     onSignOut = onSignOut,
                     modifier = Modifier.padding(innerPadding),
                 )

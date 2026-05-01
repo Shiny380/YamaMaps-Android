@@ -2,6 +2,7 @@ package com.example.mapapp
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.mapapp.ui.theme.ActiveColorPreset
+import com.example.mapapp.utils.isValidServerBaseUrl
 import com.example.mapapp.utils.validateEmailAddress
 import kotlinx.coroutines.launch
 
@@ -57,12 +60,22 @@ fun SettingsScreen(
     onActionDockPositionChange: (ActionDockPosition) -> Unit,
     activeColorPreset: ActiveColorPreset,
     onActiveColorPresetChange: (ActiveColorPreset) -> Unit,
+    currentServerBaseUrl: String,
+    onApplyServerBaseUrl: (String) -> Unit,
+    onResetServerBaseUrl: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isFeedbackDialogOpen by remember { mutableStateOf(false) }
+    var serverBaseUrlInput by remember(currentServerBaseUrl) { mutableStateOf(currentServerBaseUrl) }
+    var serverBaseUrlError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(currentServerBaseUrl) {
+        serverBaseUrlInput = currentServerBaseUrl
+        serverBaseUrlError = null
+    }
 
     Scaffold(
         modifier = modifier,
@@ -137,6 +150,60 @@ fun SettingsScreen(
                     )
                 }
                 item { HorizontalDivider() }
+                if (BuildConfig.DEBUG) {
+                    item {
+                        ListItem(
+                            headlineContent = { Text("Server URL") },
+                            supportingContent = {
+                                Column(
+                                    verticalArrangement = spacedBy(12.dp),
+                                    modifier = Modifier.padding(top = 8.dp),
+                                ) {
+                                    Text("Temporary debug override. Use base URL only, no /api.")
+                                    OutlinedTextField(
+                                        value = serverBaseUrlInput,
+                                        onValueChange = {
+                                            serverBaseUrlInput = it
+                                            serverBaseUrlError = null
+                                        },
+                                        label = { Text("Server URL") },
+                                        supportingText = {
+                                            serverBaseUrlError?.let { message ->
+                                                Text(message)
+                                            }
+                                        },
+                                        isError = serverBaseUrlError != null,
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    Row(horizontalArrangement = spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = {
+                                                val trimmedBaseUrl = serverBaseUrlInput.trim()
+                                                if (!isValidServerBaseUrl(trimmedBaseUrl)) {
+                                                    serverBaseUrlError = "Enter valid base URL."
+                                                    return@Button
+                                                }
+                                                onApplyServerBaseUrl(trimmedBaseUrl)
+                                            },
+                                        ) {
+                                            Text("Apply")
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                onResetServerBaseUrl()
+                                                serverBaseUrlError = null
+                                            },
+                                        ) {
+                                            Text("Reset")
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    item { HorizontalDivider() }
+                }
                 item {
                     ListItem(
                         headlineContent = { Text("Logout") },

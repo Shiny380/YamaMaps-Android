@@ -1,11 +1,47 @@
 package com.example.mapapp.utils
 
 import com.example.mapapp.BuildConfig
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
+object RuntimeServerUrlOverride {
+    @Volatile
+    private var debugServerBaseUrlOverride: String? = null
+
+    fun getCurrentServerBaseUrl(): String {
+        return normalizeServerBaseUrl(debugServerBaseUrlOverride ?: BuildConfig.SERVER_URL)
+    }
+
+    fun setDebugServerBaseUrlOverride(baseUrl: String?) {
+        debugServerBaseUrlOverride = baseUrl
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let(::normalizeServerBaseUrl)
+    }
+
+    fun resetDebugServerBaseUrlOverride() {
+        debugServerBaseUrlOverride = null
+    }
+}
+
+fun getCurrentServerBaseUrl(): String = RuntimeServerUrlOverride.getCurrentServerBaseUrl()
+
+fun setDebugServerBaseUrlOverride(baseUrl: String?) {
+    RuntimeServerUrlOverride.setDebugServerBaseUrlOverride(baseUrl)
+}
+
+fun resetDebugServerBaseUrlOverride() {
+    RuntimeServerUrlOverride.resetDebugServerBaseUrlOverride()
+}
+
+fun isValidServerBaseUrl(baseUrl: String): Boolean {
+    val parsedUrl = normalizeServerBaseUrl(baseUrl).toHttpUrlOrNull() ?: return false
+    return parsedUrl.query == null && parsedUrl.fragment == null
+}
+
 fun getOnlineURL(): String {
-    return BuildConfig.SERVER_URL + "/api"
+    return getCurrentServerBaseUrl() + "/api"
 }
 
 fun getAuthURL(): String {
@@ -69,4 +105,8 @@ fun getStyleIdFromURL(styleUrl: String?): String? {
     if (endIndex <= startIndex) return null
 
     return styleUrl.substring(startIndex, endIndex).takeIf { it.isNotBlank() }
+}
+
+private fun normalizeServerBaseUrl(baseUrl: String): String {
+    return baseUrl.trim().trimEnd('/')
 }

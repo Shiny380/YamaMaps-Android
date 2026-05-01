@@ -34,6 +34,10 @@ android {
         val enableTemporaryLoginSkip = localProperties
             .getProperty("enableTemporaryLoginSkip", "false")
         buildConfigField("boolean", "ENABLE_TEMPORARY_LOGIN_SKIP", enableTemporaryLoginSkip)
+        val maxOfflineRegionTileCount = localProperties
+            .getProperty("maxOfflineRegionTileCount", "5000")
+            .trim()
+        buildConfigField("int", "MAX_OFFLINE_REGION_TILE_COUNT", maxOfflineRegionTileCount)
     }
 
     buildTypes {

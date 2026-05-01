@@ -12,10 +12,15 @@ import java.io.IOException
 class ServerConnectionMonitor(
     serverBaseUrl: String,
 ) {
-    private val trackedServerUrl = serverBaseUrl.toHttpUrlOrNull()
+    private val _trackedServerUrl = MutableStateFlow(serverBaseUrl.toHttpUrlOrNull())
     private val _hasConnectionIssue = MutableStateFlow(false)
 
     val hasConnectionIssue: StateFlow<Boolean> = _hasConnectionIssue.asStateFlow()
+
+    fun updateTrackedServerBaseUrl(serverBaseUrl: String) {
+        _trackedServerUrl.value = serverBaseUrl.toHttpUrlOrNull()
+        _hasConnectionIssue.value = false
+    }
 
     fun reportConnectionFailure() {
         _hasConnectionIssue.value = true
@@ -26,7 +31,7 @@ class ServerConnectionMonitor(
     }
 
     internal fun tracks(url: HttpUrl): Boolean {
-        val serverUrl = trackedServerUrl ?: return false
+        val serverUrl = _trackedServerUrl.value ?: return false
         return url.isHttps == serverUrl.isHttps &&
                 url.host == serverUrl.host &&
                 url.port == serverUrl.port

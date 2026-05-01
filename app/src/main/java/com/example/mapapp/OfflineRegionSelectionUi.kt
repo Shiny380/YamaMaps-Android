@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.mapapp.draw.RectangleCornerHandle
 import com.example.mapapp.utils.calculateTileCount
+import com.example.mapapp.utils.isOfflineRegionTileCountOverLimit
 import com.example.mapapp.utils.verticesToBounds
 import org.ramani.compose.Circle
 import org.ramani.compose.Polygon
@@ -187,6 +188,10 @@ fun SaveDialog(
             tilesetsSelected,
         )
     }
+    val isOverTileLimit = isOfflineRegionTileCountOverLimit(
+        tileCount = tileCount,
+        maxOfflineRegionTileCount = BuildConfig.MAX_OFFLINE_REGION_TILE_COUNT,
+    )
 
     Dialog(onDismissRequest = { onDismiss() }) {
         Card(
@@ -275,6 +280,13 @@ fun SaveDialog(
                     )
                 }
                 Text("Tile count: ~$tileCount")
+                if (isOverTileLimit) {
+                    Text(
+                        text = "Tile count exceeds limit of ${BuildConfig.MAX_OFFLINE_REGION_TILE_COUNT}.",
+                        color = Color.Red,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -291,7 +303,11 @@ fun SaveDialog(
                         Text("Dismiss")
                     }
                     TextButton(
+                        enabled = !isOverTileLimit,
                         onClick = {
+                            if (isOverTileLimit) {
+                                return@TextButton
+                            }
                             val finalTilesets =
                                 tilesetsSelected.filter { it.enabled }.map { it.tileSource }
                             onSave(

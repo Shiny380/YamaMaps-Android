@@ -127,11 +127,16 @@ fun calculateTileCount(
         totalTiles += tileXCount * tileYCount
     }
 
-    val layersCount = tilesSelected.count { it.enabled } + 1
-    totalTiles *= layersCount
+    val sourcesCount = tilesSelected.count { it.enabled } + 1
+    totalTiles *= sourcesCount
 
     return totalTiles
 }
+
+fun isOfflineRegionTileCountOverLimit(
+    tileCount: Int,
+    maxOfflineRegionTileCount: Int,
+): Boolean = tileCount > maxOfflineRegionTileCount
 
 // Convert latitude/longitude to tile coordinates
 fun latLngToTile(lat: Double, lon: Double, zoom: Int, n: Int): Pair<Int, Int> {

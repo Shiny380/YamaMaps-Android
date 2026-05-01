@@ -1,10 +1,42 @@
 package com.example.mapapp.utils
 
+import com.example.mapapp.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ServerUrlParsingTest {
+
+    @Test
+    fun getOnlineURL_usesBuildConfigServerUrl_whenNoOverrideSet() {
+        resetDebugServerBaseUrlOverride()
+
+        assertEquals("${BuildConfig.SERVER_URL.trimEnd('/')}/api", getOnlineURL())
+    }
+
+    @Test
+    fun getOnlineURL_usesRuntimeOverride_whenOverrideSet() {
+        setDebugServerBaseUrlOverride(" http://10.0.2.2:9000/ ")
+
+        assertEquals("http://10.0.2.2:9000/api", getOnlineURL())
+
+        resetDebugServerBaseUrlOverride()
+    }
+
+    @Test
+    fun getOnlineURL_fallsBackToBuildConfig_whenOverrideReset() {
+        setDebugServerBaseUrlOverride("http://10.0.2.2:9000")
+        resetDebugServerBaseUrlOverride()
+
+        assertEquals("${BuildConfig.SERVER_URL.trimEnd('/')}/api", getOnlineURL())
+    }
+
+    @Test
+    fun isValidServerBaseUrl_rejectsQueryAndFragment() {
+        assertEquals(false, isValidServerBaseUrl("http://example.com?foo=bar"))
+        assertEquals(false, isValidServerBaseUrl("http://example.com#frag"))
+        assertEquals(true, isValidServerBaseUrl("http://example.com:8080/"))
+    }
 
     @Test
     fun getFilteredStyleURL_returnsBaseUrl_whenNoSourcesSelected() {

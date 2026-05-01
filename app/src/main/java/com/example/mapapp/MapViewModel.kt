@@ -17,7 +17,7 @@ import com.example.mapapp.utils.ServerConnectionMonitor
 import com.example.mapapp.utils.ServerConnectionTrackingInterceptor
 import com.example.mapapp.utils.getAvailableRegionsURL
 import com.example.mapapp.utils.getBaseStylesURL
-import com.example.mapapp.utils.getOnlineURL
+import com.example.mapapp.utils.getCurrentServerBaseUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -153,6 +153,7 @@ class MapViewModel(
         return resolved
     }
 
+    private val serverConnectionMonitor = ServerConnectionMonitor(getCurrentServerBaseUrl())
     private val httpClient = buildHttpClient()
     private val offlineRepository = OfflineRegionsRepository(application.applicationContext)
     private val baseMapStylesRepository = BaseMapStylesRepository(
@@ -548,6 +549,18 @@ class MapViewModel(
 
     fun getHttpClient(): OkHttpClient = httpClient
 
+    fun onServerBaseUrlChanged() {
+        serverConnectionMonitor.updateTrackedServerBaseUrl(getCurrentServerBaseUrl())
+    }
+
+    private fun buildHttpClient(): OkHttpClient {
+        return OkHttpClient.Builder()
+            .addInterceptor(SuperTokensAuthInterceptor())
+            .addInterceptor(ServerConnectionTrackingInterceptor(serverConnectionMonitor))
+            .authenticator(SuperTokensRefreshAuthenticator())
+            .build()
+    }
+
     companion object {
         private const val TAG = "MapViewModel"
         private const val KEY_SELECTED_MAIN_TAB = "selected_main_tab"
@@ -566,8 +579,6 @@ class MapViewModel(
         private const val KEY_LAST_MAP_OPEN_KEY = "last_map_open_key"
         private const val KEY_SAVED_CAMERAS_JSON = "saved_cameras_json"
         private const val KEY_LAYER_OVERRIDES_JSON = "layer_overrides_json"
-        private val serverConnectionMonitor = ServerConnectionMonitor(getOnlineURL())
-
         internal fun encodeSavedCameras(savedCamerasByMapKey: Map<String, SavedMapCamera>): String {
             val jsonObject = JSONObject()
             savedCamerasByMapKey.forEach { (mapKey, camera) ->
@@ -649,14 +660,6 @@ class MapViewModel(
                 decoded[overrideKey] = groupOverrides
             }
             return decoded
-        }
-
-        private fun buildHttpClient(): OkHttpClient {
-            return OkHttpClient.Builder()
-                .addInterceptor(SuperTokensAuthInterceptor())
-                .addInterceptor(ServerConnectionTrackingInterceptor(serverConnectionMonitor))
-                .authenticator(SuperTokensRefreshAuthenticator())
-                .build()
         }
 
         private suspend fun fetchBaseMapStylesJson(httpClient: OkHttpClient): String {

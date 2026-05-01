@@ -26,4 +26,16 @@ class ServerConnectionMonitorTest {
         monitor.reportConnectionSuccess()
         assertFalse(monitor.hasConnectionIssue.value)
     }
+
+    @Test
+    fun updateTrackedServerBaseUrl_switchesTrackedHostAndClearsIssueState() {
+        val monitor = ServerConnectionMonitor("http://127.0.0.1:8080")
+
+        monitor.reportConnectionFailure()
+        monitor.updateTrackedServerBaseUrl("https://maps.example.com")
+
+        assertFalse(monitor.hasConnectionIssue.value)
+        assertFalse(monitor.tracks("http://127.0.0.1:8080/api/tiles/styles.json".toHttpUrl()))
+        assertTrue(monitor.tracks("https://maps.example.com/api/tiles/styles.json".toHttpUrl()))
+    }
 }
