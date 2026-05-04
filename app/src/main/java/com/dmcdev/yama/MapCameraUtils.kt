@@ -1,0 +1,195 @@
+package com.dmcdev.yama
+
+import android.location.Location
+import android.util.Log
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
+import com.dmcdev.yama.record.RecordedTrackPoint
+import com.dmcdev.yama.utils.verticesToBounds
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.location.modes.CameraMode
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.ramani.compose.CameraMotionType
+import org.ramani.compose.CameraPosition
+import kotlin.coroutines.resume
+
+internal suspend fun awaitPostedMapViewTask(mapView: MapView) {
+    suspendCancellableCoroutine { continuation ->
+        mapView.post {
+            if (continuation.isActive) {
+                continuation.resume(Unit)
+            }
+        }
+    }
+}
+
+fun estimateFirstTileZoomForBounds(
+    map: MapLibreMap?,
+    bounds: LatLngBounds,
+    paddingPx: Int = 64,
+): Double {
+    val activeMap = map ?: return 1.0
+    val previousCamera = activeMap.cameraPosition
+    return try {
+        activeMap.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, paddingPx))
+        activeMap.cameraPosition.zoom
+    } catch (exception: Exception) {
+        Log.w(MAP_SCREEN_TAG, "Failed to estimate default zoom from bounds", exception)
+        1.0
+    } finally {
+        try {
+            activeMap.moveCamera(CameraUpdateFactory.newCameraPosition(previousCamera))
+        } catch (restoreError: Exception) {
+            Log.w(
+                MAP_SCREEN_TAG,
+                "Failed to restore camera after estimating bounds zoom",
+                restoreError,
+            )
+        }
+    }
+}
+
+fun setMapToRegion(
+    mapView: MapView,
+    bounds: LatLngBounds,
+    cameraPosition: MutableState<CameraPosition>,
+) {
+    mapView.getMapAsync { map ->
+        map.setLatLngBoundsForCameraTarget(bounds)
+        map.setMinZoomPreference(1.0)
+        map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 64))
+        map.setMinZoomPreference(map.cameraPosition.zoom)
+        cameraPosition.value = CameraPosition(
+            target = map.cameraPosition.target,
+            zoom = map.cameraPosition.zoom,
+            tilt = map.cameraPosition.tilt,
+            bearing = map.cameraPosition.bearing,
+            motionType = CameraMotionType.INSTANT,
+            animationDurationMs = 0,
+        )
+    }
+}
+
+fun centerMapOnRecordedRoute(
+    mapView: MapView,
+    routePoints: List<RecordedTrackPoint>,
+    cameraPosition: MutableState<CameraPosition>,
+    paddingPx: Int = 64,
+) {
+    val mapPoints = routePoints.map { point -> LatLng(point.latitude, point.longitude) }
+    val firstPoint = mapPoints.firstOrNull() ?: return
+    val bounds = mapPoints.takeIf { it.size >= 2 }?.let(::verticesToBounds)
+    val shouldFitBounds = bounds != null &&
+            (bounds.latitudeNorth != bounds.latitudeSouth || bounds.longitudeEast != bounds.longitudeWest)
+    Log.d(
+        MAP_SCREEN_TAG,
+        "centerMapOnRecordedRoute start pointCount=${routePoints.size} shouldFitBounds=$shouldFitBounds firstPoint=${firstPoint.latitude},${firstPoint.longitude}",
+    )
+    if (bounds != null) {
+        Log.d(
+            MAP_SCREEN_TAG,
+            "centerMapOnRecordedRoute bounds north=${bounds.latitudeNorth} east=${bounds.longitudeEast} south=${bounds.latitudeSouth} west=${bounds.longitudeWest}",
+        )
+    }
+
+    mapView.getMapAsync { map ->
+        try {
+            if (shouldFitBounds) {
+                Log.d(
+                    MAP_SCREEN_TAG,
+                    "centerMapOnRecordedRoute fitting bounds with paddingPx=$paddingPx",
+                )
+                map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds!!, paddingPx))
+            } else {
+                Log.d(MAP_SCREEN_TAG, "centerMapOnRecordedRoute centering on first point")
+                map.moveCamera(CameraUpdateFactory.newLatLng(firstPoint))
+            }
+            Log.d(
+                MAP_SCREEN_TAG,
+                "centerMapOnRecordedRoute camera moved target=${map.cameraPosition.target} zoom=${map.cameraPosition.zoom}",
+            )
+        } catch (error: Exception) {
+            Log.e(MAP_SCREEN_TAG, "centerMapOnRecordedRoute failed to move camera", error)
+        }
+        cameraPosition.value = CameraPosition(
+            target = map.cameraPosition.target,
+            zoom = map.cameraPosition.zoom,
+            tilt = map.cameraPosition.tilt,
+            bearing = map.cameraPosition.bearing,
+            motionType = CameraMotionType.INSTANT,
+            animationDurationMs = 0,
+        )
+        Log.d(
+            MAP_SCREEN_TAG,
+            "centerMapOnRecordedRoute state synced target=${cameraPosition.value.target} zoom=${cameraPosition.value.zoom}",
+        )
+    }
+}
+
+fun SavedMapCamera.toRamaniCameraPosition(): CameraPosition = CameraPosition(
+    target = LatLng(latitude, longitude),
+    zoom = zoom,
+    tilt = tilt,
+    bearing = bearing,
+    motionType = CameraMotionType.INSTANT,
+    animationDurationMs = 0,
+)
+
+fun restoreSavedCamera(
+    mapView: MapView,
+    savedCamera: SavedMapCamera,
+    cameraPosition: MutableState<CameraPosition>,
+) {
+    val restoredCameraPosition = savedCamera.toRamaniCameraPosition()
+    cameraPosition.value = restoredCameraPosition
+    mapView.getMapAsync { map ->
+        map.moveCamera(
+            CameraUpdateFactory.newCameraPosition(
+                org.maplibre.android.camera.CameraPosition.Builder()
+                    .target(LatLng(savedCamera.latitude, savedCamera.longitude))
+                    .zoom(savedCamera.zoom)
+                    .bearing(savedCamera.bearing)
+                    .tilt(savedCamera.tilt)
+                    .build(),
+            ),
+        )
+    }
+}
+
+fun setNextCameraMode(
+    cameraModeCustom: MutableState<CameraModeCustom>,
+    cameraMode: MutableIntState,
+    cameraPosition: MutableState<CameraPosition>,
+    userLocation: Location,
+): CameraModeCustom {
+    when (cameraModeCustom.value) {
+        CameraModeCustom.NONE -> {
+            cameraModeCustom.value = CameraModeCustom.TRACKING
+            cameraMode.intValue = CameraMode.TRACKING
+            val newCam = CameraPosition(cameraPosition.value)
+            newCam.target = LatLng(userLocation.latitude, userLocation.longitude)
+            cameraPosition.value = newCam
+            return CameraModeCustom.TRACKING
+        }
+
+        CameraModeCustom.TRACKING -> {
+            cameraModeCustom.value = CameraModeCustom.TRACKING_COMPASS
+            cameraMode.intValue = CameraMode.TRACKING_COMPASS
+            return CameraModeCustom.TRACKING_COMPASS
+        }
+
+        else -> {
+            cameraModeCustom.value = CameraModeCustom.NONE
+            cameraMode.intValue = CameraMode.NONE
+            val newCam = CameraPosition(cameraPosition.value)
+            newCam.bearing = 0.0
+            newCam.target = LatLng(userLocation.latitude, userLocation.longitude)
+            cameraPosition.value = newCam
+            return CameraModeCustom.NONE
+        }
+    }
+}

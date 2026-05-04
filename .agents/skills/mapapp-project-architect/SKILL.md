@@ -25,10 +25,10 @@ Build context from the current repository before prescribing structure. Load `re
 
 ## Repository Heuristics
 
-- UI screens and app flow live near the root package under `com.example.mapapp`.
-- Auth-specific code lives under `com.example.mapapp.auth`.
-- Shared helpers live under `com.example.mapapp.utils`.
-- Theme definitions live under `com.example.mapapp.ui.theme`.
+- UI screens and app flow live near the root package under `com.dmcdev.yama`.
+- Auth-specific code lives under `com.dmcdev.yama.auth`.
+- Shared helpers live under `com.dmcdev.yama.utils`.
+- Theme definitions live under `com.dmcdev.yama.ui.theme`.
 - Tests mirror the package structure under `app/src/test` and `app/src/androidTest`.
 
 ## Decision Biases

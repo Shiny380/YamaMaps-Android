@@ -26,5 +26,5 @@ dependencyResolutionManagement {
 //    }
 //}
 
-rootProject.name = "MapApp"
+rootProject.name = "Yama"
 include(":app")

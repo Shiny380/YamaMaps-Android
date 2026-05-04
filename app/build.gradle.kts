@@ -15,11 +15,11 @@ val localProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.example.mapapp"
+    namespace = "com.dmcdev.yama"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.mapapp"
+        applicationId = "com.dmcdev.yama"
         minSdk = 31
         targetSdk = 36
         versionCode = 1

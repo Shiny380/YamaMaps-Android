@@ -7,10 +7,12 @@ or `normal mode`.
 
 ## Project Structure & Module Organization
 
-`MapApp` is single-module Android app with `:app` only. Root build files live in `build.gradle.kts`,
+`MapApp`/`Yama` is single-module Android app with `:app` only. Root build files live in `build.gradle.kts`,
 `settings.gradle.kts`, and `gradle/libs.versions.toml`.
 
-Main code lives in `app/src/main/java/com/example/mapapp`:
+App was renamed from MapApp (example.mapapp) to Yama (dmcdev.yama)
+
+Main code lives in `app/src/main/java/com/dmcdev/yama`:
 
 - root package holds app entry points, map screen orchestration, offline region flows, style/layer
   policy, repositories, and shared map UI files
@@ -31,7 +33,7 @@ catch-all.
 Resources live in `app/src/main/res`. Packaged assets live in `app/src/main/assets`. JVM resource
 files live in `app/src/main/resources`.
 
-Local tests live in `app/src/test/java/com/example/mapapp`, split across root package plus `draw/`,
+Local tests live in `app/src/test/java/com/dmcdev/yama`, split across root package plus `draw/`,
 `record/`, and `utils/`. Instrumented tests live in `app/src/androidTest`.
 
 Project docs live in `docs/`. Local device reverse proxy helper lives in `reverse-tcp.sh`.
@@ -55,7 +57,7 @@ Follow Kotlin style already in repo:
 - 4-space indentation
 - `UpperCamelCase` for classes, objects, composables
 - `lowerCamelCase` for functions, properties, params
-- keep packages under `com.example.mapapp.*`
+- keep packages under `com.dmcdev.yama.*`
 - place new files by feature area, not by type alone
 
 No repo formatter or ktlint setup. Match nearby code and use Android Studio formatter.
