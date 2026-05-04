@@ -1,6 +1,9 @@
 package com.example.mapapp
 
+import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -27,10 +30,15 @@ import com.example.mapapp.utils.validateEmailAddress
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var lastExternalFileOpenFingerprint: String? = null
+    private var lastExternalFileOpenAtMillis: Long = 0L
+    private var nextExternalFileOpenRequestId: Long = 0L
+    private val pendingExternalFileOpenRequestState = mutableStateOf<ExternalFileOpenRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         UserManager.init(this)
+        queueExternalFileOpenRequest(intent)
 
         setContent {
             var mapUiPreferences by remember { mutableStateOf(MapUiPreferences()) }
@@ -147,7 +155,11 @@ class MainActivity : ComponentActivity() {
                         }
 
                         user != null -> {
-                            MainScreen(user = user, onSignOut = signOut)
+                            MainScreen(
+                                user = user,
+                                onSignOut = signOut,
+                                pendingExternalFileOpenRequest = pendingExternalFileOpenRequestState.value,
+                            )
                         }
 
                         else -> {
@@ -171,5 +183,35 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        queueExternalFileOpenRequest(intent)
+    }
+
+    private fun queueExternalFileOpenRequest(intent: Intent?) {
+        if (isUnsupportedExternalFileOpenIntent(intent)) {
+            pendingExternalFileOpenRequestState.value = null
+            Toast.makeText(this, "Unsupported file type.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val request = parseExternalFileOpenRequest(intent) ?: return
+        val now = SystemClock.elapsedRealtime()
+        val isImmediateDuplicate =
+            request.requestToken == lastExternalFileOpenFingerprint &&
+                    now - lastExternalFileOpenAtMillis < EXTERNAL_FILE_OPEN_DUPLICATE_WINDOW_MS
+        if (isImmediateDuplicate) return
+
+        lastExternalFileOpenFingerprint = request.requestToken
+        lastExternalFileOpenAtMillis = now
+        pendingExternalFileOpenRequestState.value = request.copy(
+            requestToken = "${request.requestToken}#${nextExternalFileOpenRequestId++}",
+        )
+    }
+
+    private companion object {
+        const val EXTERNAL_FILE_OPEN_DUPLICATE_WINDOW_MS = 1_000L
     }
 }

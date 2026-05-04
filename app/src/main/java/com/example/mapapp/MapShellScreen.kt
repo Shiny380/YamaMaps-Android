@@ -1,10 +1,12 @@
 package com.example.mapapp
 
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -12,6 +14,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,7 +42,11 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(user: User?, onSignOut: () -> Unit) {
+internal fun MainScreen(
+    user: User?,
+    onSignOut: () -> Unit,
+    pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
+) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
@@ -69,6 +76,55 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
     val currentRegion = uiState.regionHistory.lastOrNull() ?: uiState.rootNavRegion
     val selectedOnlineRegion = mapViewModel.resolveSelectedOnlineRegion()
     val selectedOfflineRegion = mapViewModel.resolveSelectedOfflineRegion()
+    var pendingExternalFileOpenState by remember { mutableStateOf(PendingExternalFileOpenState()) }
+    var confirmedExternalFileOpenRequestState by remember {
+        mutableStateOf<ExternalFileOpenRequest?>(null)
+    }
+
+    LaunchedEffect(pendingExternalFileOpenRequest?.requestToken) {
+        pendingExternalFileOpenState = enqueuePendingExternalFileOpenRequest(
+            state = pendingExternalFileOpenState,
+            request = pendingExternalFileOpenRequest,
+        )
+    }
+
+    LaunchedEffect(
+        pendingExternalFileOpenState.pendingRequest?.requestToken,
+        user?.id,
+        uiState.rootNavRegion?.id,
+    ) {
+        val gateResult = advancePendingExternalFileOpenGate(
+            state = pendingExternalFileOpenState,
+            userId = user?.id,
+            hasReadyRootRegion = uiState.rootNavRegion != null,
+        )
+        pendingExternalFileOpenState = gateResult.state
+        if (gateResult.action == PendingExternalFileOpenGateAction.REJECT_SIGN_IN_REQUIRED) {
+            val request = gateResult.state.pendingRequest ?: pendingExternalFileOpenRequest
+            Toast.makeText(
+                context,
+                "Sign in required to open ${request?.displayName ?: request?.kind?.displayLabel() ?: "file"} file.",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    fun dismissPendingExternalFileOpenRequest() {
+        pendingExternalFileOpenState =
+            clearPendingExternalFileOpenRequest(pendingExternalFileOpenState)
+    }
+
+    fun acceptPendingExternalFileOpenRequest() {
+        val confirmResult = confirmPendingExternalFileOpenRequest(pendingExternalFileOpenState)
+        pendingExternalFileOpenState = confirmResult.state
+        confirmedExternalFileOpenRequestState = confirmResult.confirmedRequest
+        if (confirmResult.confirmedRequest == null) return
+        if (currentRoute != Destination.MAP.route) {
+            navController.navigate(Destination.MAP.route) {
+                launchSingleTop = true
+            }
+        }
+    }
 
     MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
         Scaffold { contentPadding ->
@@ -91,6 +147,19 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                     },
                     backNavigationEnabled = true,
                     mapUiPreferences = mapUiPreferences,
+                    pendingExternalFileOpenRequest = confirmedExternalFileOpenRequestState,
+                    onPendingExternalFileOpenRequestSucceeded = {
+                        navController.navigate(Destination.MAP.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onPendingExternalFileOpenRequestConsumed = { requestToken ->
+                        confirmedExternalFileOpenRequestState =
+                            consumeConfirmedExternalFileOpenRequest(
+                                confirmedRequest = confirmedExternalFileOpenRequestState,
+                                requestToken = requestToken,
+                            )
+                    },
                     modifier = Modifier.padding(contentPadding),
                 )
             } else {
@@ -119,7 +188,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         onOnlineRegionClicked = { region ->
                             mapViewModel.onOnlineRegionClicked(region)
                             if (region.subRegions.isEmpty()) {
-                                mapViewModel.onMapReturnTabChange(MainMenuTab.REGIONS.name)
+                                mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
                                 navController.navigate(Destination.MAP.route) {
                                     launchSingleTop = true
                                 }
@@ -127,7 +196,7 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                         },
                         onOfflineRegionClicked = { region ->
                             mapViewModel.onOfflineRegionClicked(region)
-                            mapViewModel.onMapReturnTabChange(MainMenuTab.DOWNLOADED.name)
+                            mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_DOWNLOADED)
                             navController.navigate(Destination.MAP.route) { launchSingleTop = true }
                         },
                         onRenameOfflineRegion = { region, requestedName ->
@@ -202,13 +271,64 @@ fun MainScreen(user: User?, onSignOut: () -> Unit) {
                 }
             }
         }
+        val activeExternalFileOpenRequest = pendingExternalFileOpenState.pendingRequest
+        if (pendingExternalFileOpenState.showConfirmDialog && activeExternalFileOpenRequest != null) {
+            ExternalFileOpenConfirmDialog(
+                request = activeExternalFileOpenRequest,
+                onConfirm = ::acceptPendingExternalFileOpenRequest,
+                onDismiss = ::dismissPendingExternalFileOpenRequest,
+            )
+        }
     }
 }
 
-private enum class MainMenuTab(val label: String) {
-    REGIONS("Regions"),
-    DOWNLOADED("Downloaded"),
-    SETTINGS("Settings"),
+private const val MAIN_MENU_TAB_REGIONS = "REGIONS"
+private const val MAIN_MENU_TAB_DOWNLOADED = "DOWNLOADED"
+private const val MAIN_MENU_TAB_SETTINGS = "SETTINGS"
+
+private data class MainMenuTab(
+    val key: String,
+    val label: String,
+)
+
+private val MAIN_MENU_TABS = listOf(
+    MainMenuTab(MAIN_MENU_TAB_REGIONS, "Regions"),
+    MainMenuTab(MAIN_MENU_TAB_DOWNLOADED, "Downloaded"),
+    MainMenuTab(MAIN_MENU_TAB_SETTINGS, "Settings"),
+)
+
+private fun ExternalFileOpenKind.displayLabel(): String = when (this) {
+    ExternalFileOpenKind.GPX -> "GPX"
+    ExternalFileOpenKind.GEOJSON -> "GeoJSON"
+}
+
+@Composable
+private fun ExternalFileOpenConfirmDialog(
+    request: ExternalFileOpenRequest,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val fileName = request.displayName ?: request.kind.displayLabel()
+    val typeLabel = request.kind.displayLabel()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Open $fileName?")
+        },
+        text = {
+            Text("File type: $typeLabel")
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Open")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @Composable
@@ -241,8 +361,8 @@ private fun MainMenuScreen(
     onResetServerBaseUrl: () -> Unit,
     onSignOut: () -> Unit,
 ) {
-    val currentTab = MainMenuTab.entries.firstOrNull { it.name == selectedTab }
-        ?: MainMenuTab.REGIONS
+    val currentTab = MAIN_MENU_TABS.firstOrNull { it.key == selectedTab }
+        ?: MAIN_MENU_TABS.first()
     val coroutineScope = rememberCoroutineScope()
     var pendingOfflineRegionRename by remember {
         mutableStateOf<OfflineRegionItem?>(null)
@@ -253,10 +373,10 @@ private fun MainMenuScreen(
         modifier = modifier,
         bottomBar = {
             NavigationBar {
-                MainMenuTab.entries.forEach { tab ->
+                MAIN_MENU_TABS.forEach { tab ->
                     NavigationBarItem(
-                        selected = currentTab == tab,
-                        onClick = { onSelectedTabChange(tab.name) },
+                        selected = currentTab.key == tab.key,
+                        onClick = { onSelectedTabChange(tab.key) },
                         icon = {},
                         label = { Text(tab.label) },
                         colors = NavigationBarItemDefaults.colors(
@@ -269,8 +389,8 @@ private fun MainMenuScreen(
             }
         },
     ) { innerPadding ->
-        when (currentTab) {
-            MainMenuTab.REGIONS -> {
+        when (currentTab.key) {
+            MAIN_MENU_TAB_REGIONS -> {
                 RegionNavigationList(
                     modifier = Modifier.padding(innerPadding),
                     currentRegion = currentRegion,
@@ -286,7 +406,7 @@ private fun MainMenuScreen(
                 )
             }
 
-            MainMenuTab.DOWNLOADED -> {
+            MAIN_MENU_TAB_DOWNLOADED -> {
                 SavedRegionsScreen(
                     regions = offlineRegions,
                     modifier = Modifier.padding(innerPadding),
@@ -326,7 +446,7 @@ private fun MainMenuScreen(
                 )
             }
 
-            MainMenuTab.SETTINGS -> {
+            MAIN_MENU_TAB_SETTINGS -> {
                 SettingsScreen(
                     userId = userId,
                     userEmail = userEmail,

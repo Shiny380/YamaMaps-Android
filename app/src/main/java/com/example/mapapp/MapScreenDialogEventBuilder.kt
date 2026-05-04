@@ -22,7 +22,7 @@ import com.example.mapapp.record.RouteGpxRepository
 import com.example.mapapp.record.RouteRecordingExitTrigger
 import com.example.mapapp.record.RouteRecordingSessionState
 import com.example.mapapp.record.SavedRouteRecording
-import com.example.mapapp.record.calculateRecordedRouteDistanceMeters
+import com.example.mapapp.record.calculateRecordedRouteStats
 import com.example.mapapp.record.canConfirmSaveRecordedRoute
 import com.example.mapapp.utils.stripOptionalFileExtension
 import kotlinx.coroutines.CoroutineScope
@@ -225,6 +225,10 @@ internal fun buildMapScreenDialogEvents(
                 MAP_SCREEN_TAG,
                 "Saved route selection finished recordingId=${savedRecording.id} totalElapsedMs=${SystemClock.elapsedRealtime() - selectionStartElapsed}",
             )
+            val routeStats = calculateRecordedRouteStats(
+                points = loadedPoints,
+                recordedDurationMillis = loadedRoute?.recordedDurationMillis,
+            )
             val resolvedOfflineOpen = if (state.mapMode == MapMode.OFFLINE) {
                 resolveOfflineSavedRouteOpen(
                     routePoints = loadedPoints,
@@ -256,9 +260,7 @@ internal fun buildMapScreenDialogEvents(
                                 routeRegionId = savedRecording.regionMetadata.regionId,
                                 name = loadedRoute?.name ?: savedRecording.name,
                                 recordedDurationMillis = loadedRoute?.recordedDurationMillis,
-                                totalDistanceMeters = calculateRecordedRouteDistanceMeters(
-                                    loadedPoints
-                                ),
+                                stats = routeStats,
                                 points = loadedPoints,
                                 originOfflineRegionId = state.currentOfflineRegionId,
                                 targetOfflineRegionId = fallbackRegion.offlineRegion.id,
@@ -285,7 +287,7 @@ internal fun buildMapScreenDialogEvents(
                     regionId = savedRecording.regionMetadata.regionId,
                     name = loadedRoute?.name ?: savedRecording.name,
                     recordedDurationMillis = loadedRoute?.recordedDurationMillis,
-                    totalDistanceMeters = calculateRecordedRouteDistanceMeters(loadedPoints),
+                    stats = routeStats,
                     points = loadedPoints,
                 ),
             )

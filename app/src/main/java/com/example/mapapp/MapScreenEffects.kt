@@ -16,6 +16,8 @@ import com.example.mapapp.auth.UserManager
 import com.example.mapapp.draw.DrawingVisibleHandleSnapshot
 import com.example.mapapp.draw.DrawingVisibleHandleSnapshotRebuildRequest
 import com.example.mapapp.draw.buildDrawingVisibleHandleSnapshot
+import com.example.mapapp.record.RecordedRouteStats
+import com.example.mapapp.record.RecordedTrackPoint
 import com.example.mapapp.record.RecordingRegionMetadata
 import com.example.mapapp.record.RouteRecordingInterruptionReason
 import com.example.mapapp.record.RouteRecordingServiceController
@@ -594,7 +596,7 @@ internal fun MapScreenPendingOfflineRouteOpenEffect(
                         regionId = pending.routeRegionId,
                         name = pending.name,
                         recordedDurationMillis = pending.recordedDurationMillis,
-                        totalDistanceMeters = pending.totalDistanceMeters,
+                        stats = pending.stats,
                         points = pending.points,
                     ),
                 )
@@ -612,6 +614,37 @@ internal fun MapScreenPendingOfflineRouteOpenEffect(
                 clearPendingOfflineRouteOpen()
             }
         }
+    }
+}
+
+@Composable
+internal fun MapScreenPendingImportedRouteDisplayEffect(
+    pendingImportedRouteDisplay: PendingImportedRouteDisplayRequest?,
+    activeRecordingRegionId: String?,
+    showImportedRoute: (
+        recordingId: String,
+        regionId: String?,
+        name: String,
+        recordedDurationMillis: Long?,
+        stats: RecordedRouteStats,
+        points: List<RecordedTrackPoint>,
+    ) -> Unit,
+    clearPendingImportedRouteDisplay: () -> Unit,
+) {
+    LaunchedEffect(pendingImportedRouteDisplay, activeRecordingRegionId) {
+        val pending = pendingImportedRouteDisplay ?: return@LaunchedEffect
+        if (activeRecordingRegionId != pending.targetRegionId) {
+            return@LaunchedEffect
+        }
+        showImportedRoute(
+            pending.recordingId,
+            pending.targetRegionId,
+            pending.name,
+            pending.recordedDurationMillis,
+            pending.stats,
+            pending.points,
+        )
+        clearPendingImportedRouteDisplay()
     }
 }
 

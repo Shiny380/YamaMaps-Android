@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.location.Location
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -29,7 +30,6 @@ import com.example.mapapp.draw.DrawingGpxExporter
 import com.example.mapapp.draw.DrawingVisibleHandleSnapshot
 import com.example.mapapp.draw.ExportScope
 import com.example.mapapp.draw.ExportableCanvasMetadata
-import com.example.mapapp.draw.ImportedCanvasPayload
 import com.example.mapapp.draw.MapDrawing
 import com.example.mapapp.draw.SavedCanvas
 import com.example.mapapp.draw.buildDrawingExportFileName
@@ -38,6 +38,7 @@ import com.example.mapapp.draw.canExportCommittedDrawings
 import com.example.mapapp.draw.drawingSessionExportScopes
 import com.example.mapapp.draw.resolveInitialExportScope
 import com.example.mapapp.draw.stripDrawingExportFileExtension
+import com.example.mapapp.record.RecordedRouteStats
 import com.example.mapapp.record.RecordedTrackPoint
 import com.example.mapapp.record.RecordingRegionMetadata
 import com.example.mapapp.record.RouteGpxRepository
@@ -45,7 +46,7 @@ import com.example.mapapp.record.RouteRecordingExitTrigger
 import com.example.mapapp.record.RouteRecordingInterruptionReason
 import com.example.mapapp.record.RouteRecordingServiceController
 import com.example.mapapp.record.SavedRouteRecording
-import com.example.mapapp.record.formatRecordedDurationMillis
+import com.example.mapapp.record.calculateRecordedRouteStats
 import com.example.mapapp.record.hasRouteRecordingNotificationPermission
 import com.example.mapapp.record.requiresRouteRecordingNotificationPermission
 import com.example.mapapp.record.resolveRouteRecordingExit
@@ -92,7 +93,7 @@ internal data class DisplayedSavedRoute(
     val regionId: String?,
     val name: String,
     val recordedDurationMillis: Long?,
-    val totalDistanceMeters: Double,
+    val stats: RecordedRouteStats,
     val points: List<RecordedTrackPoint>,
 )
 
@@ -101,10 +102,19 @@ internal data class PendingOfflineRouteOpenRequest(
     val routeRegionId: String?,
     val name: String,
     val recordedDurationMillis: Long?,
-    val totalDistanceMeters: Double,
+    val stats: RecordedRouteStats,
     val points: List<RecordedTrackPoint>,
     val originOfflineRegionId: Long?,
     val targetOfflineRegionId: Long,
+)
+
+internal data class PendingImportedRouteDisplayRequest(
+    val recordingId: String,
+    val targetRegionId: String,
+    val name: String,
+    val recordedDurationMillis: Long?,
+    val stats: RecordedRouteStats,
+    val points: List<RecordedTrackPoint>,
 )
 
 internal data class ExportDialogContext(
@@ -117,55 +127,10 @@ internal data class ExportDialogContext(
     val hasActiveStroke: Boolean,
 )
 
-internal fun buildGeoJsonImportToast(
-    payload: ImportedCanvasPayload,
-    activeRegionId: String,
-): String {
-    val importSummary = if (payload.regionId == activeRegionId) {
-        "Imported ${payload.canvasName}."
-    } else {
-        "Imported ${payload.canvasName} into region ${payload.regionId}."
-    }
-    return if (payload.skippedFeatureCount > 0) {
-        "$importSummary Skipped ${payload.skippedFeatureCount} feature${
-            if (payload.skippedFeatureCount == 1) "" else "s"
-        }."
-    } else {
-        importSummary
-    }
-}
-
-internal fun Throwable.geoJsonImportMessage(): String = when (this) {
-    is com.example.mapapp.draw.GeoJsonImportException -> message ?: "GeoJSON import failed."
-    else -> "GeoJSON import failed."
-}
-
-internal fun buildGpxImportToast(
-    result: com.example.mapapp.record.ImportedRouteSaveResult,
-    activeRegionId: String?,
-): String {
-    val recording = result.recording
-    val importSummary = if (recording.regionMetadata.regionId == activeRegionId) {
-        "Imported ${recording.name}."
-    } else {
-        "Imported ${recording.name} into region ${recording.regionMetadata.regionId}."
-    }
-    return if (result.usedFallbackRegionMetadata) {
-        "$importSummary Region inferred from available regions."
-    } else {
-        importSummary
-    }
-}
-
-internal fun Throwable.gpxImportMessage(): String = when (this) {
-    is com.example.mapapp.record.GpxImportException -> message ?: "GPX import failed."
-    else -> "GPX import failed."
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("MissingPermission")
 @Composable
-fun MapScreen(
+internal fun MapScreen(
     mapViewModel: MapViewModel,
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
@@ -177,6 +142,9 @@ fun MapScreen(
     onBackToMainMenu: () -> Unit,
     backNavigationEnabled: Boolean = true,
     mapUiPreferences: MapUiPreferences = MapUiPreferences(),
+    pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
+    onPendingExternalFileOpenRequestSucceeded: () -> Unit = {},
+    onPendingExternalFileOpenRequestConsumed: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val thisContext = LocalContext.current
@@ -430,6 +398,9 @@ fun MapScreen(
     var isDisplayedSavedRouteVisible by rememberSaveable { mutableStateOf(false) }
     var savedRouteSelectionRequestToken by remember { mutableStateOf(0) }
     var pendingOfflineRouteOpen by remember { mutableStateOf<PendingOfflineRouteOpenRequest?>(null) }
+    var pendingImportedRouteDisplay by remember {
+        mutableStateOf<PendingImportedRouteDisplayRequest?>(null)
+    }
 
     fun resolveCurrentRecordingRegionId(): String? = resolveRecordingRegionId(
         onlineRegion = onlineRegion,
@@ -463,6 +434,30 @@ fun MapScreen(
         savedRouteSelectionRequestToken += 1
         displayedSavedRoute = null
         isDisplayedSavedRouteVisible = false
+    }
+
+    fun showImportedRoute(
+        recordingId: String,
+        regionId: String?,
+        name: String,
+        recordedDurationMillis: Long?,
+        stats: RecordedRouteStats,
+        points: List<RecordedTrackPoint>,
+    ) {
+        displayedSavedRoute = DisplayedSavedRoute(
+            recordingId = recordingId,
+            regionId = regionId,
+            name = name,
+            recordedDurationMillis = recordedDurationMillis,
+            stats = stats,
+            points = points,
+        )
+        isDisplayedSavedRouteVisible = true
+        centerMapOnRecordedRoute(
+            mapView = mapView,
+            routePoints = points,
+            cameraPosition = cameraPosition,
+        )
     }
 
     fun dismissRecordingPicker() {
@@ -518,6 +513,78 @@ fun MapScreen(
         },
         onCanvasImportSavedCanvasesLoaded = { savedCanvases = it },
         onRecordingImportSavedRecordingsLoaded = { savedRecordings = it },
+        pendingExternalFileOpenRequest = pendingExternalFileOpenRequest,
+        onPendingExternalFileOpenRequestSucceeded = onPendingExternalFileOpenRequestSucceeded,
+        onPendingExternalFileOpenRequestConsumed = onPendingExternalFileOpenRequestConsumed,
+        onExternalGeoJsonImported = { result ->
+            val targetRegionId = result.payload.regionId
+            when (
+                resolveExternalGeoJsonImportAction(
+                    targetRegionId = targetRegionId,
+                    activeCanvasRegionId = activeCanvasRegionId,
+                    openResult = if (targetRegionId != activeCanvasRegionId) {
+                        mapViewModel.openRegionById(targetRegionId)
+                    } else {
+                        null
+                    },
+                )
+            ) {
+                ExternalGeoJsonImportAction.None,
+                ExternalGeoJsonImportAction.OpenTargetRegion -> Unit
+
+                is ExternalGeoJsonImportAction.ShowError -> {
+                    Toast.makeText(
+                        thisContext,
+                        "Imported GeoJSON region not available in app.",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
+        onExternalGpxImported = { result ->
+            val targetRegionId = result.result.recording.regionMetadata.regionId
+            when (
+                val action = resolveExternalGpxImportAction(
+                    recordingId = result.result.recording.id,
+                    targetRegionId = targetRegionId,
+                    name = result.loadedRoute.name,
+                    recordedDurationMillis = result.loadedRoute.recordedDurationMillis,
+                    stats = result.routeStats,
+                    points = result.loadedRoute.points,
+                    openResult = targetRegionId?.let(mapViewModel::openRegionById),
+                    originOfflineRegionId = offlineRegion?.id,
+                )
+            ) {
+                is ExternalGpxImportAction.QueuePendingImportedRoute -> {
+                    pendingImportedRouteDisplay = action.request
+                }
+
+                is ExternalGpxImportAction.QueuePendingOfflineRoute -> {
+                    pendingOfflineRouteOpen = action.request
+                }
+
+                is ExternalGpxImportAction.ShowRouteNow -> {
+                    showImportedRoute(
+                        recordingId = action.recordingId,
+                        regionId = action.regionId,
+                        name = action.name,
+                        recordedDurationMillis = action.recordedDurationMillis,
+                        stats = action.stats,
+                        points = action.points,
+                    )
+                }
+
+                is ExternalGpxImportAction.ShowError -> {
+                    Toast.makeText(
+                        thisContext,
+                        action.message,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+
+                else -> Unit
+            }
+        },
     )
 
     MapScreenPersistUiStateEffect(
@@ -923,6 +990,12 @@ fun MapScreen(
         setDisplayedSavedRouteVisible = { isDisplayedSavedRouteVisible = it },
         clearPendingOfflineRouteOpen = { pendingOfflineRouteOpen = null },
     )
+    MapScreenPendingImportedRouteDisplayEffect(
+        pendingImportedRouteDisplay = pendingImportedRouteDisplay,
+        activeRecordingRegionId = resolveCurrentRecordingRegionId(),
+        showImportedRoute = ::showImportedRoute,
+        clearPendingImportedRouteDisplay = { pendingImportedRouteDisplay = null },
+    )
 
     val drawUiSettings = remember {
         UiSettings(
@@ -1025,12 +1098,16 @@ fun MapScreen(
     } else {
         currentMapStyle?.let(::listOf).orEmpty()
     }
-    val recordedDurationText = if (recordingSnapshot.hasDraft) {
-        formatRecordedDurationMillis(
-            routeRecordingSession.recordedDurationMillis(recordingClockElapsedRealtime)
-        )
+    val recordedDurationMillis = if (recordingSnapshot.hasDraft) {
+        routeRecordingSession.recordedDurationMillis(recordingClockElapsedRealtime)
     } else {
         null
+    }
+    val recordingStats = recordedDurationMillis?.let { durationMillis ->
+        calculateRecordedRouteStats(
+            points = recordingSnapshot.points,
+            recordedDurationMillis = durationMillis,
+        )
     }
     val canvasRegionName = if (onlineRegion != null) {
         activeRegionName ?: onlineRegion.name
@@ -1085,7 +1162,8 @@ fun MapScreen(
         displayedSavedRoute = displayedSavedRoute,
         isDisplayedSavedRouteVisible = isDisplayedSavedRouteVisible,
         recordingSnapshot = recordingSnapshot,
-        recordedDurationText = recordedDurationText,
+        recordedDurationMillis = recordedDurationMillis,
+        recordingStats = recordingStats,
         currentCanvasName = drawingCanvasSession.currentCanvasName,
         selectedDrawingForSheet = selectedDrawingForSheet,
         drawingCanvasState = drawingCanvasState,

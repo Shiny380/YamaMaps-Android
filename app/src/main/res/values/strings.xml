@@ -11,7 +11,7 @@
     <string name="route_recording_title_active">Recording route</string>
     <string name="route_recording_title_paused">Recording paused</string>
     <string name="route_recording_title_idle">Record route</string>
-    <string name="route_recording_recorded_time">Recorded time %1$s</string>
+    <string name="route_recording_recorded_time">Time %1$s</string>
     <string name="route_recording_action_start">Start</string>
     <string name="route_recording_action_resume">Resume</string>
     <string name="route_recording_action_pause">Pause</string>
@@ -44,7 +44,15 @@
     <string name="route_recording_notification_permission_required_toast">Background recording requires notification permission.</string>
     <string name="route_recording_save_success">Saved %1$s.</string>
     <string name="route_recording_save_failed">GPX save failed.</string>
-    <string name="saved_route_palette_total_time">Total time %1$s</string>
-    <string name="saved_route_palette_total_distance">Total distance %1$s</string>
+    <string name="route_stats_label_time">Time</string>
+    <string name="route_stats_label_distance">Distance</string>
+    <string name="route_stats_label_pace">Pace</string>
+    <string name="route_stats_label_ascent">Ascent</string>
+    <string name="route_stats_label_descent">Descent</string>
+    <string name="saved_route_palette_total_time">Time %1$s</string>
+    <string name="saved_route_palette_total_distance">Distance %1$s</string>
+    <string name="saved_route_palette_total_ascent">Ascent %1$s</string>
+    <string name="saved_route_palette_total_descent">Descent %1$s</string>
+    <string name="saved_route_palette_average_pace">Avg pace %1$s / km</string>
     <string name="saved_route_palette_close_description">Close saved route</string>
 </resources>

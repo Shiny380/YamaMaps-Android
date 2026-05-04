@@ -8,12 +8,12 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import com.example.mapapp.draw.CanvasRepository
 import com.example.mapapp.draw.DocumentUriIo
 import com.example.mapapp.draw.DrawingExportFormat
 import com.example.mapapp.draw.DrawingGeoJsonExporter
-import com.example.mapapp.draw.DrawingGeoJsonImporter
 import com.example.mapapp.record.RouteGpxRepository
 import com.example.mapapp.record.RouteRecordingInterruptionReason
 import com.example.mapapp.record.RouteRecordingSessionState
@@ -30,6 +30,11 @@ internal data class MapScreenActivityLaunchers(
     val importCanvasDocument: () -> Unit,
     val importRecordingDocument: () -> Unit,
 )
+
+internal val GEOJSON_IMPORT_DOCUMENT_MIME_TYPES =
+    arrayOf("application/geo+json", "application/json", "*/*")
+internal val GPX_IMPORT_DOCUMENT_MIME_TYPES =
+    arrayOf("application/gpx+xml", "application/xml", "text/xml", "*/*")
 
 @Composable
 internal fun rememberMapScreenActivityLaunchers(
@@ -48,8 +53,80 @@ internal fun rememberMapScreenActivityLaunchers(
     onPendingRouteRecordingPrimaryActionCleared: () -> Unit,
     onCanvasImportSavedCanvasesLoaded: (List<com.example.mapapp.draw.SavedCanvas>) -> Unit,
     onRecordingImportSavedRecordingsLoaded: (List<com.example.mapapp.record.SavedRouteRecording>) -> Unit,
+    pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
+    onPendingExternalFileOpenRequestSucceeded: () -> Unit = {},
+    onPendingExternalFileOpenRequestConsumed: (String) -> Unit = {},
+    onExternalGeoJsonImported: (SharedGeoJsonImportResult) -> Unit = {},
+    onExternalGpxImported: (SharedGpxImportResult) -> Unit = {},
 ): MapScreenActivityLaunchers {
     val coroutineScope = rememberCoroutineScope()
+
+    suspend fun importGeoJsonFromUri(
+        sourceUri: Uri,
+        onSuccess: (SharedGeoJsonImportResult) -> Unit = {},
+    ) {
+        val activeRegionIdSnapshot = activeCanvasRegionId
+        val importResult = runCatching {
+            importGeoJsonFile(
+                contentResolver = context.contentResolver,
+                sourceUri = sourceUri,
+                canvasRepository = canvasRepository,
+                currentUserId = currentUserId,
+                activeCanvasRegionId = activeCanvasRegionId,
+            )
+        }
+
+        importResult.onSuccess { result ->
+            result.refreshedSavedCanvases?.let(onCanvasImportSavedCanvasesLoaded)
+            Toast.makeText(
+                context,
+                result.successMessage(activeRegionIdSnapshot),
+                Toast.LENGTH_LONG,
+            ).show()
+            onSuccess(result)
+        }.onFailure { error ->
+            Log.e(MAP_SCREEN_TAG, "Failed to import GeoJSON.", error)
+            Toast.makeText(
+                context,
+                error.sharedMapImportErrorMessage(ExternalFileOpenKind.GEOJSON),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    suspend fun importRecordingFromUri(
+        sourceUri: Uri,
+        onSuccess: (SharedGpxImportResult) -> Unit = {},
+    ) {
+        val activeRegionIdSnapshot = resolveCurrentRecordingRegionId()
+
+        val importResult = runCatching {
+            importGpxFile(
+                contentResolver = context.contentResolver,
+                sourceUri = sourceUri,
+                routeGpxRepository = routeGpxRepository,
+                rootNavRegion = rootNavRegion,
+                activeRecordingRegionId = activeRegionIdSnapshot,
+            )
+        }
+
+        importResult.onSuccess { result ->
+            result.refreshedSavedRecordings?.let(onRecordingImportSavedRecordingsLoaded)
+            Toast.makeText(
+                context,
+                result.successMessage(activeRegionIdSnapshot),
+                Toast.LENGTH_LONG,
+            ).show()
+            onSuccess(result)
+        }.onFailure { error ->
+            Log.e(MAP_SCREEN_TAG, "Failed to import GPX.", error)
+            Toast.makeText(
+                context,
+                error.sharedMapImportErrorMessage(ExternalFileOpenKind.GPX),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
 
     val recordingNotificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -203,57 +280,7 @@ internal fun rememberMapScreenActivityLaunchers(
             return@rememberLauncherForActivityResult
         }
 
-        val userId = currentUserId
-        val activeRegionIdSnapshot = activeCanvasRegionId
-        if (userId == null || activeRegionIdSnapshot == null) {
-            Toast.makeText(
-                context,
-                "GeoJSON import is unavailable right now.",
-                Toast.LENGTH_SHORT,
-            ).show()
-            return@rememberLauncherForActivityResult
-        }
-
-        coroutineScope.launch {
-            val importResult = runCatching {
-                withContext(Dispatchers.IO) {
-                    DrawingGeoJsonImporter.importFromUri(
-                        contentResolver = context.contentResolver,
-                        sourceUri = sourceUri,
-                    )
-                }
-            }
-
-            importResult.onSuccess { payload ->
-                val savedCanvas = canvasRepository.saveCanvas(
-                    userId = userId,
-                    regionId = payload.regionId,
-                    canvasId = null,
-                    name = payload.canvasName,
-                    drawings = payload.drawings,
-                )
-                if (payload.regionId == activeRegionIdSnapshot) {
-                    onCanvasImportSavedCanvasesLoaded(
-                        canvasRepository.loadCanvases(userId, activeRegionIdSnapshot)
-                    )
-                }
-                Toast.makeText(
-                    context,
-                    buildGeoJsonImportToast(
-                        payload = payload.copy(canvasName = savedCanvas.name),
-                        activeRegionId = activeRegionIdSnapshot,
-                    ),
-                    Toast.LENGTH_LONG,
-                ).show()
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to import GeoJSON.", error)
-                Toast.makeText(
-                    context,
-                    error.geoJsonImportMessage(),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
+        coroutineScope.launch { importGeoJsonFromUri(sourceUri) }
     }
     val importRecordingDocumentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -262,47 +289,23 @@ internal fun rememberMapScreenActivityLaunchers(
             return@rememberLauncherForActivityResult
         }
 
-        val activeRegionIdSnapshot = resolveCurrentRecordingRegionId()
+        coroutineScope.launch { importRecordingFromUri(sourceUri) }
+    }
 
-        coroutineScope.launch {
-            val importResult = runCatching {
-                withContext(Dispatchers.IO) {
-                    routeGpxRepository.importRouteFromUri(
-                        contentResolver = context.contentResolver,
-                        sourceUri = sourceUri,
-                        availableRegionsRoot = rootNavRegion,
-                    )
-                }
+    LaunchedEffect(pendingExternalFileOpenRequest?.requestToken) {
+        val request = pendingExternalFileOpenRequest ?: return@LaunchedEffect
+        when (request.kind) {
+            ExternalFileOpenKind.GEOJSON -> importGeoJsonFromUri(request.uri) { result ->
+                onExternalGeoJsonImported(result)
+                onPendingExternalFileOpenRequestSucceeded()
             }
 
-            importResult.onSuccess { result ->
-                if (
-                    activeRegionIdSnapshot != null &&
-                    result.recording.regionMetadata.regionId == activeRegionIdSnapshot
-                ) {
-                    onRecordingImportSavedRecordingsLoaded(
-                        withContext(Dispatchers.IO) {
-                            routeGpxRepository.listSavedRecordings(activeRegionIdSnapshot)
-                        }
-                    )
-                }
-                Toast.makeText(
-                    context,
-                    buildGpxImportToast(
-                        result = result,
-                        activeRegionId = activeRegionIdSnapshot,
-                    ),
-                    Toast.LENGTH_LONG,
-                ).show()
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to import GPX.", error)
-                Toast.makeText(
-                    context,
-                    error.gpxImportMessage(),
-                    Toast.LENGTH_SHORT,
-                ).show()
+            ExternalFileOpenKind.GPX -> importRecordingFromUri(request.uri) { result ->
+                onExternalGpxImported(result)
+                onPendingExternalFileOpenRequestSucceeded()
             }
         }
+        onPendingExternalFileOpenRequestConsumed(request.requestToken)
     }
 
     return MapScreenActivityLaunchers(
@@ -313,14 +316,10 @@ internal fun rememberMapScreenActivityLaunchers(
         exportDrawingGpxDocument = { exportDrawingGpxDocumentLauncher.launch(it) },
         exportRecordingDocument = { exportRecordingDocumentLauncher.launch(it) },
         importCanvasDocument = {
-            importDocumentLauncher.launch(
-                arrayOf("application/geo+json", "application/json", "*/*")
-            )
+            importDocumentLauncher.launch(GEOJSON_IMPORT_DOCUMENT_MIME_TYPES)
         },
         importRecordingDocument = {
-            importRecordingDocumentLauncher.launch(
-                arrayOf("application/gpx+xml", "application/xml", "text/xml", "*/*")
-            )
+            importRecordingDocumentLauncher.launch(GPX_IMPORT_DOCUMENT_MIME_TYPES)
         },
     )
 }

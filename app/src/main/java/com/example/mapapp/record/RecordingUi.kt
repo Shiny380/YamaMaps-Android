@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,7 +39,8 @@ import org.ramani.compose.Polyline
 @Composable
 fun RecordingPalette(
     snapshot: RouteRecordingSessionSnapshot,
-    recordedDurationText: String?,
+    recordedDurationMillis: Long?,
+    stats: RecordedRouteStats?,
     onStartOrResume: () -> Unit,
     onPause: () -> Unit,
     onCancel: () -> Unit,
@@ -47,7 +49,7 @@ fun RecordingPalette(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier.widthIn(max = 172.dp),
+        modifier = modifier.widthIn(max = 220.dp),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
@@ -62,13 +64,10 @@ fun RecordingPalette(
                 text = stringResource(routeRecordingPaletteTitleRes(snapshot)),
                 style = MaterialTheme.typography.titleSmall,
             )
-            recordedDurationText?.let {
-                Text(
-                    text = stringResource(R.string.route_recording_recorded_time, it),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            RouteStatsGrid(
+                recordedDurationMillis = recordedDurationMillis,
+                stats = stats,
+            )
             snapshot.recordingWarningMessageRes?.let { messageRes ->
                 Text(
                     text = stringResource(messageRes),
@@ -104,16 +103,6 @@ fun RecordingPalette(
                     )
                 }
                 PaletteIconButton(
-                    onClick = onCancel,
-                    containerColor = Color(0xFFD32F2F).copy(alpha = 0.2f),
-                    contentColor = Color(0xFFD32F2F),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.route_recording_cancel_description),
-                    )
-                }
-                PaletteIconButton(
                     onClick = onSave,
                     enabled = snapshot.canSave,
                     containerColor = if (snapshot.canSave) {
@@ -134,6 +123,16 @@ fun RecordingPalette(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 PaletteIconButton(
+                    onClick = onCancel,
+                    containerColor = Color(0xFFD32F2F).copy(alpha = 0.2f),
+                    contentColor = Color(0xFFD32F2F),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = stringResource(R.string.route_recording_cancel_description),
+                    )
+                }
+                PaletteIconButton(
                     onClick = onClose,
                 ) {
                     Icon(
@@ -150,7 +149,7 @@ fun RecordingPalette(
 fun SavedRoutePalette(
     routeName: String,
     recordedDurationMillis: Long?,
-    totalDistanceMeters: Double,
+    stats: RecordedRouteStats,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -179,21 +178,9 @@ fun SavedRoutePalette(
                         text = routeName,
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    Text(
-                        text = stringResource(
-                            R.string.saved_route_palette_total_time,
-                            formatSavedRouteDurationMillis(recordedDurationMillis),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.saved_route_palette_total_distance,
-                            formatMeasurementDistance(totalDistanceMeters),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    RouteStatsGrid(
+                        recordedDurationMillis = recordedDurationMillis,
+                        stats = stats,
                     )
                 }
                 Column(
@@ -209,6 +196,87 @@ fun SavedRoutePalette(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun RouteStatsGrid(
+    recordedDurationMillis: Long?,
+    stats: RecordedRouteStats?,
+    modifier: Modifier = Modifier,
+) {
+    val durationValue = formatSavedRouteDurationMillis(recordedDurationMillis)
+    val distanceValue = stats?.let { formatMeasurementDistance(it.totalDistanceMeters) } ?: "--"
+    val paceValue =
+        stats?.let { formatAveragePaceMillisPerKm(it.averagePaceMillisPerKm) } ?: "--:--"
+    val ascentValue =
+        stats?.let { formatRecordedRouteElevationMeters(it.totalAscentMeters) } ?: "--"
+    val descentValue =
+        stats?.let { formatRecordedRouteElevationMeters(it.totalDescentMeters) } ?: "--"
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RouteStatsCell(
+                label = stringResource(R.string.route_stats_label_time),
+                value = durationValue,
+                modifier = Modifier.weight(1f),
+            )
+            RouteStatsCell(
+                label = stringResource(R.string.route_stats_label_distance),
+                value = distanceValue,
+                modifier = Modifier.weight(1f),
+            )
+            RouteStatsCell(
+                label = stringResource(R.string.route_stats_label_pace),
+                value = paceValue,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RouteStatsCell(
+                label = stringResource(R.string.route_stats_label_ascent),
+                value = ascentValue,
+                modifier = Modifier.weight(1f),
+            )
+            RouteStatsCell(
+                label = stringResource(R.string.route_stats_label_descent),
+                value = descentValue,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun RouteStatsCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.heightIn(min = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

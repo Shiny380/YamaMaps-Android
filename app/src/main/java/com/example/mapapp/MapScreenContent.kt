@@ -41,6 +41,7 @@ import com.example.mapapp.draw.DrawingPalette
 import com.example.mapapp.draw.DrawingVisibleHandleSnapshot
 import com.example.mapapp.draw.MapDrawing
 import com.example.mapapp.draw.canExportCommittedDrawings
+import com.example.mapapp.record.RecordedRouteStats
 import com.example.mapapp.record.RecordingPalette
 import com.example.mapapp.record.RouteRecordingOverlay
 import com.example.mapapp.record.RouteRecordingSessionSnapshot
@@ -97,7 +98,8 @@ internal data class MapScreenActionState(
     val displayedSavedRoute: DisplayedSavedRoute?,
     val isDisplayedSavedRouteVisible: Boolean,
     val recordingSnapshot: RouteRecordingSessionSnapshot,
-    val recordedDurationText: String?,
+    val recordedDurationMillis: Long?,
+    val recordingStats: RecordedRouteStats?,
     val currentCanvasName: String?,
     val selectedDrawingForSheet: MapDrawing?,
     val drawingCanvasState: DrawingCanvasState,
@@ -367,7 +369,8 @@ private fun BoxScope.MapScreenActionArea(
         val recordingPalette: @Composable () -> Unit = {
             RecordingPalette(
                 snapshot = actionState.recordingSnapshot,
-                recordedDurationText = actionState.recordedDurationText,
+                recordedDurationMillis = actionState.recordedDurationMillis,
+                stats = actionState.recordingStats,
                 onStartOrResume = events.onStartOrResumeRecording,
                 onPause = events.onPauseRecording,
                 onCancel = events.onCancelRecording,
@@ -409,7 +412,7 @@ private fun BoxScope.MapScreenActionArea(
                 SavedRoutePalette(
                     routeName = savedRoute.name,
                     recordedDurationMillis = savedRoute.recordedDurationMillis,
-                    totalDistanceMeters = savedRoute.totalDistanceMeters,
+                    stats = savedRoute.stats,
                     onClose = events.onCloseSavedRoute,
                 )
             }

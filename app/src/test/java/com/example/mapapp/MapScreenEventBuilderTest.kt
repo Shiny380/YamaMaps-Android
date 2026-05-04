@@ -1,6 +1,7 @@
 package com.example.mapapp
 
 import com.example.mapapp.draw.DrawingCanvasState
+import com.example.mapapp.record.RecordedRouteStats
 import com.example.mapapp.record.RouteRecordingSessionSnapshot
 import com.example.mapapp.record.RouteRecordingStatus
 import org.junit.Assert.assertFalse
@@ -18,7 +19,12 @@ class MapScreenEventBuilderTest {
                 regionId = "region-1",
                 name = "Route 1",
                 recordedDurationMillis = 90_000L,
-                totalDistanceMeters = 1250.0,
+                stats = RecordedRouteStats(
+                    totalDistanceMeters = 1250.0,
+                    totalAscentMeters = 42.0,
+                    totalDescentMeters = 35.0,
+                    averagePaceMillisPerKm = 72_000L,
+                ),
                 points = emptyList(),
             ),
             isDisplayedSavedRouteVisible = true,

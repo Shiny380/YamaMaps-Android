@@ -36,6 +36,20 @@ import org.maplibre.android.offline.OfflineRegion
 data class SelectedOnlineRegionRef(val regionId: String)
 data class SelectedOfflineRegionRef(val offlineRegionId: Long)
 
+internal sealed interface RegionOpenByIdResult {
+    data class Online(
+        val region: NavRegion,
+        val changed: Boolean,
+    ) : RegionOpenByIdResult
+
+    data class Offline(
+        val region: OfflineRegionItem,
+        val changed: Boolean,
+    ) : RegionOpenByIdResult
+
+    data object Unresolved : RegionOpenByIdResult
+}
+
 data class MapSessionState(
     val cameraLat: Double? = null,
     val cameraLng: Double? = null,
@@ -151,6 +165,25 @@ class MapViewModel(
         }
 
         return resolved
+    }
+
+    private fun findRegionPathById(
+        region: NavRegion,
+        targetRegionId: String,
+        path: List<NavRegion> = listOf(region),
+    ): List<NavRegion>? {
+        if (region.id == targetRegionId) return path
+        for (child in region.subRegions) {
+            val resolved = findRegionPathById(
+                region = child,
+                targetRegionId = targetRegionId,
+                path = path + child,
+            )
+            if (resolved != null) {
+                return resolved
+            }
+        }
+        return null
     }
 
     private val serverConnectionMonitor = ServerConnectionMonitor(getCurrentServerBaseUrl())
@@ -421,6 +454,70 @@ class MapViewModel(
         return _uiState.value.offlineRegions
             .firstOrNull { region -> region.offlineRegion.id == ref.offlineRegionId }
             ?.offlineRegion
+    }
+
+    internal fun openRegionById(regionId: String): RegionOpenByIdResult {
+        val currentState = _uiState.value
+        val root = currentState.rootNavRegion
+        if (root != null) {
+            val onlinePath = findRegionPathById(root, regionId)
+            if (onlinePath != null) {
+                val targetRegion = onlinePath.last()
+                val targetHistoryNames = if (onlinePath.size == 1) {
+                    listOf(root.name)
+                } else {
+                    onlinePath.dropLast(1).map(NavRegion::name)
+                }
+                val currentHistoryNames = currentState.regionHistoryNames
+                val changed = currentState.selectedOnlineRegionRef?.regionId != targetRegion.id ||
+                        currentHistoryNames != targetHistoryNames ||
+                        currentState.selectedOfflineRegionRef != null
+                savedStateHandle[KEY_REGION_HISTORY_NAMES] = targetHistoryNames
+                savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = targetRegion.id
+                savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
+                _uiState.update {
+                    it.copy(
+                        regionHistoryNames = targetHistoryNames,
+                        regionHistory = resolveRegionHistory(root, targetHistoryNames),
+                        selectedOnlineRegionRef = SelectedOnlineRegionRef(targetRegion.id),
+                        selectedOfflineRegionRef = null,
+                        regionNavigationNonce = if (changed) {
+                            it.regionNavigationNonce + 1
+                        } else {
+                            it.regionNavigationNonce
+                        },
+                    )
+                }
+                return RegionOpenByIdResult.Online(
+                    region = targetRegion,
+                    changed = changed,
+                )
+            }
+        }
+
+        val offlineRegion =
+            currentState.offlineRegions.firstOrNull { it.sourceRegionId == regionId }
+                ?: return RegionOpenByIdResult.Unresolved
+        val changed =
+            currentState.selectedOfflineRegionRef?.offlineRegionId != offlineRegion.offlineRegion.id ||
+                    currentState.selectedOnlineRegionRef != null
+        savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = offlineRegion.offlineRegion.id
+        savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
+        _uiState.update {
+            it.copy(
+                selectedOnlineRegionRef = null,
+                selectedOfflineRegionRef = SelectedOfflineRegionRef(offlineRegion.offlineRegion.id),
+                regionNavigationNonce = if (changed) {
+                    it.regionNavigationNonce + 1
+                } else {
+                    it.regionNavigationNonce
+                },
+            )
+        }
+        return RegionOpenByIdResult.Offline(
+            region = offlineRegion,
+            changed = changed,
+        )
     }
 
     fun createOfflineRegion(
