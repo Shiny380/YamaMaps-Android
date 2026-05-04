@@ -1,6 +1,12 @@
 package com.example.mapapp
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Arrangement.spacedBy
 import androidx.compose.foundation.layout.Box
@@ -10,22 +16,32 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -43,12 +59,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.mapapp.ui.theme.ActiveColorPreset
 import com.example.mapapp.utils.isValidServerBaseUrl
 import com.example.mapapp.utils.validateEmailAddress
 import kotlinx.coroutines.launch
+
+private const val BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/dmcdev"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,15 +99,29 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val dockOnLeft = actionDockPosition == ActionDockPosition.BOTTOM_LEFT
     var isFeedbackDialogOpen by remember { mutableStateOf(false) }
-    var serverBaseUrlInput by remember(currentServerBaseUrl) { mutableStateOf(currentServerBaseUrl) }
+    var activeColorMenuExpanded by remember { mutableStateOf(false) }
+    var isServerUrlFocused by remember { mutableStateOf(false) }
+    var serverUrlFieldBounds by remember { mutableStateOf<Rect?>(null) }
+    var serverBaseUrlInput by remember(currentServerBaseUrl) {
+        mutableStateOf(TextFieldValue(currentServerBaseUrl))
+    }
     var serverBaseUrlError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(currentServerBaseUrl) {
-        serverBaseUrlInput = currentServerBaseUrl
+        serverBaseUrlInput = TextFieldValue(currentServerBaseUrl)
         serverBaseUrlError = null
+    }
+
+    LaunchedEffect(isServerUrlFocused) {
+        if (!isServerUrlFocused) return@LaunchedEffect
+        val selection = hostSelectionRange(serverBaseUrlInput.text) ?: return@LaunchedEffect
+        serverBaseUrlInput = serverBaseUrlInput.copy(selection = selection)
     }
 
     Scaffold(
@@ -84,18 +131,37 @@ fun SettingsScreen(
             TopAppBar(title = { Text("Settings") })
         },
         bottomBar = {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center
+                    .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 8.dp),
             ) {
+                val buttonModifier = Modifier.fillMaxWidth().height(40.dp)
+                BuyMeCoffeeButton(
+                    modifier = buttonModifier,
+                    backgroundColor = activeColorPreset.color,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(BUY_ME_A_COFFEE_URL))
+                            )
+                        }
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = { isFeedbackDialogOpen = true },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = buttonModifier,
                 ) {
                     Text("Send feedback")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = onSignOut,
+                    modifier = buttonModifier,
+                ) {
+                    Text("Logout")
                 }
             }
         }) { padding ->
@@ -103,6 +169,13 @@ fun SettingsScreen(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = {
+                        if (serverUrlFieldBounds?.contains(it) != true) {
+                            focusManager.clearFocus(force = true)
+                        }
+                    })
+                }
         ) {
             LazyColumn {
                 item {
@@ -134,16 +207,55 @@ fun SettingsScreen(
                 item { HorizontalDivider() }
                 item {
                     ListItem(
-                        headlineContent = { Text("Active button colour") },
+                        headlineContent = { Text("Active Colour") },
                         supportingContent = {
-                            Column {
+                            Column(
+                                verticalArrangement = spacedBy(12.dp),
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
                                 Text("Also used as the app primary colour")
-                                ActiveColorPreset.entries.forEach { preset ->
-                                    FabPositionOption(
-                                        label = preset.label,
-                                        selected = activeColorPreset == preset,
-                                        onClick = { onActiveColorPresetChange(preset) },
-                                    )
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = if (dockOnLeft) {
+                                        Alignment.CenterStart
+                                    } else {
+                                        Alignment.CenterEnd
+                                    },
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { activeColorMenuExpanded = true },
+                                    ) {
+                                        ColorPresetSwatch(
+                                            color = activeColorPreset.color,
+                                            label = activeColorPreset.label,
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(activeColorPreset.label)
+                                        Icon(
+                                            imageVector = Icons.Default.ArrowDropDown,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = activeColorMenuExpanded,
+                                        onDismissRequest = { activeColorMenuExpanded = false },
+                                    ) {
+                                        ActiveColorPreset.entries.forEach { preset ->
+                                            DropdownMenuItem(
+                                                text = { Text(preset.label) },
+                                                leadingIcon = {
+                                                    ColorPresetSwatch(
+                                                        color = preset.color,
+                                                        label = preset.label,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    activeColorMenuExpanded = false
+                                                    onActiveColorPresetChange(preset)
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         },
@@ -153,13 +265,12 @@ fun SettingsScreen(
                 if (BuildConfig.DEBUG) {
                     item {
                         ListItem(
-                            headlineContent = { Text("Server URL") },
+                            headlineContent = { Text("Debug") },
                             supportingContent = {
                                 Column(
                                     verticalArrangement = spacedBy(12.dp),
                                     modifier = Modifier.padding(top = 8.dp),
                                 ) {
-                                    Text("Temporary debug override. Use base URL only, no /api.")
                                     OutlinedTextField(
                                         value = serverBaseUrlInput,
                                         onValueChange = {
@@ -172,28 +283,45 @@ fun SettingsScreen(
                                                 Text(message)
                                             }
                                         },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .onGloballyPositioned { coordinates ->
+                                                serverUrlFieldBounds = coordinates.boundsInRoot()
+                                            }
+                                            .onFocusChanged { focusState ->
+                                                isServerUrlFocused = focusState.isFocused
+                                            },
                                         isError = serverBaseUrlError != null,
                                         singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
                                     )
-                                    Row(horizontalArrangement = spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = if (dockOnLeft) {
+                                            Arrangement.Start
+                                        } else {
+                                            Arrangement.End
+                                        },
+                                    ) {
                                         Button(
                                             onClick = {
-                                                val trimmedBaseUrl = serverBaseUrlInput.trim()
+                                                val trimmedBaseUrl = serverBaseUrlInput.text.trim()
                                                 if (!isValidServerBaseUrl(trimmedBaseUrl)) {
                                                     serverBaseUrlError = "Enter valid base URL."
                                                     return@Button
                                                 }
                                                 onApplyServerBaseUrl(trimmedBaseUrl)
+                                                focusManager.clearFocus(force = true)
                                             },
                                         ) {
                                             Text("Apply")
                                         }
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         TextButton(
                                             onClick = {
                                                 onResetServerBaseUrl()
                                                 serverBaseUrlError = null
-                                            },
+                                                focusManager.clearFocus(force = true)
+                                            }
                                         ) {
                                             Text("Reset")
                                         }
@@ -203,12 +331,6 @@ fun SettingsScreen(
                         )
                     }
                     item { HorizontalDivider() }
-                }
-                item {
-                    ListItem(
-                        headlineContent = { Text("Logout") },
-                        modifier = Modifier.clickable(onClick = onSignOut),
-                    )
                 }
                 item {
                     Box(modifier = Modifier.padding(bottom = 16.dp))
@@ -230,6 +352,83 @@ fun SettingsScreen(
             )
         }
     }
+}
+
+private fun hostSelectionRange(url: String): TextRange? {
+    val trimmedUrl = url.trim()
+    if (trimmedUrl.isEmpty()) return null
+
+    val schemeMatch = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").find(trimmedUrl)
+    val hostStart = schemeMatch?.range?.last?.plus(1) ?: 0
+    if (hostStart >= trimmedUrl.length) return null
+
+    val hostEnd = when {
+        trimmedUrl[hostStart] == '[' -> {
+            val closingBracketIndex = trimmedUrl.indexOf(']', startIndex = hostStart + 1)
+            if (closingBracketIndex == -1) trimmedUrl.length else closingBracketIndex + 1
+        }
+
+        else -> {
+            val delimiterIndex = trimmedUrl.indexOfAny(
+                chars = charArrayOf(':', '/', '?', '#'),
+                startIndex = hostStart,
+            )
+            if (delimiterIndex == -1) trimmedUrl.length else delimiterIndex
+        }
+    }
+
+    if (hostEnd <= hostStart) return null
+    return TextRange(hostStart, hostEnd)
+}
+
+@Composable
+private fun BuyMeCoffeeButton(
+    backgroundColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        colors = ButtonDefaults.buttonColors(containerColor = backgroundColor),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.bmc_button),
+                contentDescription = "Buy Me A Coffee",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColorPresetSwatch(
+    color: Color,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (color == Color.White) {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+    } else {
+        Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(width = 2.dp, color = borderColor, shape = CircleShape)
+            .semantics { contentDescription = label },
+    )
 }
 
 @Composable
