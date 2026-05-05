@@ -12,6 +12,12 @@ data class RecordedRouteStats(
     val averagePaceMillisPerKm: Long?,
 )
 
+fun calculateRecordedRouteStats(route: RecordedRoute): RecordedRouteStats =
+    calculateRecordedRouteStats(
+        points = route.points,
+        recordedDurationMillis = route.derivedDurationMillis(),
+    )
+
 fun calculateRecordedRouteDistanceMeters(points: List<RecordedTrackPoint>): Double =
     points.zipWithNext().sumOf { (start, end) -> distanceMeters(start, end) }
 

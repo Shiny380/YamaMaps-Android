@@ -7,11 +7,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.maplibre.android.geometry.LatLngBounds
 import org.w3c.dom.Element
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
-import org.maplibre.android.geometry.LatLngBounds
 
 class RouteGpxRepositoryTest {
     @Test
@@ -53,7 +53,8 @@ class RouteGpxRepositoryTest {
             repository.listSavedRecordings("region-42").single(),
         )
 
-        assertEquals("ridge_walk", parsed.metadataExtension("name"))
+        assertEquals("ridge_walk", parsed.preferredRouteName())
+        assertEquals(1_710_000_000_000L, parsed.preferredRouteTimeEpochMillis(loadedRoute!!.points))
         assertEquals("region-42", parsed.metadataExtension("id"))
         assertEquals("online", parsed.metadataExtension("source"))
         assertNotNull(parsed.pointExtension(0, "horizontalAccuracyMeters"))
@@ -64,11 +65,12 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
-    fun metadataExtensionsIncludeRouteNameAndRegionMetadata() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-metadata-test").toFile())
+    fun serializeRoute_writesStandardMetadataAndOnlySupportedYamaExtensions() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-metadata-test").toFile())
         val route = RecordedRoute(
             name = "ridge_walk",
-            exportedAtEpochMillis = 1_710_000_000_000L,
+            exportedAtEpochMillis = 1_710_000_999_999L,
             recordedDurationMillis = 90_000L,
             regionMetadata = RecordingRegionMetadata(
                 regionId = "region-42",
@@ -85,26 +87,43 @@ class RouteGpxRepositoryTest {
             ),
             points = listOf(
                 RecordedTrackPoint(
-                    latitude = -36.0,
-                    longitude = 148.0,
+                    latitude = -36.2,
+                    longitude = 148.1,
                     timeEpochMillis = 1_710_000_000_000L,
+                ),
+                RecordedTrackPoint(
+                    latitude = -35.9,
+                    longitude = 148.6,
+                    timeEpochMillis = 1_710_000_030_000L,
                 ),
             ),
         )
 
+        val gpx = repository.serializeRoute(route)
         val document = repository.buildGpxDocument(route)
         val metadataElement = document.getElementsByTagName("metadata").item(0) as Element
-        val metadataXml = metadataElement.textContent
+        val boundsElement = metadataElement.getElementsByTagName("bounds").item(0) as? Element
 
-        assertTrue(metadataXml.contains("ridge_walk"))
-        assertTrue(metadataXml.contains("region-42"))
-        assertTrue(metadataXml.contains("online:region-42"))
-        assertTrue(metadataXml.contains("90000"))
+        assertTrue(gpx.contains("<name>ridge_walk</name>"))
+        assertTrue(gpx.contains("<time>2024-03-09T16:00:00Z</time>"))
+        assertNotNull(boundsElement)
+        assertEquals("-36.2", boundsElement!!.getAttribute("minlat"))
+        assertEquals("148.1", boundsElement.getAttribute("minlon"))
+        assertEquals("-35.9", boundsElement.getAttribute("maxlat"))
+        assertEquals("148.6", boundsElement.getAttribute("maxlon"))
+        assertTrue(gpx.contains("<yama:id>region-42</yama:id>"))
+        assertTrue(gpx.contains("<yama:mapOpenKey>online:region-42</yama:mapOpenKey>"))
+        assertFalse(gpx.contains("<yama:name>ridge_walk</yama:name>"))
+        assertFalse(gpx.contains("yama:exportedAt"))
+        assertFalse(gpx.contains("recordedDurationMillis"))
+        assertFalse(gpx.contains("<yama:bounds>"))
+        assertEquals(1, "xmlns:yama=".toRegex().findAll(gpx).count())
     }
 
     @Test
     fun defaultAndNormalizedFileNamesAreDeterministic() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-name-test").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-name-test").toFile())
 
         assertEquals(
             "20240309_160000_snowy_mountains",
@@ -120,7 +139,8 @@ class RouteGpxRepositoryTest {
 
     @Test
     fun listSavedRecordingsReturnsOnlyRoutesForTheRequestedRegionNewestFirst() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-list-test").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-list-test").toFile())
 
         saveRoute(
             repository = repository,
@@ -146,13 +166,17 @@ class RouteGpxRepositoryTest {
 
         val recordings = repository.listSavedRecordings("region-1")
 
-        assertEquals(listOf("Newer Region One", "Older Region One"), recordings.map(SavedRouteRecording::name))
+        assertEquals(
+            listOf("Newer Region One", "Older Region One"),
+            recordings.map(SavedRouteRecording::name)
+        )
         assertTrue(recordings.all { it.regionMetadata.regionId == "region-1" })
     }
 
     @Test
     fun listSavedRecordingsKeepsExactRegionMatchForCanonicalIds() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-canonical-test").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-canonical-test").toFile())
         saveRoute(
             repository = repository,
             fileName = "canonical-region",
@@ -170,7 +194,8 @@ class RouteGpxRepositoryTest {
 
     @Test
     fun deleteSavedRecordingRemovesOnlyTheSelectedRoute() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-delete-test").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-delete-test").toFile())
         saveRoute(
             repository = repository,
             fileName = "keep-route",
@@ -197,7 +222,8 @@ class RouteGpxRepositoryTest {
 
     @Test
     fun renameSavedRecordingRenamesFileAndStoredRouteName() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-rename-test").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-rename-test").toFile())
         saveRoute(
             repository = repository,
             fileName = "old_route",
@@ -212,6 +238,7 @@ class RouteGpxRepositoryTest {
             requestedName = " Scenic Route 01 ",
         )
         val reparsedRoute = repository.loadSavedRoute(renamedRecording)
+        val renamedGpx = renamedRecording.backingFile.readText()
 
         assertEquals("scenic_route_01.gpx", renamedRecording.backingFile.name)
         assertEquals("scenic_route_01", renamedRecording.name)
@@ -219,6 +246,9 @@ class RouteGpxRepositoryTest {
         assertTrue(renamedRecording.backingFile.exists())
         assertNotNull(reparsedRoute)
         assertEquals("scenic_route_01", reparsedRoute!!.name)
+        assertFalse(renamedGpx.contains("yama:exportedAt"))
+        assertFalse(renamedGpx.contains("recordedDurationMillis"))
+        assertFalse(renamedGpx.contains("<yama:bounds>"))
         assertEquals(
             listOf("scenic_route_01"),
             repository.listSavedRecordings("region-1").map(SavedRouteRecording::name),
@@ -245,7 +275,8 @@ class RouteGpxRepositoryTest {
 
     @Test
     fun loadSavedRouteReturnsRecordedPointsAndMetadata() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-load-test").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-load-test").toFile())
         val savedFile = repository.saveRoute(
             route = RecordedRoute(
                 name = "Loaded Route",
@@ -281,7 +312,7 @@ class RouteGpxRepositoryTest {
         val firstPoint = loadedRoute!!.points.first()
         assertEquals(savedFile.absolutePath, savedRecording.backingFile.absolutePath)
         assertEquals("Loaded Route", loadedRoute.name)
-        assertEquals(120_000L, loadedRoute.recordedDurationMillis)
+        assertEquals(30_000L, loadedRoute.recordedDurationMillis)
         assertEquals(2, loadedRoute.points.size)
         assertEquals(-36.0, firstPoint.latitude, 0.0)
         assertEquals(1500.0, firstPoint.elevationMeters ?: 0.0, 0.0)
@@ -289,7 +320,8 @@ class RouteGpxRepositoryTest {
 
     @Test
     fun loadSavedRouteReturnsNullForMalformedFile() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-load-bad-test").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-load-bad-test").toFile())
         val malformedFile = File(repository.routesDirectory(), "broken.gpx").apply {
             writeText("<gpx><broken>")
         }
@@ -314,8 +346,9 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
-    fun loadSavedRoute_keepsMissingRecordedDurationAsNull() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-load-no-duration").toFile())
+    fun loadSavedRoute_returnsNullDerivedDurationWithoutTwoValidTrackTimes() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-load-no-duration").toFile())
         val file = File(repository.routesDirectory(), "no_duration.gpx").apply {
             writeText(
                 """
@@ -354,8 +387,63 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
+    fun loadSavedRoute_prefersTrackNameAndDerivesTimeAndDurationFromPoints() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-load-precedence").toFile())
+        val file = File(repository.routesDirectory(), "precedence.gpx").apply {
+            writeText(
+                """
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+                  <metadata>
+                    <name>Metadata Name</name>
+                    <time>not-a-time</time>
+                    <bounds minlat="-36.5" minlon="147.0" maxlat="-35.0" maxlon="149.0" />
+                  </metadata>
+                  <trk>
+                    <name>Track Name</name>
+                    <trkseg>
+                      <trkpt lat="-36.0" lon="148.0">
+                        <time>2024-03-09T16:00:00Z</time>
+                      </trkpt>
+                      <trkpt lat="-36.1" lon="148.1">
+                        <time>2024-03-09T16:00:45Z</time>
+                      </trkpt>
+                    </trkseg>
+                  </trk>
+                </gpx>
+                """.trimIndent()
+            )
+        }
+
+        val loadedRoute = repository.loadSavedRoute(
+            SavedRouteRecording(
+                id = file.absolutePath,
+                name = "Fallback Name",
+                savedAtEpochMs = 123L,
+                updatedAtEpochMs = 123L,
+                backingFile = file,
+                regionMetadata = RecordingRegionMetadata(
+                    regionId = "region-1",
+                    regionName = "Region 1",
+                    regionSlug = "region-1",
+                    source = "online",
+                    bounds = RegionBoundsSnapshot(1.0, 2.0, 3.0, 4.0),
+                ),
+            )
+        )
+
+        assertNotNull(loadedRoute)
+        assertEquals("Track Name", loadedRoute!!.name)
+        assertEquals(1_710_000_000_000L, loadedRoute.exportedAtEpochMillis)
+        assertEquals(45_000L, loadedRoute.recordedDurationMillis)
+        assertEquals("region-1", loadedRoute.regionMetadata?.regionId)
+        assertEquals(1.0, loadedRoute.regionMetadata?.bounds?.north ?: 0.0, 0.0)
+    }
+
+    @Test
     fun importRouteBytesUsesExistingMetadataWhenRegionIdPresent() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-import-existing-meta").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-import-existing-meta").toFile())
         val sourceFile = repository.saveRoute(
             route = RecordedRoute(
                 name = "Source Route",
@@ -396,8 +484,75 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
+    fun importRouteBytes_prefersTrackNameThenFileStemThenFallback() {
+        val repository = RouteGpxRepository(
+            Files.createTempDirectory("route-gpx-import-name-precedence").toFile()
+        )
+
+        val withTrackName = repository.importRouteBytes(
+            sourceBytes = """
+                <gpx version="1.1" creator="ThirdParty">
+                  <metadata>
+                    <name>Metadata Name</name>
+                    <bounds minlat="-40.0" minlon="140.0" maxlat="-30.0" maxlon="150.0" />
+                  </metadata>
+                  <trk>
+                    <name>Track Name</name>
+                    <trkseg>
+                      <trkpt lat="-36.0" lon="148.0" />
+                    </trkseg>
+                  </trk>
+                </gpx>
+            """.trimIndent().toByteArray(),
+            fileDisplayName = "fallback-file.gpx",
+            availableRegionsRoot = availableRegionsRoot(
+                NavRegion(
+                    id = "leaf",
+                    name = "Leaf",
+                    bounds = LatLngBounds.from(-35.0, 149.0, -37.0, 147.0),
+                ),
+            ),
+        )
+        val fileStemOnly = repository.importRouteBytes(
+            sourceBytes = """
+                <gpx version="1.1" creator="ThirdParty">
+                  <trk><trkseg><trkpt lat="-36.0" lon="148.0" /></trkseg></trk>
+                </gpx>
+            """.trimIndent().toByteArray(),
+            fileDisplayName = "stem-name.gpx",
+            availableRegionsRoot = availableRegionsRoot(
+                NavRegion(
+                    id = "leaf",
+                    name = "Leaf",
+                    bounds = LatLngBounds.from(-35.0, 149.0, -37.0, 147.0),
+                ),
+            ),
+        )
+        val fallbackOnly = repository.importRouteBytes(
+            sourceBytes = """
+                <gpx version="1.1" creator="ThirdParty">
+                  <trk><trkseg><trkpt lat="-36.0" lon="148.0" /></trkseg></trk>
+                </gpx>
+            """.trimIndent().toByteArray(),
+            fileDisplayName = null,
+            availableRegionsRoot = availableRegionsRoot(
+                NavRegion(
+                    id = "leaf",
+                    name = "Leaf",
+                    bounds = LatLngBounds.from(-35.0, 149.0, -37.0, 147.0),
+                ),
+            ),
+        )
+
+        assertEquals("Track Name", withTrackName.route.name)
+        assertEquals("stem-name", fileStemOnly.route.name)
+        assertEquals("Imported route", fallbackOnly.route.name)
+    }
+
+    @Test
     fun importRouteBytesInfersLeafRegionWhenMetadataMissing() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-import-placeholder").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-import-placeholder").toFile())
         val imported = repository.importRouteBytes(
             sourceBytes = """
                 <gpx version="1.1" creator="ThirdParty">
@@ -439,14 +594,141 @@ class RouteGpxRepositoryTest {
         assertEquals("target-leaf", imported.route.regionMetadata?.regionId)
         assertEquals("Target Leaf", imported.route.regionMetadata?.regionName)
         assertEquals("target_leaf", imported.route.regionMetadata?.regionSlug)
-        assertEquals(RouteGpxRepository.IMPORT_INFERRED_REGION_SOURCE, imported.route.regionMetadata?.source)
+        assertEquals(
+            RouteGpxRepository.IMPORT_INFERRED_REGION_SOURCE,
+            imported.route.regionMetadata?.source
+        )
         assertEquals("third-party.gpx", imported.requestedFileName)
         assertTrue(imported.usedFallbackRegionMetadata)
     }
 
     @Test
+    fun importRouteBytes_usesMetadataTimeAsTrackStart_elseFirstValidPointTime_andDerivesDuration() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-import-time-fallback").toFile())
+
+        val metadataTimeImport = repository.importRouteBytes(
+            sourceBytes = """
+                <gpx version="1.1" creator="ThirdParty">
+                  <metadata><time>2024-03-09T16:05:00Z</time></metadata>
+                  <trk>
+                    <trkseg>
+                      <trkpt lat="-36.0" lon="148.0"><time>bad</time></trkpt>
+                      <trkpt lat="-36.1" lon="148.1"><time>2024-03-09T16:00:30Z</time></trkpt>
+                      <trkpt lat="-36.2" lon="148.2"><time>2024-03-09T16:01:30Z</time></trkpt>
+                    </trkseg>
+                  </trk>
+                </gpx>
+            """.trimIndent().toByteArray(),
+            fileDisplayName = "meta-time.gpx",
+            availableRegionsRoot = availableRegionsRoot(
+                NavRegion(
+                    id = "leaf",
+                    name = "Leaf",
+                    bounds = LatLngBounds.from(-35.0, 149.0, -37.0, 147.0),
+                ),
+            ),
+        )
+        val pointTimeFallbackImport = repository.importRouteBytes(
+            sourceBytes = """
+                <gpx version="1.1" creator="ThirdParty">
+                  <trk>
+                    <trkseg>
+                      <trkpt lat="-36.0" lon="148.0"><time>bad</time></trkpt>
+                      <trkpt lat="-36.1" lon="148.1"><time>2024-03-09T16:00:30Z</time></trkpt>
+                      <trkpt lat="-36.2" lon="148.2"><time>2024-03-09T16:02:00Z</time></trkpt>
+                    </trkseg>
+                  </trk>
+                </gpx>
+            """.trimIndent().toByteArray(),
+            fileDisplayName = "point-time.gpx",
+            availableRegionsRoot = availableRegionsRoot(
+                NavRegion(
+                    id = "leaf",
+                    name = "Leaf",
+                    bounds = LatLngBounds.from(-35.0, 149.0, -37.0, 147.0),
+                ),
+            ),
+        )
+
+        assertEquals(1_710_000_300_000L, metadataTimeImport.route.exportedAtEpochMillis)
+        assertEquals(60_000L, metadataTimeImport.route.recordedDurationMillis)
+        assertEquals(1_710_000_030_000L, pointTimeFallbackImport.route.exportedAtEpochMillis)
+        assertEquals(90_000L, pointTimeFallbackImport.route.recordedDurationMillis)
+    }
+
+    @Test
+    fun importRouteBytes_ignoresMetadataBoundsForRegionInference() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-import-ignore-bounds").toFile())
+
+        val imported = repository.importRouteBytes(
+            sourceBytes = """
+                <gpx version="1.1" creator="ThirdParty">
+                  <metadata>
+                    <bounds minlat="-20.0" minlon="130.0" maxlat="-10.0" maxlon="140.0" />
+                  </metadata>
+                  <trk>
+                    <trkseg>
+                      <trkpt lat="-36.0" lon="148.0"><time>2024-03-09T16:00:00Z</time></trkpt>
+                      <trkpt lat="-36.1" lon="148.1"><time>2024-03-09T16:01:00Z</time></trkpt>
+                    </trkseg>
+                  </trk>
+                </gpx>
+            """.trimIndent().toByteArray(),
+            fileDisplayName = "ignore-bounds.gpx",
+            availableRegionsRoot = availableRegionsRoot(
+                NavRegion(
+                    id = "broad-region",
+                    name = "Broad Region",
+                    bounds = LatLngBounds.from(-35.0, 149.0, -37.0, 147.0),
+                    subRegions = listOf(
+                        NavRegion(
+                            id = "target-leaf",
+                            name = "Target Leaf",
+                            bounds = LatLngBounds.from(-35.5, 148.5, -36.5, 147.5),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals("target-leaf", imported.route.regionMetadata?.regionId)
+        assertEquals(
+            RouteGpxRepository.IMPORT_INFERRED_REGION_SOURCE,
+            imported.route.regionMetadata?.source
+        )
+    }
+
+    @Test
+    fun parsedRouteDocument_readsStandardMetadataBounds_onlyAsHelper() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-metadata-bounds").toFile())
+        val file = File(repository.routesDirectory(), "bounds.gpx").apply {
+            writeText(
+                """
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+                  <metadata>
+                    <bounds minlat="-36.5" minlon="147.0" maxlat="-35.0" maxlon="149.0" />
+                  </metadata>
+                  <trk><trkseg><trkpt lat="-36.0" lon="148.0" /></trkseg></trk>
+                </gpx>
+                """.trimIndent()
+            )
+        }
+
+        val parsed = repository.readRouteDocument(file.toPath())
+
+        assertEquals(-35.0, parsed.metadataBounds()!!.latitudeNorth, 0.0)
+        assertEquals(149.0, parsed.metadataBounds()!!.longitudeEast, 0.0)
+        assertEquals(-36.5, parsed.metadataBounds()!!.latitudeSouth, 0.0)
+        assertEquals(147.0, parsed.metadataBounds()!!.longitudeWest, 0.0)
+    }
+
+    @Test
     fun importRouteBytesRejectsMissingRegionWhenNoLeafContainsStartAndEnd() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-import-no-region").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-import-no-region").toFile())
 
         try {
             repository.importRouteBytes(
@@ -488,7 +770,8 @@ class RouteGpxRepositoryTest {
 
     @Test
     fun importRouteBytesRejectsFilesWithoutTrackPoints() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("route-gpx-import-empty").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-import-empty").toFile())
 
         try {
             repository.importRouteBytes(

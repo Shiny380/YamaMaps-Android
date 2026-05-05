@@ -1,8 +1,10 @@
 package com.dmcdev.yama.record
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.maplibre.android.geometry.LatLngBounds
 
 class RouteStatsTest {
     @Test
@@ -158,6 +160,116 @@ class RouteStatsTest {
                 points = listOf(point, point.copy(elevationMeters = 101.0)),
                 recordedDurationMillis = null,
             ).averagePaceMillisPerKm
+        )
+    }
+
+    @Test
+    fun calculateRecordedRouteStats_routeOverload_derivesDurationFromPointTimes() {
+        val stats = calculateRecordedRouteStats(
+            RecordedRoute(
+                name = "Import",
+                exportedAtEpochMillis = 1_710_000_500_000L,
+                recordedDurationMillis = 12_345L,
+                points = listOf(
+                    RecordedTrackPoint(
+                        latitude = -36.0,
+                        longitude = 148.0,
+                        timeEpochMillis = 1_710_000_300_000L,
+                    ),
+                    RecordedTrackPoint(
+                        latitude = -35.99101688825,
+                        longitude = 148.0,
+                        timeEpochMillis = 1_710_000_000_000L,
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals(299_999L, stats.averagePaceMillisPerKm)
+    }
+
+    @Test
+    fun derivedDurationMillis_returnsNullWithoutTwoValidTimes() {
+        val route = RecordedRoute(
+            name = "Import",
+            exportedAtEpochMillis = 1_710_000_500_000L,
+            recordedDurationMillis = null,
+            points = listOf(
+                RecordedTrackPoint(latitude = -36.0, longitude = 148.0, timeEpochMillis = 0L),
+                RecordedTrackPoint(latitude = -35.9, longitude = 148.0, timeEpochMillis = -5L),
+                RecordedTrackPoint(
+                    latitude = -35.8,
+                    longitude = 148.0,
+                    timeEpochMillis = 1_710_000_000_000L,
+                ),
+            ),
+        )
+
+        assertNull(route.derivedDurationMillis())
+    }
+
+    @Test
+    fun derivedDurationMillis_normalizesZeroUnlessAllowed() {
+        val route = RecordedRoute(
+            name = "Import",
+            exportedAtEpochMillis = 1_710_000_500_000L,
+            recordedDurationMillis = null,
+            points = listOf(
+                RecordedTrackPoint(
+                    latitude = -36.0,
+                    longitude = 148.0,
+                    timeEpochMillis = 1_710_000_000_000L,
+                ),
+                RecordedTrackPoint(
+                    latitude = -35.9,
+                    longitude = 148.1,
+                    timeEpochMillis = 1_710_000_000_000L,
+                ),
+            ),
+        )
+
+        assertNull(route.derivedDurationMillis())
+        assertEquals(0L, route.derivedDurationMillis(allowZeroDuration = true))
+    }
+
+    @Test
+    fun derivedStartTimeEpochMillis_usesFirstValidPointTime() {
+        val route = RecordedRoute(
+            name = "Import",
+            exportedAtEpochMillis = 1_710_000_500_000L,
+            recordedDurationMillis = null,
+            points = listOf(
+                RecordedTrackPoint(latitude = -36.0, longitude = 148.0, timeEpochMillis = 0L),
+                RecordedTrackPoint(
+                    latitude = -35.9,
+                    longitude = 148.1,
+                    timeEpochMillis = 1_710_000_100_000L,
+                ),
+                RecordedTrackPoint(
+                    latitude = -35.8,
+                    longitude = 148.2,
+                    timeEpochMillis = 1_710_000_050_000L,
+                ),
+            ),
+        )
+
+        assertEquals(1_710_000_100_000L, route.derivedStartTimeEpochMillis())
+    }
+
+    @Test
+    fun deriveRecordedRouteBounds_returnsExtentForRoutePoints() {
+        val bounds = deriveRecordedRouteBounds(
+            listOf(
+                RecordedTrackPoint(latitude = -36.4, longitude = 148.2, timeEpochMillis = 1L),
+                RecordedTrackPoint(latitude = -35.8, longitude = 147.9, timeEpochMillis = 2L),
+                RecordedTrackPoint(latitude = -36.1, longitude = 148.7, timeEpochMillis = 3L),
+            ),
+        )
+
+        assertNotNull(bounds)
+        assertEquals(
+            LatLngBounds.from(-35.8, 148.7, -36.4, 147.9),
+            bounds,
         )
     }
 

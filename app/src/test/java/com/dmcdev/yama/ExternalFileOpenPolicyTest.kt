@@ -131,13 +131,15 @@ class ExternalFileOpenPolicyTest {
 
     @Test
     fun gpxImportIntoChangedOnlineRegionQueuesPendingRouteDisplay() {
+        val stats = routeStats()
+        val points = routePoints()
         val action = resolveExternalGpxImportAction(
             recordingId = "route-1",
             targetRegionId = "region-2",
             name = "Route 1",
             recordedDurationMillis = 90_000L,
-            stats = routeStats(),
-            points = routePoints(),
+            stats = stats,
+            points = points,
             openResult = RegionOpenByIdResult.Online(
                 region = navRegion("region-2"),
                 changed = true,
@@ -146,18 +148,24 @@ class ExternalFileOpenPolicyTest {
         )
 
         assertTrue(action is ExternalGpxImportAction.QueuePendingImportedRoute)
-        assertEquals("region-2", (action as ExternalGpxImportAction.QueuePendingImportedRoute).request.targetRegionId)
+        val request = (action as ExternalGpxImportAction.QueuePendingImportedRoute).request
+        assertEquals("region-2", request.targetRegionId)
+        assertEquals(90_000L, request.recordedDurationMillis)
+        assertEquals(stats, request.stats)
+        assertEquals(points, request.points)
     }
 
     @Test
     fun gpxImportInCurrentOnlineRegionShowsRouteImmediately() {
+        val stats = routeStats()
+        val points = routePoints()
         val action = resolveExternalGpxImportAction(
             recordingId = "route-1",
             targetRegionId = "region-1",
             name = "Route 1",
             recordedDurationMillis = 90_000L,
-            stats = routeStats(),
-            points = routePoints(),
+            stats = stats,
+            points = points,
             openResult = RegionOpenByIdResult.Online(
                 region = navRegion("region-1"),
                 changed = false,
@@ -166,7 +174,11 @@ class ExternalFileOpenPolicyTest {
         )
 
         assertTrue(action is ExternalGpxImportAction.ShowRouteNow)
-        assertEquals("region-1", (action as ExternalGpxImportAction.ShowRouteNow).regionId)
+        val showNow = action as ExternalGpxImportAction.ShowRouteNow
+        assertEquals("region-1", showNow.regionId)
+        assertEquals(90_000L, showNow.recordedDurationMillis)
+        assertEquals(stats, showNow.stats)
+        assertEquals(points, showNow.points)
     }
 
     @Test

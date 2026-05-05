@@ -200,8 +200,8 @@ class RouteGpxRepository(private val filesDir: File) {
             document = document,
             route = RecordedRoute(
                 name = importedName,
-                exportedAtEpochMillis = parsed.importedRouteExportedAtEpochMillis(),
-                recordedDurationMillis = parsed.routeRecordedDurationMillis(),
+                exportedAtEpochMillis = parsed.importedRouteExportedAtEpochMillis(points),
+                recordedDurationMillis = deriveRecordedRouteDurationMillis(points),
                 points = points,
                 regionMetadata = resolvedRegionMetadata,
             ),
@@ -214,10 +214,10 @@ class RouteGpxRepository(private val filesDir: File) {
         val parsed = readRouteDocument(recording.backingFile.toPath())
         val points = parsed.trackPoints()
         RecordedRoute(
-            name = parsed.routeName()?.takeUnless { it.isBlank() } ?: recording.name,
-            exportedAtEpochMillis = parsed.routeExportedAtEpochMillis()
+            name = parsed.preferredRouteName()?.takeUnless { it.isBlank() } ?: recording.name,
+            exportedAtEpochMillis = parsed.preferredRouteTimeEpochMillis(points)
                 ?: recording.savedAtEpochMs,
-            recordedDurationMillis = parsed.routeRecordedDurationMillis(),
+            recordedDurationMillis = deriveRecordedRouteDurationMillis(points),
             points = points,
             regionMetadata = parsed.recordingRegionMetadata() ?: recording.regionMetadata,
         )
@@ -263,7 +263,11 @@ class RouteGpxRepository(private val filesDir: File) {
         val metadata = Metadata.builder()
             .name(route.name)
             .desc(buildDescription(route.regionMetadata))
-            .time(Instant.ofEpochMilli(route.exportedAtEpochMillis))
+            .time(
+                Instant.ofEpochMilli(
+                    route.derivedStartTimeEpochMillis() ?: route.exportedAtEpochMillis
+                )
+            )
             .build()
 
         val trackSegment = TrackSegment.builder().apply {
@@ -321,21 +325,17 @@ class RouteGpxRepository(private val filesDir: File) {
         document: Document,
         route: RecordedRoute,
     ) {
+        document.ensureYamaNamespaceDeclaration()
         val metadataElement = document.getElementsByTagName("metadata")
             .item(0) as? Element ?: return
-        val extensionsElement = document.createExtensionsElement()
-        val routeElement = document.createMapAppElement("route")
-        routeElement.appendTextChild("name", route.name)
-        routeElement.appendTextChild(
-            "exportedAt",
-            Instant.ofEpochMilli(route.exportedAtEpochMillis).toString()
+        metadataElement.setDirectChildText(
+            "time",
+            Instant.ofEpochMilli(route.derivedStartTimeEpochMillis() ?: route.exportedAtEpochMillis)
+                .toString(),
         )
-        route.recordedDurationMillis?.let { durationMillis ->
-            routeElement.appendTextChild(
-                "recordedDurationMillis",
-                durationMillis.toString()
-            )
-        }
+        metadataElement.setMetadataBounds(route.derivedBounds())
+
+        val routeElement = document.createMapAppElement("route")
         route.regionMetadata?.let { metadata ->
             val regionElement = document.createMapAppElement("region")
             metadata.regionId?.let { regionElement.appendTextChild("id", it) }
@@ -343,24 +343,20 @@ class RouteGpxRepository(private val filesDir: File) {
             metadata.regionSlug?.let { regionElement.appendTextChild("slug", it) }
             regionElement.appendTextChild("source", metadata.source)
             metadata.mapOpenKey?.let { regionElement.appendTextChild("mapOpenKey", it) }
-            metadata.bounds?.let { bounds ->
-                val boundsElement = document.createMapAppElement("bounds")
-                boundsElement.appendTextChild("north", bounds.north.toString())
-                boundsElement.appendTextChild("east", bounds.east.toString())
-                boundsElement.appendTextChild("south", bounds.south.toString())
-                boundsElement.appendTextChild("west", bounds.west.toString())
-                regionElement.appendChild(boundsElement)
-            }
             routeElement.appendChild(regionElement)
         }
-        extensionsElement.appendChild(routeElement)
-        metadataElement.appendChild(extensionsElement)
+        val extensionsElement = metadataElement.directChildElement("extensions")
+            ?: document.createExtensionsElement().also(metadataElement::appendChild)
+        if (routeElement.childNodes.length > 0) {
+            extensionsElement.appendChild(routeElement)
+        }
     }
 
     private fun appendTrackPointExtensions(
         document: Document,
         points: List<RecordedTrackPoint>,
     ) {
+        document.ensureYamaNamespaceDeclaration()
         val trackPointNodes = document.getElementsByTagName("trkpt")
         points.forEachIndexed { index, point ->
             val trackPointElement = trackPointNodes.item(index) as? Element ?: return@forEachIndexed
@@ -422,8 +418,9 @@ class RouteGpxRepository(private val filesDir: File) {
         if (regionMetadata.regionId != expectedRegionId) {
             return null
         }
+        val points = parsed.trackPoints()
 
-        val savedAtEpochMs = parsed.routeExportedAtEpochMillis()
+        val savedAtEpochMs = parsed.preferredRouteTimeEpochMillis(points)
             ?: file.lastModified().takeIf { it > 0L }
             ?: 0L
         val updatedAtEpochMs = file.lastModified()
@@ -433,7 +430,8 @@ class RouteGpxRepository(private val filesDir: File) {
 
         return SavedRouteRecording(
             id = file.absolutePath,
-            name = parsed.routeName()?.takeUnless { it.isBlank() } ?: file.nameWithoutExtension,
+            name = parsed.preferredRouteName()?.takeUnless { it.isBlank() }
+                ?: file.nameWithoutExtension,
             savedAtEpochMs = savedAtEpochMs,
             updatedAtEpochMs = updatedAtEpochMs,
             backingFile = file,
@@ -498,10 +496,7 @@ class RouteGpxRepository(private val filesDir: File) {
         ?.trim('_')
         ?.takeIf { it.isNotBlank() }
 
-    private fun Document.createExtensionsElement(): Element =
-        createElement("extensions").apply {
-            setAttribute("xmlns:yama", GPX_EXTENSIONS_NAMESPACE)
-        }
+    private fun Document.createExtensionsElement(): Element = createElement("extensions")
 
     private fun Document.createMapAppElement(localName: String): Element =
         createElementNS(GPX_EXTENSIONS_NAMESPACE, "yama:$localName")
@@ -519,6 +514,9 @@ class RouteGpxRepository(private val filesDir: File) {
     companion object {
         private const val GPX_CREATOR = "Yama"
         private const val ROUTES_DIRECTORY_NAME = "routes"
+
+        // Keep app-private GPX extensions only for region metadata and per-point telemetry.
+        // Route name, track start time, and bounds stay in standard GPX fields.
         private const val GPX_EXTENSIONS_NAMESPACE = "https://yama.example/gpx/extensions/v1"
         internal const val IMPORT_INFERRED_REGION_SOURCE = "import_inferred_online_region"
         internal const val GPX_EXTENSIONS_NAMESPACE_VALUE = GPX_EXTENSIONS_NAMESPACE
@@ -563,30 +561,31 @@ interface ParsedRouteDocumentView {
         return extensionElements.item(0)?.textContent
     }
 
-    fun routeName(): String? = routeExtensionElement()
-        ?.extensionChildText("name")
-        ?.takeUnless(String::isBlank)
+    fun preferredRouteName(): String? =
+        firstTrackName()
+            ?: metadataName()
 
-    fun routeExportedAtEpochMillis(): Long? = routeExtensionElement()
-        ?.extensionChildText("exportedAt")
-        ?.let { exportedAt -> runCatching { Instant.parse(exportedAt).toEpochMilli() }.getOrNull() }
+    fun preferredRouteTimeEpochMillis(points: List<RecordedTrackPoint>): Long? =
+        metadataTimeEpochMillis()
+            ?: deriveRecordedRouteStartTimeEpochMillis(points)
 
-    fun routeRecordedDurationMillis(): Long? = routeExtensionElement()
-        ?.extensionChildText("recordedDurationMillis")
-        ?.toLongOrNull()
-
-    fun importedRouteName(fileDisplayName: String?): String = routeName()
+    fun importedRouteName(fileDisplayName: String?): String = firstTrackName()
         ?: metadataName()
-        ?: firstTrackName()
         ?: fileDisplayName
             ?.substringBeforeLast('.')
             ?.trim()
             ?.takeIf(String::isNotEmpty)
         ?: "Imported route"
 
-    fun importedRouteExportedAtEpochMillis(): Long = routeExportedAtEpochMillis()
-        ?: metadataTimeEpochMillis()
-        ?: System.currentTimeMillis()
+    fun importedRouteExportedAtEpochMillis(points: List<RecordedTrackPoint>): Long =
+        metadataTimeEpochMillis()
+            ?: deriveRecordedRouteStartTimeEpochMillis(points)
+            ?: System.currentTimeMillis()
+
+    fun metadataBounds(): org.maplibre.android.geometry.LatLngBounds? =
+        (document.getElementsByTagName("metadata").item(0) as? Element)
+            ?.directChildElement("bounds")
+            ?.toLatLngBounds()
 
     fun trackPoints(): List<RecordedTrackPoint> {
         val trackPointNodes = document.getElementsByTagName("trkpt")
@@ -649,7 +648,6 @@ interface ParsedRouteDocumentView {
             regionSlug = regionElement.extensionChildText("slug"),
             source = source,
             mapOpenKey = regionElement.extensionChildText("mapOpenKey"),
-            bounds = regionElement.directExtensionChild("bounds")?.toBoundsSnapshot(),
         )
     }
 
@@ -736,16 +734,16 @@ private fun Element?.extensionChildText(localName: String): String? =
         ?.textContent
         ?.takeUnless(String::isBlank)
 
-private fun Element.toBoundsSnapshot(): RegionBoundsSnapshot? {
-    val north = extensionChildText("north")?.toDoubleOrNull() ?: return null
-    val east = extensionChildText("east")?.toDoubleOrNull() ?: return null
-    val south = extensionChildText("south")?.toDoubleOrNull() ?: return null
-    val west = extensionChildText("west")?.toDoubleOrNull() ?: return null
-    return RegionBoundsSnapshot(
-        north = north,
-        east = east,
-        south = south,
-        west = west,
+private fun Element.toLatLngBounds(): org.maplibre.android.geometry.LatLngBounds? {
+    val minLat = getAttribute("minlat").toDoubleOrNull() ?: return null
+    val minLon = getAttribute("minlon").toDoubleOrNull() ?: return null
+    val maxLat = getAttribute("maxlat").toDoubleOrNull() ?: return null
+    val maxLon = getAttribute("maxlon").toDoubleOrNull() ?: return null
+    return org.maplibre.android.geometry.LatLngBounds.from(
+        maxLat,
+        maxLon,
+        minLat,
+        minLon,
     )
 }
 
@@ -760,17 +758,10 @@ private fun Document.renameRoute(routeName: String) {
         val trackElement = trackNodes.item(index) as? Element ?: continue
         trackElement.setDirectChildText("name", routeName)
     }
-
-    val routeElement = (ParsedRouteDocument(document = this)).document
-        .getElementsByTagName("metadata")
-        .item(0) as? Element
-    routeElement
-        ?.directChildElement("extensions")
-        ?.directExtensionChild("route")
-        ?.setExtensionChildText("name", routeName)
 }
 
 private fun Document.prepareImportedRouteDocument(route: RecordedRoute) {
+    ensureYamaNamespaceDeclaration()
     val rootElement = documentElement ?: return
     val metadataElement = (getElementsByTagName("metadata").item(0) as? Element)
         ?: createElement("metadata").also { metadata ->
@@ -784,30 +775,20 @@ private fun Document.prepareImportedRouteDocument(route: RecordedRoute) {
     metadataElement.setDirectChildText("name", route.name)
     metadataElement.setDirectChildText(
         "time",
-        Instant.ofEpochMilli(route.exportedAtEpochMillis).toString(),
+        Instant.ofEpochMilli(route.derivedStartTimeEpochMillis() ?: route.exportedAtEpochMillis)
+            .toString(),
     )
+    metadataElement.setMetadataBounds(route.derivedBounds())
     val extensionsElement = metadataElement.directChildElement("extensions")
         ?: createElement("extensions").also(metadataElement::appendChild)
-    extensionsElement.setAttribute(
-        "xmlns:yama",
-        RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE
-    )
     val routeElement = extensionsElement.directExtensionChild("route")
         ?: createElementNS(
             RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE,
             "yama:route",
         ).also(extensionsElement::appendChild)
-    routeElement.setExtensionChildText("name", route.name)
-    routeElement.setExtensionChildText(
-        "exportedAt",
-        Instant.ofEpochMilli(route.exportedAtEpochMillis).toString(),
-    )
-    route.recordedDurationMillis?.let { durationMillis ->
-        routeElement.setExtensionChildText(
-            "recordedDurationMillis",
-            durationMillis.toString(),
-        )
-    } ?: routeElement.removeExtensionChild("recordedDurationMillis")
+    routeElement.removeExtensionChild("name")
+    routeElement.removeExtensionChild("exportedAt")
+    routeElement.removeExtensionChild("recordedDurationMillis")
     route.regionMetadata?.let { metadata ->
         val regionElement = routeElement.directExtensionChild("region")
             ?: createElementNS(
@@ -819,17 +800,7 @@ private fun Document.prepareImportedRouteDocument(route: RecordedRoute) {
         metadata.regionSlug?.let { regionElement.setExtensionChildText("slug", it) }
         regionElement.setExtensionChildText("source", metadata.source)
         metadata.mapOpenKey?.let { regionElement.setExtensionChildText("mapOpenKey", it) }
-        metadata.bounds?.let { bounds ->
-            val boundsElement = regionElement.directExtensionChild("bounds")
-                ?: createElementNS(
-                    RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE,
-                    "yama:bounds",
-                ).also(regionElement::appendChild)
-            boundsElement.setExtensionChildText("north", bounds.north.toString())
-            boundsElement.setExtensionChildText("east", bounds.east.toString())
-            boundsElement.setExtensionChildText("south", bounds.south.toString())
-            boundsElement.setExtensionChildText("west", bounds.west.toString())
-        }
+        regionElement.removeExtensionChild("bounds")
     }
 
     val trackNodes = getElementsByTagName("trk")
@@ -848,6 +819,19 @@ private fun Element.setDirectChildText(
     child.textContent = value
 }
 
+private fun Element.setMetadataBounds(bounds: org.maplibre.android.geometry.LatLngBounds?) {
+    val existing = directChildElement("bounds")
+    if (bounds == null) {
+        existing?.let(::removeChild)
+        return
+    }
+    val element = existing ?: ownerDocument.createElement("bounds").also(::appendChild)
+    element.setAttribute("minlat", bounds.latitudeSouth.toString())
+    element.setAttribute("minlon", bounds.longitudeWest.toString())
+    element.setAttribute("maxlat", bounds.latitudeNorth.toString())
+    element.setAttribute("maxlon", bounds.longitudeEast.toString())
+}
+
 private fun Element.setExtensionChildText(
     localName: String,
     value: String,
@@ -862,4 +846,11 @@ private fun Element.setExtensionChildText(
 
 private fun Element.removeExtensionChild(localName: String) {
     directExtensionChild(localName)?.let(::removeChild)
+}
+
+private fun Document.ensureYamaNamespaceDeclaration() {
+    val root = documentElement ?: return
+    if (!root.hasAttribute("xmlns:yama")) {
+        root.setAttribute("xmlns:yama", RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE)
+    }
 }

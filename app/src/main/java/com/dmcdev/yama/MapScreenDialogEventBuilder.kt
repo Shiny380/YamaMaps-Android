@@ -225,10 +225,11 @@ internal fun buildMapScreenDialogEvents(
                 MAP_SCREEN_TAG,
                 "Saved route selection finished recordingId=${savedRecording.id} totalElapsedMs=${SystemClock.elapsedRealtime() - selectionStartElapsed}",
             )
-            val routeStats = calculateRecordedRouteStats(
-                points = loadedPoints,
-                recordedDurationMillis = loadedRoute?.recordedDurationMillis,
-            )
+            val routeStats = loadedRoute?.let(::calculateRecordedRouteStats)
+                ?: calculateRecordedRouteStats(
+                    points = loadedPoints,
+                    recordedDurationMillis = null,
+                )
             val resolvedOfflineOpen = if (state.mapMode == MapMode.OFFLINE) {
                 resolveOfflineSavedRouteOpen(
                     routePoints = loadedPoints,

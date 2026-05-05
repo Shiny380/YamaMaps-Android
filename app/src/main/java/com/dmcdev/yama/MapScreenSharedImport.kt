@@ -131,10 +131,7 @@ internal suspend fun importGpxFile(
         )
         val loadedRoute = routeGpxRepository.loadSavedRoute(result.recording)
             ?: throw GpxImportException("Could not load imported route.")
-        val routeStats = calculateRecordedRouteStats(
-            points = loadedRoute.points,
-            recordedDurationMillis = loadedRoute.recordedDurationMillis,
-        )
+        val routeStats = calculateRecordedRouteStats(loadedRoute)
         val refreshedSavedRecordings = activeRecordingRegionId
             ?.takeIf { result.recording.regionMetadata.regionId == it }
             ?.let(routeGpxRepository::listSavedRecordings)
