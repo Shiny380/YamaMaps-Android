@@ -990,6 +990,7 @@ private fun schedulePendingLineFreehandStartActivation(
         if (forwardingState.activeHandleDrag != null || forwardingState.isDelegatingToMap) return@Runnable
         if (canvasState.hasActiveStroke) return@Runnable
         canvasState.startStroke(pendingStroke.mapPoint)
+        canvasState.beginFreehandHistoryGroup()
         canvasState.updateFreehandContinuationActive(true)
         mapView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         forwardingState.pendingLineFreehandStart = null
@@ -1011,6 +1012,7 @@ private fun activatePendingLineEndpointContinuation(
         canvasState = canvasState,
         target = pendingHandle.target,
     )
+    canvasState.beginFreehandHistoryGroup()
     mapView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     canvasState.updateFreehandContinuationActive(true)
     return pendingHandle.copy(continuationActivated = true)
@@ -1038,6 +1040,7 @@ private fun finishSelectedHandleInteraction(
         } else {
             endActiveHandleEditTransaction(canvasState)
             if (activeDrag.continuationActivated) {
+                canvasState.endFreehandHistoryGroup()
                 canvasState.updateFreehandContinuationActive(false)
             }
         }
@@ -1237,6 +1240,7 @@ private fun clearLineFreehandStartActivation(
     forwardingState: GestureForwardingState,
 ) {
     if (!forwardingState.lineFreehandStartActivated) return
+    canvasState.endFreehandHistoryGroup()
     canvasState.updateFreehandContinuationActive(false)
     forwardingState.lineFreehandStartActivated = false
 }
@@ -1250,6 +1254,7 @@ private fun cancelLineFreehandContinuation(
         if (isLineEndpointContinuationActive(canvasState, activeTarget)) {
             canvasState.cancelActiveStroke()
         } else {
+            canvasState.endFreehandHistoryGroup()
             canvasState.updateFreehandContinuationActive(false)
         }
     }

@@ -374,7 +374,9 @@ class DrawingCanvasStateTest {
 
         state.endEditTransaction()
 
-        assertTrue((state.drawings.single().measurements.lineDistanceMeters ?: 0.0) > originalDistance)
+        assertTrue(
+            (state.drawings.single().measurements.lineDistanceMeters ?: 0.0) > originalDistance
+        )
     }
 
     @Test
@@ -411,7 +413,9 @@ class DrawingCanvasStateTest {
 
         state.endEditTransaction()
 
-        assertTrue((state.drawings.single().measurements.lineDistanceMeters ?: 0.0) > originalDistance)
+        assertTrue(
+            (state.drawings.single().measurements.lineDistanceMeters ?: 0.0) > originalDistance
+        )
 
         state.undo()
 
@@ -446,7 +450,9 @@ class DrawingCanvasStateTest {
             ),
         )
 
-        assertTrue((state.drawings.single().measurements.perimeterMeters ?: 0.0) > originalPerimeter)
+        assertTrue(
+            (state.drawings.single().measurements.perimeterMeters ?: 0.0) > originalPerimeter
+        )
     }
 
     @Test
@@ -540,6 +546,91 @@ class DrawingCanvasStateTest {
 
         state.redo()
         assertGeoPointEquals(finalMiddle, state.activeStroke[1])
+    }
+
+    @Test
+    fun freehandHistoryGroup_undoRedoRemovesWholeRun() {
+        val state = DrawingCanvasState()
+        val start = GeoPoint(latitude = -36.0, longitude = 148.0)
+        val anchor = GeoPoint(latitude = -36.1, longitude = 148.1)
+        val freehandPoints = listOf(
+            GeoPoint(latitude = -36.2, longitude = 148.2),
+            GeoPoint(latitude = -36.3, longitude = 148.3),
+            GeoPoint(latitude = -36.4, longitude = 148.4),
+        )
+
+        state.setMode(DrawMode.LINE)
+        state.startStroke(start)
+        state.appendPoint(anchor)
+        state.beginFreehandHistoryGroup()
+        freehandPoints.forEach(state::appendPoint)
+        state.endFreehandHistoryGroup()
+
+        assertGeoPointListEquals(listOf(start, anchor) + freehandPoints, state.activeStroke)
+
+        state.undo()
+        assertGeoPointListEquals(listOf(start, anchor), state.activeStroke)
+        assertTrue(state.canRedo)
+
+        state.redo()
+        assertGeoPointListEquals(listOf(start, anchor) + freehandPoints, state.activeStroke)
+    }
+
+    @Test
+    fun freehandHistoryGroup_separateRunsCreateSeparateUndoSteps() {
+        val state = DrawingCanvasState()
+        val start = GeoPoint(latitude = -36.0, longitude = 148.0)
+        val anchor = GeoPoint(latitude = -36.1, longitude = 148.1)
+        val runOne = listOf(
+            GeoPoint(latitude = -36.2, longitude = 148.2),
+            GeoPoint(latitude = -36.3, longitude = 148.3),
+        )
+        val runTwo = listOf(
+            GeoPoint(latitude = -36.4, longitude = 148.4),
+            GeoPoint(latitude = -36.5, longitude = 148.5),
+        )
+
+        state.setMode(DrawMode.LINE)
+        state.startStroke(start)
+        state.appendPoint(anchor)
+
+        state.beginFreehandHistoryGroup()
+        runOne.forEach(state::appendPoint)
+        state.endFreehandHistoryGroup()
+
+        state.beginFreehandHistoryGroup()
+        runTwo.forEach(state::appendPoint)
+        state.endFreehandHistoryGroup()
+
+        state.undo()
+        assertGeoPointListEquals(listOf(start, anchor) + runOne, state.activeStroke)
+
+        state.undo()
+        assertGeoPointListEquals(listOf(start, anchor), state.activeStroke)
+    }
+
+    @Test
+    fun appendPoint_afterFreehandHistoryGroupFallsBackToSingleStepUndo() {
+        val state = DrawingCanvasState()
+        val start = GeoPoint(latitude = -36.0, longitude = 148.0)
+        val anchor = GeoPoint(latitude = -36.1, longitude = 148.1)
+        val freehandPoint = GeoPoint(latitude = -36.2, longitude = 148.2)
+        val manualPoint = GeoPoint(latitude = -36.3, longitude = 148.3)
+
+        state.setMode(DrawMode.LINE)
+        state.startStroke(start)
+        state.appendPoint(anchor)
+        state.beginFreehandHistoryGroup()
+        state.appendPoint(freehandPoint)
+        state.endFreehandHistoryGroup()
+
+        state.appendPoint(manualPoint)
+
+        state.undo()
+        assertGeoPointListEquals(listOf(start, anchor, freehandPoint), state.activeStroke)
+
+        state.undo()
+        assertGeoPointListEquals(listOf(start, anchor), state.activeStroke)
     }
 
     @Test
@@ -857,9 +948,15 @@ class DrawingCanvasStateTest {
             newPoint = GeoPoint(latitude = -36.2, longitude = 148.2),
         )
 
-        assertEquals(GeoPoint(latitude = -36.2, longitude = 148.2), state.drawings.single().points[1])
+        assertEquals(
+            GeoPoint(latitude = -36.2, longitude = 148.2),
+            state.drawings.single().points[1]
+        )
         state.undo()
-        assertEquals(GeoPoint(latitude = -36.1, longitude = 148.1), state.drawings.single().points[1])
+        assertEquals(
+            GeoPoint(latitude = -36.1, longitude = 148.1),
+            state.drawings.single().points[1]
+        )
     }
 
     @Test

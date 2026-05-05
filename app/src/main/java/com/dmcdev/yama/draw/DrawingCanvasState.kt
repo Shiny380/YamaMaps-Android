@@ -129,6 +129,8 @@ class DrawingCanvasState {
     private var redoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
     private var activeStrokeUndoHistory by mutableStateOf(emptyList<List<GeoPoint>>())
     private var activeStrokeRedoHistory by mutableStateOf(emptyList<List<GeoPoint>>())
+    private var isFreehandHistoryGroupActive = false
+    private var hasRecordedFreehandHistoryGroup = false
 
     val hasActiveStroke: Boolean
         get() = activeStroke.isNotEmpty()
@@ -197,6 +199,7 @@ class DrawingCanvasState {
     }
 
     fun startStroke(point: GeoPoint, rotationDegrees: Double? = null) {
+        endFreehandHistoryGroup()
         clearActiveStrokeHistory()
         activeStroke = listOf(point)
         activeShapeRotationDegrees = rotationDegrees.takeIf {
@@ -223,11 +226,7 @@ class DrawingCanvasState {
             return
         }
 
-        if (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) {
-            activeStrokeUndoHistory =
-                appendActiveStrokeHistoryEntry(activeStrokeUndoHistory, activeStroke.toList())
-            activeStrokeRedoHistory = emptyList()
-        }
+        recordActiveStrokeHistoryBeforeMutation()
         activeStroke = activeStroke + point
     }
 
@@ -253,8 +252,22 @@ class DrawingCanvasState {
         activeStrokeRedoHistory = emptyList()
     }
 
+    fun beginFreehandHistoryGroup() {
+        if (selectedMode != DrawMode.LINE) {
+            return
+        }
+        isFreehandHistoryGroupActive = true
+        hasRecordedFreehandHistoryGroup = false
+    }
+
+    fun endFreehandHistoryGroup() {
+        isFreehandHistoryGroupActive = false
+        hasRecordedFreehandHistoryGroup = false
+    }
+
     fun finishStroke() {
         val committedGeometry = buildCommittedShapeGeometry() ?: run {
+            endFreehandHistoryGroup()
             activeStroke = emptyList()
             activeShapeRotationDegrees = null
             continuedDrawingSession = null
@@ -266,6 +279,7 @@ class DrawingCanvasState {
 
         if (selectedMode == DrawMode.ERASER) {
             eraseDrawingsAlongStroke(committedPoints)
+            endFreehandHistoryGroup()
             activeStroke = emptyList()
             activeShapeRotationDegrees = null
             continuedDrawingSession = null
@@ -301,6 +315,7 @@ class DrawingCanvasState {
         activeShapeRotationDegrees = null
         continuedDrawingSession = null
         isFreehandContinuationActive = false
+        endFreehandHistoryGroup()
         clearActiveStrokeHistory()
     }
 
@@ -343,11 +358,13 @@ class DrawingCanvasState {
     }
 
     fun cancelActiveStroke() {
+        endFreehandHistoryGroup()
         clearActiveStroke()
     }
 
     fun clear(resetHistory: Boolean = false) {
         clearSelectionState()
+        endFreehandHistoryGroup()
         val hadDrawings = drawings.isNotEmpty()
         activeStroke = emptyList()
         activeShapeRotationDegrees = null
@@ -827,6 +844,7 @@ class DrawingCanvasState {
     }
 
     private fun clearActiveStroke() {
+        endFreehandHistoryGroup()
         activeStroke = emptyList()
         activeShapeRotationDegrees = null
         continuedDrawingSession = null
@@ -844,6 +862,26 @@ class DrawingCanvasState {
 
     private fun clearActiveStrokeHistory() {
         activeStrokeUndoHistory = emptyList()
+        activeStrokeRedoHistory = emptyList()
+    }
+
+    private fun recordActiveStrokeHistoryBeforeMutation() {
+        if (selectedMode != DrawMode.LINE && selectedMode != DrawMode.POLYGON) {
+            return
+        }
+
+        if (isFreehandHistoryGroupActive && selectedMode == DrawMode.LINE) {
+            if (!hasRecordedFreehandHistoryGroup) {
+                activeStrokeUndoHistory =
+                    appendActiveStrokeHistoryEntry(activeStrokeUndoHistory, activeStroke.toList())
+                activeStrokeRedoHistory = emptyList()
+                hasRecordedFreehandHistoryGroup = true
+            }
+            return
+        }
+
+        activeStrokeUndoHistory =
+            appendActiveStrokeHistoryEntry(activeStrokeUndoHistory, activeStroke.toList())
         activeStrokeRedoHistory = emptyList()
     }
 
