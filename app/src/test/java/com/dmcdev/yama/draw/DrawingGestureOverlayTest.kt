@@ -34,6 +34,86 @@ class DrawingGestureOverlayTest {
     }
 
     @Test
+    fun hasReachedLongPressTimeout_triggersAtThreshold() {
+        assertFalse(
+            hasReachedLongPressTimeout(
+                downTimeMillis = 100L,
+                eventTimeMillis = 599L,
+                longPressTimeoutMillis = 500,
+            )
+        )
+        assertTrue(
+            hasReachedLongPressTimeout(
+                downTimeMillis = 100L,
+                eventTimeMillis = 600L,
+                longPressTimeoutMillis = 500,
+            )
+        )
+    }
+
+    @Test
+    fun isLineEndpointContinuationTarget_onlyReturnsTrueForLineEndpoints() {
+        assertTrue(
+            isLineEndpointContinuationTarget(
+                GestureHandleTarget.ActiveStrokeEndpoint(ActiveStrokeEndpointHandle.START)
+            )
+        )
+        assertTrue(
+            isLineEndpointContinuationTarget(
+                GestureHandleTarget.DrawingHandle(
+                    DrawingHitTarget.Endpoint(drawingId = 7L, endpointIndex = 2),
+                )
+            )
+        )
+        assertFalse(
+            isLineEndpointContinuationTarget(
+                GestureHandleTarget.ActiveStrokeVertex(vertexIndex = 1)
+            )
+        )
+        assertFalse(
+            isLineEndpointContinuationTarget(
+                GestureHandleTarget.DrawingHandle(
+                    DrawingHitTarget.Vertex(drawingId = 7L, vertexIndex = 1),
+                )
+            )
+        )
+    }
+
+    @Test
+    fun canLongPressStartFreehandLine_onlyAllowsEmptyLineCanvasWithoutHandleTarget() {
+        assertTrue(
+            canLongPressStartFreehandLine(
+                mode = DrawMode.LINE,
+                hasActiveStroke = false,
+                draggableHandleTarget = null,
+            )
+        )
+        assertFalse(
+            canLongPressStartFreehandLine(
+                mode = DrawMode.LINE,
+                hasActiveStroke = true,
+                draggableHandleTarget = null,
+            )
+        )
+        assertFalse(
+            canLongPressStartFreehandLine(
+                mode = DrawMode.POLYGON,
+                hasActiveStroke = false,
+                draggableHandleTarget = null,
+            )
+        )
+        assertFalse(
+            canLongPressStartFreehandLine(
+                mode = DrawMode.LINE,
+                hasActiveStroke = false,
+                draggableHandleTarget = GestureHandleTarget.ActiveStrokeEndpoint(
+                    ActiveStrokeEndpointHandle.START,
+                ),
+            )
+        )
+    }
+
+    @Test
     fun shouldPassTouchThroughToHitTarget_rejectsVertexAndEndpointHandles() {
         assertFalse(
             shouldPassTouchThroughToHitTarget(

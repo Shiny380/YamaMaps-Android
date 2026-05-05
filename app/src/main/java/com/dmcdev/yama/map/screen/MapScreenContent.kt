@@ -48,6 +48,7 @@ import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.canExportCommittedDrawings
 import com.dmcdev.yama.map.chrome.BearingBox
 import com.dmcdev.yama.map.chrome.CenterMapTargetIndicator
+import com.dmcdev.yama.map.chrome.FreehandStatusIndicator
 import com.dmcdev.yama.map.chrome.LayerSelectButton
 import com.dmcdev.yama.map.chrome.MapActionDock
 import com.dmcdev.yama.map.chrome.OverlayVisibilityButton
@@ -309,6 +310,17 @@ internal fun MapScreenContent(
                         top = if (actionState.shouldShowConnectionBanner) 36.dp else 8.dp,
                     )
                     .align(Alignment.TopStart),
+            )
+        }
+        if (actionState.drawingCanvasState.isFreehandContinuationActive) {
+            FreehandStatusIndicator(
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .padding(
+                        end = 16.dp,
+                        top = if (actionState.shouldShowConnectionBanner) 36.dp else 8.dp,
+                    )
+                    .align(Alignment.TopEnd),
             )
         }
         if (actionState.shouldShowConnectionBanner) {

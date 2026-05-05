@@ -121,6 +121,9 @@ class DrawingCanvasState {
     var continuedDrawingSession by mutableStateOf<ContinuedDrawingSession?>(null)
         private set
 
+    var isFreehandContinuationActive by mutableStateOf(false)
+        private set
+
     private var nextDrawingId by mutableStateOf(0L)
     private var undoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
     private var redoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
@@ -199,6 +202,7 @@ class DrawingCanvasState {
         activeShapeRotationDegrees = rotationDegrees.takeIf {
             selectedMode == DrawMode.RECTANGLE || selectedMode == DrawMode.ELLIPSE
         }
+        isFreehandContinuationActive = false
     }
 
     fun updateDragPoint(point: GeoPoint) {
@@ -254,6 +258,7 @@ class DrawingCanvasState {
             activeStroke = emptyList()
             activeShapeRotationDegrees = null
             continuedDrawingSession = null
+            isFreehandContinuationActive = false
             return
         }
 
@@ -264,6 +269,7 @@ class DrawingCanvasState {
             activeStroke = emptyList()
             activeShapeRotationDegrees = null
             continuedDrawingSession = null
+            isFreehandContinuationActive = false
             return
         }
 
@@ -294,7 +300,12 @@ class DrawingCanvasState {
         activeStroke = emptyList()
         activeShapeRotationDegrees = null
         continuedDrawingSession = null
+        isFreehandContinuationActive = false
         clearActiveStrokeHistory()
+    }
+
+    fun updateFreehandContinuationActive(active: Boolean) {
+        isFreehandContinuationActive = active
     }
 
     fun activePreviewPoints(): List<GeoPoint> = when (selectedMode) {
@@ -819,6 +830,7 @@ class DrawingCanvasState {
         activeStroke = emptyList()
         activeShapeRotationDegrees = null
         continuedDrawingSession = null
+        isFreehandContinuationActive = false
         clearActiveStrokeHistory()
     }
 
