@@ -1,4 +1,8 @@
-package com.dmcdev.yama
+package com.dmcdev.yama.offline
+import com.dmcdev.yama.*
+import com.dmcdev.yama.R
+import com.dmcdev.yama.BuildConfig
+
 
 import android.content.Context
 import kotlinx.coroutines.flow.StateFlow

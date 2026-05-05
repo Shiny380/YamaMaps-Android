@@ -6,8 +6,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.dmcdev.yama.NavRegion
-import com.dmcdev.yama.parseNavRegion
+import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.offline.parseNavRegion
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
