@@ -1,11 +1,7 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
+package com.dmcdev.yama.map.model
 
 import androidx.compose.runtime.saveable.listSaver
+import com.dmcdev.yama.R
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
 import com.dmcdev.yama.ui.theme.DefaultActiveColorPreset
 

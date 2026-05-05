@@ -1,9 +1,6 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
+package com.dmcdev.yama.map.policy
 
+import com.dmcdev.yama.map.model.MapActivityState
 
 fun persistedMapActivityState(activityState: MapActivityState): MapActivityState =
     if (activityState == MapActivityState.RECORD) {

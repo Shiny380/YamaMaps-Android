@@ -1,10 +1,9 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
+package com.dmcdev.yama.map.layer
 
-
+import com.dmcdev.yama.LayerGroup
+import com.dmcdev.yama.MapViewModel
+import com.dmcdev.yama.StyleStateBucket
+import com.dmcdev.yama.map.model.MapMode
 import org.maplibre.android.maps.MapView
 
 internal data class MapScreenLayerController(

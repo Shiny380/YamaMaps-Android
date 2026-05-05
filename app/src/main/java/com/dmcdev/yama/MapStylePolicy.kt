@@ -1,11 +1,8 @@
 package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
 
 
 import android.util.Log
+import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.utils.getStyleIdFromURL
 import com.dmcdev.yama.utils.getStyleURL
 import org.json.JSONException

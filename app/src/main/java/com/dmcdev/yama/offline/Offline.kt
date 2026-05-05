@@ -1,7 +1,4 @@
 package com.dmcdev.yama.offline
-import com.dmcdev.yama.*
-import com.dmcdev.yama.R
-import com.dmcdev.yama.BuildConfig
 
 
 import android.content.Context
@@ -52,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.RectangleCornerHandle
 import com.dmcdev.yama.draw.RectangleGeometry
+import com.dmcdev.yama.renameOfflineRegionMetadataUserLabel
 import com.dmcdev.yama.utils.getStyleIdFromURL
 import com.dmcdev.yama.utils.validCoordinates
 import com.dmcdev.yama.utils.verticesToBounds

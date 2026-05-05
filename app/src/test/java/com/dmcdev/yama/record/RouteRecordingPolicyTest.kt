@@ -1,7 +1,7 @@
 package com.dmcdev.yama.record
 
-import com.dmcdev.yama.MapActivityState
 import com.dmcdev.yama.R
+import com.dmcdev.yama.map.model.MapActivityState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

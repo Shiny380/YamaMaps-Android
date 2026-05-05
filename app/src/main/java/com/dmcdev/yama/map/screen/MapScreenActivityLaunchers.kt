@@ -1,9 +1,4 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
+package com.dmcdev.yama.map.screen
 
 import android.content.Context
 import android.net.Uri
@@ -15,10 +10,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.R
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DocumentUriIo
 import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingGeoJsonExporter
+import com.dmcdev.yama.files.ExternalFileOpenKind
+import com.dmcdev.yama.files.ExternalFileOpenRequest
+import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.RouteRecordingInterruptionReason
 import com.dmcdev.yama.record.RouteRecordingSessionState

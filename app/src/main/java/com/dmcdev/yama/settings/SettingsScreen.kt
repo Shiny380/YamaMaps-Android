@@ -1,8 +1,4 @@
 package com.dmcdev.yama.settings
-import com.dmcdev.yama.*
-import com.dmcdev.yama.R
-import com.dmcdev.yama.BuildConfig
-
 
 import android.content.Intent
 import android.net.Uri
@@ -80,6 +76,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.dmcdev.yama.BuildConfig
+import com.dmcdev.yama.R
+import com.dmcdev.yama.map.model.ActionDockPosition
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
 import com.dmcdev.yama.utils.isValidServerBaseUrl
 import com.dmcdev.yama.utils.validateEmailAddress

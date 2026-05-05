@@ -1,9 +1,4 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
+package com.dmcdev.yama.map.screen
 
 import android.content.ContentResolver
 import android.net.Uri
@@ -12,6 +7,8 @@ import com.dmcdev.yama.draw.DrawingGeoJsonImporter
 import com.dmcdev.yama.draw.GeoJsonImportException
 import com.dmcdev.yama.draw.ImportedCanvasPayload
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.files.ExternalFileOpenKind
+import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.GpxImportException
 import com.dmcdev.yama.record.ImportedRouteSaveResult
 import com.dmcdev.yama.record.RecordedRoute

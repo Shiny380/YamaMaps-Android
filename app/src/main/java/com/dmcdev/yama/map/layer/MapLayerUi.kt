@@ -1,9 +1,4 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
+package com.dmcdev.yama.map.layer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +31,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dmcdev.yama.ColorScaleLegend
+import com.dmcdev.yama.ColorScaleLegendItem
+import com.dmcdev.yama.LayerGroup
+import com.dmcdev.yama.MapStyle
+import com.dmcdev.yama.TileSource
+import com.dmcdev.yama.legendTextColor
+import com.dmcdev.yama.parseLegendColor
+import com.dmcdev.yama.selectFirstVisibleColorScaleLegend
 
 data class LayerGroupItem(
     val source: LayerGroup,

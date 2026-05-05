@@ -1,15 +1,12 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
+package com.dmcdev.yama.map.screen
 
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.MutableState
+import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.R
 import com.dmcdev.yama.draw.CanvasDraft
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
@@ -23,6 +20,9 @@ import com.dmcdev.yama.draw.normalizeDrawingExportFileName
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
 import com.dmcdev.yama.draw.savedCanvasExportScopes
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
+import com.dmcdev.yama.map.location.centerMapOnRecordedRoute
+import com.dmcdev.yama.map.model.MapMode
+import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.RouteRecordingExitTrigger
 import com.dmcdev.yama.record.RouteRecordingSessionState

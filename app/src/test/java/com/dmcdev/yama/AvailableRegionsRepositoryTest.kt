@@ -1,5 +1,6 @@
 package com.dmcdev.yama
 
+import com.dmcdev.yama.offline.AvailableRegionsRepository
 import com.dmcdev.yama.utils.AvailableRegionsCacheSnapshot
 import com.dmcdev.yama.utils.AvailableRegionsCacheStore
 import com.dmcdev.yama.utils.AvailableRegionsStore

@@ -7,8 +7,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.dmcdev.yama.ActionDockPosition
-import com.dmcdev.yama.MapUiPreferences
+import com.dmcdev.yama.map.model.ActionDockPosition
+import com.dmcdev.yama.map.model.MapUiPreferences
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
 import com.dmcdev.yama.ui.theme.DefaultActiveColorPreset
 import kotlinx.coroutines.flow.Flow

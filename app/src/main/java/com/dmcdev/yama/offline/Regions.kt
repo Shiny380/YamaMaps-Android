@@ -1,7 +1,4 @@
 package com.dmcdev.yama.offline
-import com.dmcdev.yama.*
-import com.dmcdev.yama.R
-import com.dmcdev.yama.BuildConfig
 
 
 import android.os.Parcelable
@@ -48,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.dmcdev.yama.ConnectionStatusBanner
+import com.dmcdev.yama.R
 import kotlinx.parcelize.Parcelize
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLngBounds

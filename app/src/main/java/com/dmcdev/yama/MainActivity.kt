@@ -1,9 +1,4 @@
 package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
 
 import android.content.Intent
 import android.os.Bundle
@@ -29,6 +24,10 @@ import com.dmcdev.yama.auth.OtpChallenge
 import com.dmcdev.yama.auth.SignInProvider
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.auth.UserManager
+import com.dmcdev.yama.files.ExternalFileOpenRequest
+import com.dmcdev.yama.files.isUnsupportedExternalFileOpenIntent
+import com.dmcdev.yama.files.parseExternalFileOpenRequest
+import com.dmcdev.yama.map.model.MapUiPreferences
 import com.dmcdev.yama.ui.theme.MaplibreComposeTheme
 import com.dmcdev.yama.utils.MapUiPreferencesStore
 import com.dmcdev.yama.utils.validateEmailAddress

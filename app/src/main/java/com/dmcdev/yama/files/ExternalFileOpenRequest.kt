@@ -1,7 +1,4 @@
 package com.dmcdev.yama.files
-import com.dmcdev.yama.*
-import com.dmcdev.yama.R
-import com.dmcdev.yama.BuildConfig
 
 
 import android.content.Intent

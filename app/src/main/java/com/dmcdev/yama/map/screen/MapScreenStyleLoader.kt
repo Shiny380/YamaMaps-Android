@@ -1,12 +1,20 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
+package com.dmcdev.yama.map.screen
 
 import android.util.Log
+import com.dmcdev.yama.DEFAULT_MAP_STYLE
+import com.dmcdev.yama.LayerGroup
+import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.MapViewModel
+import com.dmcdev.yama.StyleStateBucket
+import com.dmcdev.yama.TileSource
+import com.dmcdev.yama.map.layer.applyLayerSettings
+import com.dmcdev.yama.map.layer.parseStyleJson
+import com.dmcdev.yama.map.model.MapMode
+import com.dmcdev.yama.map.model.mergeLayerGroupOverrides
+import com.dmcdev.yama.map.model.resolveLayerOverrideKey
+import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.utils.getStyleIdFromURL
+import com.dmcdev.yama.withLoadedStyle
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 

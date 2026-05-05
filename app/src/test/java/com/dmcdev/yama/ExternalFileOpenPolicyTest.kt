@@ -1,5 +1,9 @@
-package com.dmcdev.yama
+package com.dmcdev.yama.files
 
+import com.dmcdev.yama.RegionOpenByIdResult
+import com.dmcdev.yama.map.screen.GEOJSON_IMPORT_DOCUMENT_MIME_TYPES
+import com.dmcdev.yama.map.screen.GPX_IMPORT_DOCUMENT_MIME_TYPES
+import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordedTrackPoint
 import org.junit.Assert.assertEquals

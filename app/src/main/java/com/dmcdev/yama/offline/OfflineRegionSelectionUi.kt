@@ -1,8 +1,4 @@
 package com.dmcdev.yama.offline
-import com.dmcdev.yama.*
-import com.dmcdev.yama.R
-import com.dmcdev.yama.BuildConfig
-
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +36,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.dmcdev.yama.BuildConfig
+import com.dmcdev.yama.LayerGroup
+import com.dmcdev.yama.R
+import com.dmcdev.yama.TileSource
+import com.dmcdev.yama.TilesetEnabled
 import com.dmcdev.yama.draw.RectangleCornerHandle
+import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.resolveDefaultSelectedSourcesForOfflineDownload
 import com.dmcdev.yama.utils.calculateTileCount
 import com.dmcdev.yama.utils.isOfflineRegionTileCountOverLimit
 import com.dmcdev.yama.utils.verticesToBounds

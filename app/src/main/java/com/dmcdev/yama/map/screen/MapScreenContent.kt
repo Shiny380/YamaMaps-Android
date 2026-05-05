@@ -1,9 +1,4 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
+package com.dmcdev.yama.map.screen
 
 import android.location.Location
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.dmcdev.yama.ConnectionStatusBanner
+import com.dmcdev.yama.LayerGroup
+import com.dmcdev.yama.MapStyle
+import com.dmcdev.yama.StyleStateBucket
+import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.draw.DrawMode
 import com.dmcdev.yama.draw.DrawingCanvasOverlay
 import com.dmcdev.yama.draw.DrawingCanvasState
@@ -46,6 +46,24 @@ import com.dmcdev.yama.draw.DrawingPalette
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.canExportCommittedDrawings
+import com.dmcdev.yama.map.chrome.BearingBox
+import com.dmcdev.yama.map.chrome.CenterMapTargetIndicator
+import com.dmcdev.yama.map.chrome.LayerSelectButton
+import com.dmcdev.yama.map.chrome.MapActionDock
+import com.dmcdev.yama.map.chrome.OverlayVisibilityButton
+import com.dmcdev.yama.map.chrome.RouteRecordingStatusIndicator
+import com.dmcdev.yama.map.chrome.UserLocationButton
+import com.dmcdev.yama.map.layer.LayerGroupItem
+import com.dmcdev.yama.map.layer.LayerSelection
+import com.dmcdev.yama.map.layer.VisibleLegendOverlay
+import com.dmcdev.yama.map.model.CameraModeCustom
+import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.model.MapUiPreferences
+import com.dmcdev.yama.offline.DownloadRegionGestureOverlay
+import com.dmcdev.yama.offline.DownloadRegionSelector
+import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.offline.RegionSelectionFAB
+import com.dmcdev.yama.offline.RememberRegionSelection
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordingPalette
 import com.dmcdev.yama.record.RouteRecordingOverlay
@@ -53,6 +71,7 @@ import com.dmcdev.yama.record.RouteRecordingSessionSnapshot
 import com.dmcdev.yama.record.RouteRecordingStatus
 import com.dmcdev.yama.record.SavedRoutePalette
 import com.dmcdev.yama.record.shouldShowRouteRecordingStatusIndicator
+import com.dmcdev.yama.resolveVisibleSourceLegends
 import okhttp3.OkHttpClient
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView

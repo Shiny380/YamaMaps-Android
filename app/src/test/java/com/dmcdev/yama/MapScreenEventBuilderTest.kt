@@ -1,4 +1,4 @@
-package com.dmcdev.yama
+package com.dmcdev.yama.map.screen
 
 import com.dmcdev.yama.draw.DrawingCanvasState
 import com.dmcdev.yama.record.RecordedRouteStats

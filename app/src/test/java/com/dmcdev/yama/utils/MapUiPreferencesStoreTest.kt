@@ -1,6 +1,6 @@
 package com.dmcdev.yama.utils
 
-import com.dmcdev.yama.ActionDockPosition
+import com.dmcdev.yama.map.model.ActionDockPosition
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
 import org.junit.Assert.assertEquals
 import org.junit.Test

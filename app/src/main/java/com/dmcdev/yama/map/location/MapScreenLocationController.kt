@@ -1,9 +1,4 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
+package com.dmcdev.yama.map.location
 
 import android.content.Context
 import android.location.Location
@@ -12,6 +7,14 @@ import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import com.dmcdev.yama.ActiveRegionLocationValidationResult
+import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.R
+import com.dmcdev.yama.RouteRecordingEntryGuardResult
+import com.dmcdev.yama.map.model.CameraModeCustom
+import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.resolveActiveRegionLocationValidationResult
+import com.dmcdev.yama.resolveRouteRecordingEntryGuard
 import com.dmcdev.yama.utils.AppLocationClient
 import com.dmcdev.yama.utils.checkLocationPermissions
 import com.dmcdev.yama.utils.isCoordinateInsideBounds

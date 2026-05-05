@@ -1,9 +1,4 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
+package com.dmcdev.yama.map.screen
 
 import android.annotation.SuppressLint
 import android.location.Location
@@ -27,6 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import com.dmcdev.yama.MapStyle
+import com.dmcdev.yama.MapViewModel
+import com.dmcdev.yama.R
+import com.dmcdev.yama.StyleStateBucket
+import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.draw.CanvasDraft
 import com.dmcdev.yama.draw.CanvasRepository
@@ -43,6 +43,31 @@ import com.dmcdev.yama.draw.canExportCommittedDrawings
 import com.dmcdev.yama.draw.drawingSessionExportScopes
 import com.dmcdev.yama.draw.resolveInitialExportScope
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
+import com.dmcdev.yama.emptyOnlineStyleBucket
+import com.dmcdev.yama.files.ExternalFileOpenRequest
+import com.dmcdev.yama.files.ExternalGeoJsonImportAction
+import com.dmcdev.yama.files.ExternalGpxImportAction
+import com.dmcdev.yama.files.resolveExternalGeoJsonImportAction
+import com.dmcdev.yama.files.resolveExternalGpxImportAction
+import com.dmcdev.yama.map.chrome.rememberCompassBearing
+import com.dmcdev.yama.map.layer.createMapScreenLayerController
+import com.dmcdev.yama.map.location.MapScreenLocationController
+import com.dmcdev.yama.map.location.centerMapOnRecordedRoute
+import com.dmcdev.yama.map.location.estimateFirstTileZoomForBounds
+import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
+import com.dmcdev.yama.map.location.resolveActiveRegionBounds
+import com.dmcdev.yama.map.location.toRamaniCameraPosition
+import com.dmcdev.yama.map.model.ActionDockPosition
+import com.dmcdev.yama.map.model.CameraModeCustom
+import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.model.MapMode
+import com.dmcdev.yama.map.model.MapUiPreferences
+import com.dmcdev.yama.map.model.resolveLayerOverrideKey
+import com.dmcdev.yama.map.policy.persistedMapActivityState
+import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.offline.RegionSelection
+import com.dmcdev.yama.offline.RememberRegionSelection
+import com.dmcdev.yama.parseOfflineRegionMetadata
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.record.RecordingRegionMetadata
@@ -55,6 +80,12 @@ import com.dmcdev.yama.record.calculateRecordedRouteStats
 import com.dmcdev.yama.record.hasRouteRecordingNotificationPermission
 import com.dmcdev.yama.record.requiresRouteRecordingNotificationPermission
 import com.dmcdev.yama.record.resolveRouteRecordingExit
+import com.dmcdev.yama.resolveBaseMapChoice
+import com.dmcdev.yama.resolveOfflineMapOpenKey
+import com.dmcdev.yama.resolveOfflineRegionDisplayLabel
+import com.dmcdev.yama.resolveOnlineMapOpenKey
+import com.dmcdev.yama.resolveOnlineStyleSelection
+import com.dmcdev.yama.resolveRecordingRegionId
 import com.dmcdev.yama.utils.PlayServicesAppLocationClient
 import com.dmcdev.yama.utils.checkLocationPermissions
 import com.dmcdev.yama.utils.getFilteredStyleURL
@@ -62,6 +93,7 @@ import com.dmcdev.yama.utils.getStyleIdFromURL
 import com.dmcdev.yama.utils.getStyleURL
 import com.dmcdev.yama.utils.locationPermissions
 import com.dmcdev.yama.utils.rememberLocationPermissionLauncher
+import com.dmcdev.yama.withRequestedStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLng

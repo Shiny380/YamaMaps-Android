@@ -1,5 +1,9 @@
-package com.dmcdev.yama
+package com.dmcdev.yama.map.model
 
+import com.dmcdev.yama.LayerGroup
+import com.dmcdev.yama.LayerProps
+import com.dmcdev.yama.MapViewModel
+import com.dmcdev.yama.map.layer.updateLayerGroups
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame

@@ -1,6 +1,6 @@
 package com.dmcdev.yama.record
 
-import com.dmcdev.yama.NavRegion
+import com.dmcdev.yama.offline.NavRegion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

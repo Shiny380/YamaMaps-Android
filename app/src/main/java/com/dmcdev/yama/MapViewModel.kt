@@ -1,9 +1,4 @@
 package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
 
 import android.app.Application
 import android.util.Log
@@ -13,6 +8,15 @@ import androidx.lifecycle.viewModelScope
 import com.dmcdev.yama.auth.SuperTokensAuthInterceptor
 import com.dmcdev.yama.auth.SuperTokensRefreshAuthenticator
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.map.model.LayerGroupOverride
+import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.model.SavedMapCamera
+import com.dmcdev.yama.offline.AvailableRegionsRepository
+import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.offline.OfflineRegionsRepository
+import com.dmcdev.yama.offline.RegionSelection
+import com.dmcdev.yama.offline.flattenRegions
 import com.dmcdev.yama.record.RouteRecordingRuntime
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.utils.AvailableRegionsStore

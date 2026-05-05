@@ -1,14 +1,12 @@
-package com.dmcdev.yama
-import com.dmcdev.yama.offline.*
-import com.dmcdev.yama.settings.*
-import com.dmcdev.yama.feedback.*
-import com.dmcdev.yama.files.*
-
+package com.dmcdev.yama.map.location
 
 import android.location.Location
 import android.util.Log
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.map.model.CameraModeCustom
+import com.dmcdev.yama.map.model.SavedMapCamera
 import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.utils.verticesToBounds
 import kotlinx.coroutines.suspendCancellableCoroutine

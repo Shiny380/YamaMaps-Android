@@ -1,4 +1,4 @@
-package com.dmcdev.yama
+package com.dmcdev.yama.files
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

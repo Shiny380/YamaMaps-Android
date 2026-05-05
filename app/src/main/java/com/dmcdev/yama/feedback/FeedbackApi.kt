@@ -1,7 +1,4 @@
 package com.dmcdev.yama.feedback
-import com.dmcdev.yama.*
-import com.dmcdev.yama.R
-import com.dmcdev.yama.BuildConfig
 
 
 import com.dmcdev.yama.utils.getFeedbackSubmitURL
