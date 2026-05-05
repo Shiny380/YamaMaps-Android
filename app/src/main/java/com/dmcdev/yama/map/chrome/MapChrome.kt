@@ -1,0 +1,324 @@
+package com.dmcdev.yama
+import com.dmcdev.yama.offline.*
+import com.dmcdev.yama.settings.*
+import com.dmcdev.yama.feedback.*
+import com.dmcdev.yama.files.*
+
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.Location
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.ramani.compose.CameraPosition
+
+@Composable
+fun CenterMapTargetIndicator() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val crossColor = Color.Black.copy(alpha = 0.88f)
+        val armLength = 18.dp
+        val armThickness = 2.dp
+
+        CenterCrossArm(
+            modifier = Modifier
+                .size(width = armLength, height = armThickness)
+                .background(crossColor),
+        )
+        CenterCrossArm(
+            modifier = Modifier
+                .size(width = armThickness, height = armLength)
+                .background(crossColor),
+        )
+    }
+}
+
+@Composable
+private fun CenterCrossArm(modifier: Modifier) {
+    Box(modifier = modifier)
+}
+
+@Composable
+fun BearingBox(
+    compassBearing: Double,
+    cameraPosition: CameraPosition,
+    userLocation: Location,
+    locationEnabled: Boolean,
+    currentCanvasName: String?,
+    expanded: Boolean,
+    onExpandedChange: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val clipboardManager = remember(context) {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    }
+    val mapLine = formatMapLine(cameraPosition)
+    val locationLine = formatLocationLine(locationEnabled, userLocation)
+
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.92f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .width(IntrinsicSize.Max)
+                .widthIn(min = 150.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onExpandedChange),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = formatBearingLine(compassBearing),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                )
+                Icon(
+                    imageVector = if (expanded) {
+                        Icons.Filled.KeyboardArrowUp
+                    } else {
+                        Icons.Filled.KeyboardArrowDown
+                    },
+                    contentDescription = if (expanded) "Collapse bearing box" else "Expand bearing box",
+                    tint = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(16.dp),
+                )
+            }
+            currentCanvasName?.let { canvasName ->
+                Text(
+                    text = canvasName,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                )
+            }
+            if (expanded) {
+                Text(
+                    text = mapLine.annotatedText,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.clickable(enabled = mapLine.copyText != null) {
+                        mapLine.copyText?.let { copyText ->
+                            clipboardManager.setPrimaryClip(
+                                ClipData.newPlainText("map_coordinates", copyText),
+                            )
+                            Toast.makeText(context, "Copied map coordinates", Toast.LENGTH_SHORT)
+                                .show()
+                        }
+                    },
+                )
+                Text(
+                    text = locationLine.annotatedText,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.clickable(enabled = locationLine.copyText != null) {
+                        locationLine.copyText?.let { copyText ->
+                            clipboardManager.setPrimaryClip(
+                                ClipData.newPlainText("location_coordinates", copyText),
+                            )
+                            Toast.makeText(
+                                context,
+                                "Copied location coordinates",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun RouteRecordingStatusIndicator(
+    isPaused: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+    ) {
+        Box(
+            modifier = Modifier.padding(8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.iconrecord),
+                contentDescription = if (isPaused) "Recording paused" else "Recording in progress",
+                tint = if (isPaused) Color.Gray else Color.Red,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+private fun bearingToCardinal(bearing: Double): String {
+    val normalizedBearing = ((bearing % 360.0) + 360.0) % 360.0
+    val cardinalDirections = listOf(
+        "N", "NNE", "NE", "ENE",
+        "E", "ESE", "SE", "SSE",
+        "S", "SSW", "SW", "WSW",
+        "W", "WNW", "NW", "NNW",
+    )
+    val index = ((normalizedBearing + 11.25) / 22.5).toInt() % cardinalDirections.size
+    return cardinalDirections[index]
+}
+
+private fun formatBearingLine(bearing: Double): String {
+    return "${bearingToCardinal(bearing)} | %.1f°".format(bearing)
+}
+
+private data class BearingBoxLine(
+    val annotatedText: AnnotatedString,
+    val copyText: String? = null,
+)
+
+private fun formatMapLine(cameraPosition: CameraPosition): BearingBoxLine {
+    val target = cameraPosition.target
+    val zoom = cameraPosition.zoom
+    return if (target == null || zoom == null) {
+        BearingBoxLine(annotatedText = AnnotatedString("map: --"))
+    } else {
+        val copyText = "%.5f, %.5f".format(target.latitude, target.longitude)
+        BearingBoxLine(
+            annotatedText = buildAnnotatedString {
+                append("map: ")
+                withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
+                    append(copyText)
+                }
+                append(" (z:%.2f)".format(zoom))
+            },
+            copyText = copyText,
+        )
+    }
+}
+
+private fun formatLocationLine(
+    locationEnabled: Boolean,
+    userLocation: Location,
+): BearingBoxLine {
+    if (!locationEnabled || userLocation.provider == null) {
+        return BearingBoxLine(annotatedText = AnnotatedString("loc: --"))
+    }
+
+    val altitude = if (userLocation.hasAltitude()) {
+        "%.1f".format(userLocation.altitude)
+    } else {
+        "--"
+    }
+    val copyText = "%.5f, %.5f".format(
+        userLocation.latitude,
+        userLocation.longitude,
+    )
+
+    return BearingBoxLine(
+        annotatedText = buildAnnotatedString {
+            append("loc: ")
+            withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
+                append(copyText)
+            }
+            append(", $altitude")
+        },
+        copyText = copyText,
+    )
+}
+
+@Composable
+fun rememberCompassBearing(): MutableState<Double> {
+    val context = LocalContext.current
+    val compassBearing = remember { mutableStateOf(0.0) }
+
+    DisposableEffect(context) {
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val rotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        if (sensorManager == null || rotationSensor == null) {
+            onDispose { }
+        } else {
+            val rotationMatrix = FloatArray(9)
+            val orientationAngles = FloatArray(3)
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent?) {
+                    val values = event?.values ?: return
+                    SensorManager.getRotationMatrixFromVector(rotationMatrix, values)
+                    SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                    val azimuthDeg = Math.toDegrees(orientationAngles[0].toDouble())
+                    val normalized = (azimuthDeg + 360.0) % 360.0
+                    compassBearing.value = normalized
+                }
+
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+
+            sensorManager.registerListener(
+                listener,
+                rotationSensor,
+                SensorManager.SENSOR_DELAY_UI,
+            )
+
+            onDispose {
+                sensorManager.unregisterListener(listener)
+            }
+        }
+    }
+
+    return compassBearing
+}
