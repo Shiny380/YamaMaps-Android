@@ -1,0 +1,1107 @@
+package com.dmcdev.yama.map.screen
+
+import android.location.Location
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.dmcdev.yama.MapStyle
+import com.dmcdev.yama.MapViewModel
+import com.dmcdev.yama.OfflineRegionMetadata
+import com.dmcdev.yama.StyleStateBucket
+import com.dmcdev.yama.TileSource
+import com.dmcdev.yama.auth.User
+import com.dmcdev.yama.draw.CanvasRepository
+import com.dmcdev.yama.draw.DrawingExportFormat
+import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
+import com.dmcdev.yama.draw.ExportScope
+import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
+import com.dmcdev.yama.emptyOnlineStyleBucket
+import com.dmcdev.yama.map.chrome.rememberCompassBearing
+import com.dmcdev.yama.map.layer.createMapScreenLayerController
+import com.dmcdev.yama.map.location.MapScreenLocationController
+import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
+import com.dmcdev.yama.map.location.resolveActiveRegionBounds
+import com.dmcdev.yama.map.location.toRamaniCameraPosition
+import com.dmcdev.yama.map.model.ActionDockPosition
+import com.dmcdev.yama.map.model.CameraModeCustom
+import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.model.MapMode
+import com.dmcdev.yama.map.model.MapUiPreferences
+import com.dmcdev.yama.map.model.resolveLayerOverrideKey
+import com.dmcdev.yama.map.policy.persistedMapActivityState
+import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.offline.RememberRegionSelection
+import com.dmcdev.yama.parseOfflineRegionMetadata
+import com.dmcdev.yama.record.RecordedRouteStats
+import com.dmcdev.yama.record.RouteGpxRepository
+import com.dmcdev.yama.record.RouteRecordingSessionSnapshot
+import com.dmcdev.yama.record.RouteRecordingSessionState
+import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.calculateRecordedRouteStats
+import com.dmcdev.yama.resolveBaseMapChoice
+import com.dmcdev.yama.resolveOfflineMapOpenKey
+import com.dmcdev.yama.resolveOfflineRegionDisplayLabel
+import com.dmcdev.yama.resolveOnlineMapOpenKey
+import com.dmcdev.yama.resolveOnlineStyleSelection
+import com.dmcdev.yama.utils.PlayServicesAppLocationClient
+import com.dmcdev.yama.utils.checkLocationPermissions
+import com.dmcdev.yama.withRequestedStyle
+import kotlinx.coroutines.CoroutineScope
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.location.modes.CameraMode
+import org.maplibre.android.location.modes.RenderMode
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.offline.OfflineRegion
+import org.ramani.compose.CameraPosition
+import org.ramani.compose.LocationPriority
+import org.ramani.compose.LocationRequestProperties
+import org.ramani.compose.LocationStyling
+import org.ramani.compose.UiSettings
+import org.ramani.compose.rememberMapViewWithLifecycle
+
+internal data class MapScreenEnvironment(
+    val context: android.content.Context,
+    val lifecycleOwner: LifecycleOwner,
+    val uiState: com.dmcdev.yama.MapUiState,
+    val routeRecordingSession: RouteRecordingSessionState,
+    val recordingSnapshot: RouteRecordingSessionSnapshot,
+    val drawingCanvasSession: com.dmcdev.yama.draw.DrawingCanvasSessionState,
+    val drawingCanvasState: com.dmcdev.yama.draw.DrawingCanvasState,
+    val currentUserId: String?,
+    val canvasRepository: CanvasRepository,
+    val routeGpxRepository: RouteGpxRepository,
+    val coroutineScope: CoroutineScope,
+)
+
+internal data class MapScreenRuntimeState(
+    val offlineMetadataJson: String?,
+    val offlineMetadata: OfflineRegionMetadata?,
+    val onlineStyleState: MutableState<StyleStateBucket>,
+    val offlineStyleState: MutableState<StyleStateBucket>,
+    val activeMode: MapMode,
+    val shouldShowConnectionBanner: Boolean,
+    val activeStyleState: StyleStateBucket,
+    val currentMapOpenKey: String?,
+    val currentStyleUri: String?,
+    val activeLayerOverrideKey: String?,
+    val styleBuilder: Style.Builder?,
+    val currentMapStyle: MapStyle?,
+    val tileSettings: Map<String, TileSource>,
+    val layerGroups: Map<String, com.dmcdev.yama.LayerGroup>,
+    val mapView: MapView,
+    val mapLibreMap: MutableState<MapLibreMap?>,
+    val drawingHandleViewportVersion: MutableIntState,
+    val dockOnLeft: Boolean,
+    val userLocation: MutableState<Location>,
+    val locationClient: PlayServicesAppLocationClient,
+    val locationRequestProperties: MutableState<LocationRequestProperties>,
+    val locationStyling: LocationStyling,
+    val hasLocationPermission: MutableState<Boolean>,
+    val isPassiveLocationHealthy: MutableState<Boolean>,
+    val passiveLocationRestartToken: MutableIntState,
+    val hasShownPassiveLocationUnavailableNotice: MutableState<Boolean>,
+    val locationEnabled: MutableState<Boolean>,
+    val cameraPosition: MutableState<CameraPosition>,
+    val bearingBoxCameraPosition: MutableState<CameraPosition>,
+    val isBearingBoxExpanded: MutableState<Boolean>,
+    val cameraModeCustom: MutableState<CameraModeCustom>,
+    val cameraMode: MutableIntState,
+    val renderMode: MutableIntState,
+    val activeRegionBounds: org.maplibre.android.geometry.LatLngBounds?,
+    val locationController: MapScreenLocationController,
+    val compassBearing: Double,
+    val downloadRegionSelection: MutableState<RememberRegionSelection>,
+    val drawUiSettings: UiSettings,
+    val drawingHandleSnapshot: MutableState<DrawingVisibleHandleSnapshot>,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+internal data class MapScreenUiState(
+    val isActionDockExpanded: MutableState<Boolean>,
+    val savedCanvases: MutableState<List<com.dmcdev.yama.draw.SavedCanvas>>,
+    val savedRecordings: MutableState<List<SavedRouteRecording>>,
+    val activeRegionId: MutableState<String?>,
+    val activeCanvasRegionId: MutableState<String?>,
+    val activeRegionName: MutableState<String?>,
+    val showCanvasPicker: MutableState<Boolean>,
+    val showRecordingPicker: MutableState<Boolean>,
+    val showSaveCanvasDialog: MutableState<Boolean>,
+    val saveCanvasName: MutableState<String>,
+    val pendingCanvasRename: MutableState<com.dmcdev.yama.draw.SavedCanvas?>,
+    val renameCanvasName: MutableState<String>,
+    val exportFormat: MutableState<DrawingExportFormat>,
+    val exportScope: MutableState<ExportScope>,
+    val exportFileName: MutableState<String>,
+    val pendingDiscardedCanvasRegionId: MutableState<String?>,
+    val skipDraftRestoreForNextRegionLoad: MutableState<Boolean>,
+    val exportDialogContext: MutableState<ExportDialogContext?>,
+    val pendingExportRequest: MutableState<PendingDrawingExportRequest?>,
+    val pendingRecordingExportRequest: MutableState<PendingRecordingExportRequest?>,
+    val showSaveRouteDialog: MutableState<Boolean>,
+    val routeFileName: MutableState<String>,
+    val pendingRecordingRename: MutableState<SavedRouteRecording?>,
+    val renameRouteFileName: MutableState<String>,
+    val showRecordingCancelDialog: MutableState<Boolean>,
+    val pendingRouteRecordingPrimaryAction: MutableState<String?>,
+    val recordingClockElapsedRealtime: MutableState<Long>,
+    val activityState: MutableState<MapActivityState>,
+    val layersSheetState: SheetState,
+    val showLayersSheet: MutableState<Boolean>,
+    val isDrawingCanvasVisible: MutableState<Boolean>,
+    val displayedSavedRoute: MutableState<DisplayedSavedRoute?>,
+    val isDisplayedSavedRouteVisible: MutableState<Boolean>,
+    val savedRouteSelectionRequestToken: MutableState<Int>,
+    val pendingOfflineRouteOpen: MutableState<PendingOfflineRouteOpenRequest?>,
+    val pendingImportedRouteDisplay: MutableState<PendingImportedRouteDisplayRequest?>,
+)
+
+internal data class MapScreenDrawingCallbacks(
+    val cacheCurrentDraft: (String?) -> Unit,
+    val snapshotCurrentDraft: (String?, String?) -> com.dmcdev.yama.draw.CanvasDraft,
+    val loadDraftForRegion: (String) -> Unit,
+    val enterDrawSession: () -> Unit,
+    val beginDrawingForActiveRegion: () -> Unit,
+    val resetDrawingSessionForRegionOpen: (Boolean) -> Unit,
+    val openCanvasPicker: () -> Unit,
+    val openExportDialog: (
+        drawings: List<com.dmcdev.yama.draw.MapDrawing>,
+        metadata: com.dmcdev.yama.draw.ExportableCanvasMetadata,
+        selectedDrawingId: Long?,
+        availableScopes: List<com.dmcdev.yama.draw.ExportScope>,
+        hasSelectedDrawing: Boolean,
+        hasActiveStroke: Boolean,
+        initialScope: com.dmcdev.yama.draw.ExportScope,
+    ) -> Unit,
+    val detachDeletedCanvasFromDrafts: (String, String) -> Unit,
+    val applyRenamedCanvasToDrafts: (String, com.dmcdev.yama.draw.SavedCanvas) -> Unit,
+    val refreshSavedCanvases: suspend (String?) -> Unit,
+)
+
+internal data class MapScreenRecordingCallbacks(
+    val resolveCurrentRecordingRegionId: () -> String?,
+    val resolveRecordingPickerRegionLabel: () -> String?,
+    val resolveCurrentRecordingRegionMetadata: () -> com.dmcdev.yama.record.RecordingRegionMetadata?,
+    val continuePendingRouteRecordingAction: () -> Unit,
+    val enterRecordSession: () -> Unit,
+    val beginRouteRecordingForActiveRegion: (com.dmcdev.yama.record.RouteRecordingSessionSnapshot) -> Unit,
+    val startOrResumeRouteRecording: (com.dmcdev.yama.record.RouteRecordingSessionSnapshot) -> Unit,
+    val pauseRouteRecording: () -> Unit,
+    val navigateBackToMainMenu: () -> Unit,
+    val applyRouteRecordingExit: (com.dmcdev.yama.record.RouteRecordingExitTrigger) -> Unit,
+    val discardRecordedRoute: () -> Unit,
+    val exitRouteRecordingMode: () -> Unit,
+    val showSaveRouteDialog: (com.dmcdev.yama.record.RouteRecordingSessionSnapshot) -> Unit,
+)
+
+internal data class MapScreenRouteCallbacks(
+    val clearDisplayedSavedRoute: () -> Unit,
+    val showImportedRoute: (
+        recordingId: String,
+        regionId: String?,
+        name: String,
+        recordedDurationMillis: Long?,
+        stats: com.dmcdev.yama.record.RecordedRouteStats,
+        points: List<com.dmcdev.yama.record.RecordedTrackPoint>,
+    ) -> Unit,
+    val dismissRecordingPicker: () -> Unit,
+    val openRecordingPicker: () -> Unit,
+    val refreshSavedRecordings: suspend (String?) -> Unit,
+    val handleLocationButtonClick: () -> Unit,
+    val onExternalGeoJsonImported: (SharedGeoJsonImportResult) -> Unit,
+    val onExternalGpxImported: (SharedGpxImportResult) -> Unit,
+)
+
+@Composable
+internal fun rememberMapScreenEnvironment(
+    mapViewModel: MapViewModel,
+    user: User?,
+): MapScreenEnvironment {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val uiState by mapViewModel.uiState.collectAsState()
+    val routeRecordingSession = mapViewModel.routeRecordingSession
+    val recordingSnapshot by routeRecordingSession.state.collectAsState()
+    val drawingCanvasSession = mapViewModel.drawingCanvasSession
+    val drawingCanvasState = drawingCanvasSession.canvasState
+    val currentUserId = user?.id
+    val canvasRepository = remember(context) {
+        CanvasRepository(context.applicationContext)
+    }
+    val routeGpxRepository = remember(context) {
+        RouteGpxRepository(context.applicationContext)
+    }
+    val coroutineScope = rememberCoroutineScope()
+
+    return MapScreenEnvironment(
+        context = context,
+        lifecycleOwner = lifecycleOwner,
+        uiState = uiState,
+        routeRecordingSession = routeRecordingSession,
+        recordingSnapshot = recordingSnapshot,
+        drawingCanvasSession = drawingCanvasSession,
+        drawingCanvasState = drawingCanvasState,
+        currentUserId = currentUserId,
+        canvasRepository = canvasRepository,
+        routeGpxRepository = routeGpxRepository,
+        coroutineScope = coroutineScope,
+    )
+}
+
+@Composable
+internal fun rememberMapScreenRuntimeState(
+    mapViewModel: MapViewModel,
+    env: MapScreenEnvironment,
+    onlineRegion: NavRegion?,
+    offlineRegion: OfflineRegion?,
+    baseMapStyles: List<MapStyle>?,
+    hasServerConnectionIssue: Boolean,
+    mapUiPreferences: MapUiPreferences,
+): MapScreenRuntimeState {
+    val offlineMetadataJson = remember(offlineRegion?.id) {
+        offlineRegion?.let { region ->
+            runCatching { String(region.metadata) }.getOrNull()
+        }
+    }
+    val offlineMetadata = offlineMetadataJson?.let(::parseOfflineRegionMetadata)
+
+    val onlineStyleState = remember {
+        mutableStateOf(
+            if (onlineRegion != null) {
+                resolveOnlineStyleSelection(
+                    baseMapStyles = baseMapStyles.orEmpty(),
+                    preferredStyleId = env.uiState.mapSessionState.onlineStyleId,
+                )?.let { emptyOnlineStyleBucket().withRequestedStyle(it) }
+                    ?: emptyOnlineStyleBucket()
+            } else {
+                StyleStateBucket()
+            }
+        )
+    }
+    val offlineStyleState = remember { mutableStateOf(StyleStateBucket()) }
+    val activeMode = if (offlineRegion != null) MapMode.OFFLINE else MapMode.ONLINE
+    val shouldShowConnectionBanner = hasServerConnectionIssue && onlineRegion != null
+    val activeStyleState = when (activeMode) {
+        MapMode.ONLINE -> onlineStyleState.value
+        MapMode.OFFLINE -> offlineStyleState.value
+    }
+    val currentMapOpenKey = when (activeMode) {
+        MapMode.ONLINE -> resolveOnlineMapOpenKey(onlineRegion)
+        MapMode.OFFLINE -> resolveOfflineMapOpenKey(offlineRegion, offlineMetadata)
+    }
+    val currentStyleUri = activeStyleState.requestedStyleUri
+    val activeLayerOverrideKey = resolveLayerOverrideKey(
+        mapOpenKey = currentMapOpenKey,
+        styleId = activeStyleState.selectedStyleId,
+        styleUri = currentStyleUri,
+    )
+    val styleBuilder = remember(activeMode, currentStyleUri) {
+        currentStyleUri?.let { Style.Builder().fromUri(it) }
+    }
+    val currentMapStyle = resolveBaseMapChoice(
+        baseMapStyles = baseMapStyles.orEmpty(),
+        styleId = activeStyleState.selectedStyleId,
+    )
+
+    val savedCameraForCurrentMap = mapViewModel.getSavedCameraForMap(currentMapOpenKey)
+    val mapView = rememberMapViewWithLifecycle()
+    val mapLibreMap = remember { mutableStateOf<MapLibreMap?>(null) }
+    val drawingHandleViewportVersion = remember { mutableIntStateOf(0) }
+    val dockOnLeft = mapUiPreferences.actionDockPosition == ActionDockPosition.BOTTOM_LEFT
+    val userLocation = rememberSaveable { mutableStateOf(Location(null)) }
+    val locationClient = remember {
+        PlayServicesAppLocationClient(env.context.applicationContext)
+    }
+    val locationRequestProperties = rememberSaveable {
+        mutableStateOf(
+            LocationRequestProperties(
+                priority = LocationPriority.PRIORITY_HIGH_ACCURACY,
+                interval = 750,
+            )
+        )
+    }
+    val locationStyling = LocationStyling(
+        enablePulse = true,
+        pulseColor = Color.Yellow.value.toInt(),
+    )
+    val hasLocationPermission = rememberSaveable {
+        mutableStateOf(checkLocationPermissions(env.context))
+    }
+    val isPassiveLocationHealthy = rememberSaveable {
+        mutableStateOf(hasLocationPermission.value)
+    }
+    val passiveLocationRestartToken = rememberSaveable { mutableIntStateOf(0) }
+    val hasShownPassiveLocationUnavailableNotice = rememberSaveable {
+        mutableStateOf(false)
+    }
+    val locationEnabled = rememberSaveable { mutableStateOf(false) }
+    val defaultCameraPosition = savedCameraForCurrentMap?.toRamaniCameraPosition()
+        ?: CameraPosition(
+            target = LatLng(
+                env.uiState.mapSessionState.cameraLat ?: -36.4560494,
+                env.uiState.mapSessionState.cameraLng ?: 148.2636783,
+            ),
+            zoom = env.uiState.mapSessionState.cameraZoom ?: 9.0,
+            bearing = env.uiState.mapSessionState.cameraBearing ?: 0.0,
+            tilt = env.uiState.mapSessionState.cameraTilt ?: 0.0,
+        )
+    val cameraPosition = rememberSaveable { mutableStateOf(defaultCameraPosition) }
+    val bearingBoxCameraPosition = remember { mutableStateOf(cameraPosition.value) }
+    val isBearingBoxExpanded = rememberSaveable { mutableStateOf(false) }
+    val cameraModeCustom = rememberSaveable {
+        mutableStateOf(CameraModeCustom.NONE)
+    }
+    val cameraMode = rememberSaveable { mutableIntStateOf(CameraMode.NONE) }
+    val renderMode = rememberSaveable { mutableIntStateOf(RenderMode.COMPASS) }
+    val activeRegionBounds = resolveActiveRegionBounds(
+        onlineRegion = onlineRegion,
+        offlineRegion = offlineRegion,
+    )
+    val locationController = MapScreenLocationController(
+        context = env.context,
+        mapView = mapView,
+        locationClient = locationClient,
+        userLocation = userLocation,
+        activeRegionBounds = activeRegionBounds,
+        cameraModeCustom = cameraModeCustom,
+        cameraMode = cameraMode,
+        cameraPosition = cameraPosition,
+        hasLocationPermission = hasLocationPermission,
+        isPassiveLocationHealthy = isPassiveLocationHealthy,
+        passiveLocationRestartToken = passiveLocationRestartToken,
+        hasShownPassiveLocationUnavailableNotice = hasShownPassiveLocationUnavailableNotice,
+        locationEnabled = locationEnabled,
+    )
+    val compassBearing by rememberCompassBearing()
+    val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
+    val drawingHandleSnapshot = remember {
+        mutableStateOf(DrawingVisibleHandleSnapshot())
+    }
+    val drawUiSettings = remember {
+        UiSettings(
+            scrollGesturesEnabled = true,
+            horizontalScrollGesturesEnabled = true,
+            zoomGesturesEnabled = true,
+            rotateGesturesEnabled = true,
+            quickZoomGesturesEnabled = true,
+            tiltGesturesEnabled = true,
+            doubleTapGesturesEnabled = true,
+        )
+    }
+
+    return MapScreenRuntimeState(
+        offlineMetadataJson = offlineMetadataJson,
+        offlineMetadata = offlineMetadata,
+        onlineStyleState = onlineStyleState,
+        offlineStyleState = offlineStyleState,
+        activeMode = activeMode,
+        shouldShowConnectionBanner = shouldShowConnectionBanner,
+        activeStyleState = activeStyleState,
+        currentMapOpenKey = currentMapOpenKey,
+        currentStyleUri = currentStyleUri,
+        activeLayerOverrideKey = activeLayerOverrideKey,
+        styleBuilder = styleBuilder,
+        currentMapStyle = currentMapStyle,
+        tileSettings = activeStyleState.tileSettings,
+        layerGroups = activeStyleState.layerGroups,
+        mapView = mapView,
+        mapLibreMap = mapLibreMap,
+        drawingHandleViewportVersion = drawingHandleViewportVersion,
+        dockOnLeft = dockOnLeft,
+        userLocation = userLocation,
+        locationClient = locationClient,
+        locationRequestProperties = locationRequestProperties,
+        locationStyling = locationStyling,
+        hasLocationPermission = hasLocationPermission,
+        isPassiveLocationHealthy = isPassiveLocationHealthy,
+        passiveLocationRestartToken = passiveLocationRestartToken,
+        hasShownPassiveLocationUnavailableNotice = hasShownPassiveLocationUnavailableNotice,
+        locationEnabled = locationEnabled,
+        cameraPosition = cameraPosition,
+        bearingBoxCameraPosition = bearingBoxCameraPosition,
+        isBearingBoxExpanded = isBearingBoxExpanded,
+        cameraModeCustom = cameraModeCustom,
+        cameraMode = cameraMode,
+        renderMode = renderMode,
+        activeRegionBounds = activeRegionBounds,
+        locationController = locationController,
+        compassBearing = compassBearing,
+        downloadRegionSelection = downloadRegionSelection,
+        drawUiSettings = drawUiSettings,
+        drawingHandleSnapshot = drawingHandleSnapshot,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun rememberMapScreenUiState(
+    env: MapScreenEnvironment,
+): MapScreenUiState {
+    return MapScreenUiState(
+        isActionDockExpanded = rememberSaveable { mutableStateOf(false) },
+        savedCanvases = remember { mutableStateOf(emptyList()) },
+        savedRecordings = remember { mutableStateOf(emptyList()) },
+        activeRegionId = rememberSaveable { mutableStateOf<String?>(null) },
+        activeCanvasRegionId = rememberSaveable { mutableStateOf<String?>(null) },
+        activeRegionName = rememberSaveable { mutableStateOf<String?>(null) },
+        showCanvasPicker = rememberSaveable { mutableStateOf(false) },
+        showRecordingPicker = rememberSaveable { mutableStateOf(false) },
+        showSaveCanvasDialog = rememberSaveable { mutableStateOf(false) },
+        saveCanvasName = rememberSaveable { mutableStateOf("") },
+        pendingCanvasRename = remember {
+            mutableStateOf<com.dmcdev.yama.draw.SavedCanvas?>(null)
+        },
+        renameCanvasName = rememberSaveable { mutableStateOf("") },
+        exportFormat = rememberSaveable {
+            mutableStateOf(DrawingExportFormat.GeoJson)
+        },
+        exportScope = rememberSaveable { mutableStateOf(ExportScope.EntireCanvas) },
+        exportFileName = rememberSaveable { mutableStateOf("") },
+        pendingDiscardedCanvasRegionId = rememberSaveable {
+            mutableStateOf<String?>(null)
+        },
+        skipDraftRestoreForNextRegionLoad = rememberSaveable {
+            mutableStateOf(false)
+        },
+        exportDialogContext = remember {
+            mutableStateOf<ExportDialogContext?>(null)
+        },
+        pendingExportRequest = remember {
+            mutableStateOf<PendingDrawingExportRequest?>(null)
+        },
+        pendingRecordingExportRequest = remember {
+            mutableStateOf<PendingRecordingExportRequest?>(null)
+        },
+        showSaveRouteDialog = rememberSaveable { mutableStateOf(false) },
+        routeFileName = rememberSaveable { mutableStateOf("") },
+        pendingRecordingRename = remember {
+            mutableStateOf<SavedRouteRecording?>(null)
+        },
+        renameRouteFileName = rememberSaveable { mutableStateOf("") },
+        showRecordingCancelDialog = rememberSaveable { mutableStateOf(false) },
+        pendingRouteRecordingPrimaryAction = rememberSaveable {
+            mutableStateOf<String?>(null)
+        },
+        recordingClockElapsedRealtime = remember {
+            mutableStateOf(SystemClock.elapsedRealtime())
+        },
+        activityState = rememberSaveable {
+            mutableStateOf(
+                persistedMapActivityState(env.uiState.mapSessionState.activityState)
+            )
+        },
+        layersSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        showLayersSheet = rememberSaveable { mutableStateOf(false) },
+        isDrawingCanvasVisible = rememberSaveable {
+            mutableStateOf(env.uiState.mapSessionState.isDrawingCanvasVisible)
+        },
+        displayedSavedRoute = remember { mutableStateOf<DisplayedSavedRoute?>(null) },
+        isDisplayedSavedRouteVisible = rememberSaveable {
+            mutableStateOf(false)
+        },
+        savedRouteSelectionRequestToken = remember { mutableStateOf(0) },
+        pendingOfflineRouteOpen = remember {
+            mutableStateOf<PendingOfflineRouteOpenRequest?>(null)
+        },
+        pendingImportedRouteDisplay = remember {
+            mutableStateOf<PendingImportedRouteDisplayRequest?>(null)
+        },
+    )
+}
+
+@Composable
+internal fun MapScreenEffectsHost(
+    mapViewModel: MapViewModel,
+    env: MapScreenEnvironment,
+    runtime: MapScreenRuntimeState,
+    ui: MapScreenUiState,
+    drawingCallbacks: MapScreenDrawingCallbacks,
+    recordingCallbacks: MapScreenRecordingCallbacks,
+    routeCallbacks: MapScreenRouteCallbacks,
+    onlineRegion: NavRegion?,
+    offlineRegion: OfflineRegion?,
+    regionNavigationNonce: Int,
+    baseMapStyles: List<MapStyle>?,
+) {
+    val drawingHandleSnapshotRebuildRequest = remember(
+        runtime.drawingHandleViewportVersion.intValue,
+        env.drawingCanvasState.drawings,
+        env.drawingCanvasState.selectedDrawingId,
+        env.drawingCanvasState.selectedMode,
+        env.drawingCanvasState.activeStroke,
+    ) {
+        buildDrawingVisibleHandleSnapshotRebuildRequest(
+            canvasState = env.drawingCanvasState,
+            viewportVersion = runtime.drawingHandleViewportVersion.intValue,
+        )
+    }
+
+    MapScreenCameraListenersEffect(
+        mapView = runtime.mapView,
+        currentMapOpenKey = runtime.currentMapOpenKey,
+        mapViewModel = mapViewModel,
+        mapLibreMap = runtime.mapLibreMap,
+        drawingHandleViewportVersion = runtime.drawingHandleViewportVersion,
+        cameraPosition = runtime.cameraPosition,
+        bearingBoxCameraPosition = runtime.bearingBoxCameraPosition,
+        cameraModeCustom = runtime.cameraModeCustom,
+        userLocation = runtime.userLocation,
+        onTrackingReset = runtime.locationController::resetLocationTracking,
+    )
+    MapScreenPassiveLocationEffect(
+        hasLocationPermission = runtime.hasLocationPermission.value,
+        locationClient = runtime.locationClient,
+        userLocation = runtime.userLocation,
+        cameraModeCustom = runtime.cameraModeCustom,
+        isUserLocationInsideActiveRegion = runtime.locationController::userInsideActiveRegion,
+        restartToken = runtime.passiveLocationRestartToken.intValue,
+        onPassiveLocationStarted = runtime.locationController::markPassiveLocationStarted,
+        onPassiveLocationUpdated = runtime.locationController::markPassiveLocationUpdated,
+        onPassiveLocationFailure = runtime.locationController::handlePassiveLocationFailure,
+        onTrackingResetOutsideRegion = {
+            notifyLocationOutsideRegion(env.context)
+            runtime.locationController.resetLocationTracking()
+        },
+    )
+    MapScreenLocationPermissionSyncEffect(
+        lifecycleOwner = env.lifecycleOwner,
+        context = env.context,
+        isPassiveLocationHealthy = runtime.isPassiveLocationHealthy.value,
+        onPermissionStateResolved = runtime.locationController::syncLocationPermissionState,
+        onPermissionLost = runtime.locationController::resetLocationTracking,
+        onPassiveLocationRetryRequested = runtime.locationController::requestPassiveLocationRetry,
+    )
+    MapScreenPersistUiStateEffect(
+        activityState = ui.activityState.value,
+        isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
+        mapViewModel = mapViewModel,
+    )
+    MapScreenRecordingClockEffect(
+        recordingStatus = env.recordingSnapshot.status,
+        routeRecordingSession = env.routeRecordingSession,
+        onTick = { ui.recordingClockElapsedRealtime.value = it },
+    )
+    val currentRecordingStatus by rememberUpdatedState(env.recordingSnapshot.status)
+    MapScreenRecordingLifecyclePauseEffect(
+        lifecycleOwner = env.lifecycleOwner,
+        currentRecordingStatus = currentRecordingStatus,
+        context = env.context,
+        routeRecordingSession = env.routeRecordingSession,
+    )
+    MapScreenDrawingHandleSnapshotEffect(
+        mapLibreMap = runtime.mapLibreMap.value,
+        mapView = runtime.mapView,
+        drawingHandleSnapshotRebuildRequest = drawingHandleSnapshotRebuildRequest,
+        onSnapshotBuilt = { runtime.drawingHandleSnapshot.value = it },
+    )
+    MapScreenOnlineStyleSyncEffect(
+        baseMapStyles = baseMapStyles,
+        preferredOnlineStyleId = env.uiState.mapSessionState.onlineStyleId,
+        onlineRegionId = onlineRegion?.id,
+        onlineStyleState = runtime.onlineStyleState.value,
+        onStyleStateChange = { runtime.onlineStyleState.value = it },
+    )
+    MapScreenRecordingRegionMetadataEffect(
+        ui.activeRegionId.value,
+        ui.activeRegionName.value,
+        runtime.currentMapOpenKey,
+        onlineRegion?.id,
+        offlineRegion?.id,
+        recordingCallbacks.resolveCurrentRecordingRegionMetadata,
+        env.routeRecordingSession,
+    )
+    MapScreenCanvasDraftCacheDisposeEffect(
+        activeCanvasRegionId = ui.activeCanvasRegionId.value,
+        cacheCurrentDraft = drawingCallbacks.cacheCurrentDraft,
+    )
+    MapScreenOnlineRegionOpenEffect(
+        onlineRegion = onlineRegion,
+        regionNavigationNonce = regionNavigationNonce,
+        uiLastMapOpenKey = env.uiState.mapSessionState.lastMapOpenKey,
+        mapViewModel = mapViewModel,
+        drawingCanvasSession = env.drawingCanvasSession,
+        mapView = runtime.mapView,
+        cameraPosition = runtime.cameraPosition,
+        onResetDrawingSessionForRegionOpen = {
+            drawingCallbacks.resetDrawingSessionForRegionOpen(true)
+        },
+        onActiveRegionResolved = { regionId, canvasRegionId, regionName ->
+            ui.activeRegionId.value = regionId
+            ui.activeCanvasRegionId.value = canvasRegionId
+            ui.activeRegionName.value = regionName
+        },
+    )
+    MapScreenOfflineRegionOpenEffect(
+        offlineRegion = offlineRegion,
+        offlineMetadataJson = runtime.offlineMetadataJson,
+        offlineMetadata = runtime.offlineMetadata,
+        regionNavigationNonce = regionNavigationNonce,
+        uiLastMapOpenKey = env.uiState.mapSessionState.lastMapOpenKey,
+        mapViewModel = mapViewModel,
+        drawingCanvasSession = env.drawingCanvasSession,
+        mapView = runtime.mapView,
+        cameraPosition = runtime.cameraPosition,
+        onResetDrawingSessionForRegionOpen = {
+            drawingCallbacks.resetDrawingSessionForRegionOpen(true)
+        },
+        onActiveRegionResolved = { regionId, canvasRegionId, regionName ->
+            ui.activeRegionId.value = regionId
+            ui.activeCanvasRegionId.value = canvasRegionId
+            ui.activeRegionName.value = regionName
+        },
+        onOfflineStyleStateChange = { runtime.offlineStyleState.value = it },
+    )
+    MapScreenCanvasRegionEffect(
+        activeCanvasRegionId = ui.activeCanvasRegionId.value,
+        regionNavigationNonce = regionNavigationNonce,
+        pendingDiscardedCanvasRegionId = ui.pendingDiscardedCanvasRegionId.value,
+        skipDraftRestoreForNextRegionLoad = ui.skipDraftRestoreForNextRegionLoad.value,
+        drawingCanvasSession = env.drawingCanvasSession,
+        drawingCanvasState = env.drawingCanvasState,
+        cacheCurrentDraft = drawingCallbacks.cacheCurrentDraft,
+        refreshSavedCanvases = drawingCallbacks.refreshSavedCanvases,
+        loadDraftForRegion = drawingCallbacks.loadDraftForRegion,
+        clearPendingDiscardedCanvasRegionId = {
+            ui.pendingDiscardedCanvasRegionId.value = null
+        },
+        clearSkipDraftRestoreForNextRegionLoad = {
+            ui.skipDraftRestoreForNextRegionLoad.value = false
+        },
+    )
+    MapScreenRecordingRegionRefreshEffect(
+        recordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
+        regionNavigationNonce = regionNavigationNonce,
+        displayedSavedRoute = ui.displayedSavedRoute.value,
+        onInvalidateSelectionRequest = {
+            ui.savedRouteSelectionRequestToken.value += 1
+        },
+        clearDisplayedSavedRoute = routeCallbacks.clearDisplayedSavedRoute,
+        refreshSavedRecordings = routeCallbacks.refreshSavedRecordings,
+    )
+    MapScreenPendingOfflineRouteOpenEffect(
+        pendingOfflineRouteOpen = ui.pendingOfflineRouteOpen.value,
+        offlineRegion = offlineRegion,
+        regionNavigationNonce = regionNavigationNonce,
+        mapView = runtime.mapView,
+        cameraPosition = runtime.cameraPosition,
+        setDisplayedSavedRoute = { ui.displayedSavedRoute.value = it },
+        setDisplayedSavedRouteVisible = {
+            ui.isDisplayedSavedRouteVisible.value = it
+        },
+        clearPendingOfflineRouteOpen = { ui.pendingOfflineRouteOpen.value = null },
+    )
+    MapScreenPendingImportedRouteDisplayEffect(
+        pendingImportedRouteDisplay = ui.pendingImportedRouteDisplay.value,
+        activeRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
+        showImportedRoute = routeCallbacks.showImportedRoute,
+        clearPendingImportedRouteDisplay = {
+            ui.pendingImportedRouteDisplay.value = null
+        },
+    )
+    MapScreenActivityCleanupEffect(
+        activityState = ui.activityState.value,
+        downloadRegionSelection = runtime.downloadRegionSelection,
+        cacheCurrentDraft = { drawingCallbacks.cacheCurrentDraft(null) },
+        drawingCanvasState = env.drawingCanvasState,
+        closeLayersSheet = { ui.showLayersSheet.value = false },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MapScreenRenderHost(
+    mapViewModel: MapViewModel,
+    env: MapScreenEnvironment,
+    runtime: MapScreenRuntimeState,
+    ui: MapScreenUiState,
+    drawingCallbacks: MapScreenDrawingCallbacks,
+    recordingCallbacks: MapScreenRecordingCallbacks,
+    routeCallbacks: MapScreenRouteCallbacks,
+    activityLaunchers: MapScreenActivityLaunchers,
+    onlineRegion: NavRegion?,
+    offlineRegion: OfflineRegion?,
+    baseMapStyles: List<MapStyle>?,
+    regionNavigationNonce: Int,
+    backNavigationEnabled: Boolean,
+    mapUiPreferences: MapUiPreferences,
+    modifier: androidx.compose.ui.Modifier,
+) {
+    BackHandler(enabled = backNavigationEnabled) {
+        recordingCallbacks.navigateBackToMainMenu()
+    }
+
+    val selectedDrawingForSheet = env.drawingCanvasState.selectedDrawingId?.let { selectedId ->
+        env.drawingCanvasState.drawings.firstOrNull { it.id == selectedId }
+    }
+    val onStyleLoaded = createMapScreenStyleLoadedCallback(
+        currentStyleUri = runtime.currentStyleUri,
+        activeMode = runtime.activeMode,
+        onlineStyleState = runtime.onlineStyleState.value,
+        offlineStyleState = runtime.offlineStyleState.value,
+        currentMapOpenKey = runtime.currentMapOpenKey,
+        onlineRegion = onlineRegion,
+        persistedOnlineStyleId = env.uiState.mapSessionState.onlineStyleId,
+        mapViewModel = mapViewModel,
+        mapView = runtime.mapView,
+        onOnlineStyleStateChange = { runtime.onlineStyleState.value = it },
+        onOfflineStyleStateChange = { runtime.offlineStyleState.value = it },
+    )
+    val onDownloadRegionSave = createMapScreenDownloadRegionSave(
+        onlineRegion = onlineRegion,
+        downloadRegionSelection = runtime.downloadRegionSelection,
+        onlineStyleState = runtime.onlineStyleState.value,
+        mapLibreMap = runtime.mapLibreMap.value,
+        mapViewModel = mapViewModel,
+    )
+    val layerController = createMapScreenLayerController(
+        activeMode = runtime.activeMode,
+        currentOnlineStyleState = { runtime.onlineStyleState.value },
+        currentOfflineStyleState = { runtime.offlineStyleState.value },
+        activeLayerOverrideKey = runtime.activeLayerOverrideKey,
+        mapViewModel = mapViewModel,
+        mapView = runtime.mapView,
+        onOnlineStyleStateChange = { runtime.onlineStyleState.value = it },
+        onOfflineStyleStateChange = { runtime.offlineStyleState.value = it },
+        onCloseLayers = { ui.showLayersSheet.value = false },
+    )
+    val baseMapSelectionEnabled = runtime.activeMode == MapMode.ONLINE
+    val availableBaseMaps = if (baseMapSelectionEnabled) {
+        baseMapStyles.orEmpty()
+    } else {
+        runtime.currentMapStyle?.let(::listOf).orEmpty()
+    }
+    val recordedDurationMillis = if (env.recordingSnapshot.hasDraft) {
+        env.routeRecordingSession.recordedDurationMillis(
+            ui.recordingClockElapsedRealtime.value
+        )
+    } else {
+        null
+    }
+    val recordingStats: RecordedRouteStats? = recordedDurationMillis?.let { durationMillis ->
+        calculateRecordedRouteStats(
+            points = env.recordingSnapshot.points,
+            recordedDurationMillis = durationMillis,
+        )
+    }
+    val canvasRegionName = if (onlineRegion != null) {
+        ui.activeRegionName.value ?: onlineRegion.name
+    } else {
+        resolveOfflineRegionDisplayLabel(
+            offlineMetadata = runtime.offlineMetadata,
+            activeRegionId = ui.activeRegionId.value,
+            offlineRegion = offlineRegion,
+        )
+    }
+    val hasWipCanvas = ui.activeCanvasRegionId.value?.let { regionId ->
+        val draft = env.drawingCanvasSession.wipCanvasesByRegion[regionId]
+        draft?.drawings?.isNotEmpty() == true || draft?.sourceCanvasId != null
+    } == true
+
+    val sceneState = MapScreenSceneState(
+        styleBuilder = runtime.styleBuilder,
+        mapView = runtime.mapView,
+        mapLibreMap = runtime.mapLibreMap.value,
+        cameraPosition = runtime.cameraPosition,
+        locationRequestProperties = runtime.locationRequestProperties.value,
+        locationStyling = runtime.locationStyling,
+        userLocation = runtime.userLocation,
+        cameraMode = runtime.cameraMode,
+        renderMode = runtime.renderMode.intValue,
+        drawUiSettings = runtime.drawUiSettings,
+        httpClient = mapViewModel.getHttpClient(),
+        currentStyleUri = runtime.currentStyleUri,
+        activeStyleState = runtime.activeStyleState,
+        drawingCanvasState = env.drawingCanvasState,
+        drawingHandleSnapshot = runtime.drawingHandleSnapshot.value,
+        isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
+        displayedSavedRoute = ui.displayedSavedRoute.value,
+        isDisplayedSavedRouteVisible = ui.isDisplayedSavedRouteVisible.value,
+        recordingSnapshot = env.recordingSnapshot,
+        activityState = ui.activityState.value,
+        downloadRegionSelection = runtime.downloadRegionSelection,
+        onlineRegion = onlineRegion,
+        mapUiPreferences = mapUiPreferences,
+        tileSettings = runtime.tileSettings,
+        layerGroups = runtime.layerGroups,
+    )
+    val actionState = MapScreenActionState(
+        dockOnLeft = runtime.dockOnLeft,
+        isActionDockExpanded = ui.isActionDockExpanded.value,
+        activeRegionId = ui.activeRegionId.value,
+        onlineRegion = onlineRegion,
+        activityState = ui.activityState.value,
+        activityStateState = ui.activityState,
+        downloadRegionSelection = runtime.downloadRegionSelection,
+        isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
+        displayedSavedRoute = ui.displayedSavedRoute.value,
+        isDisplayedSavedRouteVisible = ui.isDisplayedSavedRouteVisible.value,
+        recordingSnapshot = env.recordingSnapshot,
+        recordedDurationMillis = recordedDurationMillis,
+        recordingStats = recordingStats,
+        currentCanvasName = env.drawingCanvasSession.currentCanvasName,
+        selectedDrawingForSheet = selectedDrawingForSheet,
+        drawingCanvasState = env.drawingCanvasState,
+        shouldShowConnectionBanner = runtime.shouldShowConnectionBanner,
+        bearingBoxCameraPosition = runtime.bearingBoxCameraPosition.value,
+        compassBearing = runtime.compassBearing,
+        userLocation = runtime.userLocation.value,
+        locationEnabled = runtime.locationEnabled.value,
+        isBearingBoxExpanded = runtime.isBearingBoxExpanded.value,
+        cameraModeCustom = runtime.cameraModeCustom.value,
+    )
+    val layerState = MapScreenLayerState(
+        showLayersSheet = ui.showLayersSheet.value,
+        sheetState = ui.layersSheetState,
+        layerGroups = runtime.layerGroups,
+        baseMaps = availableBaseMaps,
+        selectedBaseMap = runtime.currentMapStyle,
+        baseMapSelectionEnabled = baseMapSelectionEnabled,
+    )
+    val screenEvents = buildMapScreenEvents(
+        onStyleLoaded = onStyleLoaded,
+        onDownloadRegionSave = onDownloadRegionSave,
+        state = MapScreenEventBuilderState(
+            onlineRegion = onlineRegion,
+            isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
+            displayedSavedRoute = ui.displayedSavedRoute.value,
+            isDisplayedSavedRouteVisible = ui.isDisplayedSavedRouteVisible.value,
+            recordingSnapshot = env.recordingSnapshot,
+            activeCanvasRegionId = ui.activeCanvasRegionId.value,
+            currentCanvasName = env.drawingCanvasSession.currentCanvasName,
+            currentCanvasSourceId = env.drawingCanvasSession.currentCanvasSourceId,
+            selectedDrawingForSheet = selectedDrawingForSheet,
+            drawingCanvasState = env.drawingCanvasState,
+            baseMapSelectionEnabled = baseMapSelectionEnabled,
+            baseMapStyles = baseMapStyles.orEmpty(),
+        ),
+        callbacks = MapScreenEventBuilderCallbacks(
+            setActionDockExpanded = { ui.isActionDockExpanded.value = it },
+            navigateBackToMainMenu = recordingCallbacks.navigateBackToMainMenu,
+            openCanvasPicker = drawingCallbacks.openCanvasPicker,
+            openRecordingPicker = routeCallbacks.openRecordingPicker,
+            beginDrawingForActiveRegion = drawingCallbacks.beginDrawingForActiveRegion,
+            beginRouteRecordingForActiveRegion = {
+                recordingCallbacks.beginRouteRecordingForActiveRegion(
+                    env.recordingSnapshot
+                )
+            },
+            setDownloadRegionActivity = {
+                ui.activityState.value = MapActivityState.CREATE_REGION
+            },
+            setOverlayVisibility = { nextVisibility ->
+                ui.isDrawingCanvasVisible.value = nextVisibility
+                if (ui.displayedSavedRoute.value != null) {
+                    ui.isDisplayedSavedRouteVisible.value = nextVisibility
+                }
+            },
+            openLayers = { ui.showLayersSheet.value = true },
+            handleLocationButtonClick = routeCallbacks.handleLocationButtonClick,
+            startOrResumeRouteRecording = {
+                recordingCallbacks.startOrResumeRouteRecording(
+                    env.recordingSnapshot
+                )
+            },
+            pauseRouteRecording = recordingCallbacks.pauseRouteRecording,
+            discardRecordedRoute = recordingCallbacks.discardRecordedRoute,
+            showSaveRouteDialog = {
+                recordingCallbacks.showSaveRouteDialog(env.recordingSnapshot)
+            },
+            exitRouteRecordingMode = recordingCallbacks.exitRouteRecordingMode,
+            showSaveDrawingDialog = {
+                ui.saveCanvasName.value =
+                    env.drawingCanvasSession.currentCanvasName.orEmpty()
+                ui.showSaveCanvasDialog.value = true
+            },
+            openExportDialog = { drawings,
+                                 metadata,
+                                 selectedDrawingId,
+                                 availableScopes,
+                                 hasSelectedDrawing,
+                                 hasActiveStroke ->
+                drawingCallbacks.openExportDialog(
+                    drawings,
+                    metadata,
+                    selectedDrawingId,
+                    availableScopes,
+                    hasSelectedDrawing,
+                    hasActiveStroke,
+                    if (hasSelectedDrawing) {
+                        ExportScope.SelectedDrawing
+                    } else {
+                        ExportScope.EntireCanvas
+                    },
+                )
+            },
+            cacheCurrentDraft = { drawingCallbacks.cacheCurrentDraft(null) },
+            setDefaultActivity = { ui.activityState.value = MapActivityState.DEFAULT },
+            closeLayersAndApply = layerController.closeLayersAndApply,
+            updateLayerVisibility = layerController.updateLayerVisibility,
+            updateLayerOpacity = layerController.updateLayerOpacity,
+            requestOnlineBaseMap = { selection ->
+                runtime.onlineStyleState.value =
+                    runtime.onlineStyleState.value.withRequestedStyle(selection)
+                mapViewModel.setOnlineStyleId(selection.styleId)
+            },
+            toggleBearingBoxExpanded = {
+                runtime.isBearingBoxExpanded.value =
+                    !runtime.isBearingBoxExpanded.value
+            },
+            showRecordingCancelDialog = {
+                ui.showRecordingCancelDialog.value = true
+            },
+            clearDisplayedSavedRoute = routeCallbacks.clearDisplayedSavedRoute,
+        ),
+    )
+    val dialogState = MapScreenDialogState(
+        showCanvasPicker = ui.showCanvasPicker.value,
+        savedCanvases = ui.savedCanvases.value,
+        currentCanvasId = env.drawingCanvasSession.currentCanvasSourceId,
+        canvasRegionName = canvasRegionName,
+        hasWipCanvas = hasWipCanvas,
+        showRecordingPicker = ui.showRecordingPicker.value,
+        savedRecordings = ui.savedRecordings.value,
+        recordingRegionName = recordingCallbacks.resolveRecordingPickerRegionLabel(),
+        pendingCanvasRename = ui.pendingCanvasRename.value,
+        renameCanvasName = ui.renameCanvasName.value,
+        showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
+        saveCanvasName = ui.saveCanvasName.value,
+        pendingRecordingRename = ui.pendingRecordingRename.value,
+        renameRouteFileName = ui.renameRouteFileName.value,
+        showSaveRouteDialog = ui.showSaveRouteDialog.value,
+        routeFileName = ui.routeFileName.value,
+        showRecordingCancelDialog = ui.showRecordingCancelDialog.value,
+        exportDialogContext = ui.exportDialogContext.value,
+        exportScope = ui.exportScope.value,
+        exportFormat = ui.exportFormat.value,
+        exportFileName = ui.exportFileName.value,
+    )
+    val dialogEvents = buildMapScreenDialogEvents(
+        state = MapScreenDialogEventBuilderState(
+            context = env.context,
+            coroutineScope = env.coroutineScope,
+            canvasRepository = env.canvasRepository,
+            routeGpxRepository = env.routeGpxRepository,
+            activityLaunchers = activityLaunchers,
+            drawingCanvasSession = env.drawingCanvasSession,
+            drawingCanvasState = env.drawingCanvasState,
+            routeRecordingSession = env.routeRecordingSession,
+            mapView = runtime.mapView,
+            cameraPosition = runtime.cameraPosition,
+            currentUserId = env.currentUserId,
+            activeCanvasRegionId = ui.activeCanvasRegionId.value,
+            currentCanvasSourceId = env.drawingCanvasSession.currentCanvasSourceId,
+            currentCanvasName = env.drawingCanvasSession.currentCanvasName,
+            pendingCanvasRename = ui.pendingCanvasRename.value,
+            renameCanvasName = ui.renameCanvasName.value,
+            saveCanvasName = ui.saveCanvasName.value,
+            pendingRecordingRename = ui.pendingRecordingRename.value,
+            renameRouteFileName = ui.renameRouteFileName.value,
+            routeFileName = ui.routeFileName.value,
+            exportDialogContext = ui.exportDialogContext.value,
+            exportScope = ui.exportScope.value,
+            exportFormat = ui.exportFormat.value,
+            exportFileName = ui.exportFileName.value,
+            displayedSavedRoute = ui.displayedSavedRoute.value,
+            mapMode = runtime.activeMode,
+            currentOfflineRegionId = offlineRegion?.id,
+            currentOfflineRegionBounds = offlineRegion?.definition?.bounds,
+            currentOfflineSourceRegionId = runtime.offlineMetadata?.sourceRegionId,
+            offlineRegions = env.uiState.offlineRegions,
+        ),
+        callbacks = MapScreenDialogEventBuilderCallbacks(
+            enterDrawSession = drawingCallbacks.enterDrawSession,
+            loadDraftForRegion = drawingCallbacks.loadDraftForRegion,
+            openExportDialog = { drawings,
+                                 metadata,
+                                 selectedDrawingId,
+                                 availableScopes,
+                                 hasSelectedDrawing,
+                                 hasActiveStroke,
+                                 initialScope ->
+                drawingCallbacks.openExportDialog(
+                    drawings,
+                    metadata,
+                    selectedDrawingId,
+                    availableScopes,
+                    hasSelectedDrawing,
+                    hasActiveStroke,
+                    initialScope,
+                )
+            },
+            detachDeletedCanvasFromDrafts = drawingCallbacks.detachDeletedCanvasFromDrafts,
+            dismissRecordingPicker = routeCallbacks.dismissRecordingPicker,
+            resolveCurrentRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId,
+            refreshSavedCanvases = drawingCallbacks.refreshSavedCanvases,
+            refreshSavedRecordings = routeCallbacks.refreshSavedRecordings,
+            onOfflineRegionSelected = mapViewModel::onOfflineRegionClicked,
+            applyRenamedCanvasToDrafts = drawingCallbacks.applyRenamedCanvasToDrafts,
+            snapshotCurrentDraft = drawingCallbacks.snapshotCurrentDraft,
+            applyRouteRecordingExit = recordingCallbacks.applyRouteRecordingExit,
+            resolveCurrentSavedRouteSelectionRequestToken = {
+                ui.savedRouteSelectionRequestToken.value
+            },
+            nextSavedRouteSelectionRequestToken = {
+                val nextToken = ui.savedRouteSelectionRequestToken.value + 1
+                ui.savedRouteSelectionRequestToken.value = nextToken
+                nextToken
+            },
+            resolveCurrentRegionNavigationNonce = { regionNavigationNonce },
+            isRecordingPickerVisible = { ui.showRecordingPicker.value },
+            setShowCanvasPicker = { ui.showCanvasPicker.value = it },
+            setPendingCanvasRename = { ui.pendingCanvasRename.value = it },
+            setRenameCanvasName = { ui.renameCanvasName.value = it },
+            setPendingRecordingRename = { ui.pendingRecordingRename.value = it },
+            setRenameRouteFileName = { ui.renameRouteFileName.value = it },
+            setShowSaveCanvasDialog = { ui.showSaveCanvasDialog.value = it },
+            setSaveCanvasName = { ui.saveCanvasName.value = it },
+            setDisplayedSavedRoute = { ui.displayedSavedRoute.value = it },
+            setDisplayedSavedRouteVisible = {
+                ui.isDisplayedSavedRouteVisible.value = it
+            },
+            setPendingOfflineRouteOpen = { ui.pendingOfflineRouteOpen.value = it },
+            setShowSaveRouteDialog = { ui.showSaveRouteDialog.value = it },
+            setRouteFileName = { ui.routeFileName.value = it },
+            setShowRecordingCancelDialog = {
+                ui.showRecordingCancelDialog.value = it
+            },
+            setExportScope = { ui.exportScope.value = it },
+            setExportFormat = { ui.exportFormat.value = it },
+            setExportFileName = { ui.exportFileName.value = it },
+            setExportDialogContext = { ui.exportDialogContext.value = it },
+            setPendingExportRequest = { ui.pendingExportRequest.value = it },
+            setPendingRecordingExportRequest = {
+                ui.pendingRecordingExportRequest.value = it
+            },
+        ),
+    )
+
+    MapScreenContent(
+        sceneState = sceneState,
+        actionState = actionState,
+        layerState = layerState,
+        events = screenEvents,
+        modifier = modifier,
+    )
+    MapScreenDialogs(
+        state = dialogState,
+        events = dialogEvents,
+    )
+}
