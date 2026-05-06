@@ -1,6 +1,6 @@
 package com.dmcdev.yama.auth
 
-class EmailOtpSignInProvider : SignInProvider {
+class SuperTokensSignInProvider : SignInProvider {
 
     override suspend fun requestEmailOtp(email: String): OtpChallenge {
         return requestPasswordlessEmailOtp(email)
@@ -17,8 +17,14 @@ class EmailOtpSignInProvider : SignInProvider {
         return result.user
     }
 
-    override fun signOut(onSuccess: () -> Unit) {
-        UserManager.signOut()
-        onSuccess()
+    override suspend fun signInWithGoogle(idToken: String): User {
+        val result = signInWithGoogleIdToken(idToken)
+        UserManager.saveUser(result.user)
+        UserManager.saveTokens(result.tokens)
+        return result.user
+    }
+
+    override suspend fun signOut() {
+        signOutFromBackend()
     }
 }

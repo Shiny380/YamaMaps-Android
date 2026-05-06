@@ -7,7 +7,8 @@ or `normal mode`.
 
 ## Project Structure & Module Organization
 
-`MapApp`/`Yama` is single-module Android app with `:app` only. Root build files live in `build.gradle.kts`,
+`MapApp`/`Yama` is single-module Android app with `:app` only. Root build files live in
+`build.gradle.kts`,
 `settings.gradle.kts`, and `gradle/libs.versions.toml`.
 
 App was renamed from MapApp (example.mapapp) to Yama (dmcdev.yama)
@@ -87,7 +88,7 @@ PRs should include:
 Keep machine-specific values in `local.properties`. Current Gradle config reads:
 
 - `serverUrl` with default `http://127.0.0.1:8080`
-- `enableTemporaryLoginSkip` with default `false`
+- `debugBuild` with default `false`
 
 Do not commit local secrets or machine-only overrides.
 
@@ -105,7 +106,10 @@ When delegation available, prefer repo-local skills:
 Be explicit in prompt when using them:
 
 -
+
 `Use $android-compose-ui-expert at .agents/skills/android-compose-ui-expert for this screen change.`
+
 - `Use $maplibre-ramani-expert at .agents/skills/maplibre-ramani-expert for this map bug.`
 -
+
 `Use $mapapp-project-architect at .agents/skills/mapapp-project-architect before coding this refactor.`

@@ -31,9 +31,18 @@ android {
             .getProperty("serverUrl", "http://127.0.0.1:8080")
             .replace("\"", "\\\"")
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
-        val enableTemporaryLoginSkip = localProperties
-            .getProperty("enableTemporaryLoginSkip", "false")
-        buildConfigField("boolean", "ENABLE_TEMPORARY_LOGIN_SKIP", enableTemporaryLoginSkip)
+        val googleWebClientId = (
+                findProperty("googleWebClientId") as String?
+                    ?: localProperties.getProperty("googleWebClientId")
+                )
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: ""
+        val escapedGoogleWebClientId = googleWebClientId.replace("\"", "\\\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$escapedGoogleWebClientId\"")
+        val debugBuild = localProperties
+            .getProperty("debugBuild", "false")
+        buildConfigField("boolean", "DEBUG_BUILD", debugBuild)
         val maxOfflineRegionTileCount = localProperties
             .getProperty("maxOfflineRegionTileCount", "5000")
             .trim()
@@ -65,6 +74,8 @@ android {
 dependencies {
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
@@ -87,6 +98,7 @@ dependencies {
 
     implementation("androidx.navigation:navigation-compose:2.9.4")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
+    implementation(libs.googleid)
 
     implementation("org.ramani-maps:ramani-maplibre:0.10.0")
     implementation("org.maplibre.gl:android-plugin-offline-v9:3.0.2")

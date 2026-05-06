@@ -56,8 +56,16 @@ fun getAuthPasswordlessVerifyURL(): String {
     return getAuthURL() + "/signinup/code/consume"
 }
 
+fun getAuthThirdPartySignInUpURL(): String {
+    return getAuthURL() + "/signinup"
+}
+
 fun getAuthSessionRefreshURL(): String {
     return getAuthURL() + "/session/refresh"
+}
+
+fun getAuthSignOutURL(): String {
+    return getAuthURL() + "/signout"
 }
 
 

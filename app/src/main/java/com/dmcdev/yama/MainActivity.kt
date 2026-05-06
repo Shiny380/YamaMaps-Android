@@ -3,6 +3,7 @@ package com.dmcdev.yama
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,11 +20,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.dmcdev.yama.auth.EmailOtpSignInProvider
+import androidx.credentials.CredentialManager
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.dmcdev.yama.auth.GoogleCredentialSignInException
 import com.dmcdev.yama.auth.OtpChallenge
 import com.dmcdev.yama.auth.SignInProvider
+import com.dmcdev.yama.auth.SuperTokensSignInProvider
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.auth.UserManager
+import com.dmcdev.yama.auth.clearGoogleCredentialState
+import com.dmcdev.yama.auth.getGoogleIdToken
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.files.isUnsupportedExternalFileOpenIntent
 import com.dmcdev.yama.files.parseExternalFileOpenRequest
@@ -34,6 +40,7 @@ import com.dmcdev.yama.utils.validateEmailAddress
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val authLogTag = "AuthFlow"
     private var lastExternalFileOpenFingerprint: String? = null
     private var lastExternalFileOpenAtMillis: Long = 0L
     private var nextExternalFileOpenRequestId: Long = 0L
@@ -58,7 +65,8 @@ class MainActivity : ComponentActivity() {
                 var user by remember { mutableStateOf(UserManager.loadUser()) }
                 var isLoggingOut by remember { mutableStateOf(false) }
                 val coroutineScope = rememberCoroutineScope()
-                val signInProvider: SignInProvider = remember { EmailOtpSignInProvider() }
+                val credentialManager = remember { CredentialManager.create(this@MainActivity) }
+                val signInProvider: SignInProvider = remember { SuperTokensSignInProvider() }
 
                 var email by remember { mutableStateOf("") }
                 var otpCode by remember { mutableStateOf("") }
@@ -70,14 +78,56 @@ class MainActivity : ComponentActivity() {
 
                 val signOut: () -> Unit = {
                     isLoggingOut = true
-                    signInProvider.signOut {
-                        user = null
-                        isLoggingOut = false
-                        email = ""
-                        otpCode = ""
-                        otpChallenge = null
-                        authError = null
-                        authLoading = false
+                    coroutineScope.launch {
+                        try {
+                            signInProvider.signOut()
+                            clearGoogleCredentialState(credentialManager)
+                        } finally {
+                            user = null
+                            isLoggingOut = false
+                            email = ""
+                            otpCode = ""
+                            otpChallenge = null
+                            authError = null
+                            authLoading = false
+                        }
+                    }
+                }
+
+                val signInWithGoogle: () -> Unit = {
+                    authLoading = true
+                    authError = null
+                    coroutineScope.launch {
+                        try {
+                            Log.d(authLogTag, "Google sign-in button tapped")
+                            val googleIdToken = getGoogleIdToken(
+                                credentialManager = credentialManager,
+                                context = this@MainActivity,
+                            )
+                            Log.d(
+                                authLogTag,
+                                "Google ID token acquired. length=${googleIdToken.length}"
+                            )
+                            val signedInUser = signInProvider.signInWithGoogle(googleIdToken)
+                            Log.d(
+                                authLogTag,
+                                "Google backend sign-in success for ${signedInUser.email}"
+                            )
+                            user = signedInUser
+                            otpChallenge = null
+                            otpCode = ""
+                        } catch (e: GetCredentialCancellationException) {
+                            Log.w(authLogTag, "Google sign-in canceled", e)
+                            authError = "Google sign-in canceled"
+                        } catch (e: GoogleCredentialSignInException) {
+                            Log.e(authLogTag, "Google credential step failed", e)
+                            authError = e.message ?: e::class.java.simpleName
+                        } catch (e: Exception) {
+                            Log.e(authLogTag, "Google sign-in failed", e)
+                            authError = e.message ?: e::class.java.simpleName
+                        } finally {
+                            authLoading = false
+                        }
                     }
                 }
 
@@ -176,10 +226,11 @@ class MainActivity : ComponentActivity() {
                                 errorMessage = authError,
                                 onEmailChanged = { email = it },
                                 onOtpChanged = { otpCode = it.filter(Char::isDigit).take(8) },
+                                onGoogleSignInClick = signInWithGoogle,
                                 onSendOtpClick = requestOtp,
                                 onVerifyOtpClick = verifyOtp,
                                 onResetClick = resetOtpFlow,
-                                showTemporarySkipLogin = BuildConfig.ENABLE_TEMPORARY_LOGIN_SKIP,
+                                showTemporarySkipLogin = BuildConfig.DEBUG_BUILD,
                                 onTemporarySkipLoginClick = skipLoginTemporarily,
                             )
                         }

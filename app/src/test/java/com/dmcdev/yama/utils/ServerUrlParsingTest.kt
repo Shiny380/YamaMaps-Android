@@ -87,4 +87,14 @@ class ServerUrlParsingTest {
 
         assertNull(styleId)
     }
+
+    @Test
+    fun getAuthThirdPartySignInUpURL_returnsExpectedPath() {
+        assertEquals("${getOnlineURL()}/auth/signinup", getAuthThirdPartySignInUpURL())
+    }
+
+    @Test
+    fun getAuthSignOutURL_returnsExpectedPath() {
+        assertEquals("${getOnlineURL()}/auth/signout", getAuthSignOutURL())
+    }
 }
