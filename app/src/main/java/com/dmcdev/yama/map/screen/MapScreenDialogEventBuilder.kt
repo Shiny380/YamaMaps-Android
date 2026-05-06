@@ -324,10 +324,11 @@ internal fun buildMapScreenDialogEvents(
     },
     onRecordingDeleteRequested = { savedRecording ->
         val regionId = callbacks.resolveCurrentRecordingRegionId()
-        if (regionId != null) {
+        val userId = state.currentUserId
+        if (regionId != null && userId != null) {
             state.coroutineScope.launch {
                 withContext(Dispatchers.IO) {
-                    state.routeGpxRepository.deleteSavedRecording(savedRecording)
+                    state.routeGpxRepository.deleteSavedRecording(userId, savedRecording)
                 }
                 callbacks.refreshSavedRecordings(regionId)
             }
@@ -399,11 +400,13 @@ internal fun buildMapScreenDialogEvents(
     onConfirmRecordingRename = {
         val savedRecording = state.pendingRecordingRename
         val regionId = callbacks.resolveCurrentRecordingRegionId()
+        val userId = state.currentUserId
         val requestedFileName = state.renameRouteFileName.trim()
-        if (savedRecording != null && regionId != null && requestedFileName.isNotEmpty()) {
+        if (savedRecording != null && regionId != null && userId != null && requestedFileName.isNotEmpty()) {
             state.coroutineScope.launch {
                 val renamedRecording = withContext(Dispatchers.IO) {
                     state.routeGpxRepository.renameSavedRecording(
+                        userId = userId,
                         recording = savedRecording,
                         requestedName = requestedFileName,
                     )
@@ -438,9 +441,19 @@ internal fun buildMapScreenDialogEvents(
             state.coroutineScope.launch {
                 val sanitizedFileName =
                     state.routeGpxRepository.sanitizeRouteFileName(requestedFileName)
+                val userId = state.currentUserId
+                if (userId == null) {
+                    Toast.makeText(
+                        state.context,
+                        state.context.getString(R.string.route_recording_save_failed),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@launch
+                }
                 val saveResult = runCatching {
                     withContext(Dispatchers.IO) {
                         state.routeGpxRepository.saveRoute(
+                            userId = userId,
                             route = state.routeRecordingSession.snapshotRoute(
                                 name = stripOptionalFileExtension(sanitizedFileName, ".gpx"),
                                 exportedAtEpochMillis = System.currentTimeMillis(),

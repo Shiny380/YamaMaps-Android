@@ -23,6 +23,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.StringWriter
 import java.nio.file.Path
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -36,34 +37,51 @@ class RouteGpxRepository(private val filesDir: File) {
 
     fun routesDirectory(): File = File(filesDir, ROUTES_DIRECTORY_NAME).also(File::mkdirs)
 
-    fun listSavedRecordings(regionId: String): List<SavedRouteRecording> {
+    fun listSavedRecordings(
+        userId: String?,
+        regionId: String,
+    ): List<SavedRouteRecording> {
         if (regionId.isBlank()) {
             return emptyList()
         }
-        val routeFiles = routesDirectory()
-            .listFiles()
-            .orEmpty()
-            .asSequence()
+        val routeFiles = sequenceOf(routesDirectory())
+            .plus(
+                userId
+                    ?.takeIf(String::isNotBlank)
+                    ?.let(::userRoutesDirectory)
+                    ?.let { sequenceOf(it) }
+                    ?: emptySequence()
+            )
+            .flatMap { directory -> directory.listFiles().orEmpty().asSequence() }
             .filter { file -> file.isFile && file.extension.equals("gpx", ignoreCase = true) }
             .toList()
         val recordings = routeFiles
             .asSequence()
             .mapNotNull { file -> parseSavedRecording(file, regionId) }
+            .distinctBy(SavedRouteRecording::id)
             .sortedByDescending(SavedRouteRecording::updatedAtEpochMs)
             .toList()
         return recordings
     }
 
-    fun deleteSavedRecording(recording: SavedRouteRecording): Boolean =
-        recording.backingFile.delete()
+    fun deleteSavedRecording(
+        userId: String,
+        recording: SavedRouteRecording,
+    ): Boolean {
+        requireRecordingWritableByUser(userId, recording)
+        return recording.backingFile.delete()
+    }
 
     fun renameSavedRecording(
+        userId: String,
         recording: SavedRouteRecording,
         requestedName: String,
     ): SavedRouteRecording {
+        requireRecordingWritableByUser(userId, recording)
         val sanitizedFileName = sanitizeRouteFileName(requestedName)
         val renamedRouteName = stripOptionalFileExtension(sanitizedFileName, ".gpx")
-        val targetFile = File(routesDirectory(), sanitizedFileName)
+        val targetFile =
+            File(recording.backingFile.parentFile ?: routesDirectory(), sanitizedFileName)
         val document = readRouteDocument(recording.backingFile.toPath()).document
         document.renameRoute(renamedRouteName)
 
@@ -110,10 +128,11 @@ class RouteGpxRepository(private val filesDir: File) {
     }
 
     fun saveRoute(
+        userId: String,
         route: RecordedRoute,
         requestedFileName: String,
     ): File {
-        val outputFile = File(routesDirectory(), sanitizeRouteFileName(requestedFileName))
+        val outputFile = File(userRoutesDirectory(userId), sanitizeRouteFileName(requestedFileName))
         val document = buildGpxDocument(route)
         outputFile.outputStream().use { outputStream ->
             val transformer = TransformerFactory.newInstance().newTransformer().apply {
@@ -126,6 +145,7 @@ class RouteGpxRepository(private val filesDir: File) {
     }
 
     fun importRouteFromUri(
+        userId: String,
         contentResolver: ContentResolver,
         sourceUri: Uri,
         availableRegionsRoot: NavRegion?,
@@ -143,7 +163,10 @@ class RouteGpxRepository(private val filesDir: File) {
         )
         importedPayload.document.prepareImportedRouteDocument(importedPayload.route)
         val savedFile =
-            File(routesDirectory(), sanitizeRouteFileName(importedPayload.requestedFileName))
+            File(
+                userRoutesDirectory(userId),
+                sanitizeRouteFileName(importedPayload.requestedFileName)
+            )
         writeDocument(
             document = importedPayload.document,
             outputFile = savedFile,
@@ -232,6 +255,26 @@ class RouteGpxRepository(private val filesDir: File) {
         .documentBuilderFactory()
         .newDocumentBuilder()
         .parse(ByteArrayInputStream(sourceBytes))
+
+    private fun userRoutesDirectory(userId: String): File =
+        File(routesDirectory(), stableKeyPart(userId)).also(File::mkdirs)
+
+    private fun requireRecordingWritableByUser(
+        userId: String,
+        recording: SavedRouteRecording,
+    ) {
+        val parentDirectory = recording.backingFile.parentFile ?: return
+        val routesRoot = routesDirectory()
+        val userDirectory = userRoutesDirectory(userId)
+        check(parentDirectory == routesRoot || parentDirectory == userDirectory) {
+            "Saved route is not writable for current user."
+        }
+    }
+
+    private fun stableKeyPart(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+        return digest.joinToString(separator = "") { byte -> "%02x".format(byte) }
+    }
 
     internal fun buildGpxDocument(route: RecordedRoute): Document {
         val serialized = ByteArrayOutputStream().use { outputStream ->

@@ -14,6 +14,9 @@ import java.nio.file.Files
 import java.time.Instant
 
 class RouteGpxRepositoryTest {
+    private val userId = "user-1"
+    private val otherUserId = "user-2"
+
     @Test
     fun gpxWriterEmitsSingleTrackSingleSegmentWithMetadataAndExtensions() {
         val workingDir = Files.createTempDirectory("route-gpx-test").toFile()
@@ -47,10 +50,10 @@ class RouteGpxRepositoryTest {
             ),
         )
 
-        val savedFile = repository.saveRoute(route, "ridge_walk")
+        val savedFile = repository.saveRoute(userId, route, "ridge_walk")
         val parsed = repository.readRouteDocument(savedFile.toPath())
         val loadedRoute = repository.loadSavedRoute(
-            repository.listSavedRecordings("region-42").single(),
+            repository.listSavedRecordings(userId, "region-42").single(),
         )
 
         assertEquals("ridge_walk", parsed.preferredRouteName())
@@ -144,6 +147,7 @@ class RouteGpxRepositoryTest {
 
         saveRoute(
             repository = repository,
+            userId = userId,
             fileName = "older-region-one",
             routeName = "Older Region One",
             exportedAt = 1_700_000_000_000L,
@@ -151,6 +155,7 @@ class RouteGpxRepositoryTest {
         )
         saveRoute(
             repository = repository,
+            userId = otherUserId,
             fileName = "other-region",
             routeName = "Other Region",
             exportedAt = 1_800_000_000_000L,
@@ -158,19 +163,92 @@ class RouteGpxRepositoryTest {
         )
         saveRoute(
             repository = repository,
+            userId = otherUserId,
+            fileName = "other-user-region-one",
+            routeName = "Other User Region One",
+            exportedAt = 1_875_000_000_000L,
+            regionId = "region-1",
+        )
+        saveRoute(
+            repository = repository,
+            userId = userId,
             fileName = "newer-region-one",
             routeName = "Newer Region One",
             exportedAt = 1_900_000_000_000L,
             regionId = "region-1",
         )
+        saveLegacyRoute(
+            repository = repository,
+            fileName = "legacy-region-one",
+            routeName = "Legacy Region One",
+            exportedAt = 1_850_000_000_000L,
+            regionId = "region-1",
+        )
 
-        val recordings = repository.listSavedRecordings("region-1")
+        val recordings = repository.listSavedRecordings(userId, "region-1")
 
         assertEquals(
-            listOf("Newer Region One", "Older Region One"),
+            listOf("Newer Region One", "Legacy Region One", "Older Region One"),
             recordings.map(SavedRouteRecording::name)
         )
         assertTrue(recordings.all { it.regionMetadata.regionId == "region-1" })
+    }
+
+    @Test
+    fun listSavedRecordings_withoutUserId_returnsLegacySharedRoutesOnly() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-legacy-only-test").toFile())
+        saveRoute(
+            repository = repository,
+            userId = userId,
+            fileName = "owned-route",
+            routeName = "Owned Route",
+            exportedAt = 1_900_000_000_000L,
+            regionId = "region-1",
+        )
+        saveLegacyRoute(
+            repository = repository,
+            fileName = "legacy-route",
+            routeName = "Legacy Route",
+            exportedAt = 1_800_000_000_000L,
+            regionId = "region-1",
+        )
+
+        val recordings = repository.listSavedRecordings(null, "region-1")
+
+        assertEquals(listOf("Legacy Route"), recordings.map(SavedRouteRecording::name))
+    }
+
+    @Test
+    fun saveRoute_writesIntoUserScopedSubfolder() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-user-folder-test").toFile())
+
+        val savedFile = repository.saveRoute(
+            userId = userId,
+            route = RecordedRoute(
+                name = "Scoped Route",
+                exportedAtEpochMillis = 1_900_000_000_000L,
+                recordedDurationMillis = 60_000L,
+                regionMetadata = RecordingRegionMetadata(
+                    regionId = "region-1",
+                    regionName = "Region 1",
+                    regionSlug = "region-1",
+                    source = "online",
+                ),
+                points = listOf(
+                    RecordedTrackPoint(
+                        latitude = -36.0,
+                        longitude = 148.0,
+                        timeEpochMillis = 1_900_000_000_000L,
+                    ),
+                ),
+            ),
+            requestedFileName = "scoped-route",
+        )
+
+        assertEquals(repository.routesDirectory(), savedFile.parentFile?.parentFile)
+        assertFalse(savedFile.parentFile == repository.routesDirectory())
     }
 
     @Test
@@ -179,6 +257,7 @@ class RouteGpxRepositoryTest {
             RouteGpxRepository(Files.createTempDirectory("route-gpx-canonical-test").toFile())
         saveRoute(
             repository = repository,
+            userId = userId,
             fileName = "canonical-region",
             routeName = "Canonical Region",
             exportedAt = 1_900_000_000_000L,
@@ -187,9 +266,9 @@ class RouteGpxRepositoryTest {
 
         assertEquals(
             listOf("Canonical Region"),
-            repository.listSavedRecordings("kosciuszko").map(SavedRouteRecording::name),
+            repository.listSavedRecordings(userId, "kosciuszko").map(SavedRouteRecording::name),
         )
-        assertTrue(repository.listSavedRecordings("download-1").isEmpty())
+        assertTrue(repository.listSavedRecordings(userId, "download-1").isEmpty())
     }
 
     @Test
@@ -198,6 +277,7 @@ class RouteGpxRepositoryTest {
             RouteGpxRepository(Files.createTempDirectory("route-gpx-delete-test").toFile())
         saveRoute(
             repository = repository,
+            userId = userId,
             fileName = "keep-route",
             routeName = "Keep Route",
             exportedAt = 1_700_000_000_000L,
@@ -205,18 +285,19 @@ class RouteGpxRepositoryTest {
         )
         saveRoute(
             repository = repository,
+            userId = userId,
             fileName = "delete-route",
             routeName = "Delete Route",
             exportedAt = 1_800_000_000_000L,
             regionId = "region-1",
         )
 
-        val recordings = repository.listSavedRecordings("region-1")
+        val recordings = repository.listSavedRecordings(userId, "region-1")
         val recordingToDelete = recordings.first { it.name == "Delete Route" }
 
-        assertTrue(repository.deleteSavedRecording(recordingToDelete))
+        assertTrue(repository.deleteSavedRecording(userId, recordingToDelete))
 
-        val remainingRecordings = repository.listSavedRecordings("region-1")
+        val remainingRecordings = repository.listSavedRecordings(userId, "region-1")
         assertEquals(listOf("Keep Route"), remainingRecordings.map(SavedRouteRecording::name))
     }
 
@@ -226,14 +307,16 @@ class RouteGpxRepositoryTest {
             RouteGpxRepository(Files.createTempDirectory("route-gpx-rename-test").toFile())
         saveRoute(
             repository = repository,
+            userId = userId,
             fileName = "old_route",
             routeName = "Old Route",
             exportedAt = 1_800_000_000_000L,
             regionId = "region-1",
         )
-        val originalRecording = repository.listSavedRecordings("region-1").single()
+        val originalRecording = repository.listSavedRecordings(userId, "region-1").single()
 
         val renamedRecording = repository.renameSavedRecording(
+            userId = userId,
             recording = originalRecording,
             requestedName = " Scenic Route 01 ",
         )
@@ -251,7 +334,7 @@ class RouteGpxRepositoryTest {
         assertFalse(renamedGpx.contains("<yama:bounds>"))
         assertEquals(
             listOf("scenic_route_01"),
-            repository.listSavedRecordings("region-1").map(SavedRouteRecording::name),
+            repository.listSavedRecordings(userId, "region-1").map(SavedRouteRecording::name),
         )
     }
 
@@ -261,6 +344,7 @@ class RouteGpxRepositoryTest {
         val repository = RouteGpxRepository(workingDir)
         saveRoute(
             repository = repository,
+            userId = userId,
             fileName = "valid-route",
             routeName = "Valid Route",
             exportedAt = 1_700_000_000_000L,
@@ -268,7 +352,7 @@ class RouteGpxRepositoryTest {
         )
         File(repository.routesDirectory(), "broken.gpx").writeText("<gpx><broken>")
 
-        val recordings = repository.listSavedRecordings("region-1")
+        val recordings = repository.listSavedRecordings(userId, "region-1")
 
         assertEquals(listOf("Valid Route"), recordings.map(SavedRouteRecording::name))
     }
@@ -278,6 +362,7 @@ class RouteGpxRepositoryTest {
         val repository =
             RouteGpxRepository(Files.createTempDirectory("route-gpx-load-test").toFile())
         val savedFile = repository.saveRoute(
+            userId = userId,
             route = RecordedRoute(
                 name = "Loaded Route",
                 exportedAtEpochMillis = 1_710_000_000_000L,
@@ -304,7 +389,7 @@ class RouteGpxRepositoryTest {
             ),
             requestedFileName = "loaded-route",
         )
-        val savedRecording = repository.listSavedRecordings("region-1").single()
+        val savedRecording = repository.listSavedRecordings(userId, "region-1").single()
 
         val loadedRoute = repository.loadSavedRoute(savedRecording)
 
@@ -445,6 +530,7 @@ class RouteGpxRepositoryTest {
         val repository =
             RouteGpxRepository(Files.createTempDirectory("route-gpx-import-existing-meta").toFile())
         val sourceFile = repository.saveRoute(
+            userId = userId,
             route = RecordedRoute(
                 name = "Source Route",
                 exportedAtEpochMillis = 1_710_000_000_000L,
@@ -793,12 +879,14 @@ class RouteGpxRepositoryTest {
 
     private fun saveRoute(
         repository: RouteGpxRepository,
+        userId: String,
         fileName: String,
         routeName: String,
         exportedAt: Long,
         regionId: String,
     ): File {
         val file = repository.saveRoute(
+            userId = userId,
             route = RecordedRoute(
                 name = routeName,
                 exportedAtEpochMillis = exportedAt,
@@ -821,6 +909,42 @@ class RouteGpxRepositoryTest {
         )
         file.setLastModified(exportedAt)
         return file
+    }
+
+    private fun saveLegacyRoute(
+        repository: RouteGpxRepository,
+        fileName: String,
+        routeName: String,
+        exportedAt: Long,
+        regionId: String,
+    ): File {
+        val file = repository.serializeRoute(
+            RecordedRoute(
+                name = routeName,
+                exportedAtEpochMillis = exportedAt,
+                recordedDurationMillis = 60_000L,
+                regionMetadata = RecordingRegionMetadata(
+                    regionId = regionId,
+                    regionName = "Region $regionId",
+                    regionSlug = regionId,
+                    source = "online",
+                ),
+                points = listOf(
+                    RecordedTrackPoint(
+                        latitude = -36.0,
+                        longitude = 148.0,
+                        timeEpochMillis = exportedAt,
+                    ),
+                ),
+            )
+        )
+        return File(
+            repository.routesDirectory(),
+            repository.sanitizeRouteFileName(fileName)
+        ).apply {
+            writeText(file)
+            setLastModified(exportedAt)
+        }
     }
 
     private fun availableRegionsRoot(vararg regions: NavRegion): NavRegion = NavRegion(

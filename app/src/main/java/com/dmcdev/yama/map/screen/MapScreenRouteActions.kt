@@ -87,6 +87,7 @@ internal fun openRecordingPicker(
 
 internal suspend fun refreshSavedRecordings(
     routeGpxRepository: RouteGpxRepository,
+    currentUserId: String?,
     regionId: String?,
     setSavedRecordings: (List<SavedRouteRecording>) -> Unit,
     getDisplayedSavedRoute: () -> DisplayedSavedRoute?,
@@ -98,7 +99,7 @@ internal suspend fun refreshSavedRecordings(
         return
     }
     val recordings = withContext(Dispatchers.IO) {
-        routeGpxRepository.listSavedRecordings(regionId)
+        routeGpxRepository.listSavedRecordings(currentUserId, regionId)
     }
     setSavedRecordings(recordings)
     if (getDisplayedSavedRoute()?.recordingId !in recordings.map(SavedRouteRecording::id).toSet()) {

@@ -122,11 +122,15 @@ internal suspend fun importGpxFile(
     contentResolver: ContentResolver,
     sourceUri: Uri,
     routeGpxRepository: RouteGpxRepository,
+    currentUserId: String?,
     rootNavRegion: NavRegion?,
     activeRecordingRegionId: String?,
 ): SharedGpxImportResult {
+    val userId =
+        currentUserId ?: throw IllegalStateException("GPX import is unavailable right now.")
     return withContext(Dispatchers.IO) {
         val result = routeGpxRepository.importRouteFromUri(
+            userId = userId,
             contentResolver = contentResolver,
             sourceUri = sourceUri,
             availableRegionsRoot = rootNavRegion,
@@ -136,7 +140,7 @@ internal suspend fun importGpxFile(
         val routeStats = calculateRecordedRouteStats(loadedRoute)
         val refreshedSavedRecordings = activeRecordingRegionId
             ?.takeIf { result.recording.regionMetadata.regionId == it }
-            ?.let(routeGpxRepository::listSavedRecordings)
+            ?.let { regionId -> routeGpxRepository.listSavedRecordings(userId, regionId) }
         SharedGpxImportResult(
             result = result,
             loadedRoute = loadedRoute,

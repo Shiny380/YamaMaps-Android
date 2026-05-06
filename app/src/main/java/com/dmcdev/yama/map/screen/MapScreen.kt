@@ -431,6 +431,7 @@ internal fun MapScreen(
             refreshSavedRecordings = { regionId ->
                 refreshSavedRecordings(
                     routeGpxRepository = env.routeGpxRepository,
+                    currentUserId = env.currentUserId,
                     regionId = regionId,
                     setSavedRecordings = { ui.savedRecordings.value = it },
                     getDisplayedSavedRoute = { ui.displayedSavedRoute.value },

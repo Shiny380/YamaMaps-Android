@@ -110,6 +110,7 @@ internal fun rememberMapScreenActivityLaunchers(
                 contentResolver = context.contentResolver,
                 sourceUri = sourceUri,
                 routeGpxRepository = routeGpxRepository,
+                currentUserId = currentUserId,
                 rootNavRegion = rootNavRegion,
                 activeRecordingRegionId = activeRegionIdSnapshot,
             )
