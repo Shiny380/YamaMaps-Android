@@ -24,6 +24,25 @@ class DrawingGeoJsonExporterTest {
     }
 
     @Test
+    fun buildGeoJson_exportsPoiAsPoint() {
+        val geoJson = DrawingGeoJsonExporter.buildGeoJson(
+            drawings = listOf(poiDrawing()),
+            metadata = metadata(),
+            scope = ExportScope.EntireCanvas,
+        )
+
+        val feature = singleFeature(geoJson)
+        val geometry = feature.getJSONObject("geometry")
+        val properties = feature.getJSONObject("properties")
+
+        assertEquals("Point", geometry.getString("type"))
+        assertEquals(145.4321, geometry.getJSONArray("coordinates").getDouble(0), 0.0)
+        assertEquals(-37.6543, geometry.getJSONArray("coordinates").getDouble(1), 0.0)
+        assertEquals(DrawMode.POI.name, properties.getString("mode"))
+        assertEquals("#34C759", properties.getString("colorHex"))
+    }
+
+    @Test
     fun buildGeoJson_exportsPolygonAsClosedPolygon() {
         val geoJson = DrawingGeoJsonExporter.buildGeoJson(
             drawings = listOf(polygonDrawing()),
@@ -220,6 +239,15 @@ class DrawingGeoJsonExporterTest {
             ),
         ),
         color = DrawingColor.Red,
+    )
+
+    private fun poiDrawing() = MapDrawing(
+        id = 5L,
+        mode = DrawMode.POI,
+        geometry = SinglePointGeometry(
+            point = GeoPoint(latitude = -37.6543, longitude = 145.4321),
+        ),
+        color = DrawingColor.Green,
     )
 
     private fun polygonDrawing() = MapDrawing(

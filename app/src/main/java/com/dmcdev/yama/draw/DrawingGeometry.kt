@@ -16,6 +16,7 @@ import kotlin.math.sin
 
 private const val DRAWING_GEOMETRY_TYPE_KEY = "type"
 private const val DRAWING_GEOMETRY_POINT_LIST = "point_list"
+private const val DRAWING_GEOMETRY_SINGLE_POINT = "single_point"
 private const val DRAWING_GEOMETRY_RECTANGLE = "rectangle"
 private const val DRAWING_GEOMETRY_ELLIPSE = "ellipse"
 private const val ELLIPSE_SEGMENTS = 48
@@ -53,6 +54,17 @@ data class PointListGeometry(
         copy(points = points.map { it.translatedBy(deltaLatitude, deltaLongitude) })
 
     override fun deepCopy(): DrawingGeometry = copy(points = points.toList())
+}
+
+data class SinglePointGeometry(
+    val point: GeoPoint,
+) : DrawingGeometry {
+    override fun renderPoints(): List<GeoPoint> = listOf(point)
+
+    override fun translateBy(deltaLatitude: Double, deltaLongitude: Double): DrawingGeometry =
+        copy(point = point.translatedBy(deltaLatitude, deltaLongitude))
+
+    override fun deepCopy(): DrawingGeometry = copy(point = point.copy())
 }
 
 data class RectangleGeometry(
@@ -370,6 +382,7 @@ fun drawingGeometryForMode(
     mode: DrawMode,
     points: List<GeoPoint>,
 ): DrawingGeometry = when (mode) {
+    DrawMode.POI -> SinglePointGeometry(points.first())
     DrawMode.RECTANGLE -> RectangleGeometry.fromRenderPoints(points)
     DrawMode.ELLIPSE -> EllipseGeometry.fromRenderPoints(points)
     DrawMode.HAND, DrawMode.LINE, DrawMode.POLYGON, DrawMode.ERASER ->
@@ -408,6 +421,7 @@ fun MapDrawing.parametricEditHandles(): List<DrawingEditHandle> =
             point = currentGeometry.rotateHandlePoint(),
         )
 
+        is SinglePointGeometry -> emptyList()
         is PointListGeometry -> emptyList()
     }
 
@@ -415,6 +429,7 @@ fun MapDrawing.parametricRotationConnector(): Pair<GeoPoint, GeoPoint>? =
     when (val currentGeometry = geometry) {
         is RectangleGeometry -> currentGeometry.topAnchorPoint() to currentGeometry.rotateHandlePoint()
         is EllipseGeometry -> currentGeometry.topAnchorPoint() to currentGeometry.rotateHandlePoint()
+        is SinglePointGeometry -> null
         is PointListGeometry -> null
     }
 
@@ -497,6 +512,11 @@ class DrawingGeometryTypeAdapter : JsonSerializer<DrawingGeometry>,
         context: JsonSerializationContext,
     ): JsonElement = JsonObject().apply {
         when (src) {
+            is SinglePointGeometry -> {
+                addProperty(DRAWING_GEOMETRY_TYPE_KEY, DRAWING_GEOMETRY_SINGLE_POINT)
+                add("point", context.serialize(src.point))
+            }
+
             is PointListGeometry -> {
                 addProperty(DRAWING_GEOMETRY_TYPE_KEY, DRAWING_GEOMETRY_POINT_LIST)
                 add("points", context.serialize(src.points))
@@ -527,6 +547,10 @@ class DrawingGeometryTypeAdapter : JsonSerializer<DrawingGeometry>,
     ): DrawingGeometry {
         val payload = json.asJsonObject
         return when (payload.requireString(DRAWING_GEOMETRY_TYPE_KEY)) {
+            DRAWING_GEOMETRY_SINGLE_POINT -> SinglePointGeometry(
+                point = context.deserialize(payload.require("point"), GeoPoint::class.java),
+            )
+
             DRAWING_GEOMETRY_POINT_LIST -> PointListGeometry(
                 points = context.deserialize(payload.require("points"), pointListType()),
             )

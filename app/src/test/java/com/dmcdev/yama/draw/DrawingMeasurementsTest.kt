@@ -1,6 +1,7 @@
 package com.dmcdev.yama.draw
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import kotlin.math.PI
 
@@ -22,7 +23,10 @@ class DrawingMeasurementsTest {
         )
 
         val expectedDistance =
-            segmentDistanceMeters(points[0], points[1]) + segmentDistanceMeters(points[1], points[2])
+            segmentDistanceMeters(points[0], points[1]) + segmentDistanceMeters(
+                points[1],
+                points[2]
+            )
 
         assertEquals(
             expectedDistance,
@@ -47,8 +51,8 @@ class DrawingMeasurementsTest {
 
         val expectedPerimeter =
             segmentDistanceMeters(points[0], points[1]) +
-                segmentDistanceMeters(points[1], points[2]) +
-                segmentDistanceMeters(points[2], points[0])
+                    segmentDistanceMeters(points[1], points[2]) +
+                    segmentDistanceMeters(points[2], points[0])
 
         assertEquals(
             expectedPerimeter,
@@ -92,6 +96,20 @@ class DrawingMeasurementsTest {
             drawing.measurements.perimeterMeters ?: 0.0,
             toleranceMeters,
         )
+    }
+
+    @Test
+    fun poiMeasurement_isEmpty() {
+        val drawing = MapDrawing(
+            id = 5L,
+            mode = DrawMode.POI,
+            geometry = SinglePointGeometry(
+                point = GeoPoint(latitude = -35.75, longitude = 148.25),
+            ),
+        )
+
+        assertNull(drawing.measurements.lineDistanceMeters)
+        assertNull(drawing.measurements.perimeterMeters)
     }
 
     @Test

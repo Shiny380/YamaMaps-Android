@@ -28,6 +28,24 @@ class DrawingGeoJsonImporterTest {
     }
 
     @Test
+    fun parseGeoJson_importsExportedPoiAsPoi() {
+        val payload = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = DrawingGeoJsonExporter.buildGeoJson(
+                drawings = listOf(poiDrawing()),
+                metadata = metadata(),
+                scope = ExportScope.EntireCanvas,
+            ),
+            fileDisplayName = "fallback.geojson",
+        )
+
+        val drawing = payload.drawings.single()
+
+        assertEquals(DrawMode.POI, drawing.mode)
+        assertEquals(poiDrawing().geometry, drawing.geometry)
+        assertEquals(poiDrawing().color, drawing.color)
+    }
+
+    @Test
     fun parseGeoJson_importsExportedPolygonAsPolygon() {
         val payload = DrawingGeoJsonImporter.parseGeoJson(
             geoJson = DrawingGeoJsonExporter.buildGeoJson(
@@ -115,6 +133,36 @@ class DrawingGeoJsonImporterTest {
 
     @Test
     fun parseGeoJson_skipsUnsupportedGeometryTypesWithoutFailing() {
+        val featureCollection = featureCollection(
+            features = JSONArray().apply {
+                put(
+                    JSONObject().apply {
+                        put("type", "Feature")
+                        put(
+                            "geometry",
+                            JSONObject().apply {
+                                put("type", "Point")
+                                put("coordinates", JSONArray().put(145.0).put(-37.0))
+                            },
+                        )
+                        put("properties", JSONObject())
+                    },
+                )
+                put(exportedLineFeature())
+            },
+        )
+
+        val payload = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = featureCollection.toString(),
+            fileDisplayName = "mixed.geojson",
+        )
+
+        assertEquals(1, payload.drawings.size)
+        assertEquals(1, payload.skippedFeatureCount)
+    }
+
+    @Test
+    fun parseGeoJson_skipsPointWithoutPoiModeWithoutFailing() {
         val featureCollection = featureCollection(
             features = JSONArray().apply {
                 put(
@@ -399,6 +447,15 @@ class DrawingGeoJsonImporterTest {
             ),
         ),
         color = DrawingColor.Red,
+    )
+
+    private fun poiDrawing() = MapDrawing(
+        id = 5L,
+        mode = DrawMode.POI,
+        geometry = SinglePointGeometry(
+            point = GeoPoint(latitude = -37.6543, longitude = 145.4321),
+        ),
+        color = DrawingColor.Green,
     )
 
     private fun polygonDrawing() = MapDrawing(

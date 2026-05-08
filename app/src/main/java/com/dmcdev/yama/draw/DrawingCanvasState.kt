@@ -25,6 +25,7 @@ data class GeoPoint(
 
 enum class DrawMode {
     HAND,
+    POI,
     LINE,
     POLYGON,
     RECTANGLE,
@@ -149,7 +150,7 @@ class DrawingCanvasState {
 
     val canCompleteActiveShape: Boolean
         get() = when (selectedMode) {
-            DrawMode.HAND, DrawMode.ERASER, DrawMode.RECTANGLE, DrawMode.ELLIPSE ->
+            DrawMode.HAND, DrawMode.POI, DrawMode.ERASER, DrawMode.RECTANGLE, DrawMode.ELLIPSE ->
                 false
 
             DrawMode.LINE -> activeStroke.size >= 2
@@ -159,7 +160,7 @@ class DrawingCanvasState {
     val canCancelActiveShape: Boolean
         get() = when (selectedMode) {
             DrawMode.LINE, DrawMode.POLYGON -> hasActiveStroke
-            DrawMode.HAND, DrawMode.RECTANGLE, DrawMode.ELLIPSE, DrawMode.ERASER ->
+            DrawMode.HAND, DrawMode.POI, DrawMode.RECTANGLE, DrawMode.ELLIPSE, DrawMode.ERASER ->
                 false
         }
 
@@ -199,6 +200,10 @@ class DrawingCanvasState {
     }
 
     fun startStroke(point: GeoPoint, rotationDegrees: Double? = null) {
+        if (selectedMode == DrawMode.POI) {
+            createPoiDrawing(point)
+            return
+        }
         endFreehandHistoryGroup()
         clearActiveStrokeHistory()
         activeStroke = listOf(point)
@@ -327,6 +332,7 @@ class DrawingCanvasState {
         DrawMode.RECTANGLE,
         DrawMode.ELLIPSE -> buildActiveDragShapeGeometry()?.renderPoints() ?: emptyList()
 
+        DrawMode.POI -> emptyList()
         DrawMode.POLYGON -> activeStroke
         DrawMode.LINE -> activeStroke
         DrawMode.ERASER -> activeStroke
@@ -682,6 +688,7 @@ class DrawingCanvasState {
         val updatedGeometry = when (val geometry = drawing.geometry) {
             is RectangleGeometry -> geometry.rotateTo(newHandlePoint)
             is EllipseGeometry -> geometry.rotateTo(newHandlePoint)
+            is SinglePointGeometry -> return
             is PointListGeometry -> return
         }
         if (drawing.geometry == updatedGeometry) return
@@ -721,12 +728,37 @@ class DrawingCanvasState {
 
     private fun buildCommittedShapeGeometry(): DrawingGeometry? = when (selectedMode) {
         DrawMode.HAND -> null
+        DrawMode.POI -> activeStroke.firstOrNull()?.let(::SinglePointGeometry)
         DrawMode.LINE -> activeStroke.takeIf { it.size >= 2 }?.let(::PointListGeometry)
         DrawMode.POLYGON -> activeStroke.takeIf { it.size >= 3 }?.let(::PointListGeometry)
         DrawMode.RECTANGLE,
         DrawMode.ELLIPSE -> buildActiveDragShapeGeometry()
 
         DrawMode.ERASER -> activeStroke.takeIf { it.size >= 2 }?.let(::PointListGeometry)
+    }
+
+    private fun createPoiDrawing(point: GeoPoint) {
+        endFreehandHistoryGroup()
+        clearActiveStroke()
+        clearActiveStrokeHistory()
+        continuedDrawingSession = null
+        isFreehandContinuationActive = false
+
+        recordHistoryBeforeMutation()
+        val drawingId = nextDrawingId
+        drawings = drawings + MapDrawing(
+            id = drawingId,
+            mode = DrawMode.POI,
+            geometry = SinglePointGeometry(point),
+            color = selectedColor,
+        )
+        nextDrawingId += 1
+
+        selectedMode = DrawMode.HAND
+        selectedDrawingId = drawingId
+        selectedHitTarget = DrawingHitTarget.DrawingBody(drawingId)
+        pendingContextualActionTarget = null
+        activeEditTransaction = null
     }
 
     private fun buildActiveDragShapeGeometry(): DrawingGeometry? {

@@ -109,6 +109,12 @@ object DrawingGeoJsonImporter {
         val properties = feature.optJSONObject("properties")
 
         return when (geometry.optString("type")) {
+            "Point" -> importPoint(
+                drawingId = drawingId,
+                geometry = geometry,
+                properties = properties,
+            )
+
             "LineString" -> importLineString(
                 drawingId = drawingId,
                 geometry = geometry,
@@ -123,6 +129,26 @@ object DrawingGeoJsonImporter {
 
             else -> null
         }
+    }
+
+    private fun importPoint(
+        drawingId: Long,
+        geometry: JSONObject,
+        properties: JSONObject?,
+    ): MapDrawing? {
+        val mode = properties?.optStringOrNull("mode")
+        if (mode != DrawMode.POI.name) {
+            return null
+        }
+
+        val point = geometry.optJSONArray("coordinates")?.toGeoPoint() ?: return null
+
+        return MapDrawing(
+            id = drawingId,
+            mode = DrawMode.POI,
+            geometry = SinglePointGeometry(point),
+            color = resolveDrawingColor(properties),
+        )
     }
 
     private fun importLineString(
@@ -179,6 +205,7 @@ object DrawingGeoJsonImporter {
         val finalMode = when (resolvedGeometry) {
             is RectangleGeometry -> DrawMode.RECTANGLE
             is EllipseGeometry -> DrawMode.ELLIPSE
+            is SinglePointGeometry -> DrawMode.POI
             is PointListGeometry -> DrawMode.POLYGON
         }
 

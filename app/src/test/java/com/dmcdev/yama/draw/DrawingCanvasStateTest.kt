@@ -94,6 +94,77 @@ class DrawingCanvasStateTest {
     }
 
     @Test
+    fun poiMode_placesSinglePointDrawingAndReturnsToHand() {
+        val canvas = DrawingCanvasState()
+        val point = GeoPoint(-36.0, 148.0)
+
+        canvas.setMode(DrawMode.POI)
+        canvas.setColor(DrawingColor.Green)
+        canvas.startStroke(point)
+
+        val drawing = canvas.drawings.single()
+        assertEquals(DrawMode.HAND, canvas.selectedMode)
+        assertEquals(drawing.id, canvas.selectedDrawingId)
+        assertEquals(DrawMode.POI, drawing.mode)
+        assertEquals(DrawingColor.Green, drawing.color)
+        assertEquals(SinglePointGeometry(point), drawing.geometry)
+        assertTrue(canvas.activeStroke.isEmpty())
+        assertFalse(canvas.canCompleteActiveShape)
+        assertFalse(canvas.canCancelActiveShape)
+    }
+
+    @Test
+    fun translatePoi_updatesSinglePointGeometryAndSupportsUndoRedo() {
+        val canvas = DrawingCanvasState()
+        val point = GeoPoint(-36.0, 148.0)
+
+        canvas.setMode(DrawMode.POI)
+        canvas.startStroke(point)
+        val drawingId = canvas.drawings.single().id
+
+        canvas.translateDrawing(
+            drawingId = drawingId,
+            target = DrawingHitTarget.DrawingBody(drawingId),
+            deltaLatitude = 0.25,
+            deltaLongitude = -0.5,
+        )
+
+        val moved = canvas.drawings.single().geometry as SinglePointGeometry
+        assertEquals(-35.75, moved.point.latitude, coordinateTolerance)
+        assertEquals(147.5, moved.point.longitude, coordinateTolerance)
+
+        canvas.undo()
+
+        val restored = canvas.drawings.single().geometry as SinglePointGeometry
+        assertEquals(point.latitude, restored.point.latitude, coordinateTolerance)
+        assertEquals(point.longitude, restored.point.longitude, coordinateTolerance)
+
+        canvas.redo()
+
+        val redone = canvas.drawings.single().geometry as SinglePointGeometry
+        assertEquals(-35.75, redone.point.latitude, coordinateTolerance)
+        assertEquals(147.5, redone.point.longitude, coordinateTolerance)
+    }
+
+    @Test
+    fun poiMode_hasNoActiveStrokeCompleteOrCancelFlowAfterPlacement() {
+        val canvas = DrawingCanvasState()
+        val point = GeoPoint(-36.0, 148.0)
+
+        canvas.setMode(DrawMode.POI)
+        canvas.startStroke(point)
+        val createdDrawing = canvas.drawings.single()
+
+        canvas.finishStroke()
+        canvas.cancelActiveStroke()
+
+        assertEquals(listOf(createdDrawing), canvas.drawings)
+        assertTrue(canvas.activeStroke.isEmpty())
+        assertFalse(canvas.canCompleteActiveShape)
+        assertFalse(canvas.canCancelActiveShape)
+    }
+
+    @Test
     fun rectangleMode_commitsClosedFourCornerShape() {
         val state = DrawingCanvasState()
 

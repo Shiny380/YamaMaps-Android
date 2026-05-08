@@ -1,9 +1,12 @@
 package com.dmcdev.yama.draw
 
 import androidx.compose.runtime.Composable
+import com.dmcdev.yama.R
+import org.maplibre.android.style.layers.Property.ICON_ANCHOR_BOTTOM
 import org.ramani.compose.Circle
 import org.ramani.compose.Polygon
 import org.ramani.compose.Polyline
+import org.ramani.compose.Symbol
 
 private const val ACTIVE_DRAWING_LINE_WIDTH = 4f
 private const val DRAWING_LINE_WIDTH = 4f
@@ -16,6 +19,9 @@ private const val SELECTION_HALO_COLOR = "#FFFFFF"
 private const val ACTIVE_START_POINT_COLOR = "#30D158"
 private const val ACTIVE_LATEST_POINT_COLOR = "#FFD60A"
 private const val SELECTED_VERTEX_HANDLE_COLOR = "#FFFFFF"
+private const val POI_SYMBOL_SIZE = 1.1f
+private const val SELECTED_POI_HALO_SIZE = 1.45f
+private val SELECTED_POI_HALO_OFFSET = arrayOf(0f, 4f)
 
 @Composable
 internal fun DrawingCanvasOverlay(
@@ -39,16 +45,19 @@ internal fun DrawingCanvasOverlay(
     }
 
     selectedDrawing?.let { drawing ->
-        renderDrawing(
-            mode = drawing.mode,
-            points = drawing.points,
-            strokeColor = SELECTION_HALO_COLOR,
-            lineWidth = HALO_LINE_WIDTH,
-        )
+        if (drawing.mode != DrawMode.POI) {
+            renderDrawing(
+                mode = drawing.mode,
+                points = drawing.points,
+                strokeColor = SELECTION_HALO_COLOR,
+                lineWidth = HALO_LINE_WIDTH,
+            )
+        }
         renderDrawing(
             mode = drawing.mode,
             points = drawing.points,
             strokeColor = drawing.color.hex,
+            showPoiSelectionHalo = drawing.mode == DrawMode.POI,
         )
         renderSelectedEditingHandles(
             drawing = drawing,
@@ -176,6 +185,7 @@ private fun renderDrawing(
     points: List<GeoPoint>,
     strokeColor: String,
     lineWidth: Float = DRAWING_LINE_WIDTH,
+    showPoiSelectionHalo: Boolean = false,
 ) {
     when (mode) {
         DrawMode.LINE,
@@ -227,6 +237,29 @@ private fun renderDrawing(
                     lineWidth = lineWidth,
                 )
             }
+        }
+
+        DrawMode.POI -> {
+            val center = points.firstOrNull()?.toLatLng() ?: return
+            if (showPoiSelectionHalo) {
+                Symbol(
+                    center = center,
+                    imageId = R.drawable.iconlocationfilled_bitmap,
+                    color = SELECTION_HALO_COLOR,
+                    size = SELECTED_POI_HALO_SIZE,
+                    imageAnchor = ICON_ANCHOR_BOTTOM,
+                    imageOffset = SELECTED_POI_HALO_OFFSET,
+                    zIndex = 3,
+                )
+            }
+            Symbol(
+                center = center,
+                imageId = R.drawable.iconlocationfilled_bitmap,
+                color = strokeColor,
+                size = POI_SYMBOL_SIZE,
+                imageAnchor = ICON_ANCHOR_BOTTOM,
+                zIndex = 4,
+            )
         }
 
         DrawMode.HAND -> Unit

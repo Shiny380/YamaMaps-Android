@@ -11,6 +11,13 @@ class DrawingGeometrySerializationTest {
         val drawings = listOf(
             MapDrawing(
                 id = 1L,
+                mode = DrawMode.POI,
+                geometry = SinglePointGeometry(
+                    point = GeoPoint(latitude = -35.7, longitude = 148.3),
+                ),
+            ),
+            MapDrawing(
+                id = 2L,
                 mode = DrawMode.RECTANGLE,
                 geometry = RectangleGeometry(
                     center = GeoPoint(latitude = -35.75, longitude = 148.25),
@@ -20,7 +27,7 @@ class DrawingGeometrySerializationTest {
                 ),
             ),
             MapDrawing(
-                id = 2L,
+                id = 3L,
                 mode = DrawMode.ELLIPSE,
                 geometry = EllipseGeometry(
                     center = GeoPoint(latitude = -35.75, longitude = 148.25),
@@ -39,7 +46,8 @@ class DrawingGeometrySerializationTest {
         )
 
         assertEquals(drawings, restored)
-        assertTrue(restored[0].geometry is RectangleGeometry)
-        assertTrue(restored[1].geometry is EllipseGeometry)
+        assertTrue(restored[0].geometry is SinglePointGeometry)
+        assertTrue(restored[1].geometry is RectangleGeometry)
+        assertTrue(restored[2].geometry is EllipseGeometry)
     }
 }

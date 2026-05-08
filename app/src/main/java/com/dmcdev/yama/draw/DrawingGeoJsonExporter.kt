@@ -99,12 +99,21 @@ object DrawingGeoJsonExporter {
     }
 
     private fun buildGeometry(drawing: MapDrawing): JSONObject {
-        val renderPoints = drawing.geometry.renderPoints()
-
         return when (drawing.mode) {
+            DrawMode.POI -> {
+                val point = (drawing.geometry as? SinglePointGeometry)?.point
+                    ?: drawing.geometry.renderPoints().singleOrNull()
+                    ?: error("POI export requires exactly one point.")
+                JSONObject().apply {
+                    put("type", "Point")
+                    put("coordinates", coordinateArray(point))
+                }
+            }
+
             DrawMode.POLYGON,
             DrawMode.RECTANGLE,
             DrawMode.ELLIPSE -> {
+                val renderPoints = drawing.geometry.renderPoints()
                 require(renderPoints.size >= 3) {
                     "Polygon export requires at least three points."
                 }
@@ -122,6 +131,7 @@ object DrawingGeoJsonExporter {
             DrawMode.LINE,
             DrawMode.HAND,
             DrawMode.ERASER -> {
+                val renderPoints = drawing.geometry.renderPoints()
                 require(renderPoints.size >= 2) {
                     "Line export requires at least two points."
                 }
@@ -166,6 +176,7 @@ object DrawingGeoJsonExporter {
                 put("rotationDegrees", geometry.rotationDegrees)
             }
 
+            is SinglePointGeometry -> Unit
             is PointListGeometry -> Unit
         }
     }

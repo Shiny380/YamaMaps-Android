@@ -86,7 +86,7 @@ object DrawingHitTesting {
         drawing: ProjectedDrawing,
         hitRadiusPx: Float = DEFAULT_VERTEX_HIT_RADIUS_PX,
     ): DrawingHitResult? {
-        if (drawing.drawing.mode in setOf(DrawMode.RECTANGLE, DrawMode.ELLIPSE)) {
+        if (drawing.drawing.mode in setOf(DrawMode.RECTANGLE, DrawMode.ELLIPSE, DrawMode.POI)) {
             return null
         }
 

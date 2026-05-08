@@ -140,6 +140,13 @@ fun DrawingPalette(
                         )
                     }
                     ToolIconButton(
+                        iconResId = R.drawable.iconlocation,
+                        contentDescription = "POI tool",
+                        selected = selectedMode == DrawMode.POI,
+                    ) {
+                        onModeSelected(DrawMode.POI)
+                    }
+                    ToolIconButton(
                         iconResId = R.drawable.icontoolline,
                         contentDescription = "Line tool",
                         selected = selectedMode == DrawMode.LINE,
@@ -304,9 +311,18 @@ private fun SelectedDrawingInfoRow(
 }
 
 private val DrawMode.label: String
-    get() = name.lowercase().replaceFirstChar { it.uppercase() }
+    get() = when (this) {
+        DrawMode.HAND -> "Hand"
+        DrawMode.POI -> "POI"
+        DrawMode.LINE -> "Line"
+        DrawMode.POLYGON -> "Polygon"
+        DrawMode.RECTANGLE -> "Rectangle"
+        DrawMode.ELLIPSE -> "Ellipse"
+        DrawMode.ERASER -> "Eraser"
+    }
 
 private fun MapDrawing.measurementInfo(): Pair<String, String>? = when (mode) {
+    DrawMode.POI -> null
     DrawMode.LINE -> measurements.lineDistanceMeters?.let { meters ->
         "Distance" to formatMeasurementDistance(meters)
     }

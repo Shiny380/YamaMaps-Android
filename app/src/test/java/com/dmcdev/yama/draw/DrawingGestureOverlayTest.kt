@@ -177,6 +177,7 @@ class DrawingGestureOverlayTest {
     @Test
     fun shouldHandleMissedTouchInOverlay_onlyKeepsModesThatCanStartDrawing() {
         assertFalse(shouldHandleMissedTouchInOverlay(DrawMode.HAND))
+        assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.POI))
         assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.ERASER))
         assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.LINE))
         assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.POLYGON))
@@ -279,6 +280,47 @@ class DrawingGestureOverlayTest {
         assertFalse(resolution.shouldHandleInOverlay)
     }
 
+    @Test
+    fun resolveActionDown_selectedPoiUsesBodyHitForDrag() {
+        val resolution = resolveActionDown(
+            canvasState = selectedPoiCanvasState(),
+            touch = ScreenPoint(x = 103f, y = 4f),
+            viewport = viewport(maxX = 250f),
+            projector = projector(offsetX = 100f),
+        )
+
+        assertEquals(
+            GestureHandleTarget.DrawingHandle(
+                DrawingHitTarget.DrawingBody(drawingId = 11L),
+            ),
+            resolution.selectedDrawingDraggableTarget,
+        )
+        assertEquals(
+            DrawingHitTarget.DrawingBody(11L),
+            resolution.completedDrawingHit?.target,
+        )
+        assertTrue(resolution.shouldHandleInOverlay)
+    }
+
+    @Test
+    fun resolveActionDown_selectedPoiHasNoVertexHandleTarget() {
+        val resolution = resolveActionDown(
+            canvasState = selectedPoiCanvasState(),
+            touch = ScreenPoint(x = 103f, y = 4f),
+            viewport = viewport(maxX = 250f),
+            projector = projector(offsetX = 100f),
+        )
+
+        assertFalse(
+            (resolution.selectedDrawingDraggableTarget as? GestureHandleTarget.DrawingHandle)
+                ?.target is DrawingHitTarget.Vertex
+        )
+        assertFalse(
+            (resolution.selectedDrawingDraggableTarget as? GestureHandleTarget.DrawingHandle)
+                ?.target is DrawingHitTarget.Endpoint
+        )
+    }
+
     private fun selectedLineCanvasState(): DrawingCanvasState = DrawingCanvasState().apply {
         loadCanvas(
             savedDrawings = listOf(
@@ -303,6 +345,21 @@ class DrawingGestureOverlayTest {
         appendPoint(GeoPoint(latitude = 0.0, longitude = 2.0))
     }
 
+    private fun selectedPoiCanvasState(): DrawingCanvasState = DrawingCanvasState().apply {
+        loadCanvas(
+            savedDrawings = listOf(
+                MapDrawing(
+                    id = 11L,
+                    mode = DrawMode.POI,
+                    geometry = SinglePointGeometry(
+                        point = GeoPoint(latitude = 0.0, longitude = 0.0),
+                    ),
+                )
+            )
+        )
+        selectDrawing(11L)
+    }
+
     private fun viewport(maxX: Float): HandleViewport = HandleViewport(
         minX = 0f,
         minY = 0f,
@@ -313,7 +370,7 @@ class DrawingGestureOverlayTest {
     private fun projector(offsetX: Float): (GeoPoint) -> ScreenPoint = { point ->
         ScreenPoint(
             x = offsetX + (point.longitude.toFloat() * 50f),
-            y = 0f,
+            y = point.latitude.toFloat() * 50f,
         )
     }
 }

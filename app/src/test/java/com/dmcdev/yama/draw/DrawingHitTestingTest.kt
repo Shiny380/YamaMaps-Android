@@ -1,6 +1,7 @@
 package com.dmcdev.yama.draw
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -143,5 +144,47 @@ class DrawingHitTestingTest {
         )
 
         assertEquals(DrawingHitTarget.ShapeRotateHandle(8L), hit?.target)
+    }
+
+    @Test
+    fun nearestDrawingBodyHit_returnsHitForPoiPointNearIconCenter() {
+        val poi = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = 20L,
+                mode = DrawMode.POI,
+                geometry = SinglePointGeometry(
+                    point = GeoPoint(0.0, 0.0),
+                ),
+            ),
+            points = listOf(ScreenPoint(40f, 30f)),
+        )
+
+        val hit = DrawingHitTesting.nearestDrawingBodyHit(
+            tap = ScreenPoint(52f, 36f),
+            drawings = listOf(poi),
+        )
+
+        assertEquals(DrawingHitTarget.DrawingBody(20L), hit?.target)
+    }
+
+    @Test
+    fun nearestDrawingBodyHit_returnsNullForPoiPointOutsideHitRadius() {
+        val poi = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = 20L,
+                mode = DrawMode.POI,
+                geometry = SinglePointGeometry(
+                    point = GeoPoint(0.0, 0.0),
+                ),
+            ),
+            points = listOf(ScreenPoint(40f, 30f)),
+        )
+
+        val hit = DrawingHitTesting.nearestDrawingBodyHit(
+            tap = ScreenPoint(80f, 70f),
+            drawings = listOf(poi),
+        )
+
+        assertNull(hit)
     }
 }

@@ -12,6 +12,7 @@ data class DrawingMeasurements(
 ) {
     companion object {
         fun from(mode: DrawMode, geometry: DrawingGeometry): DrawingMeasurements = when (mode) {
+            DrawMode.POI -> DrawingMeasurements()
             DrawMode.LINE -> DrawingMeasurements(
                 lineDistanceMeters = lineDistanceMeters(geometry.renderPoints()),
             )
