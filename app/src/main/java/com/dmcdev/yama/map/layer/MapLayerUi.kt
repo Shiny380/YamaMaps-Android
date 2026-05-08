@@ -18,7 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
@@ -234,11 +236,17 @@ fun LayerSelection(
     items: List<LayerGroupItem>,
     sheetState: SheetState,
     onDismiss: () -> Unit = {},
+    allowLayering: Boolean,
+    onAllowLayeringChange: (Boolean) -> Unit,
     baseMaps: List<MapStyle>,
     selectedBaseMap: MapStyle?,
     baseMapSelectionEnabled: Boolean,
     onBaseMapSelected: (MapStyle) -> Unit,
 ) {
+    val nonOverlapItems = remember(items) { items.filterNot { it.source.avoidOverlap } }
+    val overlapItems = remember(items) { items.filter { it.source.avoidOverlap } }
+    val hasOverlapItems = overlapItems.isNotEmpty()
+
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         LazyColumn(
             contentPadding = PaddingValues(16.dp),
@@ -270,7 +278,32 @@ fun LayerSelection(
             item {
                 Text("Layers", style = MaterialTheme.typography.titleMedium)
             }
-            itemsIndexed(items) { _, item ->
+            itemsIndexed(nonOverlapItems) { _, item ->
+                item.content()
+            }
+            if (nonOverlapItems.isNotEmpty() && overlapItems.isNotEmpty()) {
+                item {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                }
+            }
+            if (hasOverlapItems) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = allowLayering,
+                            onCheckedChange = onAllowLayeringChange,
+                        )
+                        Text(
+                            text = "Allow layering",
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+            }
+            itemsIndexed(overlapItems) { _, item ->
                 item.content()
             }
         }

@@ -14,8 +14,11 @@ import org.maplibre.android.style.layers.PropertyFactory
 
 fun parseStyleJson(
     style: Style,
+): Pair<Map<String, TileSource>, Map<String, LayerGroup>> = parseStyleJson(style.json)
+
+internal fun parseStyleJson(
+    styleJson: String,
 ): Pair<Map<String, TileSource>, Map<String, LayerGroup>> {
-    val styleJson = style.json
     val parsedSources = mutableMapOf<String, TileSource>()
     val parsedGroups = mutableMapOf<String, LayerGroup>()
     val parsedGroupsTmp = mutableMapOf<String, List<String>>()
@@ -52,7 +55,13 @@ fun parseStyleJson(
                     add(jsonLayers.getString(index))
                 }
             }
-            parsedGroups[key] = LayerGroup(key, label, false, mutableListOf())
+            parsedGroups[key] = LayerGroup(
+                id = key,
+                label = label,
+                isRaster = false,
+                layers = mutableListOf(),
+                avoidOverlap = group.optBoolean("avoid_overlap", false),
+            )
         }
 
         val jsonLayers = rootObject.getJSONArray("layers")

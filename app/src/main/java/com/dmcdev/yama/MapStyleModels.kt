@@ -27,6 +27,7 @@ data class LayerGroup(
     val layers: MutableList<LayerProps>,
     var visible: Boolean = true,
     var opacity: Float = 0.6f,
+    val avoidOverlap: Boolean = false,
 ) : Parcelable
 
 @Parcelize

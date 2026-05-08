@@ -19,6 +19,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -142,6 +143,7 @@ internal data class MapScreenLayerState(
     val showLayersSheet: Boolean,
     val sheetState: SheetState,
     val layerGroups: Map<String, LayerGroup>,
+    val allowLayering: Boolean,
     val baseMaps: List<MapStyle>,
     val selectedBaseMap: MapStyle?,
     val baseMapSelectionEnabled: Boolean,
@@ -180,7 +182,9 @@ internal data class MapScreenEvents(
     val onCloseDrawing: () -> Unit,
     val onLayersDismiss: () -> Unit,
     val onLayerVisibilityChanged: (String, Boolean) -> Unit,
+    val onExclusiveLayerVisibilityChanged: (String, Boolean) -> Unit,
     val onLayerOpacityChanged: (String, Float) -> Unit,
+    val onAllowLayeringChanged: (Boolean) -> Unit,
     val onBaseMapSelected: (MapStyle) -> Unit,
     val onBearingBoxExpandedChange: () -> Unit,
     val onStatusIndicatorClick: () -> Unit,
@@ -336,14 +340,25 @@ internal fun MapScreenContent(
             LayerSelection(
                 sheetState = layerState.sheetState,
                 onDismiss = events.onLayersDismiss,
+                allowLayering = layerState.allowLayering,
+                onAllowLayeringChange = events.onAllowLayeringChanged,
                 items = layerState.layerGroups.map { groupEntry ->
                     LayerGroupItem(source = groupEntry.value) {
                         MapScreenLayerGroupItem(
                             group = groupEntry.value,
                             currentGroup = layerState.layerGroups[groupEntry.value.id]
                                 ?: groupEntry.value,
+                            useRadioButton = groupEntry.value.avoidOverlap &&
+                                    !layerState.allowLayering,
                             onVisibilityChange = { visible ->
-                                events.onLayerVisibilityChanged(groupEntry.value.id, visible)
+                                if (groupEntry.value.avoidOverlap && !layerState.allowLayering) {
+                                    events.onExclusiveLayerVisibilityChanged(
+                                        groupEntry.value.id,
+                                        visible,
+                                    )
+                                } else {
+                                    events.onLayerVisibilityChanged(groupEntry.value.id, visible)
+                                }
                             },
                             onOpacityChange = { opacity ->
                                 events.onLayerOpacityChanged(groupEntry.value.id, opacity)
@@ -525,10 +540,12 @@ private fun BoxScope.MapScreenActionArea(
 private fun MapScreenLayerGroupItem(
     group: LayerGroup,
     currentGroup: LayerGroup,
+    useRadioButton: Boolean,
     onVisibilityChange: (Boolean) -> Unit,
     onOpacityChange: (Float) -> Unit,
 ) {
     var isExpanded by remember(group.id) { mutableStateOf(false) }
+    val onSelectionToggle = { onVisibilityChange(!currentGroup.visible) }
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -548,10 +565,17 @@ private fun MapScreenLayerGroupItem(
             }
             Text(group.label)
             Spacer(Modifier.weight(1f))
-            Checkbox(
-                checked = currentGroup.visible,
-                onCheckedChange = onVisibilityChange,
-            )
+            if (useRadioButton) {
+                RadioButton(
+                    selected = currentGroup.visible,
+                    onClick = onSelectionToggle,
+                )
+            } else {
+                Checkbox(
+                    checked = currentGroup.visible,
+                    onCheckedChange = onVisibilityChange,
+                )
+            }
         }
         if (isExpanded) {
             Column {

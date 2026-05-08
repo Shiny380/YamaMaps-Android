@@ -71,6 +71,7 @@ data class MapSessionState(
     val lastMapOpenKey: String? = null,
     val savedCamerasByMapKey: Map<String, SavedMapCamera> = emptyMap(),
     val savedLayerOverridesByKey: Map<String, Map<String, LayerGroupOverride>> = emptyMap(),
+    val savedAllowLayeringByKey: Map<String, Boolean> = emptyMap(),
 )
 
 data class MapUiState(
@@ -236,6 +237,9 @@ class MapViewModel(
                 ),
                 savedLayerOverridesByKey = decodeLayerOverridesByKey(
                     savedStateHandle[KEY_LAYER_OVERRIDES_JSON]
+                ),
+                savedAllowLayeringByKey = decodeAllowLayeringByKey(
+                    savedStateHandle[KEY_ALLOW_LAYERING_JSON]
                 ),
             ),
             hasServerConnectionIssue = serverConnectionMonitor.hasConnectionIssue.value,
@@ -601,6 +605,10 @@ class MapViewModel(
         layerOverrideKey?.let { _uiState.value.mapSessionState.savedLayerOverridesByKey[it] }
             .orEmpty()
 
+    fun getAllowLayeringForKey(layerOverrideKey: String?): Boolean =
+        layerOverrideKey?.let { _uiState.value.mapSessionState.savedAllowLayeringByKey[it] }
+            ?: false
+
     fun updateLayerGroupOverride(
         layerOverrideKey: String,
         groupId: String,
@@ -617,6 +625,19 @@ class MapViewModel(
             session.copy(
                 savedLayerOverridesByKey = session.savedLayerOverridesByKey + (
                         layerOverrideKey to (existingOverrides + (groupId to updatedOverride))
+                        )
+            )
+        }
+    }
+
+    fun updateAllowLayering(
+        layerOverrideKey: String,
+        allowLayering: Boolean,
+    ) {
+        updateMapSession { session ->
+            session.copy(
+                savedAllowLayeringByKey = session.savedAllowLayeringByKey + (
+                        layerOverrideKey to allowLayering
                         )
             )
         }
@@ -651,6 +672,8 @@ class MapViewModel(
             encodeSavedCameras(session.savedCamerasByMapKey)
         savedStateHandle[KEY_LAYER_OVERRIDES_JSON] =
             encodeLayerOverridesByKey(session.savedLayerOverridesByKey)
+        savedStateHandle[KEY_ALLOW_LAYERING_JSON] =
+            encodeAllowLayeringByKey(session.savedAllowLayeringByKey)
     }
 
     fun getHttpClient(): OkHttpClient = httpClient
@@ -685,6 +708,7 @@ class MapViewModel(
         private const val KEY_LAST_MAP_OPEN_KEY = "last_map_open_key"
         private const val KEY_SAVED_CAMERAS_JSON = "saved_cameras_json"
         private const val KEY_LAYER_OVERRIDES_JSON = "layer_overrides_json"
+        private const val KEY_ALLOW_LAYERING_JSON = "allow_layering_json"
         internal fun encodeSavedCameras(savedCamerasByMapKey: Map<String, SavedMapCamera>): String {
             val jsonObject = JSONObject()
             savedCamerasByMapKey.forEach { (mapKey, camera) ->
@@ -764,6 +788,30 @@ class MapViewModel(
                     )
                 }
                 decoded[overrideKey] = groupOverrides
+            }
+            return decoded
+        }
+
+        internal fun encodeAllowLayeringByKey(
+            allowLayeringByKey: Map<String, Boolean>,
+        ): String {
+            val rootJson = JSONObject()
+            allowLayeringByKey.forEach { (overrideKey, allowLayering) ->
+                rootJson.put(overrideKey, allowLayering)
+            }
+            return rootJson.toString()
+        }
+
+        internal fun decodeAllowLayeringByKey(
+            allowLayeringJson: String?,
+        ): Map<String, Boolean> {
+            if (allowLayeringJson.isNullOrBlank()) return emptyMap()
+
+            val decoded = mutableMapOf<String, Boolean>()
+            val rootJson =
+                runCatching { JSONObject(allowLayeringJson) }.getOrNull() ?: return emptyMap()
+            rootJson.keys().forEach { overrideKey ->
+                decoded[overrideKey] = rootJson.optBoolean(overrideKey)
             }
             return decoded
         }

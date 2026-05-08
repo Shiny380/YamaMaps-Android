@@ -32,7 +32,10 @@ class MapSessionHelpersTest {
             styleUri = "file:///data/user/0/com.dmcdev.yama/files/style.json",
         )
 
-        assertEquals("offline:download-1|file:///data/user/0/com.dmcdev.yama/files/style.json", resolved)
+        assertEquals(
+            "offline:download-1|file:///data/user/0/com.dmcdev.yama/files/style.json",
+            resolved
+        )
     }
 
     @Test
@@ -255,5 +258,31 @@ class MapSessionHelpersTest {
     fun encodeAndDecodeLayerOverridesByKey_returnsEmptyMap_forBlankInput() {
         assertTrue(MapViewModel.decodeLayerOverridesByKey(null).isEmpty())
         assertTrue(MapViewModel.decodeLayerOverridesByKey("").isEmpty())
+    }
+
+    @Test
+    fun encodeAndDecodeAllowLayeringByKey_roundTripsSavedSelectionMode() {
+        val encoded = MapViewModel.encodeAllowLayeringByKey(
+            mapOf(
+                "online:kosciuszko|topographic" to true,
+                "offline:download-1|file:///style.json" to false,
+            )
+        )
+
+        val decoded = MapViewModel.decodeAllowLayeringByKey(encoded)
+
+        assertEquals(
+            mapOf(
+                "online:kosciuszko|topographic" to true,
+                "offline:download-1|file:///style.json" to false,
+            ),
+            decoded,
+        )
+    }
+
+    @Test
+    fun encodeAndDecodeAllowLayeringByKey_returnsEmptyMap_forBlankInput() {
+        assertTrue(MapViewModel.decodeAllowLayeringByKey(null).isEmpty())
+        assertTrue(MapViewModel.decodeAllowLayeringByKey("").isEmpty())
     }
 }

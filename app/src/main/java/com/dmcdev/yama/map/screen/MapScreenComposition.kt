@@ -871,6 +871,7 @@ internal fun MapScreenRenderHost(
         showLayersSheet = ui.showLayersSheet.value,
         sheetState = ui.layersSheetState,
         layerGroups = runtime.layerGroups,
+        allowLayering = mapViewModel.getAllowLayeringForKey(runtime.activeLayerOverrideKey),
         baseMaps = availableBaseMaps,
         selectedBaseMap = runtime.currentMapStyle,
         baseMapSelectionEnabled = baseMapSelectionEnabled,
@@ -954,7 +955,9 @@ internal fun MapScreenRenderHost(
             setDefaultActivity = { ui.activityState.value = MapActivityState.DEFAULT },
             closeLayersAndApply = layerController.closeLayersAndApply,
             updateLayerVisibility = layerController.updateLayerVisibility,
+            updateExclusiveLayerVisibility = layerController.updateExclusiveLayerVisibility,
             updateLayerOpacity = layerController.updateLayerOpacity,
+            updateAllowLayering = layerController.updateAllowLayering,
             requestOnlineBaseMap = { selection ->
                 runtime.onlineStyleState.value =
                     runtime.onlineStyleState.value.withRequestedStyle(selection)

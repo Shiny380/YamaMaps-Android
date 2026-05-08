@@ -65,8 +65,8 @@ internal fun createMapScreenStyleLoadedCallback(
     )
     var parsedTileSettings = emptyMap<String, TileSource>()
     var parsedLayerGroups = emptyMap<String, LayerGroup>()
-    if (styleUri != DEFAULT_MAP_STYLE) {
-        runCatching { parseStyleJson(loadedStyle) }
+    if (styleUri != DEFAULT_MAP_STYLE && styleJson != null) {
+        runCatching { parseStyleJson(styleJson) }
             .onSuccess { pair ->
                 parsedTileSettings = pair.first
                 parsedLayerGroups = pair.second
