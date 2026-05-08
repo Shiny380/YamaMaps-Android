@@ -4,11 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,18 +29,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dmcdev.yama.ColorScaleLegend
 import com.dmcdev.yama.ColorScaleLegendItem
+import com.dmcdev.yama.ColorWheelLegend
+import com.dmcdev.yama.ColorWheelLegendItem
 import com.dmcdev.yama.LayerGroup
 import com.dmcdev.yama.MapStyle
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.legendTextColor
 import com.dmcdev.yama.parseLegendColor
-import com.dmcdev.yama.selectFirstVisibleColorScaleLegend
+import com.dmcdev.yama.selectFirstVisibleLegend
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 data class LayerGroupItem(
     val source: LayerGroup,
@@ -47,16 +56,26 @@ data class LayerGroupItem(
 
 @Composable
 fun VisibleLegendOverlay(visibleSourceLegends: List<TileSource>) {
-    val colorScaleLegend = selectFirstVisibleColorScaleLegend(visibleSourceLegends) ?: return
+    val legend = selectFirstVisibleLegend(visibleSourceLegends) ?: return
 
     Box(modifier = Modifier.fillMaxSize()) {
-        ColorScaleLegendOverlay(
-            legend = colorScaleLegend,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(start = 16.dp, top = 16.dp),
-        )
+        when (legend) {
+            is ColorScaleLegend -> ColorScaleLegendOverlay(
+                legend = legend,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, top = 16.dp),
+            )
+
+            is ColorWheelLegend -> ColorWheelLegendOverlay(
+                legend = legend,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, top = 16.dp),
+            )
+        }
     }
 }
 
@@ -113,6 +132,98 @@ private fun ColorScaleLegendSwatch(
             textAlign = TextAlign.Center,
             lineHeight = 11.sp,
             modifier = Modifier.padding(horizontal = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun ColorWheelLegendOverlay(
+    legend: ColorWheelLegend,
+    modifier: Modifier = Modifier,
+) {
+    ColorWheelLegendContent(
+        items = legend.items,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ColorWheelLegendContent(
+    items: List<ColorWheelLegendItem>,
+    modifier: Modifier = Modifier,
+) {
+    val segments = remember(items) { buildColorWheelSegments(items) }
+    val fallbackColor = MaterialTheme.colorScheme.surfaceVariant
+    val outlineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+
+    BoxWithConstraints(
+        modifier = modifier.size(96.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val sizePx = constraints.maxWidth.toFloat()
+        val labelRadius = sizePx * 0.27f
+
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            segments.forEach { segment ->
+                val backgroundColor = parseLegendColor(segment.item.color) ?: fallbackColor
+                drawArc(
+                    color = backgroundColor,
+                    startAngle = segment.startAngle,
+                    sweepAngle = segment.sweepAngle,
+                    useCenter = true,
+                )
+            }
+            drawCircle(
+                color = outlineColor,
+                style = Stroke(width = 2.dp.toPx()),
+            )
+        }
+
+        segments.forEach { segment ->
+            val backgroundColor = remember(segment.item.color, fallbackColor) {
+                parseLegendColor(segment.item.color) ?: fallbackColor
+            }
+            val contentColor = remember(backgroundColor) {
+                legendTextColor(backgroundColor)
+            }
+            val radians = Math.toRadians(segment.midAngle.toDouble())
+            val offsetX = (cos(radians) * labelRadius).roundToInt()
+            val offsetY = (sin(radians) * labelRadius).roundToInt()
+
+            Text(
+                text = segment.item.label,
+                color = contentColor,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                lineHeight = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset { IntOffset(offsetX, offsetY) },
+            )
+        }
+    }
+}
+
+internal data class ColorWheelSegment(
+    val item: ColorWheelLegendItem,
+    val startAngle: Float,
+    val sweepAngle: Float,
+) {
+    val midAngle: Float
+        get() = startAngle + (sweepAngle / 2f)
+}
+
+internal fun buildColorWheelSegments(items: List<ColorWheelLegendItem>): List<ColorWheelSegment> {
+    if (items.isEmpty()) return emptyList()
+
+    val sweepAngle = 360f / items.size
+    val startOffset = -90f - (sweepAngle / 2f)
+    return items.mapIndexed { index, item ->
+        ColorWheelSegment(
+            item = item,
+            startAngle = startOffset + (index * sweepAngle),
+            sweepAngle = sweepAngle,
         )
     }
 }

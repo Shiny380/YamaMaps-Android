@@ -10,6 +10,7 @@ import org.json.JSONObject
 
 private const val STYLE_LEGEND_TAG = "StyleLegend"
 const val COLOR_SCALE_LEGEND_TYPE = "color-scale"
+const val COLOR_WHEEL_LEGEND_TYPE = "color-wheel"
 private const val COLOUR_SCALE_LEGEND_TYPE = "colour-scale"
 
 sealed interface SourceLegend : Parcelable
@@ -24,6 +25,20 @@ data class ColorScaleLegend(
 
 @Parcelize
 data class ColorScaleLegendItem(
+    val label: String,
+    val color: String,
+) : Parcelable
+
+@Parcelize
+data class ColorWheelLegend(
+    val type: String = COLOR_WHEEL_LEGEND_TYPE,
+    val title: String,
+    val unit: String? = null,
+    val items: List<ColorWheelLegendItem>,
+) : SourceLegend
+
+@Parcelize
+data class ColorWheelLegendItem(
     val label: String,
     val color: String,
 ) : Parcelable
@@ -49,6 +64,7 @@ fun parseSourceLegend(sourceJson: JSONObject): SourceLegend? {
 
     return when (val type = legendObject.optString("type").trim().lowercase()) {
         COLOR_SCALE_LEGEND_TYPE, COLOUR_SCALE_LEGEND_TYPE -> parseColorScaleLegend(legendObject)
+        COLOR_WHEEL_LEGEND_TYPE -> parseColorWheelLegend(legendObject)
         else -> {
             if (type.isNotEmpty()) {
                 logLegendWarning("Ignoring unsupported legend type: $type")
@@ -80,23 +96,60 @@ private fun parseColorScaleLegend(legendObject: JSONObject): ColorScaleLegend? {
     return ColorScaleLegend(
         title = title,
         unit = legendObject.optString("unit").trim().ifEmpty { null },
-        items = items,
+        items = items.map { ColorScaleLegendItem(label = it.label, color = it.color) },
     )
 }
 
-private fun parseColorScaleLegendItems(itemsJson: JSONArray): List<ColorScaleLegendItem> =
+private fun parseColorWheelLegend(legendObject: JSONObject): ColorWheelLegend? {
+    val title = legendObject.optString("title").trim()
+    if (title.isEmpty()) {
+        logLegendWarning("Ignoring color-wheel legend without a title")
+        return null
+    }
+
+    val itemsJson = legendObject.optJSONArray("items")
+    if (itemsJson == null || itemsJson.length() !in 2..8) {
+        logLegendWarning("Ignoring color-wheel legend without 2-8 items")
+        return null
+    }
+
+    val items = parseLegendItems(itemsJson, "color-wheel")
+    if (items.size != itemsJson.length()) {
+        logLegendWarning("Ignoring color-wheel legend with invalid items")
+        return null
+    }
+
+    return ColorWheelLegend(
+        title = title,
+        unit = legendObject.optString("unit").trim().ifEmpty { null },
+        items = items.map { ColorWheelLegendItem(label = it.label, color = it.color) },
+    )
+}
+
+private fun parseColorScaleLegendItems(itemsJson: JSONArray): List<LegendItemData> =
+    parseLegendItems(itemsJson, "color-scale")
+
+private fun parseLegendItems(
+    itemsJson: JSONArray,
+    legendType: String,
+): List<LegendItemData> =
     buildList {
         for (index in 0 until itemsJson.length()) {
             val item = itemsJson.optJSONObject(index) ?: continue
             val label = item.optString("label").trim()
             val color = item.optString("color").trim()
             if (label.isEmpty() || color.isEmpty()) {
-                logLegendWarning("Skipping color-scale legend item missing label or color")
+                logLegendWarning("Skipping $legendType legend item missing label or color")
                 continue
             }
-            add(ColorScaleLegendItem(label = label, color = color))
+            add(LegendItemData(label = label, color = color))
         }
     }
+
+private data class LegendItemData(
+    val label: String,
+    val color: String,
+)
 
 private fun logLegendWarning(message: String, exception: Throwable? = null) {
     if (exception == null) {
@@ -127,10 +180,10 @@ fun resolveVisibleSourceLegends(
         .toList()
 }
 
-fun selectFirstVisibleColorScaleLegend(visibleSourceLegends: List<TileSource>): ColorScaleLegend? =
+fun selectFirstVisibleLegend(visibleSourceLegends: List<TileSource>): SourceLegend? =
     visibleSourceLegends
         .asSequence()
-        .mapNotNull { it.legend as? ColorScaleLegend }
+        .mapNotNull { it.legend }
         .firstOrNull()
 
 fun parseLegendColor(colorValue: String): Color? {
