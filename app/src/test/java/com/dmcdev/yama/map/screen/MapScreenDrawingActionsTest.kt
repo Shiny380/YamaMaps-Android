@@ -72,10 +72,10 @@ class MapScreenDrawingActionsTest {
         )
 
         assertEquals("canvas-1", drawingCanvasSession.currentCanvasSourceId)
-        assertEquals("", drawingCanvasSession.currentCanvasName)
+        assertNull(drawingCanvasSession.currentCanvasName)
         assertEquals("Fresh notes", drawingCanvasSession.currentCanvasNotes)
         assertEquals(
-            CanvasInfo(title = "", notes = "Fresh notes"),
+            CanvasInfo(title = null, notes = "Fresh notes"),
             drawingCanvasSession.wipCanvasesByRegion["region-1"]?.info,
         )
     }

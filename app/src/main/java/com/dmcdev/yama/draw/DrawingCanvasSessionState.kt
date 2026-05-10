@@ -47,10 +47,10 @@ class DrawingCanvasSessionState {
         notes: String = currentCanvasNotes,
     ): CanvasDraft = CanvasDraft(
         sourceCanvasId = sourceCanvasId,
-        info = CanvasInfo(
+        info = normalizeCanvasInfo(
             title = name,
             notes = notes,
-        ),
+        ) ?: CanvasInfo(),
         drawings = canvasState.snapshotDrawings(),
         history = canvasState.snapshotHistory(),
     )

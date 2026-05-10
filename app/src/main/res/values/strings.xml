@@ -16,7 +16,7 @@
     <string name="route_recording_action_resume">Resume</string>
     <string name="route_recording_action_pause">Pause</string>
     <string name="route_recording_dock_label">Record</string>
-    <string name="route_recordings_dock_label">Recordings</string>
+    <string name="route_recordings_dock_label">Activities</string>
     <string name="route_recording_action_start_description">Start recording</string>
     <string name="route_recording_action_resume_description">Resume recording</string>
     <string name="route_recording_action_pause_description">Pause recording</string>

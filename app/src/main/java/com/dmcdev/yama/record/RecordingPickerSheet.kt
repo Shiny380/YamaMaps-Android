@@ -59,7 +59,7 @@ fun RecordingPickerSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = regionName?.let { "Recordings for $it" } ?: "Recordings",
+                text = regionName?.let { "Activities for $it" } ?: "Activities",
                 style = MaterialTheme.typography.titleLarge,
             )
             Row(
@@ -72,7 +72,7 @@ fun RecordingPickerSheet(
             }
             if (recordings.isEmpty()) {
                 Text(
-                    text = "No saved recordings for this region yet.",
+                    text = "No saved activities for this region yet.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else {

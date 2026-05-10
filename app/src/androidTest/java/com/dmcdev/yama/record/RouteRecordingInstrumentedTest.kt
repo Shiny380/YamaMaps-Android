@@ -183,8 +183,8 @@ class RouteRecordingInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithText("Recordings for Ridge").assertExists()
-        composeRule.onNodeWithText("No saved recordings for this region yet.").assertExists()
+        composeRule.onNodeWithText("Activities for Ridge").assertExists()
+        composeRule.onNodeWithText("No saved activities for this region yet.").assertExists()
     }
 
     @Test
