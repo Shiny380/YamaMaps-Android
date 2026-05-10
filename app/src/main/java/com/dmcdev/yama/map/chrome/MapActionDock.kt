@@ -227,10 +227,13 @@ fun UserLocationButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val image =
-        if (cameraModeCustom == CameraModeCustom.TRACKING_COMPASS) painterResource(id = R.drawable.iconlocationlocked) else painterResource(
-            id = R.drawable.iconlocation,
-        )
+    val image = painterResource(
+        id = when (cameraModeCustom) {
+            CameraModeCustom.NONE -> R.drawable.iconlocationoutline
+            CameraModeCustom.TRACKING -> R.drawable.iconlocationfilled
+            CameraModeCustom.TRACKING_COMPASS -> R.drawable.iconlocationlocked
+        },
+    )
     SmallFloatingActionButton(
         onClick = onClick,
         modifier = modifier,
