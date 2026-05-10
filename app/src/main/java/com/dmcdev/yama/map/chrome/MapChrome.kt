@@ -86,6 +86,7 @@ fun BearingBox(
     userLocation: Location,
     locationEnabled: Boolean,
     currentCanvasName: String?,
+    lineTrackingDisplay: String?,
     expanded: Boolean,
     onExpandedChange: () -> Unit,
     modifier: Modifier = Modifier,
@@ -139,6 +140,13 @@ fun BearingBox(
             currentCanvasName?.let { canvasName ->
                 Text(
                     text = canvasName,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                )
+            }
+            lineTrackingDisplay?.let { trackingLine ->
+                Text(
+                    text = trackingLine,
                     color = Color.White,
                     fontSize = 12.sp,
                 )

@@ -54,6 +54,7 @@ import com.dmcdev.yama.map.chrome.LayerSelectButton
 import com.dmcdev.yama.map.chrome.MapActionDock
 import com.dmcdev.yama.map.chrome.OverlayVisibilityButton
 import com.dmcdev.yama.map.chrome.RouteRecordingStatusIndicator
+import com.dmcdev.yama.map.chrome.StopLineTrackingButton
 import com.dmcdev.yama.map.chrome.UserLocationButton
 import com.dmcdev.yama.map.layer.LayerGroupItem
 import com.dmcdev.yama.map.layer.LayerSelection
@@ -100,6 +101,7 @@ internal data class MapScreenSceneState(
     val activeStyleState: StyleStateBucket,
     val drawingCanvasState: DrawingCanvasState,
     val drawingHandleSnapshot: DrawingVisibleHandleSnapshot,
+    val trackedLineDrawingId: Long?,
     val isDrawingCanvasVisible: Boolean,
     val displayedSavedRoute: DisplayedSavedRoute?,
     val isDisplayedSavedRouteVisible: Boolean,
@@ -136,6 +138,10 @@ internal data class MapScreenActionState(
     val locationEnabled: Boolean,
     val isBearingBoxExpanded: Boolean,
     val cameraModeCustom: CameraModeCustom,
+    val isLineTrackingActive: Boolean,
+    val lineTrackingDisplay: String?,
+    val canTrackSelectedLine: Boolean,
+    val isTrackingSelectedLine: Boolean,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -188,6 +194,8 @@ internal data class MapScreenEvents(
     val onBaseMapSelected: (MapStyle) -> Unit,
     val onBearingBoxExpandedChange: () -> Unit,
     val onStatusIndicatorClick: () -> Unit,
+    val onStartLineTracking: () -> Unit,
+    val onStopLineTracking: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -221,6 +229,7 @@ internal fun MapScreenContent(
                     DrawingCanvasOverlay(
                         canvasState = sceneState.drawingCanvasState,
                         handleSnapshot = sceneState.drawingHandleSnapshot,
+                        trackedLineDrawingId = sceneState.trackedLineDrawingId,
                     )
                 }
                 if (sceneState.isDisplayedSavedRouteVisible) {
@@ -300,6 +309,7 @@ internal fun MapScreenContent(
             } else {
                 null
             },
+            lineTrackingDisplay = actionState.lineTrackingDisplay,
             expanded = actionState.isBearingBoxExpanded,
             onExpandedChange = { events.onBearingBoxExpandedChange() },
         )
@@ -405,6 +415,9 @@ private fun BoxScope.MapScreenActionArea(
                     val isAnyOverlayVisible = actionState.isDrawingCanvasVisible ||
                             (actionState.displayedSavedRoute != null &&
                                     actionState.isDisplayedSavedRouteVisible)
+                    if (actionState.isLineTrackingActive) {
+                        StopLineTrackingButton(onClick = events.onStopLineTracking)
+                    }
                     OverlayVisibilityButton(
                         isVisible = isAnyOverlayVisible,
                         onClick = events.onOverlayVisibilityClick,
@@ -434,6 +447,8 @@ private fun BoxScope.MapScreenActionArea(
                 selectedMode = actionState.drawingCanvasState.selectedMode,
                 selectedColor = actionState.drawingCanvasState.selectedColor,
                 selectedDrawing = actionState.selectedDrawingForSheet,
+                canTrackSelectedLine = actionState.canTrackSelectedLine,
+                isTrackingSelectedLine = actionState.isTrackingSelectedLine,
                 hasCanvasContent = actionState.drawingCanvasState.hasCanvasContent,
                 canExport = canExportCommittedDrawings(
                     hasCommittedDrawings = actionState.drawingCanvasState.hasDrawings,
@@ -454,6 +469,7 @@ private fun BoxScope.MapScreenActionArea(
                 onCancelActiveShape = events.onCancelActiveShape,
                 onCompleteActiveShape = events.onCompleteActiveShape,
                 onDeselectSelectedDrawing = events.onDeselectSelectedDrawing,
+                onTrackSelectedLine = events.onStartLineTracking,
                 onClose = events.onCloseDrawing,
                 modifier = paletteModifier,
             )

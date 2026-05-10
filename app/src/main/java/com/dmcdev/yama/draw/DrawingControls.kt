@@ -46,6 +46,8 @@ fun DrawingPalette(
     selectedMode: DrawMode,
     selectedColor: DrawingColor,
     selectedDrawing: MapDrawing?,
+    canTrackSelectedLine: Boolean,
+    isTrackingSelectedLine: Boolean,
     hasCanvasContent: Boolean,
     canExport: Boolean,
     canUndo: Boolean,
@@ -63,6 +65,7 @@ fun DrawingPalette(
     onCancelActiveShape: () -> Unit,
     onCompleteActiveShape: () -> Unit,
     onDeselectSelectedDrawing: () -> Unit,
+    onTrackSelectedLine: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -124,7 +127,10 @@ fun DrawingPalette(
             if (selectedDrawing != null) {
                 SelectedDrawingInfoRow(
                     selectedDrawing = selectedDrawing,
+                    canTrackSelectedLine = canTrackSelectedLine,
+                    isTrackingSelectedLine = isTrackingSelectedLine,
                     onDeselect = onDeselectSelectedDrawing,
+                    onTrackSelectedLine = onTrackSelectedLine,
                 )
             } else {
                 Row(
@@ -276,7 +282,10 @@ fun DrawingPalette(
 @Composable
 private fun SelectedDrawingInfoRow(
     selectedDrawing: MapDrawing,
+    canTrackSelectedLine: Boolean,
+    isTrackingSelectedLine: Boolean,
     onDeselect: () -> Unit,
+    onTrackSelectedLine: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -306,8 +315,21 @@ private fun SelectedDrawingInfoRow(
                 )
             }
         }
-        TextButton(onClick = onDeselect) {
-            Text("Deselect")
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (canTrackSelectedLine || isTrackingSelectedLine) {
+                TextButton(
+                    onClick = onTrackSelectedLine,
+                    enabled = !isTrackingSelectedLine,
+                ) {
+                    Text(if (isTrackingSelectedLine) "Tracking" else "Track")
+                }
+            }
+            TextButton(onClick = onDeselect) {
+                Text("Deselect")
+            }
         }
     }
 }

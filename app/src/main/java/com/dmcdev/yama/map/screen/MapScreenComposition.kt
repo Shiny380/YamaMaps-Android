@@ -31,6 +31,7 @@ import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
 import com.dmcdev.yama.draw.ExportScope
+import com.dmcdev.yama.draw.LineTrackingResult
 import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
 import com.dmcdev.yama.emptyOnlineStyleBucket
 import com.dmcdev.yama.map.chrome.rememberCompassBearing
@@ -132,6 +133,10 @@ internal data class MapScreenRuntimeState(
     val downloadRegionSelection: MutableState<RememberRegionSelection>,
     val drawUiSettings: UiSettings,
     val drawingHandleSnapshot: MutableState<DrawingVisibleHandleSnapshot>,
+    val trackedLineDrawingId: MutableState<Long?>,
+    val trackedLineDistances: MutableState<LineTrackingResult?>,
+    val clearTrackedLine: () -> Unit,
+    val resolveTrackedLineDrawing: () -> com.dmcdev.yama.draw.MapDrawing?,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -178,6 +183,7 @@ internal data class MapScreenDrawingCallbacks(
     val cacheCurrentDraft: (String?) -> Unit,
     val snapshotCurrentDraft: (String?, String?) -> com.dmcdev.yama.draw.CanvasDraft,
     val loadDraftForRegion: (String) -> Unit,
+    val clearTrackedLine: () -> Unit,
     val enterDrawSession: () -> Unit,
     val beginDrawingForActiveRegion: () -> Unit,
     val resetDrawingSessionForRegionOpen: (Boolean) -> Unit,
@@ -395,6 +401,18 @@ internal fun rememberMapScreenRuntimeState(
     val drawingHandleSnapshot = remember {
         mutableStateOf(DrawingVisibleHandleSnapshot())
     }
+    val trackedLineDrawingId = rememberSaveable {
+        mutableStateOf<Long?>(null)
+    }
+    val trackedLineDistances = remember {
+        mutableStateOf<LineTrackingResult?>(null)
+    }
+    val clearTrackedLine = remember(trackedLineDrawingId, trackedLineDistances) {
+        {
+            trackedLineDrawingId.value = null
+            trackedLineDistances.value = null
+        }
+    }
     val drawUiSettings = remember {
         UiSettings(
             scrollGesturesEnabled = true,
@@ -447,6 +465,15 @@ internal fun rememberMapScreenRuntimeState(
         downloadRegionSelection = downloadRegionSelection,
         drawUiSettings = drawUiSettings,
         drawingHandleSnapshot = drawingHandleSnapshot,
+        trackedLineDrawingId = trackedLineDrawingId,
+        trackedLineDistances = trackedLineDistances,
+        clearTrackedLine = clearTrackedLine,
+        resolveTrackedLineDrawing = {
+            resolveTrackedLineDrawing(
+                drawings = env.drawingCanvasState.drawings,
+                trackedLineDrawingId = trackedLineDrawingId.value,
+            )
+        },
     )
 }
 
@@ -628,6 +655,13 @@ internal fun MapScreenEffectsHost(
         recordingCallbacks.resolveCurrentRecordingRegionMetadata,
         env.routeRecordingSession,
     )
+    MapScreenLineTrackingEffect(
+        trackedLineDrawingId = runtime.trackedLineDrawingId,
+        trackedLineDistances = runtime.trackedLineDistances,
+        resolveTrackedLineDrawing = runtime.resolveTrackedLineDrawing,
+        userLocation = runtime.userLocation,
+        clearTrackedLine = runtime.clearTrackedLine,
+    )
     MapScreenCanvasDraftCacheDisposeEffect(
         activeCanvasRegionId = ui.activeCanvasRegionId.value,
         cacheCurrentDraft = drawingCallbacks.cacheCurrentDraft,
@@ -751,6 +785,18 @@ internal fun MapScreenRenderHost(
     val selectedDrawingForSheet = env.drawingCanvasState.selectedDrawingId?.let { selectedId ->
         env.drawingCanvasState.drawings.firstOrNull { it.id == selectedId }
     }
+    val isLineTrackingActive = runtime.trackedLineDrawingId.value != null
+    val trackedLineDrawing = runtime.resolveTrackedLineDrawing()
+    val canTrackSelectedLine = selectedDrawingForSheet?.isTrackableLineDrawing() == true
+    val isTrackingSelectedLine = selectedDrawingForSheet?.id == runtime.trackedLineDrawingId.value
+    val lineTrackingDisplay = if (isLineTrackingActive) {
+        formatLineTrackingDisplay(
+            result = runtime.trackedLineDistances.value,
+            drawing = trackedLineDrawing,
+        )
+    } else {
+        null
+    }
     val onStyleLoaded = createMapScreenStyleLoadedCallback(
         currentStyleUri = runtime.currentStyleUri,
         activeMode = runtime.activeMode,
@@ -831,6 +877,7 @@ internal fun MapScreenRenderHost(
         activeStyleState = runtime.activeStyleState,
         drawingCanvasState = env.drawingCanvasState,
         drawingHandleSnapshot = runtime.drawingHandleSnapshot.value,
+        trackedLineDrawingId = runtime.trackedLineDrawingId.value,
         isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
         displayedSavedRoute = ui.displayedSavedRoute.value,
         isDisplayedSavedRouteVisible = ui.isDisplayedSavedRouteVisible.value,
@@ -866,6 +913,10 @@ internal fun MapScreenRenderHost(
         locationEnabled = runtime.locationEnabled.value,
         isBearingBoxExpanded = runtime.isBearingBoxExpanded.value,
         cameraModeCustom = runtime.cameraModeCustom.value,
+        isLineTrackingActive = isLineTrackingActive,
+        lineTrackingDisplay = lineTrackingDisplay,
+        canTrackSelectedLine = canTrackSelectedLine,
+        isTrackingSelectedLine = isTrackingSelectedLine,
     )
     val layerState = MapScreenLayerState(
         showLayersSheet = ui.showLayersSheet.value,
@@ -971,6 +1022,15 @@ internal fun MapScreenRenderHost(
                 ui.showRecordingCancelDialog.value = true
             },
             clearDisplayedSavedRoute = routeCallbacks.clearDisplayedSavedRoute,
+            startLineTracking = { drawing ->
+                startLineTracking(
+                    drawing = drawing,
+                    setTrackedLineDrawingId = { runtime.trackedLineDrawingId.value = it },
+                    setTrackedLineDistances = { runtime.trackedLineDistances.value = it },
+                    setActivityState = { ui.activityState.value = it },
+                )
+            },
+            stopLineTracking = runtime.clearTrackedLine,
         ),
     )
     val dialogState = MapScreenDialogState(
@@ -1032,6 +1092,7 @@ internal fun MapScreenRenderHost(
         callbacks = MapScreenDialogEventBuilderCallbacks(
             enterDrawSession = drawingCallbacks.enterDrawSession,
             loadDraftForRegion = drawingCallbacks.loadDraftForRegion,
+            clearTrackedLine = drawingCallbacks.clearTrackedLine,
             openExportDialog = { drawings,
                                  metadata,
                                  selectedDrawingId,

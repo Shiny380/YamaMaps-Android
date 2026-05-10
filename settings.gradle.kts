@@ -1,3 +1,5 @@
+import java.util.Properties
+
 pluginManagement {
     repositories {
         google {
@@ -19,12 +21,23 @@ dependencyResolutionManagement {
     }
 }
 
-//includeBuild("/home/dan/Projects/map/ramani-maps/ramani-maplibre") {
-//    dependencySubstitution {
-//        substitute(module("org.ramani-maps:ramani-maplibre"))
-//            .using(project(":"))
-//    }
-//}
+val localProperties = Properties().apply {
+    val localPropertiesFile = file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use(::load)
+    }
+}
+val localRamaniMaplibrePath = providers.gradleProperty("localRamaniMaplibrePath").orNull
+    ?: localProperties.getProperty("localRamaniMaplibrePath")
+
+if (!localRamaniMaplibrePath.isNullOrBlank() && file(localRamaniMaplibrePath).exists()) {
+    includeBuild(localRamaniMaplibrePath) {
+        dependencySubstitution {
+            substitute(module("org.ramani-maps:ramani-maplibre"))
+                .using(project(":"))
+        }
+    }
+}
 
 rootProject.name = "Yama"
 include(":app")

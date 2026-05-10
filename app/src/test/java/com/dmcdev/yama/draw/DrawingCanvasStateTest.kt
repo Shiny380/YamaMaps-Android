@@ -899,7 +899,7 @@ class DrawingCanvasStateTest {
         val drawingId = state.drawings.single().id
         state.selectDrawing(drawingId)
 
-        state.setMode(DrawMode.HAND)
+        state.setMode(DrawMode.LINE)
 
         assertEquals(null, state.selectedDrawingId)
         assertEquals(null, state.selectedHitTarget)
@@ -921,7 +921,7 @@ class DrawingCanvasStateTest {
     }
 
     @Test
-    fun selectDrawing_switchesSelectedModeToDrawingMode() {
+    fun selectDrawing_keepsSelectedModeInHandMode() {
         val state = DrawingCanvasState()
 
         state.loadCanvas(
@@ -937,7 +937,7 @@ class DrawingCanvasStateTest {
 
         state.selectDrawing(12L)
 
-        assertEquals(DrawMode.POLYGON, state.selectedMode)
+        assertEquals(DrawMode.HAND, state.selectedMode)
         assertEquals(12L, state.selectedDrawingId)
     }
 
@@ -1081,6 +1081,7 @@ class DrawingCanvasStateTest {
         )
 
         assertTrue(started)
+        assertEquals(DrawMode.LINE, state.selectedMode)
         assertEquals(points, state.activeStroke)
         assertEquals(3L, state.continuedDrawingSession?.sourceDrawingId)
         assertEquals(null, state.selectedDrawingId)
@@ -1093,6 +1094,8 @@ class DrawingCanvasStateTest {
         assertEquals(1, state.drawings.size)
         assertEquals(points + extension, state.drawings.single().points)
         assertFalse(state.hasActiveStroke)
+        assertEquals(DrawMode.HAND, state.selectedMode)
+        assertEquals(3L, state.selectedDrawingId)
     }
 
     @Test
@@ -1118,6 +1121,7 @@ class DrawingCanvasStateTest {
         )
 
         assertTrue(started)
+        assertEquals(DrawMode.LINE, state.selectedMode)
         assertEquals(points.reversed(), state.activeStroke)
     }
 
@@ -1144,6 +1148,7 @@ class DrawingCanvasStateTest {
         )
 
         assertTrue(started)
+        assertEquals(DrawMode.POLYGON, state.selectedMode)
         assertEquals(
             listOf(points[2], points[3], points[0], points[1]),
             state.activeStroke,
@@ -1158,6 +1163,8 @@ class DrawingCanvasStateTest {
             listOf(points[2], points[3], points[0], points[1], extension),
             state.drawings.single().points,
         )
+        assertEquals(DrawMode.HAND, state.selectedMode)
+        assertEquals(7L, state.selectedDrawingId)
     }
 
 }

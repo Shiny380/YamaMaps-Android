@@ -254,6 +254,25 @@ fun UserLocationButton(
 }
 
 @Composable
+fun StopLineTrackingButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SmallFloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = Color.White,
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.icontoolline),
+            contentDescription = "Stop line tracking",
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@Composable
 fun LayerSelectButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

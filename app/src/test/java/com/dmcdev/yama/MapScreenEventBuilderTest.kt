@@ -1,9 +1,13 @@
 package com.dmcdev.yama.map.screen
 
+import com.dmcdev.yama.draw.DrawMode
 import com.dmcdev.yama.draw.DrawingCanvasState
+import com.dmcdev.yama.draw.GeoPoint
+import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RouteRecordingSessionSnapshot
 import com.dmcdev.yama.record.RouteRecordingStatus
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,9 +65,56 @@ class MapScreenEventBuilderTest {
         assertTrue(cleared)
     }
 
+    @Test
+    fun startLineTracking_callsCallbackForSelectedDrawing() {
+        val drawing = lineDrawing(id = 42L)
+        var trackedDrawing: MapDrawing? = null
+        val events = buildMapScreenEvents(
+            onStyleLoaded = {},
+            onDownloadRegionSave = {},
+            state = baseState(selectedDrawingForSheet = drawing),
+            callbacks = baseCallbacks(startLineTracking = { trackedDrawing = it }),
+        )
+
+        events.onStartLineTracking()
+
+        assertEquals(drawing, trackedDrawing)
+    }
+
+    @Test
+    fun startLineTracking_ignoresWhenNoSelectedDrawing() {
+        var called = false
+        val events = buildMapScreenEvents(
+            onStyleLoaded = {},
+            onDownloadRegionSave = {},
+            state = baseState(),
+            callbacks = baseCallbacks(startLineTracking = { called = true }),
+        )
+
+        events.onStartLineTracking()
+
+        assertFalse(called)
+    }
+
+    @Test
+    fun stopLineTracking_callsCallback() {
+        var called = false
+        val events = buildMapScreenEvents(
+            onStyleLoaded = {},
+            onDownloadRegionSave = {},
+            state = baseState(),
+            callbacks = baseCallbacks(stopLineTracking = { called = true }),
+        )
+
+        events.onStopLineTracking()
+
+        assertTrue(called)
+    }
+
     private fun baseState(
         displayedSavedRoute: DisplayedSavedRoute? = null,
         isDisplayedSavedRouteVisible: Boolean = false,
+        selectedDrawingForSheet: MapDrawing? = null,
     ) = MapScreenEventBuilderState(
         onlineRegion = null,
         isDrawingCanvasVisible = false,
@@ -76,7 +127,7 @@ class MapScreenEventBuilderTest {
         activeCanvasRegionId = null,
         currentCanvasName = null,
         currentCanvasSourceId = null,
-        selectedDrawingForSheet = null,
+        selectedDrawingForSheet = selectedDrawingForSheet,
         drawingCanvasState = DrawingCanvasState(),
         baseMapSelectionEnabled = false,
         baseMapStyles = emptyList(),
@@ -85,6 +136,8 @@ class MapScreenEventBuilderTest {
     private fun baseCallbacks(
         setOverlayVisibility: (Boolean) -> Unit = {},
         clearDisplayedSavedRoute: () -> Unit = {},
+        startLineTracking: (MapDrawing) -> Unit = {},
+        stopLineTracking: () -> Unit = {},
     ) = MapScreenEventBuilderCallbacks(
         setActionDockExpanded = {},
         navigateBackToMainMenu = {},
@@ -114,5 +167,16 @@ class MapScreenEventBuilderTest {
         toggleBearingBoxExpanded = {},
         showRecordingCancelDialog = {},
         clearDisplayedSavedRoute = clearDisplayedSavedRoute,
+        startLineTracking = startLineTracking,
+        stopLineTracking = stopLineTracking,
+    )
+
+    private fun lineDrawing(id: Long) = MapDrawing(
+        id = id,
+        mode = DrawMode.LINE,
+        points = listOf(
+            GeoPoint(latitude = 0.0, longitude = 0.0),
+            GeoPoint(latitude = 0.0, longitude = 1.0),
+        ),
     )
 }

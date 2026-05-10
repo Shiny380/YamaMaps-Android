@@ -298,8 +298,13 @@ internal fun MapScreen(
                 )
             },
             loadDraftForRegion = { regionId ->
-                loadDraftForRegion(env.drawingCanvasSession, regionId)
+                loadDraftForRegion(
+                    drawingCanvasSession = env.drawingCanvasSession,
+                    regionId = regionId,
+                    clearTrackedLine = runtime.clearTrackedLine,
+                )
             },
+            clearTrackedLine = runtime.clearTrackedLine,
             enterDrawSession = {
                 enterDrawSession(
                     setDrawingCanvasVisible = { ui.isDrawingCanvasVisible.value = it },
@@ -310,6 +315,7 @@ internal fun MapScreen(
                 beginDrawingForActiveRegion(
                     drawingCanvasSession = env.drawingCanvasSession,
                     activeCanvasRegionId = ui.activeCanvasRegionId.value,
+                    clearTrackedLine = runtime.clearTrackedLine,
                     setDrawingCanvasVisible = { ui.isDrawingCanvasVisible.value = it },
                     setActivityState = { ui.activityState.value = it },
                 )
@@ -318,6 +324,7 @@ internal fun MapScreen(
                 resetDrawingSessionForRegionOpen(
                     drawingCanvasSession = env.drawingCanvasSession,
                     drawingCanvasState = env.drawingCanvasState,
+                    clearTrackedLine = runtime.clearTrackedLine,
                     discardCurrentDraft = discardCurrentDraft,
                     uiDrawingCanvasVisible = env.uiState.mapSessionState.isDrawingCanvasVisible,
                     setActivityState = { ui.activityState.value = it },

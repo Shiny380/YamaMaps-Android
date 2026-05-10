@@ -8,6 +8,7 @@ import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingGpxExporter
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
+import com.dmcdev.yama.draw.LineTrackingResult
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.buildDrawingExportFileName
@@ -37,7 +38,9 @@ internal fun snapshotCurrentDraft(
 internal fun loadDraftForRegion(
     drawingCanvasSession: DrawingCanvasSessionState,
     regionId: String,
+    clearTrackedLine: () -> Unit,
 ) {
+    clearTrackedLine()
     drawingCanvasSession.loadDraftForRegion(regionId)
 }
 
@@ -52,17 +55,31 @@ internal fun enterDrawSession(
 internal fun beginDrawingForActiveRegion(
     drawingCanvasSession: DrawingCanvasSessionState,
     activeCanvasRegionId: String?,
+    clearTrackedLine: () -> Unit,
     setDrawingCanvasVisible: (Boolean) -> Unit,
     setActivityState: (MapActivityState) -> Unit,
 ) {
     val regionId = activeCanvasRegionId ?: return
-    loadDraftForRegion(drawingCanvasSession, regionId)
+    loadDraftForRegion(drawingCanvasSession, regionId, clearTrackedLine)
     enterDrawSession(setDrawingCanvasVisible, setActivityState)
+}
+
+internal fun startLineTracking(
+    drawing: MapDrawing,
+    setTrackedLineDrawingId: (Long?) -> Unit,
+    setTrackedLineDistances: (LineTrackingResult?) -> Unit,
+    setActivityState: (MapActivityState) -> Unit,
+) {
+    if (!drawing.isTrackableLineDrawing()) return
+    setTrackedLineDrawingId(drawing.id)
+    setTrackedLineDistances(null)
+    setActivityState(MapActivityState.DEFAULT)
 }
 
 internal fun resetDrawingSessionForRegionOpen(
     drawingCanvasSession: DrawingCanvasSessionState,
     drawingCanvasState: DrawingCanvasState,
+    clearTrackedLine: () -> Unit,
     discardCurrentDraft: Boolean,
     uiDrawingCanvasVisible: Boolean,
     setActivityState: (MapActivityState) -> Unit,
@@ -86,6 +103,7 @@ internal fun resetDrawingSessionForRegionOpen(
         cacheCurrentDraft(drawingCanvasSession, loadedRegionId)
         setPendingDiscardedCanvasRegionId(null)
     }
+    clearTrackedLine()
     drawingCanvasState.cancelActiveStroke()
     drawingCanvasSession.clearActiveCanvas(resetHistory = true)
     drawingCanvasSession.loadedCanvasRegionId = null

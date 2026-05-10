@@ -3,6 +3,10 @@ package com.dmcdev.yama.map.screen
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.dmcdev.yama.OfflineRegionMetadata
+import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.LineTrackingResult
+import com.dmcdev.yama.draw.MapDrawing
+import com.dmcdev.yama.draw.formatMeasurementDistance
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.record.RecordingRegionMetadata
@@ -23,6 +27,44 @@ internal data class OfflineSavedRouteCandidate(
     val bounds: LatLngBounds,
     val sourceRegionId: String?,
 )
+
+internal fun resolveTrackedLineDrawing(
+    drawings: List<MapDrawing>,
+    trackedLineDrawingId: Long?,
+): MapDrawing? = trackedLineDrawingId?.let { drawingId ->
+    drawings.firstOrNull { drawing -> drawing.id == drawingId }
+}?.takeIf(MapDrawing::isTrackableLineDrawing)
+
+internal fun MapDrawing.isTrackableLineDrawing(): Boolean =
+    mode == DrawMode.LINE && points.size >= 2
+
+internal fun formatLineTrackingDisplay(
+    result: LineTrackingResult?,
+    drawing: MapDrawing?,
+): String {
+    val startDistance = result?.distanceToStartMeters?.let(::formatMeasurementDistance) ?: "--"
+    val endDistance = result?.distanceToEndMeters?.let(::formatMeasurementDistance) ?: "--"
+    val totalDistance =
+        drawing?.measurements?.lineDistanceMeters?.let(::formatMeasurementDistance) ?: "--"
+    return "start: $startDistance, end: $endDistance, total: $totalDistance"
+}
+
+internal sealed interface LineTrackingEffectUpdate {
+    data object ClearTracking : LineTrackingEffectUpdate
+    data object ClearDistances : LineTrackingEffectUpdate
+    data object Recalculate : LineTrackingEffectUpdate
+}
+
+internal fun resolveLineTrackingEffectUpdate(
+    trackedLineDrawingId: Long?,
+    trackedLineDrawing: MapDrawing?,
+    hasUserLocationFix: Boolean,
+): LineTrackingEffectUpdate = when {
+    trackedLineDrawingId == null -> LineTrackingEffectUpdate.ClearDistances
+    trackedLineDrawing == null -> LineTrackingEffectUpdate.ClearTracking
+    !hasUserLocationFix -> LineTrackingEffectUpdate.ClearDistances
+    else -> LineTrackingEffectUpdate.Recalculate
+}
 
 internal fun Color.toRamaniColorString(): String {
     val rgb = toArgb() and 0x00FFFFFF

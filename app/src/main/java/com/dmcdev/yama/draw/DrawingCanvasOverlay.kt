@@ -16,9 +16,11 @@ private const val HALO_LINE_WIDTH = 8f
 private const val ROTATE_HANDLE_CONNECTOR_WIDTH = 2f
 private const val ERASER_PREVIEW_COLOR = "#D1D1D6"
 private const val SELECTION_HALO_COLOR = "#FFFFFF"
+private const val TRACKED_LINE_HALO_COLOR = "#34C759"
 private const val ACTIVE_START_POINT_COLOR = "#30D158"
 private const val ACTIVE_LATEST_POINT_COLOR = "#FFD60A"
 private const val SELECTED_VERTEX_HANDLE_COLOR = "#FFFFFF"
+private const val TRACKED_LINE_HALO_WIDTH = 10f
 private const val POI_SYMBOL_SIZE = 1.1f
 private const val SELECTED_POI_HALO_SIZE = 1.45f
 private val SELECTED_POI_HALO_OFFSET = arrayOf(0f, 4f)
@@ -27,6 +29,7 @@ private val SELECTED_POI_HALO_OFFSET = arrayOf(0f, 4f)
 internal fun DrawingCanvasOverlay(
     canvasState: DrawingCanvasState,
     handleSnapshot: DrawingVisibleHandleSnapshot,
+    trackedLineDrawingId: Long? = null,
 ) {
     val continuedDrawingId = canvasState.continuedDrawingSession?.sourceDrawingId
     val selectedDrawing = canvasState.drawings.firstOrNull { drawing ->
@@ -37,6 +40,18 @@ internal fun DrawingCanvasOverlay(
         if (drawing.id == continuedDrawingId || drawing.id == selectedDrawing?.id) {
             return@forEach
         }
+        if (drawing.id == trackedLineDrawingId && drawing.mode == DrawMode.LINE) {
+            renderDrawing(
+                mode = drawing.mode,
+                points = drawing.points,
+                strokeColor = TRACKED_LINE_HALO_COLOR,
+                lineWidth = TRACKED_LINE_HALO_WIDTH,
+            )
+            renderPointListEditingHandles(
+                visibleHandles = trackedLineEndpointHandles(drawing),
+                highlightEndpoints = true,
+            )
+        }
         renderDrawing(
             mode = drawing.mode,
             points = drawing.points,
@@ -45,6 +60,18 @@ internal fun DrawingCanvasOverlay(
     }
 
     selectedDrawing?.let { drawing ->
+        if (drawing.id == trackedLineDrawingId && drawing.mode == DrawMode.LINE) {
+            renderDrawing(
+                mode = drawing.mode,
+                points = drawing.points,
+                strokeColor = TRACKED_LINE_HALO_COLOR,
+                lineWidth = TRACKED_LINE_HALO_WIDTH,
+            )
+            renderPointListEditingHandles(
+                visibleHandles = trackedLineEndpointHandles(drawing),
+                highlightEndpoints = true,
+            )
+        }
         if (drawing.mode != DrawMode.POI) {
             renderDrawing(
                 mode = drawing.mode,
@@ -93,6 +120,29 @@ internal fun DrawingCanvasOverlay(
             highlightEndpoints = true,
         )
     }
+}
+
+private fun trackedLineEndpointHandles(drawing: MapDrawing): List<VisibleHandle> {
+    if (drawing.mode != DrawMode.LINE || drawing.points.size < 2) return emptyList()
+
+    val start = drawing.points.first()
+    val end = drawing.points.last()
+    return listOf(
+        VisibleHandle(
+            pointIndex = 0,
+            point = start,
+            screenPoint = ScreenPoint(0f, 0f),
+            radius = EDIT_HANDLE_RADIUS,
+            role = VisibleHandleRole.START,
+        ),
+        VisibleHandle(
+            pointIndex = drawing.points.lastIndex,
+            point = end,
+            screenPoint = ScreenPoint(0f, 0f),
+            radius = EDIT_HANDLE_RADIUS,
+            role = VisibleHandleRole.END,
+        ),
+    )
 }
 
 @Composable

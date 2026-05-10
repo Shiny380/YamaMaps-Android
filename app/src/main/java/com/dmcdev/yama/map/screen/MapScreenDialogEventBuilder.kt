@@ -75,6 +75,7 @@ internal data class MapScreenDialogEventBuilderState(
 internal data class MapScreenDialogEventBuilderCallbacks(
     val enterDrawSession: () -> Unit,
     val loadDraftForRegion: (String) -> Unit,
+    val clearTrackedLine: () -> Unit,
     val openExportDialog: (
         drawings: List<com.dmcdev.yama.draw.MapDrawing>,
         metadata: ExportableCanvasMetadata,
@@ -126,6 +127,7 @@ internal fun buildMapScreenDialogEvents(
     onNewCanvas = {
         val regionId = state.activeCanvasRegionId
         if (regionId != null) {
+            callbacks.clearTrackedLine()
             state.drawingCanvasSession.clearActiveCanvas(resetHistory = true)
             state.drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft()
             callbacks.setShowCanvasPicker(false)
@@ -135,6 +137,7 @@ internal fun buildMapScreenDialogEvents(
     onOpenWipCanvas = {
         val regionId = state.activeCanvasRegionId
         if (regionId != null) {
+            callbacks.clearTrackedLine()
             callbacks.loadDraftForRegion(regionId)
             callbacks.setShowCanvasPicker(false)
             callbacks.enterDrawSession()
@@ -147,6 +150,7 @@ internal fun buildMapScreenDialogEvents(
     onCanvasSelected = { savedCanvas ->
         val regionId = state.activeCanvasRegionId
         if (regionId != null) {
+            callbacks.clearTrackedLine()
             state.drawingCanvasState.loadCanvas(savedCanvas.drawings)
             state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
             state.drawingCanvasSession.currentCanvasName = savedCanvas.name
