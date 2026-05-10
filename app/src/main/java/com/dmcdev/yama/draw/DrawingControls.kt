@@ -108,7 +108,9 @@ fun DrawingPalette(
                     }
                 }
             }
-            if (selectedMode != DrawMode.HAND && selectedMode != DrawMode.ERASER) {
+            if (selectedDrawing != null ||
+                (selectedMode != DrawMode.HAND && selectedMode != DrawMode.ERASER)
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DrawingColor.options.forEach { colorOption ->
                         ColorSwatch(
@@ -140,7 +142,7 @@ fun DrawingPalette(
                         )
                     }
                     ToolIconButton(
-                        iconResId = R.drawable.iconlocation,
+                        iconResId = R.drawable.iconlocationpin,
                         contentDescription = "POI tool",
                         selected = selectedMode == DrawMode.POI,
                     ) {

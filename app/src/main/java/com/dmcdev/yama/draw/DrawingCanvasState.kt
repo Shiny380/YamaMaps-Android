@@ -427,7 +427,7 @@ class DrawingCanvasState {
             clearSelectionState()
             return
         }
-        selectedMode = drawing.mode
+        selectedMode = DrawMode.HAND
         selectedColor = drawing.color
         selectedDrawingId = drawingId
         selectedHitTarget = target
@@ -822,7 +822,7 @@ class DrawingCanvasState {
             clearSelectionState()
             return
         }
-        selectedMode = selectedDrawing.mode
+        selectedMode = DrawMode.HAND
         selectedColor = selectedDrawing.color
     }
 

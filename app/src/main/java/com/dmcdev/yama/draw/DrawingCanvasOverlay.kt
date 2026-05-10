@@ -244,7 +244,8 @@ private fun renderDrawing(
             if (showPoiSelectionHalo) {
                 Symbol(
                     center = center,
-                    imageId = R.drawable.iconlocationfilled_bitmap,
+                    imageId = R.drawable.iconlocationpinfilled_bitmap,
+                    imageSdf = true,
                     color = SELECTION_HALO_COLOR,
                     size = SELECTED_POI_HALO_SIZE,
                     imageAnchor = ICON_ANCHOR_BOTTOM,
@@ -254,7 +255,8 @@ private fun renderDrawing(
             }
             Symbol(
                 center = center,
-                imageId = R.drawable.iconlocationfilled_bitmap,
+                imageId = R.drawable.iconlocationpinfilled_bitmap,
+                imageSdf = true,
                 color = strokeColor,
                 size = POI_SYMBOL_SIZE,
                 imageAnchor = ICON_ANCHOR_BOTTOM,
