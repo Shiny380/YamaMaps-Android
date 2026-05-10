@@ -169,6 +169,10 @@ class DrawingGeoJsonExporterTest {
         assertEquals("Survey notes", properties.getString("canvasName"))
         assertFalse(properties.has("regionId"))
         assertEquals("region-42", featureCollection.getJSONObject("metadata").getString("regionId"))
+        assertEquals(
+            "creek by fence",
+            featureCollection.getJSONObject("metadata").getString("notes")
+        )
     }
 
     @Test
@@ -225,6 +229,7 @@ class DrawingGeoJsonExporterTest {
     private fun metadata() = ExportableCanvasMetadata(
         regionId = "region-42",
         canvasName = "Survey notes",
+        canvasNotes = "creek by fence",
         canvasId = "canvas-7",
         exportedAt = "2026-04-22T12:00:00Z",
     )

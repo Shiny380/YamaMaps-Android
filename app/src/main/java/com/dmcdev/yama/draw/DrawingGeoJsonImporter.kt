@@ -11,9 +11,16 @@ import java.io.IOException
 data class ImportedCanvasPayload(
     val drawings: List<MapDrawing>,
     val canvasName: String,
+    val canvasNotes: String = "",
     val regionId: String,
     val skippedFeatureCount: Int,
-)
+) {
+    val info: CanvasInfo
+        get() = CanvasInfo(
+            title = canvasName,
+            notes = canvasNotes,
+        )
+}
 
 class GeoJsonImportException(
     message: String,
@@ -63,6 +70,7 @@ object DrawingGeoJsonImporter {
         val canvasName = metadata?.optStringOrNull("canvasName")
             ?: fileDisplayName?.toImportedCanvasName()
             ?: "Imported canvas"
+        val canvasNotes = metadata?.optString("notes").orEmpty()
 
         val drawings = mutableListOf<MapDrawing>()
         var skippedFeatureCount = 0
@@ -92,6 +100,7 @@ object DrawingGeoJsonImporter {
         return ImportedCanvasPayload(
             drawings = drawings,
             canvasName = canvasName,
+            canvasNotes = canvasNotes,
             regionId = destinationRegionId,
             skippedFeatureCount = skippedFeatureCount,
         )

@@ -385,6 +385,46 @@ class DrawingGeoJsonImporterTest {
     }
 
     @Test
+    fun parseGeoJson_readsTopLevelNotesAndDefaultsMissingNotesToEmpty() {
+        val withNotes = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = DrawingGeoJsonExporter.buildGeoJson(
+                drawings = listOf(lineDrawing()),
+                metadata = metadata().copy(canvasNotes = "creek near fence"),
+                scope = ExportScope.EntireCanvas,
+            ),
+            fileDisplayName = "with-notes.geojson",
+        )
+        val withoutNotes = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = DrawingGeoJsonExporter.buildGeoJson(
+                drawings = listOf(lineDrawing()),
+                metadata = metadata().copy(canvasNotes = null),
+                scope = ExportScope.EntireCanvas,
+            ),
+            fileDisplayName = "without-notes.geojson",
+        )
+
+        assertEquals("creek near fence", withNotes.canvasNotes)
+        assertEquals("", withoutNotes.canvasNotes)
+    }
+
+    @Test
+    fun parseGeoJson_exposesImportedCanvasInfoWithTitleAndNotes() {
+        val payload = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = DrawingGeoJsonExporter.buildGeoJson(
+                drawings = listOf(lineDrawing()),
+                metadata = metadata().copy(
+                    canvasName = "Imported survey",
+                    canvasNotes = "north gate and creek",
+                ),
+                scope = ExportScope.EntireCanvas,
+            ),
+            fileDisplayName = "imported.geojson",
+        )
+
+        assertEquals(CanvasInfo("Imported survey", "north gate and creek"), payload.info)
+    }
+
+    @Test
     fun parseGeoJson_usesTopLevelRegionIdForRouting() {
         val payload = DrawingGeoJsonImporter.parseGeoJson(
             geoJson = DrawingGeoJsonExporter.buildGeoJson(

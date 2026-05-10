@@ -37,6 +37,7 @@ enum class DrawingExportFormat(
 data class ExportableCanvasMetadata(
     val regionId: String? = null,
     val canvasName: String? = null,
+    val canvasNotes: String? = null,
     val canvasId: String? = null,
     val exportedAt: String,
 )
@@ -71,6 +72,7 @@ object DrawingGeoJsonExporter {
                 JSONObject().apply {
                     metadata.regionId?.let { put("regionId", it) }
                     metadata.canvasName?.let { put("canvasName", it) }
+                    metadata.canvasNotes?.let { put("notes", it) }
                     metadata.canvasId?.let { put("canvasId", it) }
                     put("exportedAt", metadata.exportedAt)
                     put("scope", scope.metadataValue)

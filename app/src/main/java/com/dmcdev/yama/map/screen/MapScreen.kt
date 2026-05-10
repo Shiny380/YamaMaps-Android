@@ -360,6 +360,14 @@ internal fun MapScreen(
                     setShowCanvasPicker = { ui.showCanvasPicker.value = it },
                 )
             },
+            openDraftCanvasInfoEditor = {
+                openDraftCanvasInfoEditor(
+                    drawingCanvasSession = env.drawingCanvasSession,
+                    setCanvasInfoEditor = { ui.canvasInfoEditor.value = it },
+                    setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
+                    setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
+                )
+            },
             openExportDialog = { drawings,
                                  metadata,
                                  selectedDrawingId,
@@ -389,12 +397,12 @@ internal fun MapScreen(
                     deletedCanvasId = deletedCanvasId,
                 )
             },
-            applyRenamedCanvasToDrafts = { regionId, renamedCanvas ->
-                applyRenamedCanvasToDrafts(
+            syncSavedCanvasToDrafts = { regionId, savedCanvas ->
+                syncSavedCanvasToDrafts(
                     drawingCanvasSession = env.drawingCanvasSession,
                     activeCanvasRegionId = ui.activeCanvasRegionId.value,
                     regionId = regionId,
-                    renamedCanvas = renamedCanvas,
+                    savedCanvas = savedCanvas,
                 )
             },
             refreshSavedCanvases = { regionId ->

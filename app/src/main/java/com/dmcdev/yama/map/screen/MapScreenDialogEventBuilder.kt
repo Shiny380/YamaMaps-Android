@@ -54,8 +54,10 @@ internal data class MapScreenDialogEventBuilderState(
     val activeCanvasRegionId: String?,
     val currentCanvasSourceId: String?,
     val currentCanvasName: String?,
-    val pendingCanvasRename: SavedCanvas?,
-    val renameCanvasName: String,
+    val currentCanvasNotes: String,
+    val canvasInfoEditor: CanvasInfoEditorSession?,
+    val canvasInfoTitle: String,
+    val canvasInfoNotes: String,
     val saveCanvasName: String,
     val pendingRecordingRename: SavedRouteRecording?,
     val renameRouteFileName: String,
@@ -91,16 +93,18 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val refreshSavedCanvases: suspend (String?) -> Unit,
     val refreshSavedRecordings: suspend (String?) -> Unit,
     val onOfflineRegionSelected: (OfflineRegionItem) -> Unit,
-    val applyRenamedCanvasToDrafts: (String, SavedCanvas) -> Unit,
+    val syncSavedCanvasToDrafts: (String, SavedCanvas) -> Unit,
     val snapshotCurrentDraft: (String?, String?) -> CanvasDraft,
+    val openSavedCanvasInfoEditor: (SavedCanvas) -> Unit,
+    val dismissCanvasInfoEditor: () -> Unit,
     val applyRouteRecordingExit: (RouteRecordingExitTrigger) -> Unit,
     val resolveCurrentSavedRouteSelectionRequestToken: () -> Int,
     val nextSavedRouteSelectionRequestToken: () -> Int,
     val resolveCurrentRegionNavigationNonce: () -> Int,
     val isRecordingPickerVisible: () -> Boolean,
     val setShowCanvasPicker: (Boolean) -> Unit,
-    val setPendingCanvasRename: (SavedCanvas?) -> Unit,
-    val setRenameCanvasName: (String) -> Unit,
+    val setCanvasInfoTitle: (String) -> Unit,
+    val setCanvasInfoNotes: (String) -> Unit,
     val setPendingRecordingRename: (SavedRouteRecording?) -> Unit,
     val setRenameRouteFileName: (String) -> Unit,
     val setShowSaveCanvasDialog: (Boolean) -> Unit,
@@ -153,10 +157,10 @@ internal fun buildMapScreenDialogEvents(
             callbacks.clearTrackedLine()
             state.drawingCanvasState.loadCanvas(savedCanvas.drawings)
             state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
-            state.drawingCanvasSession.currentCanvasName = savedCanvas.name
+            state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
             state.drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft(
                 sourceCanvasId = savedCanvas.id,
-                name = savedCanvas.name,
+                info = savedCanvas.info,
                 drawings = savedCanvas.drawings,
             )
             callbacks.setShowCanvasPicker(false)
@@ -170,6 +174,7 @@ internal fun buildMapScreenDialogEvents(
             ExportableCanvasMetadata(
                 regionId = state.activeCanvasRegionId,
                 canvasName = savedCanvas.name,
+                canvasNotes = savedCanvas.notes,
                 canvasId = savedCanvas.id,
                 exportedAt = OffsetDateTime.now().toString(),
             ),
@@ -180,10 +185,7 @@ internal fun buildMapScreenDialogEvents(
             ExportScope.EntireCanvas,
         )
     },
-    onCanvasRenameRequested = { savedCanvas ->
-        callbacks.setPendingCanvasRename(savedCanvas)
-        callbacks.setRenameCanvasName(savedCanvas.name)
-    },
+    onCanvasInfoRequested = callbacks.openSavedCanvasInfoEditor,
     onCanvasDeleteRequested = { savedCanvas ->
         val regionId = state.activeCanvasRegionId
         val userId = state.currentUserId
@@ -338,29 +340,48 @@ internal fun buildMapScreenDialogEvents(
             }
         }
     },
-    onRenameCanvasNameChange = callbacks.setRenameCanvasName,
-    onDismissCanvasRename = {
-        callbacks.setPendingCanvasRename(null)
-        callbacks.setRenameCanvasName("")
-    },
-    onConfirmCanvasRename = {
-        val savedCanvas = state.pendingCanvasRename
-        val regionId = state.activeCanvasRegionId
-        val userId = state.currentUserId
-        val requestedName = state.renameCanvasName.trim()
-        if (savedCanvas != null && regionId != null && userId != null && requestedName.isNotEmpty()) {
-            state.coroutineScope.launch {
-                val renamedCanvas = state.canvasRepository.saveCanvas(
-                    userId = userId,
-                    regionId = regionId,
-                    canvasId = savedCanvas.id,
-                    name = requestedName,
-                    drawings = savedCanvas.drawings,
-                )
-                callbacks.applyRenamedCanvasToDrafts(regionId, renamedCanvas)
-                callbacks.refreshSavedCanvases(regionId)
-                callbacks.setPendingCanvasRename(null)
-                callbacks.setRenameCanvasName("")
+    onCanvasInfoTitleChange = callbacks.setCanvasInfoTitle,
+    onCanvasInfoNotesChange = callbacks.setCanvasInfoNotes,
+    onDismissCanvasInfo = callbacks.dismissCanvasInfoEditor,
+    onConfirmCanvasInfo = {
+        val editor = state.canvasInfoEditor
+        if (canConfirmCanvasInfo(editor, state.canvasInfoTitle)) {
+            when (editor) {
+                null -> Unit
+                else -> when (editor.target) {
+                    CanvasInfoEditorTarget.Draft -> {
+                        applyDraftCanvasInfoToSession(
+                            drawingCanvasSession = state.drawingCanvasSession,
+                            regionId = state.activeCanvasRegionId,
+                            sourceCanvasId = state.currentCanvasSourceId,
+                            title = state.canvasInfoTitle,
+                            notes = state.canvasInfoNotes,
+                        )
+                        callbacks.dismissCanvasInfoEditor()
+                    }
+
+                    CanvasInfoEditorTarget.SavedCanvas -> {
+                        val regionId = state.activeCanvasRegionId
+                        val userId = state.currentUserId
+                        val requestedTitle = state.canvasInfoTitle.trim()
+                        val savedCanvas = requireNotNull(editor.savedCanvas)
+                        if (regionId != null && userId != null && requestedTitle.isNotEmpty()) {
+                            state.coroutineScope.launch {
+                                val updatedCanvas = state.canvasRepository.saveCanvas(
+                                    userId = userId,
+                                    regionId = regionId,
+                                    canvasId = savedCanvas.id,
+                                    name = requestedTitle,
+                                    notes = state.canvasInfoNotes,
+                                    drawings = savedCanvas.drawings,
+                                )
+                                callbacks.syncSavedCanvasToDrafts(regionId, updatedCanvas)
+                                callbacks.refreshSavedCanvases(regionId)
+                                callbacks.dismissCanvasInfoEditor()
+                            }
+                        }
+                    }
+                }
             }
         }
     },
@@ -382,10 +403,11 @@ internal fun buildMapScreenDialogEvents(
                         requestedName = requestedName,
                     ),
                     name = requestedName,
+                    notes = state.currentCanvasNotes,
                     drawings = drawingsToSave,
                 )
                 state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
-                state.drawingCanvasSession.currentCanvasName = savedCanvas.name
+                state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
                 state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
                     callbacks.snapshotCurrentDraft(
                         savedCanvas.id,

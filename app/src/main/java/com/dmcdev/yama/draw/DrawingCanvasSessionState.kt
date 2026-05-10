@@ -16,7 +16,25 @@ class DrawingCanvasSessionState {
     var loadedCanvasRegionId by mutableStateOf<String?>(null)
     var lastOpenedMapRegionKey by mutableStateOf<String?>(null)
     var currentCanvasSourceId by mutableStateOf<String?>(null)
-    var currentCanvasName by mutableStateOf<String?>(null)
+    var currentCanvasInfo by mutableStateOf<CanvasInfo?>(null)
+
+    var currentCanvasName: String?
+        get() = currentCanvasInfo?.title
+        set(value) {
+            currentCanvasInfo = normalizeCanvasInfo(
+                title = value,
+                notes = currentCanvasInfo?.notes.orEmpty(),
+            )
+        }
+
+    var currentCanvasNotes: String
+        get() = currentCanvasInfo?.notes.orEmpty()
+        set(value) {
+            currentCanvasInfo = normalizeCanvasInfo(
+                title = currentCanvasInfo?.title,
+                notes = value,
+            )
+        }
 
     fun cacheCurrentDraft(regionId: String? = loadedCanvasRegionId) {
         regionId ?: return
@@ -26,9 +44,13 @@ class DrawingCanvasSessionState {
     fun snapshotCurrentDraft(
         sourceCanvasId: String? = currentCanvasSourceId,
         name: String? = currentCanvasName,
+        notes: String = currentCanvasNotes,
     ): CanvasDraft = CanvasDraft(
         sourceCanvasId = sourceCanvasId,
-        name = name,
+        info = CanvasInfo(
+            title = name,
+            notes = notes,
+        ),
         drawings = canvasState.snapshotDrawings(),
         history = canvasState.snapshotHistory(),
     )
@@ -40,12 +62,23 @@ class DrawingCanvasSessionState {
             historySnapshot = draft.history,
         )
         currentCanvasSourceId = draft.sourceCanvasId
-        currentCanvasName = draft.name
+        currentCanvasInfo = draft.info.takeUnless(CanvasInfo::isEmpty)
     }
 
     fun clearActiveCanvas(resetHistory: Boolean = true) {
         canvasState.clear(resetHistory = resetHistory)
         currentCanvasSourceId = null
-        currentCanvasName = null
+        currentCanvasInfo = null
+    }
+
+    private fun normalizeCanvasInfo(
+        title: String?,
+        notes: String,
+    ): CanvasInfo? {
+        val info = CanvasInfo(
+            title = title?.takeUnless(String::isBlank),
+            notes = notes,
+        )
+        return info.takeUnless(CanvasInfo::isEmpty)
     }
 }

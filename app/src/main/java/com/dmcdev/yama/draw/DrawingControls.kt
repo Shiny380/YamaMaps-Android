@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Card
@@ -57,6 +58,7 @@ fun DrawingPalette(
     onModeSelected: (DrawMode) -> Unit,
     onColorSelected: (DrawingColor) -> Unit,
     onOpenCanvasPicker: () -> Unit,
+    onOpenCanvasInfo: () -> Unit,
     onSave: () -> Unit,
     onExport: () -> Unit,
     onUndo: () -> Unit,
@@ -265,6 +267,12 @@ fun DrawingPalette(
                     Icon(
                         imageVector = Icons.Default.FolderOpen,
                         contentDescription = "Open saved canvases",
+                    )
+                }
+                PaletteIconButton(onClick = onOpenCanvasInfo) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = "Canvas info",
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))

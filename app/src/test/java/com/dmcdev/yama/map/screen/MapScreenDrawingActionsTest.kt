@@ -1,8 +1,12 @@
 package com.dmcdev.yama.map.screen
 
+import com.dmcdev.yama.draw.CanvasDraft
+import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.DrawingCanvasState
+import com.dmcdev.yama.draw.SavedCanvas
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MapScreenDrawingActionsTest {
@@ -33,5 +37,119 @@ class MapScreenDrawingActionsTest {
         )
 
         assertEquals(1, clearTrackedLineCalls)
+    }
+
+    @Test
+    fun openSaveCanvasDialog_prefillsLatestDraftTitleAndShowsDialog() {
+        var saveCanvasName = "old"
+        var showDialog = false
+
+        openSaveCanvasDialog(
+            currentCanvasName = "Fresh draft title",
+            setSaveCanvasName = { saveCanvasName = it },
+            setShowSaveCanvasDialog = { showDialog = it },
+        )
+
+        assertEquals("Fresh draft title", saveCanvasName)
+        assertEquals(true, showDialog)
+    }
+
+    @Test
+    fun applyDraftCanvasInfoToSession_updatesSessionAndCurrentRegionDraft() {
+        val drawingCanvasSession = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "canvas-1"
+            currentCanvasName = "Old title"
+            currentCanvasNotes = "Old notes"
+            wipCanvasesByRegion["region-1"] = CanvasDraft()
+        }
+
+        applyDraftCanvasInfoToSession(
+            drawingCanvasSession = drawingCanvasSession,
+            regionId = "region-1",
+            sourceCanvasId = "canvas-1",
+            title = "",
+            notes = "Fresh notes",
+        )
+
+        assertEquals("canvas-1", drawingCanvasSession.currentCanvasSourceId)
+        assertEquals("", drawingCanvasSession.currentCanvasName)
+        assertEquals("Fresh notes", drawingCanvasSession.currentCanvasNotes)
+        assertEquals(
+            CanvasInfo(title = "", notes = "Fresh notes"),
+            drawingCanvasSession.wipCanvasesByRegion["region-1"]?.info,
+        )
+    }
+
+    @Test
+    fun syncSavedCanvasToDrafts_updatesMatchingDraftAndActiveSession() {
+        val drawingCanvasSession = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "canvas-1"
+            currentCanvasInfo = CanvasInfo(title = "Old title", notes = "Old notes")
+            wipCanvasesByRegion["region-1"] = CanvasDraft(
+                sourceCanvasId = "canvas-1",
+                info = CanvasInfo(title = "Old title", notes = "Old notes"),
+            )
+            wipCanvasesByRegion["region-2"] = CanvasDraft(
+                sourceCanvasId = "canvas-2",
+                info = CanvasInfo(title = "Other", notes = "Other"),
+            )
+        }
+        val updatedCanvas = SavedCanvas(
+            id = "canvas-1",
+            userId = "user-1",
+            regionId = "region-1",
+            info = CanvasInfo(title = "Updated title", notes = "Updated notes"),
+            createdAtEpochMs = 1L,
+            updatedAtEpochMs = 2L,
+            drawings = emptyList(),
+        )
+
+        syncSavedCanvasToDrafts(
+            drawingCanvasSession = drawingCanvasSession,
+            activeCanvasRegionId = "region-1",
+            regionId = "region-1",
+            savedCanvas = updatedCanvas,
+        )
+
+        assertEquals(updatedCanvas.info, drawingCanvasSession.currentCanvasInfo)
+        assertEquals(updatedCanvas.info, drawingCanvasSession.wipCanvasesByRegion["region-1"]?.info)
+        assertEquals("Other", drawingCanvasSession.wipCanvasesByRegion["region-2"]?.name)
+    }
+
+    @Test
+    fun syncSavedCanvasToDrafts_skipsActiveSessionWhenRegionOrCanvasMismatch() {
+        val drawingCanvasSession = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "canvas-9"
+            currentCanvasInfo = CanvasInfo(title = "Keep", notes = "Keep")
+            wipCanvasesByRegion["region-1"] = CanvasDraft(
+                sourceCanvasId = "canvas-1",
+                info = CanvasInfo(title = "Draft", notes = "Draft notes"),
+            )
+        }
+
+        syncSavedCanvasToDrafts(
+            drawingCanvasSession = drawingCanvasSession,
+            activeCanvasRegionId = "region-2",
+            regionId = "region-1",
+            savedCanvas = SavedCanvas(
+                id = "canvas-1",
+                userId = "user-1",
+                regionId = "region-1",
+                info = CanvasInfo(title = "Updated", notes = "Updated notes"),
+                createdAtEpochMs = 1L,
+                updatedAtEpochMs = 2L,
+                drawings = emptyList(),
+            ),
+        )
+
+        assertEquals(
+            CanvasInfo(title = "Keep", notes = "Keep"),
+            drawingCanvasSession.currentCanvasInfo
+        )
+        assertEquals(
+            CanvasInfo(title = "Updated", notes = "Updated notes"),
+            drawingCanvasSession.wipCanvasesByRegion["region-1"]?.info,
+        )
+        assertNull(drawingCanvasSession.wipCanvasesByRegion["region-2"])
     }
 }

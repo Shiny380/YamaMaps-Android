@@ -36,7 +36,10 @@ class DrawingCanvasSessionStateTest {
         )
         session.wipCanvasesByRegion["region-1"] = CanvasDraft(
             sourceCanvasId = "canvas-7",
-            name = "Survey A",
+            info = CanvasInfo(
+                title = "Survey A",
+                notes = "tree line",
+            ),
             drawings = listOf(savedDrawing),
         )
 
@@ -44,6 +47,7 @@ class DrawingCanvasSessionStateTest {
 
         assertEquals("canvas-7", session.currentCanvasSourceId)
         assertEquals("Survey A", session.currentCanvasName)
+        assertEquals("tree line", session.currentCanvasNotes)
         assertEquals(listOf(savedDrawing), session.canvasState.drawings)
     }
 
@@ -53,6 +57,7 @@ class DrawingCanvasSessionStateTest {
         session.loadedCanvasRegionId = "region-2"
         session.currentCanvasSourceId = "canvas-2"
         session.currentCanvasName = "Inspection"
+        session.currentCanvasNotes = "ridge notes"
         session.canvasState.setMode(DrawMode.LINE)
         session.canvasState.startStroke(GeoPoint(latitude = -35.0, longitude = 149.0))
         session.canvasState.appendPoint(GeoPoint(latitude = -35.001, longitude = 149.001))
@@ -63,11 +68,24 @@ class DrawingCanvasSessionStateTest {
 
         assertEquals("canvas-2", restored?.sourceCanvasId)
         assertEquals("Inspection", restored?.name)
+        assertEquals("ridge notes", restored?.notes)
         assertEquals(1, restored?.drawings?.size)
 
         session.clearActiveCanvas(resetHistory = true)
 
         assertNull(session.currentCanvasSourceId)
         assertNull(session.currentCanvasName)
+        assertEquals("", session.currentCanvasNotes)
+    }
+
+    @Test
+    fun currentCanvasName_blankValueNormalizesToNull() {
+        val session = DrawingCanvasSessionState()
+
+        session.currentCanvasNotes = "draft notes"
+        session.currentCanvasName = "   "
+
+        assertNull(session.currentCanvasName)
+        assertEquals("draft notes", session.currentCanvasNotes)
     }
 }

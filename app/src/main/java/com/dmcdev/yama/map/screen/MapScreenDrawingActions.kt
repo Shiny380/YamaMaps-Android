@@ -1,6 +1,7 @@
 package com.dmcdev.yama.map.screen
 
 import com.dmcdev.yama.draw.CanvasDraft
+import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.DrawingCanvasState
@@ -17,6 +18,72 @@ import com.dmcdev.yama.draw.drawingSessionExportScopes
 import com.dmcdev.yama.draw.resolveInitialExportScope
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
 import com.dmcdev.yama.map.model.MapActivityState
+
+internal fun openDraftCanvasInfoEditor(
+    drawingCanvasSession: DrawingCanvasSessionState,
+    setCanvasInfoEditor: (CanvasInfoEditorSession?) -> Unit,
+    setCanvasInfoTitle: (String) -> Unit,
+    setCanvasInfoNotes: (String) -> Unit,
+) {
+    setCanvasInfoEditor(
+        CanvasInfoEditorSession(target = CanvasInfoEditorTarget.Draft)
+    )
+    setCanvasInfoTitle(drawingCanvasSession.currentCanvasName.orEmpty())
+    setCanvasInfoNotes(drawingCanvasSession.currentCanvasNotes)
+}
+
+internal fun openSavedCanvasInfoEditor(
+    savedCanvas: SavedCanvas,
+    setCanvasInfoEditor: (CanvasInfoEditorSession?) -> Unit,
+    setCanvasInfoTitle: (String) -> Unit,
+    setCanvasInfoNotes: (String) -> Unit,
+) {
+    setCanvasInfoEditor(
+        CanvasInfoEditorSession(
+            target = CanvasInfoEditorTarget.SavedCanvas,
+            savedCanvas = savedCanvas,
+        )
+    )
+    setCanvasInfoTitle(savedCanvas.name)
+    setCanvasInfoNotes(savedCanvas.notes)
+}
+
+internal fun dismissCanvasInfoEditor(
+    setCanvasInfoEditor: (CanvasInfoEditorSession?) -> Unit,
+    setCanvasInfoTitle: (String) -> Unit,
+    setCanvasInfoNotes: (String) -> Unit,
+) {
+    setCanvasInfoEditor(null)
+    setCanvasInfoTitle("")
+    setCanvasInfoNotes("")
+}
+
+internal fun openSaveCanvasDialog(
+    currentCanvasName: String?,
+    setSaveCanvasName: (String) -> Unit,
+    setShowSaveCanvasDialog: (Boolean) -> Unit,
+) {
+    setSaveCanvasName(currentCanvasName.orEmpty())
+    setShowSaveCanvasDialog(true)
+}
+
+internal fun applyDraftCanvasInfoToSession(
+    drawingCanvasSession: DrawingCanvasSessionState,
+    regionId: String?,
+    sourceCanvasId: String?,
+    title: String,
+    notes: String,
+) {
+    drawingCanvasSession.currentCanvasSourceId = sourceCanvasId
+    drawingCanvasSession.currentCanvasName = title
+    drawingCanvasSession.currentCanvasNotes = notes
+    regionId ?: return
+    drawingCanvasSession.wipCanvasesByRegion[regionId] = drawingCanvasSession.snapshotCurrentDraft(
+        sourceCanvasId = sourceCanvasId,
+        name = title,
+        notes = notes,
+    )
+}
 
 internal fun cacheCurrentDraft(
     drawingCanvasSession: DrawingCanvasSessionState,
@@ -207,27 +274,28 @@ internal fun detachDeletedCanvasFromDrafts(
     ) {
         drawingCanvasSession.currentCanvasSourceId = null
         val activeDraft = drawingCanvasSession.wipCanvasesByRegion[regionId]
-        drawingCanvasSession.currentCanvasName =
-            activeDraft?.name ?: drawingCanvasSession.currentCanvasName
+        drawingCanvasSession.currentCanvasInfo =
+            activeDraft?.info?.takeUnless(CanvasInfo::isEmpty)
+                ?: drawingCanvasSession.currentCanvasInfo
     }
 }
 
-internal fun applyRenamedCanvasToDrafts(
+internal fun syncSavedCanvasToDrafts(
     drawingCanvasSession: DrawingCanvasSessionState,
     activeCanvasRegionId: String?,
     regionId: String,
-    renamedCanvas: SavedCanvas,
+    savedCanvas: SavedCanvas,
 ) {
     val existingDraft = drawingCanvasSession.wipCanvasesByRegion[regionId]
-    if (existingDraft?.sourceCanvasId == renamedCanvas.id) {
+    if (existingDraft?.sourceCanvasId == savedCanvas.id) {
         drawingCanvasSession.wipCanvasesByRegion[regionId] =
-            existingDraft.copy(name = renamedCanvas.name)
+            existingDraft.copy(info = savedCanvas.info)
     }
 
     if (activeCanvasRegionId == regionId &&
-        drawingCanvasSession.currentCanvasSourceId == renamedCanvas.id
+        drawingCanvasSession.currentCanvasSourceId == savedCanvas.id
     ) {
-        drawingCanvasSession.currentCanvasName = renamedCanvas.name
+        drawingCanvasSession.currentCanvasInfo = savedCanvas.info
     }
 }
 

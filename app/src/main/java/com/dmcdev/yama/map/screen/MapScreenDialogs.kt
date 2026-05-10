@@ -2,8 +2,8 @@ package com.dmcdev.yama.map.screen
 
 import androidx.compose.runtime.Composable
 import com.dmcdev.yama.draw.CanvasExportDialog
+import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasPickerSheet
-import com.dmcdev.yama.draw.CanvasRenameDialog
 import com.dmcdev.yama.draw.CanvasSaveDialog
 import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.ExportScope
@@ -20,11 +20,12 @@ internal data class MapScreenDialogState(
     val currentCanvasId: String?,
     val canvasRegionName: String?,
     val hasWipCanvas: Boolean,
+    val canvasInfoEditor: CanvasInfoEditorSession?,
+    val canvasInfoTitle: String,
+    val canvasInfoNotes: String,
     val showRecordingPicker: Boolean,
     val savedRecordings: List<SavedRouteRecording>,
     val recordingRegionName: String?,
-    val pendingCanvasRename: SavedCanvas?,
-    val renameCanvasName: String,
     val showSaveCanvasDialog: Boolean,
     val saveCanvasName: String,
     val pendingRecordingRename: SavedRouteRecording?,
@@ -45,7 +46,7 @@ internal data class MapScreenDialogEvents(
     val onCanvasImportRequested: () -> Unit,
     val onCanvasSelected: (SavedCanvas) -> Unit,
     val onCanvasExportRequested: (SavedCanvas) -> Unit,
-    val onCanvasRenameRequested: (SavedCanvas) -> Unit,
+    val onCanvasInfoRequested: (SavedCanvas) -> Unit,
     val onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     val onDismissRecordingPicker: () -> Unit,
     val onRecordingImportRequested: () -> Unit,
@@ -53,9 +54,10 @@ internal data class MapScreenDialogEvents(
     val onRecordingExportRequested: (SavedRouteRecording) -> Unit,
     val onRecordingRenameRequested: (SavedRouteRecording) -> Unit,
     val onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
-    val onRenameCanvasNameChange: (String) -> Unit,
-    val onDismissCanvasRename: () -> Unit,
-    val onConfirmCanvasRename: () -> Unit,
+    val onCanvasInfoTitleChange: (String) -> Unit,
+    val onCanvasInfoNotesChange: (String) -> Unit,
+    val onDismissCanvasInfo: () -> Unit,
+    val onConfirmCanvasInfo: () -> Unit,
     val onSaveCanvasNameChange: (String) -> Unit,
     val onDismissSaveCanvas: () -> Unit,
     val onConfirmSaveCanvas: () -> Unit,
@@ -91,7 +93,7 @@ internal fun MapScreenDialogs(
             onCanvasImportRequested = events.onCanvasImportRequested,
             onCanvasSelected = events.onCanvasSelected,
             onCanvasExportRequested = events.onCanvasExportRequested,
-            onCanvasRenameRequested = events.onCanvasRenameRequested,
+            onCanvasInfoRequested = events.onCanvasInfoRequested,
             onCanvasDeleteRequested = events.onCanvasDeleteRequested,
         )
     }
@@ -107,12 +109,16 @@ internal fun MapScreenDialogs(
             onRecordingDeleteRequested = events.onRecordingDeleteRequested,
         )
     }
-    state.pendingCanvasRename?.let {
-        CanvasRenameDialog(
-            canvasName = state.renameCanvasName,
-            onCanvasNameChange = events.onRenameCanvasNameChange,
-            onDismiss = events.onDismissCanvasRename,
-            onConfirm = events.onConfirmCanvasRename,
+    state.canvasInfoEditor?.let { canvasInfoEditor ->
+        CanvasInfoDialog(
+            title = state.canvasInfoTitle,
+            notes = state.canvasInfoNotes,
+            confirmLabel = canvasInfoEditor.confirmLabel,
+            requireNonBlankTitle = canvasInfoEditor.requiresNonBlankTitle,
+            onTitleChange = events.onCanvasInfoTitleChange,
+            onNotesChange = events.onCanvasInfoNotesChange,
+            onDismiss = events.onDismissCanvasInfo,
+            onConfirm = events.onConfirmCanvasInfo,
         )
     }
     if (state.showSaveCanvasDialog) {

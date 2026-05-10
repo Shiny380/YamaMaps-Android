@@ -103,6 +103,7 @@ internal suspend fun importGeoJsonFile(
             regionId = payload.regionId,
             canvasId = null,
             name = payload.canvasName,
+            notes = payload.canvasNotes,
             drawings = payload.drawings,
         )
         val refreshedSavedCanvases = if (payload.regionId == activeCanvasRegionId) {

@@ -21,11 +21,69 @@ data class SavedCanvas(
     val id: String,
     val userId: String,
     val regionId: String,
-    val name: String,
+    val info: CanvasInfo,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
     val drawings: List<MapDrawing>,
+) {
+    val name: String
+        get() = info.title.orEmpty()
+
+    val notes: String
+        get() = info.notes
+}
+
+private data class StoredCanvasRecord(
+    val id: String,
+    val userId: String,
+    val regionId: String,
+    val name: String? = null,
+    val notes: String? = null,
+    val info: CanvasInfo? = null,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val drawings: List<MapDrawing>,
+) {
+    fun toSavedCanvas(): SavedCanvas = SavedCanvas(
+        id = id,
+        userId = userId,
+        regionId = regionId,
+        info = info ?: CanvasInfo(
+            title = name.orEmpty(),
+            notes = notes.orEmpty(),
+        ),
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs,
+        drawings = drawings,
+    )
+}
+
+internal fun encodeSavedCanvases(
+    canvases: List<SavedCanvas>,
+    gson: Gson = drawingCanvasGson(),
+): String = gson.toJson(
+    canvases.map { canvas ->
+        StoredCanvasRecord(
+            id = canvas.id,
+            userId = canvas.userId,
+            regionId = canvas.regionId,
+            info = canvas.info,
+            createdAtEpochMs = canvas.createdAtEpochMs,
+            updatedAtEpochMs = canvas.updatedAtEpochMs,
+            drawings = canvas.drawings,
+        )
+    },
 )
+
+internal fun decodeSavedCanvases(
+    rawJson: String,
+    gson: Gson = drawingCanvasGson(),
+): List<SavedCanvas> {
+    val type = object : TypeToken<List<StoredCanvasRecord>>() {}.type
+    return gson.fromJson<List<StoredCanvasRecord>>(rawJson, type)
+        ?.map(StoredCanvasRecord::toSavedCanvas)
+        .orEmpty()
+}
 
 internal fun drawingCanvasGson(): Gson = GsonBuilder()
     .registerTypeAdapter(DrawingGeometry::class.java, DrawingGeometryTypeAdapter())
@@ -51,6 +109,7 @@ class CanvasRepository(
         regionId: String,
         canvasId: String?,
         name: String,
+        notes: String = "",
         drawings: List<MapDrawing>,
     ): SavedCanvas {
         val currentCanvases = loadCanvases(userId, regionId).toMutableList()
@@ -61,7 +120,10 @@ class CanvasRepository(
 
         val savedCanvas = if (existingIndex >= 0) {
             currentCanvases[existingIndex].copy(
-                name = name,
+                info = CanvasInfo(
+                    title = name,
+                    notes = notes,
+                ),
                 updatedAtEpochMs = now,
                 drawings = drawings.map(MapDrawing::deepCopy),
             )
@@ -70,7 +132,10 @@ class CanvasRepository(
                 id = UUID.randomUUID().toString(),
                 userId = userId,
                 regionId = regionId,
-                name = name,
+                info = CanvasInfo(
+                    title = name,
+                    notes = notes,
+                ),
                 createdAtEpochMs = now,
                 updatedAtEpochMs = now,
                 drawings = drawings.map(MapDrawing::deepCopy),
@@ -104,14 +169,16 @@ class CanvasRepository(
     ) {
         context.canvasDataStore.edit { preferences ->
             preferences[canvasKey(userId, regionId)] =
-                gson.toJson(canvases.sortedByDescending(SavedCanvas::updatedAtEpochMs))
+                encodeSavedCanvases(
+                    canvases.sortedByDescending(SavedCanvas::updatedAtEpochMs),
+                    gson = gson,
+                )
         }
     }
 
     private fun decode(rawJson: String): List<SavedCanvas> {
-        val type = object : TypeToken<List<SavedCanvas>>() {}.type
         return runCatching {
-            gson.fromJson<List<SavedCanvas>>(rawJson, type) ?: emptyList()
+            decodeSavedCanvases(rawJson, gson = gson)
         }.getOrElse {
             Log.w(LOG_TAG, "Failed to decode saved canvases; ignoring corrupted data.", it)
             emptyList()

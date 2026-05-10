@@ -151,8 +151,9 @@ internal data class MapScreenUiState(
     val showRecordingPicker: MutableState<Boolean>,
     val showSaveCanvasDialog: MutableState<Boolean>,
     val saveCanvasName: MutableState<String>,
-    val pendingCanvasRename: MutableState<com.dmcdev.yama.draw.SavedCanvas?>,
-    val renameCanvasName: MutableState<String>,
+    val canvasInfoEditor: MutableState<CanvasInfoEditorSession?>,
+    val canvasInfoTitle: MutableState<String>,
+    val canvasInfoNotes: MutableState<String>,
     val exportFormat: MutableState<DrawingExportFormat>,
     val exportScope: MutableState<ExportScope>,
     val exportFileName: MutableState<String>,
@@ -188,6 +189,7 @@ internal data class MapScreenDrawingCallbacks(
     val beginDrawingForActiveRegion: () -> Unit,
     val resetDrawingSessionForRegionOpen: (Boolean) -> Unit,
     val openCanvasPicker: () -> Unit,
+    val openDraftCanvasInfoEditor: () -> Unit,
     val openExportDialog: (
         drawings: List<com.dmcdev.yama.draw.MapDrawing>,
         metadata: com.dmcdev.yama.draw.ExportableCanvasMetadata,
@@ -198,7 +200,7 @@ internal data class MapScreenDrawingCallbacks(
         initialScope: com.dmcdev.yama.draw.ExportScope,
     ) -> Unit,
     val detachDeletedCanvasFromDrafts: (String, String) -> Unit,
-    val applyRenamedCanvasToDrafts: (String, com.dmcdev.yama.draw.SavedCanvas) -> Unit,
+    val syncSavedCanvasToDrafts: (String, com.dmcdev.yama.draw.SavedCanvas) -> Unit,
     val refreshSavedCanvases: suspend (String?) -> Unit,
 )
 
@@ -493,10 +495,11 @@ internal fun rememberMapScreenUiState(
         showRecordingPicker = rememberSaveable { mutableStateOf(false) },
         showSaveCanvasDialog = rememberSaveable { mutableStateOf(false) },
         saveCanvasName = rememberSaveable { mutableStateOf("") },
-        pendingCanvasRename = remember {
-            mutableStateOf<com.dmcdev.yama.draw.SavedCanvas?>(null)
+        canvasInfoEditor = remember {
+            mutableStateOf<CanvasInfoEditorSession?>(null)
         },
-        renameCanvasName = rememberSaveable { mutableStateOf("") },
+        canvasInfoTitle = rememberSaveable { mutableStateOf("") },
+        canvasInfoNotes = rememberSaveable { mutableStateOf("") },
         exportFormat = rememberSaveable {
             mutableStateOf(DrawingExportFormat.GeoJson)
         },
@@ -938,6 +941,7 @@ internal fun MapScreenRenderHost(
             recordingSnapshot = env.recordingSnapshot,
             activeCanvasRegionId = ui.activeCanvasRegionId.value,
             currentCanvasName = env.drawingCanvasSession.currentCanvasName,
+            currentCanvasNotes = env.drawingCanvasSession.currentCanvasNotes,
             currentCanvasSourceId = env.drawingCanvasSession.currentCanvasSourceId,
             selectedDrawingForSheet = selectedDrawingForSheet,
             drawingCanvasState = env.drawingCanvasState,
@@ -948,6 +952,7 @@ internal fun MapScreenRenderHost(
             setActionDockExpanded = { ui.isActionDockExpanded.value = it },
             navigateBackToMainMenu = recordingCallbacks.navigateBackToMainMenu,
             openCanvasPicker = drawingCallbacks.openCanvasPicker,
+            openDraftCanvasInfoEditor = drawingCallbacks.openDraftCanvasInfoEditor,
             openRecordingPicker = routeCallbacks.openRecordingPicker,
             beginDrawingForActiveRegion = drawingCallbacks.beginDrawingForActiveRegion,
             beginRouteRecordingForActiveRegion = {
@@ -978,9 +983,11 @@ internal fun MapScreenRenderHost(
             },
             exitRouteRecordingMode = recordingCallbacks.exitRouteRecordingMode,
             showSaveDrawingDialog = {
-                ui.saveCanvasName.value =
-                    env.drawingCanvasSession.currentCanvasName.orEmpty()
-                ui.showSaveCanvasDialog.value = true
+                openSaveCanvasDialog(
+                    currentCanvasName = env.drawingCanvasSession.currentCanvasName,
+                    setSaveCanvasName = { ui.saveCanvasName.value = it },
+                    setShowSaveCanvasDialog = { ui.showSaveCanvasDialog.value = it },
+                )
             },
             openExportDialog = { drawings,
                                  metadata,
@@ -1039,11 +1046,12 @@ internal fun MapScreenRenderHost(
         currentCanvasId = env.drawingCanvasSession.currentCanvasSourceId,
         canvasRegionName = canvasRegionName,
         hasWipCanvas = hasWipCanvas,
+        canvasInfoEditor = ui.canvasInfoEditor.value,
+        canvasInfoTitle = ui.canvasInfoTitle.value,
+        canvasInfoNotes = ui.canvasInfoNotes.value,
         showRecordingPicker = ui.showRecordingPicker.value,
         savedRecordings = ui.savedRecordings.value,
         recordingRegionName = recordingCallbacks.resolveRecordingPickerRegionLabel(),
-        pendingCanvasRename = ui.pendingCanvasRename.value,
-        renameCanvasName = ui.renameCanvasName.value,
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
         pendingRecordingRename = ui.pendingRecordingRename.value,
@@ -1072,8 +1080,10 @@ internal fun MapScreenRenderHost(
             activeCanvasRegionId = ui.activeCanvasRegionId.value,
             currentCanvasSourceId = env.drawingCanvasSession.currentCanvasSourceId,
             currentCanvasName = env.drawingCanvasSession.currentCanvasName,
-            pendingCanvasRename = ui.pendingCanvasRename.value,
-            renameCanvasName = ui.renameCanvasName.value,
+            currentCanvasNotes = env.drawingCanvasSession.currentCanvasNotes,
+            canvasInfoEditor = ui.canvasInfoEditor.value,
+            canvasInfoTitle = ui.canvasInfoTitle.value,
+            canvasInfoNotes = ui.canvasInfoNotes.value,
             saveCanvasName = ui.saveCanvasName.value,
             pendingRecordingRename = ui.pendingRecordingRename.value,
             renameRouteFileName = ui.renameRouteFileName.value,
@@ -1116,8 +1126,23 @@ internal fun MapScreenRenderHost(
             refreshSavedCanvases = drawingCallbacks.refreshSavedCanvases,
             refreshSavedRecordings = routeCallbacks.refreshSavedRecordings,
             onOfflineRegionSelected = mapViewModel::onOfflineRegionClicked,
-            applyRenamedCanvasToDrafts = drawingCallbacks.applyRenamedCanvasToDrafts,
+            syncSavedCanvasToDrafts = drawingCallbacks.syncSavedCanvasToDrafts,
             snapshotCurrentDraft = drawingCallbacks.snapshotCurrentDraft,
+            openSavedCanvasInfoEditor = { savedCanvas ->
+                openSavedCanvasInfoEditor(
+                    savedCanvas = savedCanvas,
+                    setCanvasInfoEditor = { ui.canvasInfoEditor.value = it },
+                    setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
+                    setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
+                )
+            },
+            dismissCanvasInfoEditor = {
+                dismissCanvasInfoEditor(
+                    setCanvasInfoEditor = { ui.canvasInfoEditor.value = it },
+                    setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
+                    setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
+                )
+            },
             applyRouteRecordingExit = recordingCallbacks.applyRouteRecordingExit,
             resolveCurrentSavedRouteSelectionRequestToken = {
                 ui.savedRouteSelectionRequestToken.value
@@ -1130,8 +1155,8 @@ internal fun MapScreenRenderHost(
             resolveCurrentRegionNavigationNonce = { regionNavigationNonce },
             isRecordingPickerVisible = { ui.showRecordingPicker.value },
             setShowCanvasPicker = { ui.showCanvasPicker.value = it },
-            setPendingCanvasRename = { ui.pendingCanvasRename.value = it },
-            setRenameCanvasName = { ui.renameCanvasName.value = it },
+            setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
+            setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
             setPendingRecordingRename = { ui.pendingRecordingRename.value = it },
             setRenameRouteFileName = { ui.renameRouteFileName.value = it },
             setShowSaveCanvasDialog = { ui.showSaveCanvasDialog.value = it },
