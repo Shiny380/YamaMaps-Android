@@ -10,9 +10,10 @@ import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.record.RecordingCancelDialog
 import com.dmcdev.yama.record.RecordingPickerSheet
-import com.dmcdev.yama.record.RecordingRenameDialog
 import com.dmcdev.yama.record.RecordingSaveDialog
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.ui.EntityInfoDialog
+import com.dmcdev.yama.ui.EntityInfoDialogStrings
 
 internal data class MapScreenDialogState(
     val showCanvasPicker: Boolean,
@@ -26,10 +27,11 @@ internal data class MapScreenDialogState(
     val showRecordingPicker: Boolean,
     val savedRecordings: List<SavedRouteRecording>,
     val recordingRegionName: String?,
+    val recordingInfoEditor: RecordingInfoEditorSession?,
+    val recordingInfoTitle: String,
+    val recordingInfoNotes: String,
     val showSaveCanvasDialog: Boolean,
     val saveCanvasName: String,
-    val pendingRecordingRename: SavedRouteRecording?,
-    val renameRouteFileName: String,
     val showSaveRouteDialog: Boolean,
     val routeFileName: String,
     val showRecordingCancelDialog: Boolean,
@@ -53,18 +55,19 @@ internal data class MapScreenDialogEvents(
     val onRecordingSelected: (SavedRouteRecording) -> Unit,
     val onRecordingTrackRequested: (SavedRouteRecording) -> Unit,
     val onRecordingExportRequested: (SavedRouteRecording) -> Unit,
-    val onRecordingRenameRequested: (SavedRouteRecording) -> Unit,
+    val onRecordingInfoRequested: (SavedRouteRecording) -> Unit,
     val onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
     val onCanvasInfoTitleChange: (String) -> Unit,
     val onCanvasInfoNotesChange: (String) -> Unit,
     val onDismissCanvasInfo: () -> Unit,
     val onConfirmCanvasInfo: () -> Unit,
+    val onRecordingInfoTitleChange: (String) -> Unit,
+    val onRecordingInfoNotesChange: (String) -> Unit,
+    val onDismissRecordingInfo: () -> Unit,
+    val onConfirmRecordingInfo: () -> Unit,
     val onSaveCanvasNameChange: (String) -> Unit,
     val onDismissSaveCanvas: () -> Unit,
     val onConfirmSaveCanvas: () -> Unit,
-    val onRenameRouteFileNameChange: (String) -> Unit,
-    val onDismissRecordingRename: () -> Unit,
-    val onConfirmRecordingRename: () -> Unit,
     val onRouteFileNameChange: (String) -> Unit,
     val onDismissSaveRoute: () -> Unit,
     val onConfirmSaveRoute: () -> Unit,
@@ -107,7 +110,7 @@ internal fun MapScreenDialogs(
             onRecordingSelected = events.onRecordingSelected,
             onRecordingTrackRequested = events.onRecordingTrackRequested,
             onRecordingExportRequested = events.onRecordingExportRequested,
-            onRecordingRenameRequested = events.onRecordingRenameRequested,
+            onRecordingInfoRequested = events.onRecordingInfoRequested,
             onRecordingDeleteRequested = events.onRecordingDeleteRequested,
         )
     }
@@ -115,12 +118,42 @@ internal fun MapScreenDialogs(
         CanvasInfoDialog(
             title = state.canvasInfoTitle,
             notes = state.canvasInfoNotes,
-            confirmLabel = canvasInfoEditor.confirmLabel,
-            requireNonBlankTitle = canvasInfoEditor.requiresNonBlankTitle,
+            confirmLabel = canvasInfoConfirmLabel(
+                editor = canvasInfoEditor,
+                title = state.canvasInfoTitle,
+                notes = state.canvasInfoNotes,
+            ),
+            requireNonBlankTitle = canvasInfoEditor.editorConfig.requiresNonBlankTitle,
             onTitleChange = events.onCanvasInfoTitleChange,
             onNotesChange = events.onCanvasInfoNotesChange,
             onDismiss = events.onDismissCanvasInfo,
             onConfirm = events.onConfirmCanvasInfo,
+        )
+    }
+    state.recordingInfoEditor?.let { recordingInfoEditor ->
+        EntityInfoDialog(
+            title = state.recordingInfoTitle,
+            notes = state.recordingInfoNotes,
+            confirmLabel = recordingInfoConfirmLabel(
+                editor = recordingInfoEditor,
+                title = state.recordingInfoTitle,
+                notes = state.recordingInfoNotes,
+            ),
+            requireNonBlankTitle = recordingInfoEditor.editorConfig.requiresNonBlankTitle,
+            strings = EntityInfoDialogStrings(
+                dialogTitle = "Activity info",
+                titleLabel = "Title",
+                notesLabel = "Notes",
+                emptyTitleLabel = "No title",
+                emptyNotesLabel = "No notes",
+                requiredTitleMessage = "Title is required for saved activities.",
+                editContentDescription = "Edit activity info",
+                stopEditingContentDescription = "Stop editing activity info",
+            ),
+            onTitleChange = events.onRecordingInfoTitleChange,
+            onNotesChange = events.onRecordingInfoNotesChange,
+            onDismiss = events.onDismissRecordingInfo,
+            onConfirm = events.onConfirmRecordingInfo,
         )
     }
     if (state.showSaveCanvasDialog) {
@@ -129,14 +162,6 @@ internal fun MapScreenDialogs(
             onCanvasNameChange = events.onSaveCanvasNameChange,
             onDismiss = events.onDismissSaveCanvas,
             onConfirm = events.onConfirmSaveCanvas,
-        )
-    }
-    state.pendingRecordingRename?.let {
-        RecordingRenameDialog(
-            routeFileName = state.renameRouteFileName,
-            onRouteFileNameChange = events.onRenameRouteFileNameChange,
-            onDismiss = events.onDismissRecordingRename,
-            onConfirm = events.onConfirmRecordingRename,
         )
     }
     if (state.showSaveRouteDialog) {

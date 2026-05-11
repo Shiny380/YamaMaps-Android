@@ -89,9 +89,11 @@ internal fun showRoute(
     payload: RouteDisplayPayload,
 ) {
     routeDisplayState.displayedSavedRoute.value = DisplayedSavedRoute(
+        recording = payload.recording,
         recordingId = payload.recordingId,
         regionId = payload.regionId,
         name = payload.name,
+        notes = payload.notes,
         recordedDurationMillis = payload.recordedDurationMillis,
         stats = payload.stats,
         points = payload.points,
@@ -195,9 +197,11 @@ internal fun resolveSavedRecordingDisplayDecision(
     startTrackingOnDisplay: Boolean,
 ): RouteDisplayDecision {
     val payload = RouteDisplayPayload(
+        recording = savedRecording,
         recordingId = savedRecording.id,
         regionId = savedRecording.regionMetadata.regionId,
         name = loadedRoute?.name ?: savedRecording.name,
+        notes = loadedRoute?.notes ?: savedRecording.notes,
         recordedDurationMillis = loadedRoute?.recordedDurationMillis,
         stats = routeStats,
         points = loadedPoints,

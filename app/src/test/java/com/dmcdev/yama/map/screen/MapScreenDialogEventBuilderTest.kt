@@ -3,9 +3,11 @@ package com.dmcdev.yama.map.screen
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.map.model.MapMode
+import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.OfflineSavedRouteCandidate
 import com.dmcdev.yama.map.screen.route.RouteDisplayDecision
 import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionState
+import com.dmcdev.yama.map.screen.route.applyUpdatedRecordingInfoToDisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.resolveSavedRecordingDisplayDecision
 import com.dmcdev.yama.record.RecordedRoute
 import com.dmcdev.yama.record.RecordedRouteStats
@@ -19,6 +21,28 @@ import org.junit.Test
 import java.io.File
 
 class MapScreenDialogEventBuilderTest {
+    @Test
+    fun canvasInfoEditorConfigs_preserveDraftAndSavedCanvasRules() {
+        val draftEditor = CanvasInfoEditorSession(CanvasInfoEditorTarget.Draft)
+        val savedEditor = CanvasInfoEditorSession(
+            target = CanvasInfoEditorTarget.SavedCanvas,
+            savedCanvas = savedCanvas(),
+        )
+
+        assertEquals("Close", draftEditor.editorConfig.confirmLabel)
+        assertFalse(draftEditor.editorConfig.requiresNonBlankTitle)
+        assertEquals("Apply", savedEditor.editorConfig.confirmLabel)
+        assertTrue(savedEditor.editorConfig.requiresNonBlankTitle)
+    }
+
+    @Test
+    fun recordingInfoEditorConfig_requiresNonBlankTitleAndUsesApply() {
+        val editor = RecordingInfoEditorSession(savedRouteRecording(regionId = "region-1"))
+
+        assertEquals("Apply", editor.editorConfig.confirmLabel)
+        assertTrue(editor.editorConfig.requiresNonBlankTitle)
+    }
+
     @Test
     fun canConfirmCanvasInfo_allowsBlankDraftTitle() {
         assertTrue(
@@ -56,6 +80,140 @@ class MapScreenDialogEventBuilderTest {
     }
 
     @Test
+    fun canConfirmRecordingInfo_blocksBlankTitle() {
+        assertFalse(
+            canConfirmRecordingInfo(
+                editor = RecordingInfoEditorSession(savedRouteRecording(regionId = "region-1")),
+                title = "   ",
+            ),
+        )
+    }
+
+    @Test
+    fun canConfirmRecordingInfo_allowsNonBlankTitle() {
+        assertTrue(
+            canConfirmRecordingInfo(
+                editor = RecordingInfoEditorSession(savedRouteRecording(regionId = "region-1")),
+                title = " Scenic route ",
+            ),
+        )
+    }
+
+    @Test
+    fun canvasInfoConfirmLabel_usesCloseWhenSavedCanvasUnchanged() {
+        val editor = CanvasInfoEditorSession(
+            target = CanvasInfoEditorTarget.SavedCanvas,
+            savedCanvas = savedCanvas().copy(
+                info = CanvasInfo(title = "Ridge line", notes = "Steep climb"),
+            ),
+        )
+
+        assertEquals(
+            "Close",
+            canvasInfoConfirmLabel(
+                editor = editor,
+                title = " Ridge line ",
+                notes = "Steep climb",
+            ),
+        )
+    }
+
+    @Test
+    fun canvasInfoConfirmLabel_usesApplyWhenSavedCanvasChanged() {
+        val editor = CanvasInfoEditorSession(
+            target = CanvasInfoEditorTarget.SavedCanvas,
+            savedCanvas = savedCanvas().copy(
+                info = CanvasInfo(title = "Ridge line", notes = "Steep climb"),
+            ),
+        )
+
+        assertEquals(
+            "Apply",
+            canvasInfoConfirmLabel(
+                editor = editor,
+                title = "Ridge line revised",
+                notes = "Steep climb",
+            ),
+        )
+    }
+
+    @Test
+    fun recordingInfoConfirmLabel_usesCloseWhenSavedRecordingUnchanged() {
+        val editor = RecordingInfoEditorSession(
+            savedRouteRecording(regionId = "region-1").copy(
+                name = "Morning run",
+                notes = "",
+            ),
+        )
+
+        assertEquals(
+            "Close",
+            recordingInfoConfirmLabel(
+                editor = editor,
+                title = " Morning run ",
+                notes = "   ",
+            ),
+        )
+    }
+
+    @Test
+    fun recordingInfoConfirmLabel_usesApplyWhenSavedRecordingChanged() {
+        val editor = RecordingInfoEditorSession(
+            savedRouteRecording(regionId = "region-1").copy(
+                name = "Morning run",
+                notes = "",
+            ),
+        )
+
+        assertEquals(
+            "Apply",
+            recordingInfoConfirmLabel(
+                editor = editor,
+                title = "Morning run revised",
+                notes = "",
+            ),
+        )
+    }
+
+    @Test
+    fun openSavedRecordingInfoEditor_populatesEditorTitleAndNotes() {
+        var editor: RecordingInfoEditorSession? = null
+        var title = ""
+        var notes = ""
+        val savedRecording = savedRouteRecording(regionId = "region-1")
+
+        openSavedRecordingInfoEditor(
+            savedRecording = savedRecording,
+            setRecordingInfoEditor = { editor = it },
+            setRecordingInfoTitle = { title = it },
+            setRecordingInfoNotes = { notes = it },
+        )
+
+        assertEquals(savedRecording, editor?.savedRecording)
+        assertEquals(savedRecording.name, title)
+        assertEquals(savedRecording.notes, notes)
+    }
+
+    @Test
+    fun dismissRecordingInfoEditor_clearsEditorTitleAndNotes() {
+        var editor: RecordingInfoEditorSession? = RecordingInfoEditorSession(
+            savedRouteRecording(regionId = "region-1")
+        )
+        var title = "Route 1"
+        var notes = "Route notes"
+
+        dismissRecordingInfoEditor(
+            setRecordingInfoEditor = { editor = it },
+            setRecordingInfoTitle = { title = it },
+            setRecordingInfoNotes = { notes = it },
+        )
+
+        assertEquals(null, editor)
+        assertEquals("", title)
+        assertEquals("", notes)
+    }
+
+    @Test
     fun resolveSavedRecordingDisplayDecision_trackRequestShowsRouteWithTrackingFlag() {
         val action = resolveSavedRecordingDisplayDecision(
             savedRecording = savedRouteRecording(regionId = "region-1"),
@@ -76,6 +234,7 @@ class MapScreenDialogEventBuilderTest {
         action as RouteDisplayDecision.ShowNow
         assertEquals("route-1", action.payload.recordingId)
         assertEquals("region-1", action.payload.regionId)
+        assertEquals("Loaded notes", action.payload.notes)
         assertTrue(action.payload.startTrackingOnDisplay)
     }
 
@@ -139,6 +298,49 @@ class MapScreenDialogEventBuilderTest {
         assertTrue(request.payload.startTrackingOnDisplay)
     }
 
+    @Test
+    fun applyUpdatedRecordingInfoToDisplayedSavedRoute_updatesMatchingDisplayedRoute() {
+        val displayedRoute = displayedSavedRoute(recordingId = "route-1")
+        val updatedRecording = savedRouteRecording(regionId = "region-9").copy(
+            id = "route-1-renamed",
+            name = "Summit Push",
+            notes = "Water near creek",
+        )
+
+        val updated = applyUpdatedRecordingInfoToDisplayedSavedRoute(
+            displayedSavedRoute = displayedRoute,
+            originalRecordingId = "route-1",
+            updatedRecording = updatedRecording,
+        )
+
+        assertEquals(updatedRecording, updated?.recording)
+        assertEquals("route-1-renamed", updated?.recordingId)
+        assertEquals("region-9", updated?.regionId)
+        assertEquals("Summit Push", updated?.name)
+        assertEquals("Water near creek", updated?.notes)
+        assertEquals(displayedRoute.recordedDurationMillis, updated?.recordedDurationMillis)
+        assertEquals(displayedRoute.stats, updated?.stats)
+        assertEquals(displayedRoute.points, updated?.points)
+    }
+
+    @Test
+    fun applyUpdatedRecordingInfoToDisplayedSavedRoute_ignoresDifferentDisplayedRoute() {
+        val displayedRoute = displayedSavedRoute(recordingId = "other-route")
+        val updatedRecording = savedRouteRecording(regionId = "region-9").copy(
+            id = "route-1-renamed",
+            name = "Summit Push",
+            notes = "Water near creek",
+        )
+
+        val updated = applyUpdatedRecordingInfoToDisplayedSavedRoute(
+            displayedSavedRoute = displayedRoute,
+            originalRecordingId = "route-1",
+            updatedRecording = updatedRecording,
+        )
+
+        assertEquals(displayedRoute, updated)
+    }
+
     private fun savedCanvas() = SavedCanvas(
         id = "canvas-1",
         userId = "user-1",
@@ -161,6 +363,18 @@ class MapScreenDialogEventBuilderTest {
             regionSlug = "region_1",
             source = "online",
         ),
+        notes = "Route notes",
+    )
+
+    private fun displayedSavedRoute(recordingId: String) = DisplayedSavedRoute(
+        recording = savedRouteRecording(regionId = "region-1"),
+        recordingId = recordingId,
+        regionId = "region-1",
+        name = "Displayed Route",
+        notes = "Displayed notes",
+        recordedDurationMillis = 90_000L,
+        stats = routeStats(),
+        points = routePoints(),
     )
 
     private fun loadedRoute() = RecordedRoute(
@@ -168,6 +382,7 @@ class MapScreenDialogEventBuilderTest {
         exportedAtEpochMillis = 1L,
         recordedDurationMillis = 90_000L,
         points = routePoints(),
+        notes = "Loaded notes",
     )
 
     private fun routeStats() = RecordedRouteStats(

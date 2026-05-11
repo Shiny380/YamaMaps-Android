@@ -25,6 +25,7 @@ import com.dmcdev.yama.map.screen.route.PendingRouteDisplayRequest
 import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
 import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionCallbacks
 import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionState
+import com.dmcdev.yama.map.screen.route.applyUpdatedRecordingInfoToDisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.openSavedRecordingFromPicker
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RouteGpxRepository
@@ -61,9 +62,10 @@ internal data class MapScreenDialogEventBuilderState(
     val canvasInfoEditor: CanvasInfoEditorSession?,
     val canvasInfoTitle: String,
     val canvasInfoNotes: String,
+    val recordingInfoEditor: RecordingInfoEditorSession?,
+    val recordingInfoTitle: String,
+    val recordingInfoNotes: String,
     val saveCanvasName: String,
-    val pendingRecordingRename: SavedRouteRecording?,
-    val renameRouteFileName: String,
     val routeFileName: String,
     val exportDialogContext: ExportDialogContext?,
     val exportScope: ExportScope,
@@ -100,13 +102,15 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val snapshotCurrentDraft: (String?, String?) -> CanvasDraft,
     val openSavedCanvasInfoEditor: (SavedCanvas) -> Unit,
     val dismissCanvasInfoEditor: () -> Unit,
+    val openSavedRecordingInfoEditor: (SavedRouteRecording) -> Unit,
+    val dismissRecordingInfoEditor: () -> Unit,
     val applyRouteRecordingExit: (RouteRecordingExitTrigger) -> Unit,
     val savedRouteSelectionCallbacks: SavedRouteDisplaySelectionCallbacks,
     val setShowCanvasPicker: (Boolean) -> Unit,
     val setCanvasInfoTitle: (String) -> Unit,
     val setCanvasInfoNotes: (String) -> Unit,
-    val setPendingRecordingRename: (SavedRouteRecording?) -> Unit,
-    val setRenameRouteFileName: (String) -> Unit,
+    val setRecordingInfoTitle: (String) -> Unit,
+    val setRecordingInfoNotes: (String) -> Unit,
     val setShowSaveCanvasDialog: (Boolean) -> Unit,
     val setSaveCanvasName: (String) -> Unit,
     val setDisplayedSavedRoute: (DisplayedSavedRoute?) -> Unit,
@@ -242,10 +246,7 @@ internal fun buildMapScreenDialogEvents(
         )
         state.activityLaunchers.exportRecordingDocument(suggestedFileName)
     },
-    onRecordingRenameRequested = { savedRecording ->
-        callbacks.setPendingRecordingRename(savedRecording)
-        callbacks.setRenameRouteFileName(savedRecording.backingFile.nameWithoutExtension)
-    },
+    onRecordingInfoRequested = callbacks.openSavedRecordingInfoEditor,
     onRecordingDeleteRequested = { savedRecording ->
         val regionId = callbacks.resolveCurrentRecordingRegionId()
         val userId = state.currentUserId
@@ -283,7 +284,18 @@ internal fun buildMapScreenDialogEvents(
                         val userId = state.currentUserId
                         val requestedTitle = state.canvasInfoTitle.trim()
                         val savedCanvas = requireNotNull(editor.savedCanvas)
-                        if (regionId != null && userId != null && requestedTitle.isNotEmpty()) {
+                        val hasChanges = hasEntityInfoChanges(
+                            originalTitle = savedCanvas.name,
+                            originalNotes = savedCanvas.notes,
+                            currentTitle = state.canvasInfoTitle,
+                            currentNotes = state.canvasInfoNotes,
+                        )
+                        if (!hasChanges) {
+                            callbacks.dismissCanvasInfoEditor()
+                        } else if (regionId != null &&
+                            userId != null &&
+                            requestedTitle.isNotEmpty()
+                        ) {
                             state.coroutineScope.launch {
                                 val updatedCanvas = state.canvasRepository.saveCanvas(
                                     userId = userId,
@@ -299,6 +311,52 @@ internal fun buildMapScreenDialogEvents(
                             }
                         }
                     }
+                }
+            }
+        }
+    },
+    onRecordingInfoTitleChange = callbacks.setRecordingInfoTitle,
+    onRecordingInfoNotesChange = callbacks.setRecordingInfoNotes,
+    onDismissRecordingInfo = callbacks.dismissRecordingInfoEditor,
+    onConfirmRecordingInfo = {
+        val editor = state.recordingInfoEditor
+        val savedRecording = editor?.savedRecording
+        val regionId = callbacks.resolveCurrentRecordingRegionId()
+        val userId = state.currentUserId
+        val requestedTitle = state.recordingInfoTitle.trim()
+        if (savedRecording != null &&
+            regionId != null &&
+            userId != null &&
+            canConfirmRecordingInfo(editor, state.recordingInfoTitle)
+        ) {
+            val hasChanges = hasEntityInfoChanges(
+                originalTitle = savedRecording.name,
+                originalNotes = savedRecording.notes,
+                currentTitle = state.recordingInfoTitle,
+                currentNotes = state.recordingInfoNotes,
+                normalizeNotes = { value -> value.takeUnless(String::isBlank).orEmpty() },
+            )
+            if (!hasChanges) {
+                callbacks.dismissRecordingInfoEditor()
+            } else {
+                state.coroutineScope.launch {
+                    val updatedRecording = withContext(Dispatchers.IO) {
+                        state.routeGpxRepository.updateSavedRecordingInfo(
+                            userId = userId,
+                            recording = savedRecording,
+                            requestedName = requestedTitle,
+                            requestedNotes = state.recordingInfoNotes,
+                        )
+                    }
+                    callbacks.setDisplayedSavedRoute(
+                        applyUpdatedRecordingInfoToDisplayedSavedRoute(
+                            displayedSavedRoute = state.displayedSavedRoute,
+                            originalRecordingId = savedRecording.id,
+                            updatedRecording = updatedRecording,
+                        ),
+                    )
+                    callbacks.refreshSavedRecordings(regionId)
+                    callbacks.dismissRecordingInfoEditor()
                 }
             }
         }
@@ -333,40 +391,6 @@ internal fun buildMapScreenDialogEvents(
                     )
                 callbacks.refreshSavedCanvases(regionId)
                 callbacks.setShowSaveCanvasDialog(false)
-            }
-        }
-    },
-    onRenameRouteFileNameChange = callbacks.setRenameRouteFileName,
-    onDismissRecordingRename = {
-        callbacks.setPendingRecordingRename(null)
-        callbacks.setRenameRouteFileName("")
-    },
-    onConfirmRecordingRename = {
-        val savedRecording = state.pendingRecordingRename
-        val regionId = callbacks.resolveCurrentRecordingRegionId()
-        val userId = state.currentUserId
-        val requestedFileName = state.renameRouteFileName.trim()
-        if (savedRecording != null && regionId != null && userId != null && requestedFileName.isNotEmpty()) {
-            state.coroutineScope.launch {
-                val renamedRecording = withContext(Dispatchers.IO) {
-                    state.routeGpxRepository.renameSavedRecording(
-                        userId = userId,
-                        recording = savedRecording,
-                        requestedName = requestedFileName,
-                    )
-                }
-                if (state.displayedSavedRoute?.recordingId == savedRecording.id) {
-                    callbacks.setDisplayedSavedRoute(
-                        state.displayedSavedRoute.copy(
-                            recordingId = renamedRecording.id,
-                            regionId = renamedRecording.regionMetadata.regionId,
-                            name = renamedRecording.name,
-                        ),
-                    )
-                }
-                callbacks.refreshSavedRecordings(regionId)
-                callbacks.setPendingRecordingRename(null)
-                callbacks.setRenameRouteFileName("")
             }
         }
     },

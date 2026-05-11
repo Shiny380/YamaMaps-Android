@@ -173,8 +173,9 @@ internal data class MapScreenUiState(
     val pendingRecordingExportRequest: MutableState<PendingRecordingExportRequest?>,
     val showSaveRouteDialog: MutableState<Boolean>,
     val routeFileName: MutableState<String>,
-    val pendingRecordingRename: MutableState<SavedRouteRecording?>,
-    val renameRouteFileName: MutableState<String>,
+    val recordingInfoEditor: MutableState<RecordingInfoEditorSession?>,
+    val recordingInfoTitle: MutableState<String>,
+    val recordingInfoNotes: MutableState<String>,
     val showRecordingCancelDialog: MutableState<Boolean>,
     val pendingRouteRecordingPrimaryAction: MutableState<String?>,
     val recordingClockElapsedRealtime: MutableState<Long>,
@@ -501,10 +502,11 @@ internal fun rememberMapScreenUiState(
         },
         showSaveRouteDialog = rememberSaveable { mutableStateOf(false) },
         routeFileName = rememberSaveable { mutableStateOf("") },
-        pendingRecordingRename = remember {
-            mutableStateOf<SavedRouteRecording?>(null)
+        recordingInfoEditor = remember {
+            mutableStateOf<RecordingInfoEditorSession?>(null)
         },
-        renameRouteFileName = rememberSaveable { mutableStateOf("") },
+        recordingInfoTitle = rememberSaveable { mutableStateOf("") },
+        recordingInfoNotes = rememberSaveable { mutableStateOf("") },
         showRecordingCancelDialog = rememberSaveable { mutableStateOf(false) },
         pendingRouteRecordingPrimaryAction = rememberSaveable {
             mutableStateOf<String?>(null)
@@ -997,6 +999,16 @@ internal fun MapScreenRenderHost(
                 ui.showRecordingCancelDialog.value = true
             },
             clearDisplayedSavedRoute = routeCallbacks.clearDisplayedSavedRoute,
+            openDisplayedSavedRouteInfoEditor = {
+                ui.routeDisplay.displayedSavedRoute.value?.recording?.let { savedRecording ->
+                    openSavedRecordingInfoEditor(
+                        savedRecording = savedRecording,
+                        setRecordingInfoEditor = { ui.recordingInfoEditor.value = it },
+                        setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
+                        setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
+                    )
+                }
+            },
             startLineTracking = { drawing ->
                 startDrawingLineTracking(
                     drawing = drawing,
@@ -1029,10 +1041,11 @@ internal fun MapScreenRenderHost(
         showRecordingPicker = ui.showRecordingPicker.value,
         savedRecordings = ui.savedRecordings.value,
         recordingRegionName = recordingCallbacks.resolveRecordingPickerRegionLabel(),
+        recordingInfoEditor = ui.recordingInfoEditor.value,
+        recordingInfoTitle = ui.recordingInfoTitle.value,
+        recordingInfoNotes = ui.recordingInfoNotes.value,
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
-        pendingRecordingRename = ui.pendingRecordingRename.value,
-        renameRouteFileName = ui.renameRouteFileName.value,
         showSaveRouteDialog = ui.showSaveRouteDialog.value,
         routeFileName = ui.routeFileName.value,
         showRecordingCancelDialog = ui.showRecordingCancelDialog.value,
@@ -1061,9 +1074,10 @@ internal fun MapScreenRenderHost(
             canvasInfoEditor = ui.canvasInfoEditor.value,
             canvasInfoTitle = ui.canvasInfoTitle.value,
             canvasInfoNotes = ui.canvasInfoNotes.value,
+            recordingInfoEditor = ui.recordingInfoEditor.value,
+            recordingInfoTitle = ui.recordingInfoTitle.value,
+            recordingInfoNotes = ui.recordingInfoNotes.value,
             saveCanvasName = ui.saveCanvasName.value,
-            pendingRecordingRename = ui.pendingRecordingRename.value,
-            renameRouteFileName = ui.renameRouteFileName.value,
             routeFileName = ui.routeFileName.value,
             exportDialogContext = ui.exportDialogContext.value,
             exportScope = ui.exportScope.value,
@@ -1132,6 +1146,21 @@ internal fun MapScreenRenderHost(
                     setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
                 )
             },
+            openSavedRecordingInfoEditor = { savedRecording ->
+                openSavedRecordingInfoEditor(
+                    savedRecording = savedRecording,
+                    setRecordingInfoEditor = { ui.recordingInfoEditor.value = it },
+                    setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
+                    setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
+                )
+            },
+            dismissRecordingInfoEditor = {
+                dismissRecordingInfoEditor(
+                    setRecordingInfoEditor = { ui.recordingInfoEditor.value = it },
+                    setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
+                    setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
+                )
+            },
             applyRouteRecordingExit = recordingCallbacks.applyRouteRecordingExit,
             savedRouteSelectionCallbacks = SavedRouteDisplaySelectionCallbacks(
                 resolveCurrentRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId,
@@ -1160,8 +1189,8 @@ internal fun MapScreenRenderHost(
             setShowCanvasPicker = { ui.showCanvasPicker.value = it },
             setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
             setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
-            setPendingRecordingRename = { ui.pendingRecordingRename.value = it },
-            setRenameRouteFileName = { ui.renameRouteFileName.value = it },
+            setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
+            setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
             setShowSaveCanvasDialog = { ui.showSaveCanvasDialog.value = it },
             setSaveCanvasName = { ui.saveCanvasName.value = it },
             setDisplayedSavedRoute = { ui.routeDisplay.displayedSavedRoute.value = it },

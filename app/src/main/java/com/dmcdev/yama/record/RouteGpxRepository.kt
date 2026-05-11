@@ -72,18 +72,23 @@ class RouteGpxRepository(private val filesDir: File) {
         return recording.backingFile.delete()
     }
 
-    fun renameSavedRecording(
+    fun updateSavedRecordingInfo(
         userId: String,
         recording: SavedRouteRecording,
         requestedName: String,
+        requestedNotes: String,
     ): SavedRouteRecording {
         requireRecordingWritableByUser(userId, recording)
         val sanitizedFileName = sanitizeRouteFileName(requestedName)
         val renamedRouteName = stripOptionalFileExtension(sanitizedFileName, ".gpx")
+        val normalizedNotes = requestedNotes.takeUnless(String::isBlank).orEmpty()
         val targetFile =
             File(recording.backingFile.parentFile ?: routesDirectory(), sanitizedFileName)
         val document = readRouteDocument(recording.backingFile.toPath()).document
-        document.renameRoute(renamedRouteName)
+        document.updateRouteInfo(
+            routeName = renamedRouteName,
+            routeNotes = normalizedNotes,
+        )
 
         writeDocument(
             document = document,
@@ -106,6 +111,7 @@ class RouteGpxRepository(private val filesDir: File) {
                 ?: System.currentTimeMillis(),
             backingFile = targetFile,
             regionMetadata = recording.regionMetadata,
+            notes = normalizedNotes,
         )
     }
 
@@ -185,6 +191,7 @@ class RouteGpxRepository(private val filesDir: File) {
                 backingFile = savedFile,
                 regionMetadata = importedPayload.route.regionMetadata
                     ?: error("Imported GPX route is missing region metadata."),
+                notes = importedPayload.route.notes,
             ),
             usedFallbackRegionMetadata = importedPayload.usedFallbackRegionMetadata,
         )
@@ -227,6 +234,7 @@ class RouteGpxRepository(private val filesDir: File) {
                 recordedDurationMillis = deriveRecordedRouteDurationMillis(points),
                 points = points,
                 regionMetadata = resolvedRegionMetadata,
+                notes = parsed.preferredRouteNotes().orEmpty(),
             ),
             requestedFileName = requestedFileName,
             usedFallbackRegionMetadata = resolvedRegionMetadata.source == IMPORT_INFERRED_REGION_SOURCE,
@@ -243,6 +251,7 @@ class RouteGpxRepository(private val filesDir: File) {
             recordedDurationMillis = deriveRecordedRouteDurationMillis(points),
             points = points,
             regionMetadata = parsed.recordingRegionMetadata() ?: recording.regionMetadata,
+            notes = parsed.preferredRouteNotes() ?: recording.notes,
         )
     }.getOrNull()
 
@@ -330,6 +339,9 @@ class RouteGpxRepository(private val filesDir: File) {
 
         val track = Track.builder()
             .name(route.name)
+            .apply {
+                route.notes.takeUnless(String::isBlank)?.let(::desc)
+            }
             .addSegment(trackSegment)
             .build()
 
@@ -479,6 +491,7 @@ class RouteGpxRepository(private val filesDir: File) {
             updatedAtEpochMs = updatedAtEpochMs,
             backingFile = file,
             regionMetadata = regionMetadata,
+            notes = parsed.preferredRouteNotes().orEmpty(),
         )
     }
 
@@ -612,6 +625,8 @@ interface ParsedRouteDocumentView {
         metadataTimeEpochMillis()
             ?: deriveRecordedRouteStartTimeEpochMillis(points)
 
+    fun preferredRouteNotes(): String? = firstTrackDescription()
+
     fun importedRouteName(fileDisplayName: String?): String = firstTrackName()
         ?: metadataName()
         ?: fileDisplayName
@@ -719,6 +734,10 @@ interface ParsedRouteDocumentView {
         (document.getElementsByTagName("trk").item(0) as? Element)
             ?.directChildText("name")
 
+    private fun firstTrackDescription(): String? =
+        (document.getElementsByTagName("trk").item(0) as? Element)
+            ?.directChildText("desc")
+
     private fun metadataExtensionsElement(): Element? {
         val metadata = document.getElementsByTagName("metadata").item(0) as? Element ?: return null
         val children = metadata.childNodes
@@ -790,7 +809,10 @@ private fun Element.toLatLngBounds(): org.maplibre.android.geometry.LatLngBounds
     )
 }
 
-private fun Document.renameRoute(routeName: String) {
+private fun Document.updateRouteInfo(
+    routeName: String,
+    routeNotes: String,
+) {
     getElementsByTagName("metadata")
         .item(0)
         ?.let { it as? Element }
@@ -800,6 +822,7 @@ private fun Document.renameRoute(routeName: String) {
     for (index in 0 until trackNodes.length) {
         val trackElement = trackNodes.item(index) as? Element ?: continue
         trackElement.setDirectChildText("name", routeName)
+        trackElement.setOptionalDirectChildText("desc", routeNotes.takeUnless(String::isBlank))
     }
 }
 
@@ -850,6 +873,7 @@ private fun Document.prepareImportedRouteDocument(route: RecordedRoute) {
     for (index in 0 until trackNodes.length) {
         val trackElement = trackNodes.item(index) as? Element ?: continue
         trackElement.setDirectChildText("name", route.name)
+        trackElement.setOptionalDirectChildText("desc", route.notes.takeUnless(String::isBlank))
     }
 }
 
@@ -859,6 +883,19 @@ private fun Element.setDirectChildText(
 ) {
     val child = directChildElement(localName)
         ?: ownerDocument.createElement(localName).also(::appendChild)
+    child.textContent = value
+}
+
+private fun Element.setOptionalDirectChildText(
+    localName: String,
+    value: String?,
+) {
+    val existing = directChildElement(localName)
+    if (value == null) {
+        existing?.let(::removeChild)
+        return
+    }
+    val child = existing ?: ownerDocument.createElement(localName).also(::appendChild)
     child.textContent = value
 }
 

@@ -5,6 +5,8 @@ import com.dmcdev.yama.map.screen.route.PendingRouteDisplayRequest
 import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordedTrackPoint
+import com.dmcdev.yama.record.RecordingRegionMetadata
+import com.dmcdev.yama.record.SavedRouteRecording
 
 internal data class PendingExternalFileOpenState(
     val pendingRequest: ExternalFileOpenRequest? = null,
@@ -292,9 +294,23 @@ internal fun resolveExternalGpxImportAction(
         return ExternalGpxImportAction.ShowError("Imported GPX region not available in app.")
     }
     val payload = RouteDisplayPayload(
+        recording = SavedRouteRecording(
+            id = recordingId,
+            name = name,
+            savedAtEpochMs = 0L,
+            updatedAtEpochMs = 0L,
+            backingFile = java.io.File(recordingId),
+            regionMetadata = RecordingRegionMetadata(
+                regionId = targetRegionId,
+                regionName = null,
+                regionSlug = null,
+                source = "external_import",
+            ),
+        ),
         recordingId = recordingId,
         regionId = targetRegionId,
         name = name,
+        notes = "",
         recordedDurationMillis = recordedDurationMillis,
         stats = stats,
         points = points,

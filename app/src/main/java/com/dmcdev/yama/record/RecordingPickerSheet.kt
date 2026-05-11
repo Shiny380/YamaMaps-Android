@@ -12,7 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -46,7 +46,7 @@ fun RecordingPickerSheet(
     onRecordingSelected: (SavedRouteRecording) -> Unit,
     onRecordingTrackRequested: (SavedRouteRecording) -> Unit,
     onRecordingExportRequested: (SavedRouteRecording) -> Unit,
-    onRecordingRenameRequested: (SavedRouteRecording) -> Unit,
+    onRecordingInfoRequested: (SavedRouteRecording) -> Unit,
     onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -86,7 +86,7 @@ fun RecordingPickerSheet(
                             onClick = { onRecordingSelected(recording) },
                             onTrackClick = { onRecordingTrackRequested(recording) },
                             onExportClick = { onRecordingExportRequested(recording) },
-                            onRenameClick = { onRecordingRenameRequested(recording) },
+                            onInfoClick = { onRecordingInfoRequested(recording) },
                             onDeleteClick = { onRecordingDeleteRequested(recording) },
                         )
                     }
@@ -102,7 +102,7 @@ private fun RecordingListItem(
     onClick: () -> Unit,
     onTrackClick: () -> Unit,
     onExportClick: () -> Unit,
-    onRenameClick: () -> Unit,
+    onInfoClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
     val (isMenuExpanded, setMenuExpanded) = remember { mutableStateOf(false) }
@@ -181,16 +181,16 @@ private fun RecordingListItem(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("Rename") },
+                        text = { Text("Info") },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Default.Edit,
+                                imageVector = Icons.Default.Info,
                                 contentDescription = null,
                             )
                         },
                         onClick = {
                             setMenuExpanded(false)
-                            onRenameClick()
+                            onInfoClick()
                         },
                     )
                     DropdownMenuItem(

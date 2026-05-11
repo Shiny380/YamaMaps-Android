@@ -25,6 +25,7 @@ class RouteGpxRepositoryTest {
             name = "ridge_walk",
             exportedAtEpochMillis = 1_710_000_000_000L,
             recordedDurationMillis = 90_000L,
+            notes = "Steep climb near saddle",
             regionMetadata = RecordingRegionMetadata(
                 regionId = "region-42",
                 regionName = "Ridge",
@@ -57,6 +58,7 @@ class RouteGpxRepositoryTest {
         )
 
         assertEquals("ridge_walk", parsed.preferredRouteName())
+        assertEquals("Steep climb near saddle", parsed.preferredRouteNotes())
         assertEquals(1_710_000_000_000L, parsed.preferredRouteTimeEpochMillis(loadedRoute!!.points))
         assertEquals("region-42", parsed.metadataExtension("id"))
         assertEquals("online", parsed.metadataExtension("source"))
@@ -64,6 +66,7 @@ class RouteGpxRepositoryTest {
         assertNotNull(parsed.pointExtension(1, "bearingDegrees"))
         assertNotNull(loadedRoute)
         assertEquals(2, loadedRoute!!.points.size)
+        assertEquals("Steep climb near saddle", loadedRoute.notes)
         assertTrue(savedFile.exists())
     }
 
@@ -75,6 +78,7 @@ class RouteGpxRepositoryTest {
             name = "ridge_walk",
             exportedAtEpochMillis = 1_710_000_999_999L,
             recordedDurationMillis = 90_000L,
+            notes = "Camp here",
             regionMetadata = RecordingRegionMetadata(
                 regionId = "region-42",
                 regionName = "Ridge",
@@ -109,6 +113,7 @@ class RouteGpxRepositoryTest {
 
         assertTrue(gpx.contains("<name>ridge_walk</name>"))
         assertTrue(gpx.contains("<time>2024-03-09T16:00:00Z</time>"))
+        assertTrue(gpx.contains("<desc>Camp here</desc>"))
         assertNotNull(boundsElement)
         assertEquals("-36.2", boundsElement!!.getAttribute("minlat"))
         assertEquals("148.1", boundsElement.getAttribute("minlon"))
@@ -117,10 +122,41 @@ class RouteGpxRepositoryTest {
         assertTrue(gpx.contains("<yama:id>region-42</yama:id>"))
         assertTrue(gpx.contains("<yama:mapOpenKey>online:region-42</yama:mapOpenKey>"))
         assertFalse(gpx.contains("<yama:name>ridge_walk</yama:name>"))
+        assertFalse(gpx.contains("<yama:notes>"))
         assertFalse(gpx.contains("yama:exportedAt"))
         assertFalse(gpx.contains("recordedDurationMillis"))
         assertFalse(gpx.contains("<yama:bounds>"))
         assertEquals(1, "xmlns:yama=".toRegex().findAll(gpx).count())
+    }
+
+    @Test
+    fun serializeRoute_omitsTrackDescWhenNotesBlank() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-blank-notes").toFile())
+        val route = RecordedRoute(
+            name = "ridge_walk",
+            exportedAtEpochMillis = 1_710_000_999_999L,
+            recordedDurationMillis = 90_000L,
+            notes = "   ",
+            regionMetadata = RecordingRegionMetadata(
+                regionId = "region-42",
+                regionName = "Ridge",
+                regionSlug = "ridge",
+                source = "online",
+            ),
+            points = listOf(
+                RecordedTrackPoint(
+                    latitude = -36.2,
+                    longitude = 148.1,
+                    timeEpochMillis = 1_710_000_000_000L,
+                ),
+            ),
+        )
+
+        val document = repository.buildGpxDocument(route)
+        val trackElement = document.getElementsByTagName("trk").item(0) as Element
+
+        assertEquals(0, trackElement.getElementsByTagName("desc").length)
     }
 
     @Test
@@ -302,7 +338,7 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
-    fun renameSavedRecordingRenamesFileAndStoredRouteName() {
+    fun updateSavedRecordingInfoRenamesFileAndRewritesStoredRouteInfo() {
         val repository =
             RouteGpxRepository(Files.createTempDirectory("route-gpx-rename-test").toFile())
         saveRoute(
@@ -312,23 +348,28 @@ class RouteGpxRepositoryTest {
             routeName = "Old Route",
             exportedAt = 1_800_000_000_000L,
             regionId = "region-1",
+            notes = "Old notes",
         )
         val originalRecording = repository.listSavedRecordings(userId, "region-1").single()
 
-        val renamedRecording = repository.renameSavedRecording(
+        val renamedRecording = repository.updateSavedRecordingInfo(
             userId = userId,
             recording = originalRecording,
             requestedName = " Scenic Route 01 ",
+            requestedNotes = "Water near creek",
         )
         val reparsedRoute = repository.loadSavedRoute(renamedRecording)
         val renamedGpx = renamedRecording.backingFile.readText()
 
         assertEquals("scenic_route_01.gpx", renamedRecording.backingFile.name)
         assertEquals("scenic_route_01", renamedRecording.name)
+        assertEquals("Water near creek", renamedRecording.notes)
         assertFalse(originalRecording.backingFile.exists())
         assertTrue(renamedRecording.backingFile.exists())
         assertNotNull(reparsedRoute)
         assertEquals("scenic_route_01", reparsedRoute!!.name)
+        assertEquals("Water near creek", reparsedRoute.notes)
+        assertTrue(renamedGpx.contains("<desc>Water near creek</desc>"))
         assertFalse(renamedGpx.contains("yama:exportedAt"))
         assertFalse(renamedGpx.contains("recordedDurationMillis"))
         assertFalse(renamedGpx.contains("<yama:bounds>"))
@@ -336,6 +377,77 @@ class RouteGpxRepositoryTest {
             listOf("scenic_route_01"),
             repository.listSavedRecordings(userId, "region-1").map(SavedRouteRecording::name),
         )
+    }
+
+    @Test
+    fun updateSavedRecordingInfo_rewritesMetadataAndAllTracksAndClearsBlankNotes() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-rewrite-all-tracks").toFile())
+        val originalFile = File(repository.routesDirectory(), "multi_track.gpx").apply {
+            writeText(
+                """
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"
+                     xmlns:yama="${RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE}">
+                  <metadata>
+                    <name>Old Metadata Name</name>
+                    <desc>Keep metadata summary</desc>
+                    <time>2024-03-09T16:00:00Z</time>
+                    <extensions>
+                      <yama:route>
+                        <yama:region>
+                          <yama:id>region-1</yama:id>
+                          <yama:name>Region 1</yama:name>
+                          <yama:slug>region-1</yama:slug>
+                          <yama:source>online</yama:source>
+                        </yama:region>
+                      </yama:route>
+                    </extensions>
+                  </metadata>
+                  <trk>
+                    <name>Old Track 1</name>
+                    <desc>Old note 1</desc>
+                    <trkseg>
+                      <trkpt lat="-36.0" lon="148.0">
+                        <time>2024-03-09T16:00:00Z</time>
+                      </trkpt>
+                    </trkseg>
+                  </trk>
+                  <trk>
+                    <name>Old Track 2</name>
+                    <desc>Old note 2</desc>
+                    <trkseg>
+                      <trkpt lat="-36.1" lon="148.1">
+                        <time>2024-03-09T16:01:00Z</time>
+                      </trkpt>
+                    </trkseg>
+                  </trk>
+                </gpx>
+                """.trimIndent()
+            )
+            setLastModified(1_710_000_000_000L)
+        }
+        val originalRecording = repository.listSavedRecordings(null, "region-1").single()
+
+        val updatedRecording = repository.updateSavedRecordingInfo(
+            userId = userId,
+            recording = originalRecording,
+            requestedName = " Summit Push ",
+            requestedNotes = "   ",
+        )
+        val rewrittenGpx = updatedRecording.backingFile.readText()
+
+        assertEquals("summit_push.gpx", updatedRecording.backingFile.name)
+        assertEquals("summit_push", updatedRecording.name)
+        assertEquals("", updatedRecording.notes)
+        assertFalse(originalFile.exists())
+        assertTrue(updatedRecording.backingFile.exists())
+        assertTrue(rewrittenGpx.contains("<metadata>"))
+        assertTrue(rewrittenGpx.contains("<name>summit_push</name>"))
+        assertTrue(rewrittenGpx.contains("<desc>Keep metadata summary</desc>"))
+        assertFalse(rewrittenGpx.contains("<desc>Old note 1</desc>"))
+        assertFalse(rewrittenGpx.contains("<desc>Old note 2</desc>"))
+        assertEquals(1, "<desc>".toRegex().findAll(rewrittenGpx).count())
+        assertEquals(3, "<name>summit_push</name>".toRegex().findAll(rewrittenGpx).count())
     }
 
     @Test
@@ -367,6 +479,7 @@ class RouteGpxRepositoryTest {
                 name = "Loaded Route",
                 exportedAtEpochMillis = 1_710_000_000_000L,
                 recordedDurationMillis = 120_000L,
+                notes = "Bring spikes",
                 regionMetadata = RecordingRegionMetadata(
                     regionId = "region-1",
                     regionName = "Region 1",
@@ -397,6 +510,7 @@ class RouteGpxRepositoryTest {
         val firstPoint = loadedRoute!!.points.first()
         assertEquals(savedFile.absolutePath, savedRecording.backingFile.absolutePath)
         assertEquals("Loaded Route", loadedRoute.name)
+        assertEquals("Bring spikes", loadedRoute.notes)
         assertEquals(30_000L, loadedRoute.recordedDurationMillis)
         assertEquals(2, loadedRoute.points.size)
         assertEquals(-36.0, firstPoint.latitude, 0.0)
@@ -535,6 +649,7 @@ class RouteGpxRepositoryTest {
                 name = "Source Route",
                 exportedAtEpochMillis = 1_710_000_000_000L,
                 recordedDurationMillis = 30_000L,
+                notes = "Third-party note",
                 regionMetadata = RecordingRegionMetadata(
                     regionId = "source-region",
                     regionName = "Source Region",
@@ -566,6 +681,7 @@ class RouteGpxRepositoryTest {
 
         assertEquals("source-region", imported.route.regionMetadata?.regionId)
         assertEquals("Source Route", imported.route.name)
+        assertEquals("Third-party note", imported.route.notes)
         assertFalse(imported.usedFallbackRegionMetadata)
     }
 
@@ -584,6 +700,7 @@ class RouteGpxRepositoryTest {
                   </metadata>
                   <trk>
                     <name>Track Name</name>
+                    <desc>Track note</desc>
                     <trkseg>
                       <trkpt lat="-36.0" lon="148.0" />
                     </trkseg>
@@ -631,8 +748,45 @@ class RouteGpxRepositoryTest {
         )
 
         assertEquals("Track Name", withTrackName.route.name)
+        assertEquals("Track note", withTrackName.route.notes)
+        assertEquals("", fileStemOnly.route.notes)
         assertEquals("stem-name", fileStemOnly.route.name)
         assertEquals("Imported route", fallbackOnly.route.name)
+    }
+
+    @Test
+    fun importRouteBytes_readsOnlyTrackDescriptionIntoNotes() {
+        val repository = RouteGpxRepository(
+            Files.createTempDirectory("route-gpx-import-track-desc-only").toFile()
+        )
+
+        val imported = repository.importRouteBytes(
+            sourceBytes = """
+                <gpx version="1.1" creator="ThirdParty">
+                  <metadata>
+                    <name>Metadata Name</name>
+                    <desc>Metadata summary stays metadata</desc>
+                  </metadata>
+                  <trk>
+                    <name>Track Name</name>
+                    <trkseg>
+                      <trkpt lat="-36.0" lon="148.0" />
+                    </trkseg>
+                  </trk>
+                </gpx>
+            """.trimIndent().toByteArray(),
+            fileDisplayName = "track-desc-only.gpx",
+            availableRegionsRoot = availableRegionsRoot(
+                NavRegion(
+                    id = "leaf",
+                    name = "Leaf",
+                    bounds = LatLngBounds.from(-35.0, 149.0, -37.0, 147.0),
+                ),
+            ),
+        )
+
+        assertEquals("Track Name", imported.route.name)
+        assertEquals("", imported.route.notes)
     }
 
     @Test
@@ -884,6 +1038,7 @@ class RouteGpxRepositoryTest {
         routeName: String,
         exportedAt: Long,
         regionId: String,
+        notes: String = "",
     ): File {
         val file = repository.saveRoute(
             userId = userId,
@@ -891,6 +1046,7 @@ class RouteGpxRepositoryTest {
                 name = routeName,
                 exportedAtEpochMillis = exportedAt,
                 recordedDurationMillis = 60_000L,
+                notes = notes,
                 regionMetadata = RecordingRegionMetadata(
                     regionId = regionId,
                     regionName = "Region $regionId",

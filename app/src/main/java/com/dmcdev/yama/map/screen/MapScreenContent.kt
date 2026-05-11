@@ -179,6 +179,7 @@ internal data class MapScreenEvents(
     val onSaveRecording: () -> Unit,
     val onCloseRecording: () -> Unit,
     val onCloseSavedRoute: () -> Unit,
+    val onSavedRouteInfoClick: () -> Unit,
     val onCanvasInfoClick: () -> Unit,
     val onDrawingModeSelected: (DrawMode) -> Unit,
     val onDrawingColorSelected: (DrawingColor) -> Unit,
@@ -492,6 +493,7 @@ private fun BoxScope.MapScreenActionArea(
                     stats = savedRoute.stats,
                     canTrackRoute = actionState.canTrackDisplayedSavedRoute,
                     isTrackingRoute = actionState.isTrackingDisplayedSavedRoute,
+                    onInfo = events.onSavedRouteInfoClick,
                     onTrackRoute = events.onTrackSavedRoute,
                     onClose = events.onCloseSavedRoute,
                 )

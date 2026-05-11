@@ -19,21 +19,45 @@ internal data class CanvasInfoEditorSession(
         }
     }
 
-    val confirmLabel: String
+    val editorConfig: EntityInfoEditorConfig
         get() = when (target) {
-            CanvasInfoEditorTarget.Draft -> "Close"
-            CanvasInfoEditorTarget.SavedCanvas -> "Apply"
-        }
+            CanvasInfoEditorTarget.Draft -> EntityInfoEditorConfig(
+                confirmLabel = "Close",
+                requiresNonBlankTitle = false,
+            )
 
-    val requiresNonBlankTitle: Boolean
-        get() = target == CanvasInfoEditorTarget.SavedCanvas
+            CanvasInfoEditorTarget.SavedCanvas -> EntityInfoEditorConfig(
+                confirmLabel = "Apply",
+                requiresNonBlankTitle = true,
+            )
+        }
 }
 
 internal fun canConfirmCanvasInfo(
     editor: CanvasInfoEditorSession?,
     title: String,
-): Boolean = when (editor?.target) {
-    CanvasInfoEditorTarget.Draft -> true
-    CanvasInfoEditorTarget.SavedCanvas -> title.trim().isNotEmpty()
-    null -> false
+): Boolean = canConfirmEntityInfo(editor?.editorConfig, title)
+
+internal fun canvasInfoConfirmLabel(
+    editor: CanvasInfoEditorSession?,
+    title: String,
+    notes: String,
+): String = when (editor?.target) {
+    null -> "Close"
+    CanvasInfoEditorTarget.Draft -> editor.editorConfig.confirmLabel
+    CanvasInfoEditorTarget.SavedCanvas -> {
+        val savedCanvas = requireNotNull(editor.savedCanvas)
+        if (
+            hasEntityInfoChanges(
+                originalTitle = savedCanvas.name,
+                originalNotes = savedCanvas.notes,
+                currentTitle = title,
+                currentNotes = notes,
+            )
+        ) {
+            editor.editorConfig.confirmLabel
+        } else {
+            "Close"
+        }
+    }
 }

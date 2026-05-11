@@ -5,8 +5,10 @@ import com.dmcdev.yama.draw.DrawingCanvasState
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.record.RecordedRouteStats
+import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.RouteRecordingSessionSnapshot
 import com.dmcdev.yama.record.RouteRecordingStatus
+import com.dmcdev.yama.record.SavedRouteRecording
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,9 +21,23 @@ class MapScreenEventBuilderTest {
         var nextVisibility: Boolean? = null
         val state = baseState(
             displayedSavedRoute = DisplayedSavedRoute(
+                recording = SavedRouteRecording(
+                    id = "route-1",
+                    name = "Route 1",
+                    savedAtEpochMs = 1L,
+                    updatedAtEpochMs = 2L,
+                    backingFile = java.io.File("/tmp/route-1.gpx"),
+                    regionMetadata = RecordingRegionMetadata(
+                        regionId = "region-1",
+                        regionName = "Region 1",
+                        regionSlug = "region-1",
+                        source = "online",
+                    ),
+                ),
                 recordingId = "route-1",
                 regionId = "region-1",
                 name = "Route 1",
+                notes = "Notes",
                 recordedDurationMillis = 90_000L,
                 stats = RecordedRouteStats(
                     totalDistanceMeters = 1250.0,
@@ -68,6 +84,23 @@ class MapScreenEventBuilderTest {
 
         assertTrue(cleared)
         assertFalse(stopped)
+    }
+
+    @Test
+    fun savedRouteInfoClick_callsCallback() {
+        var opened = false
+        val events = buildMapScreenEvents(
+            onStyleLoaded = {},
+            onDownloadRegionSave = {},
+            state = baseState(),
+            callbacks = baseCallbacks(
+                openDisplayedSavedRouteInfoEditor = { opened = true },
+            ),
+        )
+
+        events.onSavedRouteInfoClick()
+
+        assertTrue(opened)
     }
 
     @Test
@@ -142,6 +175,7 @@ class MapScreenEventBuilderTest {
     private fun baseCallbacks(
         setOverlayVisibility: (Boolean) -> Unit = {},
         clearDisplayedSavedRoute: () -> Unit = {},
+        openDisplayedSavedRouteInfoEditor: () -> Unit = {},
         startLineTracking: (MapDrawing) -> Unit = {},
         stopLineTracking: () -> Unit = {},
     ) = MapScreenEventBuilderCallbacks(
@@ -174,6 +208,7 @@ class MapScreenEventBuilderTest {
         toggleBearingBoxExpanded = {},
         showRecordingCancelDialog = {},
         clearDisplayedSavedRoute = clearDisplayedSavedRoute,
+        openDisplayedSavedRouteInfoEditor = openDisplayedSavedRouteInfoEditor,
         startLineTracking = startLineTracking,
         stopLineTracking = stopLineTracking,
         startSavedRouteTracking = {},

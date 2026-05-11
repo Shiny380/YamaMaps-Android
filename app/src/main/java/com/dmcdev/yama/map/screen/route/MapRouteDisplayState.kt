@@ -14,6 +14,7 @@ import com.dmcdev.yama.draw.formatMeasurementDistance
 import com.dmcdev.yama.map.model.MapActivityState
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordedTrackPoint
+import com.dmcdev.yama.record.SavedRouteRecording
 
 private const val TRACKED_LINE_TARGET_KIND_NONE = "none"
 private const val TRACKED_LINE_TARGET_KIND_DRAWING = "drawing"
@@ -21,18 +22,39 @@ private const val TRACKED_LINE_TARGET_KIND_SAVED_ROUTE = "saved_route"
 private const val TRACKED_LINE_TARGET_NULL_REGION = "__null_region__"
 
 internal data class DisplayedSavedRoute(
+    val recording: SavedRouteRecording,
     val recordingId: String,
     val regionId: String?,
     val name: String,
+    val notes: String,
     val recordedDurationMillis: Long?,
     val stats: RecordedRouteStats,
     val points: List<RecordedTrackPoint>,
 )
 
+internal fun applyUpdatedRecordingInfoToDisplayedSavedRoute(
+    displayedSavedRoute: DisplayedSavedRoute?,
+    originalRecordingId: String,
+    updatedRecording: SavedRouteRecording,
+): DisplayedSavedRoute? {
+    if (displayedSavedRoute?.recordingId != originalRecordingId) {
+        return displayedSavedRoute
+    }
+    return displayedSavedRoute.copy(
+        recording = updatedRecording,
+        recordingId = updatedRecording.id,
+        regionId = updatedRecording.regionMetadata.regionId,
+        name = updatedRecording.name,
+        notes = updatedRecording.notes,
+    )
+}
+
 internal data class RouteDisplayPayload(
+    val recording: SavedRouteRecording,
     val recordingId: String,
     val regionId: String?,
     val name: String,
+    val notes: String,
     val recordedDurationMillis: Long?,
     val stats: RecordedRouteStats,
     val points: List<RecordedTrackPoint>,

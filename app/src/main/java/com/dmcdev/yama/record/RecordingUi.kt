@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
@@ -159,6 +160,7 @@ fun SavedRoutePalette(
     stats: RecordedRouteStats,
     canTrackRoute: Boolean,
     isTrackingRoute: Boolean,
+    onInfo: () -> Unit,
     onTrackRoute: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -202,11 +204,22 @@ fun SavedRoutePalette(
                     ) {
                         Text(if (isTrackingRoute) "Tracking" else "Track")
                     }
-                    PaletteIconButton(onClick = onClose) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.saved_route_palette_close_description),
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PaletteIconButton(onClick = onInfo) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = "Route info",
+                            )
+                        }
+                        PaletteIconButton(onClick = onClose) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.saved_route_palette_close_description),
+                            )
+                        }
                     }
                 }
             }
@@ -324,40 +337,6 @@ fun RecordingSaveDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.route_recording_cancel_action))
-            }
-        },
-    )
-}
-
-@Composable
-fun RecordingRenameDialog(
-    routeFileName: String,
-    onRouteFileNameChange: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Rename route") },
-        text = {
-            OutlinedTextField(
-                value = routeFileName,
-                onValueChange = onRouteFileNameChange,
-                label = { Text("File name") },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                enabled = routeFileName.trim().isNotEmpty(),
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
             }
         },
     )

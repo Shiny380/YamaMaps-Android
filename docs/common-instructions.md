@@ -2,8 +2,8 @@ notes:
 
 - ask many questions to avoid ambiguity and assumptions
 - use caveman always
-- break the plan down for multuple agents to implement sequentially/in-order but individually. these
-  are not sub-agents and should be done able to work over broken periods of time. they will be
+- break the plan down for multuple agents to implement sequentially/in-order but individually. These
+  are not sub-agents and should be done able to work over periods of time. they will be
   working off this plan in a file. main section of plan for agent tasks should look like:
     ```
     ### AGENT 1 task: <task title>"
@@ -17,7 +17,7 @@ notes:
 - add very explicit instructions to keep new logic OUT of MapScreen composable
 
 read in docs/.md
-Pick the next available task in order. Previous complete tasks have strikethrough.
+Pick the next available task in order. Previous completed tasks have strikethrough.
 Work on this task and adhere to instructions. Once task is complete, edit the doc to strikethrough
 the work you've done so the next agent can continue.
 Keep architecture clean and make sure to keep new logic implementations OUT of MapScreen composable.

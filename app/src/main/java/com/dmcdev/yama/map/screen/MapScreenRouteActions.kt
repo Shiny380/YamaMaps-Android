@@ -108,9 +108,11 @@ internal fun onExternalGpxImported(
     result: SharedGpxImportResult,
 ) {
     val payload = RouteDisplayPayload(
+        recording = result.result.recording,
         recordingId = result.result.recording.id,
         regionId = result.result.recording.regionMetadata.regionId,
         name = result.loadedRoute.name,
+        notes = result.loadedRoute.notes,
         recordedDurationMillis = result.loadedRoute.recordedDurationMillis,
         stats = result.routeStats,
         points = result.loadedRoute.points,

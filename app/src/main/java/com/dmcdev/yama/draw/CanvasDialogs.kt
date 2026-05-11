@@ -1,16 +1,11 @@
 package com.dmcdev.yama.draw
 
-import android.util.TypedValue
-import android.view.View
-import android.widget.ScrollView
-import android.widget.TextView
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -27,7 +21,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,14 +33,14 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.dmcdev.yama.R
+import com.dmcdev.yama.ui.EntityInfoDialog
+import com.dmcdev.yama.ui.EntityInfoDialogStrings
+import com.dmcdev.yama.ui.entityInfoDisplayValue
 import java.text.DateFormat
 import java.util.Date
 
@@ -381,169 +374,29 @@ fun CanvasInfoDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val isEditing = rememberSaveable { mutableStateOf(false) }
-    val titleError = requireNonBlankTitle && title.trim().isEmpty()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = "Canvas info")
-                IconButton(
-                    onClick = { isEditing.value = !isEditing.value },
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = if (isEditing.value) {
-                            "Stop editing canvas info"
-                        } else {
-                            "Edit canvas info"
-                        },
-                    )
-                }
-            }
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (isEditing.value) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = onTitleChange,
-                        singleLine = true,
-                        label = { Text("Title") },
-                        isError = titleError,
-                    )
-                } else {
-                    CanvasInfoReadOnlySection(
-                        heading = "Title",
-                        value = canvasInfoDisplayValue(
-                            value = title,
-                            emptyLabel = "No title",
-                        ),
-                    )
-                }
-                if (titleError) {
-                    Text(
-                        text = "Title is required for saved canvases.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                )
-                if (isEditing.value) {
-                    OutlinedTextField(
-                        value = notes,
-                        onValueChange = onNotesChange,
-                        modifier = Modifier.heightIn(max = CanvasInfoNotesMaxHeight),
-                        label = { Text("Notes") },
-                        minLines = 4,
-                        maxLines = 6,
-                    )
-                } else {
-                    CanvasInfoReadOnlySection(
-                        heading = "Notes",
-                        value = canvasInfoDisplayValue(
-                            value = notes,
-                            emptyLabel = "No notes",
-                        ),
-                        scrollable = true,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                enabled = !titleError,
-            ) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
-}
-
-@Composable
-private fun CanvasInfoReadOnlySection(
-    heading: String,
-    value: String,
-    scrollable: Boolean = false,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = heading,
-            style = MaterialTheme.typography.titleSmall,
-        )
-        if (scrollable) {
-            NativeScrollableReadOnlyText(
-                value = value,
-                modifier = Modifier.heightIn(max = CanvasInfoNotesMaxHeight),
-            )
-        } else {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun NativeScrollableReadOnlyText(
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    val textColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
-    val textSizeSp = MaterialTheme.typography.bodyMedium.fontSize.value
-
-    AndroidView(
-        modifier = modifier.fillMaxWidth(),
-        factory = { context ->
-            ScrollView(context).apply {
-                isVerticalScrollBarEnabled = true
-                scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
-                isScrollbarFadingEnabled = false
-                addView(
-                    TextView(context).apply {
-                        setTextIsSelectable(false)
-                        setLineSpacing(0f, 1.2f)
-                        setPadding(
-                            0,
-                            0,
-                            context.resources.displayMetrics.density.times(8).toInt(),
-                            0
-                        )
-                    },
-                )
-            }
-        },
-        update = { scrollView ->
-            val textView = scrollView.getChildAt(0) as TextView
-            textView.text = value
-            textView.setTextColor(textColor)
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp)
-        },
+    EntityInfoDialog(
+        title = title,
+        notes = notes,
+        confirmLabel = confirmLabel,
+        requireNonBlankTitle = requireNonBlankTitle,
+        strings = EntityInfoDialogStrings(
+            dialogTitle = "Canvas info",
+            titleLabel = "Title",
+            notesLabel = "Notes",
+            emptyTitleLabel = "No title",
+            emptyNotesLabel = "No notes",
+            requiredTitleMessage = "Title is required for saved canvases.",
+            editContentDescription = "Edit canvas info",
+            stopEditingContentDescription = "Stop editing canvas info",
+        ),
+        onTitleChange = onTitleChange,
+        onNotesChange = onNotesChange,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
     )
 }
 
 internal fun canvasInfoDisplayValue(
     value: String,
     emptyLabel: String,
-): String = value.ifBlank { emptyLabel }
-
-private val CanvasInfoNotesMaxHeight = 140.dp
+): String = entityInfoDisplayValue(value, emptyLabel)
