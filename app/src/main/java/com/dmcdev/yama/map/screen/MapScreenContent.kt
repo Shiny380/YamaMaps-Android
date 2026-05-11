@@ -62,6 +62,7 @@ import com.dmcdev.yama.map.layer.VisibleLegendOverlay
 import com.dmcdev.yama.map.model.CameraModeCustom
 import com.dmcdev.yama.map.model.MapActivityState
 import com.dmcdev.yama.map.model.MapUiPreferences
+import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.offline.DownloadRegionGestureOverlay
 import com.dmcdev.yama.offline.DownloadRegionSelector
 import com.dmcdev.yama.offline.NavRegion
@@ -102,6 +103,7 @@ internal data class MapScreenSceneState(
     val drawingCanvasState: DrawingCanvasState,
     val drawingHandleSnapshot: DrawingVisibleHandleSnapshot,
     val trackedLineDrawingId: Long?,
+    val trackedSavedRouteRecordingId: String?,
     val isDrawingCanvasVisible: Boolean,
     val displayedSavedRoute: DisplayedSavedRoute?,
     val isDisplayedSavedRouteVisible: Boolean,
@@ -142,6 +144,8 @@ internal data class MapScreenActionState(
     val lineTrackingDisplay: String?,
     val canTrackSelectedLine: Boolean,
     val isTrackingSelectedLine: Boolean,
+    val canTrackDisplayedSavedRoute: Boolean,
+    val isTrackingDisplayedSavedRoute: Boolean,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -197,6 +201,7 @@ internal data class MapScreenEvents(
     val onStatusIndicatorClick: () -> Unit,
     val onStartLineTracking: () -> Unit,
     val onStopLineTracking: () -> Unit,
+    val onTrackSavedRoute: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -235,7 +240,10 @@ internal fun MapScreenContent(
                 }
                 if (sceneState.isDisplayedSavedRouteVisible) {
                     sceneState.displayedSavedRoute?.let { savedRoute ->
-                        RouteRecordingOverlay(points = savedRoute.points)
+                        RouteRecordingOverlay(
+                            points = savedRoute.points,
+                            isTracked = sceneState.trackedSavedRouteRecordingId == savedRoute.recordingId,
+                        )
                     }
                 }
                 if (sceneState.activityState == MapActivityState.RECORD) {
@@ -482,6 +490,9 @@ private fun BoxScope.MapScreenActionArea(
                     routeName = savedRoute.name,
                     recordedDurationMillis = savedRoute.recordedDurationMillis,
                     stats = savedRoute.stats,
+                    canTrackRoute = actionState.canTrackDisplayedSavedRoute,
+                    isTrackingRoute = actionState.isTrackingDisplayedSavedRoute,
+                    onTrackRoute = events.onTrackSavedRoute,
                     onClose = events.onCloseSavedRoute,
                 )
             }

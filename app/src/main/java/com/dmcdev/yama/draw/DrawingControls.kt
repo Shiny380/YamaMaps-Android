@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,7 +38,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
+import com.dmcdev.yama.ui.PaletteCardShape
 import com.dmcdev.yama.ui.PaletteIconButton
+import com.dmcdev.yama.ui.paletteCardColors
+import com.dmcdev.yama.ui.paletteCardElevation
 
 @Composable
 fun DrawingPalette(
@@ -73,11 +74,9 @@ fun DrawingPalette(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = PaletteCardShape,
+        colors = paletteCardColors(),
+        elevation = paletteCardElevation(),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),

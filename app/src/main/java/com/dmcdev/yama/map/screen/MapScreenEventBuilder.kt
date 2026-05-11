@@ -10,6 +10,7 @@ import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.drawingSessionExportScopes
+import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.RouteRecordingSessionSnapshot
 import com.dmcdev.yama.resolveOnlineStyleSelection
@@ -71,6 +72,7 @@ internal data class MapScreenEventBuilderCallbacks(
     val clearDisplayedSavedRoute: () -> Unit,
     val startLineTracking: (MapDrawing) -> Unit,
     val stopLineTracking: () -> Unit,
+    val startSavedRouteTracking: () -> Unit,
 )
 
 internal fun buildMapScreenEvents(
@@ -141,6 +143,7 @@ internal fun buildMapScreenEvents(
         state.selectedDrawingForSheet?.let(callbacks.startLineTracking)
     },
     onStopLineTracking = callbacks.stopLineTracking,
+    onTrackSavedRoute = callbacks.startSavedRouteTracking,
 )
 
 private fun buildDownloadRegionClick(

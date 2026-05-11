@@ -6,17 +6,18 @@ import com.dmcdev.yama.MapViewModel
 import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.files.ExternalGeoJsonImportAction
-import com.dmcdev.yama.files.ExternalGpxImportAction
 import com.dmcdev.yama.files.resolveExternalGeoJsonImportAction
-import com.dmcdev.yama.files.resolveExternalGpxImportAction
 import com.dmcdev.yama.map.location.MapScreenLocationController
-import com.dmcdev.yama.map.location.centerMapOnRecordedRoute
 import com.dmcdev.yama.map.location.estimateFirstTileZoomForBounds
+import com.dmcdev.yama.map.model.MapMode
+import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
+import com.dmcdev.yama.map.screen.route.MapRouteDisplayState
+import com.dmcdev.yama.map.screen.route.RouteDisplayDecision
+import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
+import com.dmcdev.yama.map.screen.route.resolveImportedRouteDisplayDecision
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.RegionSelection
 import com.dmcdev.yama.offline.RememberRegionSelection
-import com.dmcdev.yama.record.RecordedRouteStats
-import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.utils.getFilteredStyleURL
@@ -25,57 +26,7 @@ import com.dmcdev.yama.utils.getStyleURL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.offline.OfflineRegion
-import org.ramani.compose.CameraPosition
-
-internal fun clearDisplayedSavedRoute(
-    bumpSavedRouteSelectionRequestToken: () -> Unit,
-    setDisplayedSavedRoute: (DisplayedSavedRoute?) -> Unit,
-    setDisplayedSavedRouteVisible: (Boolean) -> Unit,
-) {
-    bumpSavedRouteSelectionRequestToken()
-    setDisplayedSavedRoute(null)
-    setDisplayedSavedRouteVisible(false)
-}
-
-internal fun showImportedRoute(
-    mapView: MapView,
-    cameraPosition: androidx.compose.runtime.MutableState<CameraPosition>,
-    setDisplayedSavedRoute: (DisplayedSavedRoute?) -> Unit,
-    setDisplayedSavedRouteVisible: (Boolean) -> Unit,
-    recordingId: String,
-    regionId: String?,
-    name: String,
-    recordedDurationMillis: Long?,
-    stats: RecordedRouteStats,
-    points: List<RecordedTrackPoint>,
-) {
-    setDisplayedSavedRoute(
-        DisplayedSavedRoute(
-            recordingId = recordingId,
-            regionId = regionId,
-            name = name,
-            recordedDurationMillis = recordedDurationMillis,
-            stats = stats,
-            points = points,
-        )
-    )
-    setDisplayedSavedRouteVisible(true)
-    centerMapOnRecordedRoute(
-        mapView = mapView,
-        routePoints = points,
-        cameraPosition = cameraPosition,
-    )
-}
-
-internal fun dismissRecordingPicker(
-    bumpSavedRouteSelectionRequestToken: () -> Unit,
-    setShowRecordingPicker: (Boolean) -> Unit,
-) {
-    bumpSavedRouteSelectionRequestToken()
-    setShowRecordingPicker(false)
-}
 
 internal fun openRecordingPicker(
     recordingRegionId: String?,
@@ -85,7 +36,7 @@ internal fun openRecordingPicker(
     setShowRecordingPicker(true)
 }
 
-internal suspend fun refreshSavedRecordings(
+internal suspend fun refreshMapScreenSavedRecordings(
     routeGpxRepository: RouteGpxRepository,
     currentUserId: String?,
     regionId: String?,
@@ -150,60 +101,38 @@ internal fun onExternalGeoJsonImported(
 internal fun onExternalGpxImported(
     context: Context,
     mapViewModel: MapViewModel,
+    mapMode: MapMode,
     offlineRegion: OfflineRegion?,
-    setPendingOfflineRouteOpen: (PendingOfflineRouteOpenRequest?) -> Unit,
-    setPendingImportedRouteDisplay: (PendingImportedRouteDisplayRequest?) -> Unit,
-    showImportedRoute: (
-        recordingId: String,
-        regionId: String?,
-        name: String,
-        recordedDurationMillis: Long?,
-        stats: RecordedRouteStats,
-        points: List<RecordedTrackPoint>,
-    ) -> Unit,
+    routeDisplayState: MapRouteDisplayState,
+    showRoute: (RouteDisplayPayload) -> Unit,
     result: SharedGpxImportResult,
 ) {
-    val targetRegionId = result.result.recording.regionMetadata.regionId
+    val payload = RouteDisplayPayload(
+        recordingId = result.result.recording.id,
+        regionId = result.result.recording.regionMetadata.regionId,
+        name = result.loadedRoute.name,
+        recordedDurationMillis = result.loadedRoute.recordedDurationMillis,
+        stats = result.routeStats,
+        points = result.loadedRoute.points,
+        startTrackingOnDisplay = false,
+    )
     when (
-        val action = resolveExternalGpxImportAction(
-            recordingId = result.result.recording.id,
-            targetRegionId = targetRegionId,
-            name = result.loadedRoute.name,
-            recordedDurationMillis = result.loadedRoute.recordedDurationMillis,
-            stats = result.routeStats,
-            points = result.loadedRoute.points,
-            openResult = targetRegionId?.let(mapViewModel::openRegionById),
-            originOfflineRegionId = offlineRegion?.id,
+        val decision = resolveImportedRouteDisplayDecision(
+            mapMode = mapMode,
+            openResult = payload.regionId?.let(mapViewModel::openRegionById),
+            offlineRegion = offlineRegion,
+            payload = payload,
         )
     ) {
-        is ExternalGpxImportAction.QueuePendingImportedRoute -> {
-            setPendingImportedRouteDisplay(action.request)
+        is RouteDisplayDecision.Defer -> {
+            routeDisplayState.pendingRouteDisplayRequest.value = decision.request
         }
 
-        is ExternalGpxImportAction.QueuePendingOfflineRoute -> {
-            setPendingOfflineRouteOpen(action.request)
+        is RouteDisplayDecision.ShowError -> {
+            Toast.makeText(context, decision.message, Toast.LENGTH_SHORT).show()
         }
 
-        is ExternalGpxImportAction.ShowRouteNow -> {
-            showImportedRoute(
-                action.recordingId,
-                action.regionId,
-                action.name,
-                action.recordedDurationMillis,
-                action.stats,
-                action.points,
-            )
-        }
-
-        is ExternalGpxImportAction.ShowError -> {
-            Toast.makeText(
-                context,
-                action.message,
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-
-        else -> Unit
+        is RouteDisplayDecision.ShowNow -> showRoute(decision.payload)
     }
 }
 

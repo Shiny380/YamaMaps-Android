@@ -4,7 +4,14 @@ notes:
 - use caveman always
 - break the plan down for multuple agents to implement sequentially/in-order but individually. these
   are not sub-agents and should be done able to work over broken periods of time. they will be
-  working off this plan in a file.
+  working off this plan in a file. main section of plan for agent tasks should look like:
+    ```
+    ### AGENT 1 task: <task title>"
+    ... task details ...
+    ### AGENT 2 task: <task title>"
+    etc. etc.
+    ```
+- don't include the initial task of writing the plan to a file. I will do that.
 - add instructions to keep a very strong to-do list so agent doesn't get lost
 - add instructions to use caveman always
 - add very explicit instructions to keep new logic OUT of MapScreen composable

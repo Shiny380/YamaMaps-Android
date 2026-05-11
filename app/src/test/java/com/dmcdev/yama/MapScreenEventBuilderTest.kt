@@ -53,16 +53,21 @@ class MapScreenEventBuilderTest {
     @Test
     fun closeSavedRoute_clearsSelection() {
         var cleared = false
+        var stopped = false
         val events = buildMapScreenEvents(
             onStyleLoaded = {},
             onDownloadRegionSave = {},
             state = baseState(),
-            callbacks = baseCallbacks(clearDisplayedSavedRoute = { cleared = true }),
+            callbacks = baseCallbacks(
+                clearDisplayedSavedRoute = { cleared = true },
+                stopLineTracking = { stopped = true },
+            ),
         )
 
         events.onCloseSavedRoute()
 
         assertTrue(cleared)
+        assertFalse(stopped)
     }
 
     @Test
@@ -171,6 +176,7 @@ class MapScreenEventBuilderTest {
         clearDisplayedSavedRoute = clearDisplayedSavedRoute,
         startLineTracking = startLineTracking,
         stopLineTracking = stopLineTracking,
+        startSavedRouteTracking = {},
     )
 
     private fun lineDrawing(id: Long) = MapDrawing(

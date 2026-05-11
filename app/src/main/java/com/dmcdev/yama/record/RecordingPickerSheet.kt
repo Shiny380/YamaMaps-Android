@@ -44,6 +44,7 @@ fun RecordingPickerSheet(
     onDismiss: () -> Unit,
     onRecordingImportRequested: () -> Unit,
     onRecordingSelected: (SavedRouteRecording) -> Unit,
+    onRecordingTrackRequested: (SavedRouteRecording) -> Unit,
     onRecordingExportRequested: (SavedRouteRecording) -> Unit,
     onRecordingRenameRequested: (SavedRouteRecording) -> Unit,
     onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
@@ -83,6 +84,7 @@ fun RecordingPickerSheet(
                         RecordingListItem(
                             recording = recording,
                             onClick = { onRecordingSelected(recording) },
+                            onTrackClick = { onRecordingTrackRequested(recording) },
                             onExportClick = { onRecordingExportRequested(recording) },
                             onRenameClick = { onRecordingRenameRequested(recording) },
                             onDeleteClick = { onRecordingDeleteRequested(recording) },
@@ -98,6 +100,7 @@ fun RecordingPickerSheet(
 private fun RecordingListItem(
     recording: SavedRouteRecording,
     onClick: () -> Unit,
+    onTrackClick: () -> Unit,
     onExportClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -149,6 +152,20 @@ private fun RecordingListItem(
                     expanded = isMenuExpanded,
                     onDismissRequest = { setMenuExpanded(false) },
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Track") },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.iconlocationlocked),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onClick = {
+                            setMenuExpanded(false)
+                            onTrackClick()
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text("Export") },
                         leadingIcon = {

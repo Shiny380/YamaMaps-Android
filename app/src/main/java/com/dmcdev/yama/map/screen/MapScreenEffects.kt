@@ -9,7 +9,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -23,12 +22,8 @@ import com.dmcdev.yama.auth.UserManager
 import com.dmcdev.yama.clearRequestedStyle
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshotRebuildRequest
-import com.dmcdev.yama.draw.LineTrackingResult
-import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshot
-import com.dmcdev.yama.draw.calculateLineTrackingResult
 import com.dmcdev.yama.map.location.awaitPostedMapViewTask
-import com.dmcdev.yama.map.location.centerMapOnRecordedRoute
 import com.dmcdev.yama.map.location.isTrackingActive
 import com.dmcdev.yama.map.location.resolvePassiveTrackingUpdateDecision
 import com.dmcdev.yama.map.location.restoreSavedCamera
@@ -39,10 +34,9 @@ import com.dmcdev.yama.map.model.MapActivityState
 import com.dmcdev.yama.map.model.SavedMapCamera
 import com.dmcdev.yama.map.model.shouldRestoreSavedCamera
 import com.dmcdev.yama.map.policy.persistedMapActivityState
+import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.RememberRegionSelection
-import com.dmcdev.yama.record.RecordedRouteStats
-import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.RouteRecordingInterruptionReason
 import com.dmcdev.yama.record.RouteRecordingServiceController
@@ -59,7 +53,6 @@ import com.dmcdev.yama.utils.buildSharedHighAccuracyLocationRequest
 import com.dmcdev.yama.utils.checkLocationPermissions
 import com.dmcdev.yama.withRequestedStyle
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import org.maplibre.android.MapLibre
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.gestures.MoveGestureDetector
@@ -383,53 +376,6 @@ internal fun MapScreenOnlineStyleSyncEffect(
     }
 }
 
-private data class LineTrackingSnapshot(
-    val trackedLineDrawingId: Long?,
-    val trackedLineDrawing: MapDrawing?,
-    val userLocation: Location,
-)
-
-@Composable
-internal fun MapScreenLineTrackingEffect(
-    trackedLineDrawingId: MutableState<Long?>,
-    trackedLineDistances: MutableState<LineTrackingResult?>,
-    resolveTrackedLineDrawing: () -> MapDrawing?,
-    userLocation: MutableState<Location>,
-    clearTrackedLine: () -> Unit,
-) {
-    LaunchedEffect(
-        trackedLineDrawingId,
-        trackedLineDistances,
-        resolveTrackedLineDrawing,
-        userLocation
-    ) {
-        snapshotFlow {
-            LineTrackingSnapshot(
-                trackedLineDrawingId = trackedLineDrawingId.value,
-                trackedLineDrawing = resolveTrackedLineDrawing(),
-                userLocation = userLocation.value,
-            )
-        }.collectLatest { snapshot ->
-            when (
-                val update = resolveLineTrackingEffectUpdate(
-                    trackedLineDrawingId = snapshot.trackedLineDrawingId,
-                    trackedLineDrawing = snapshot.trackedLineDrawing,
-                    hasUserLocationFix = snapshot.userLocation.provider != null,
-                )
-            ) {
-                LineTrackingEffectUpdate.ClearTracking -> clearTrackedLine()
-                LineTrackingEffectUpdate.ClearDistances -> trackedLineDistances.value = null
-                LineTrackingEffectUpdate.Recalculate -> {
-                    trackedLineDistances.value = calculateLineTrackingResult(
-                        drawing = snapshot.trackedLineDrawing ?: return@collectLatest,
-                        location = snapshot.userLocation,
-                    )
-                }
-            }
-        }
-    }
-}
-
 private fun isCameraTargetFollowingUserLocation(
     target: LatLng,
     userLocation: Location,
@@ -652,80 +598,6 @@ internal fun MapScreenRecordingRegionRefreshEffect(
             clearDisplayedSavedRoute()
         }
         refreshSavedRecordings(recordingRegionId)
-    }
-}
-
-@Composable
-internal fun MapScreenPendingOfflineRouteOpenEffect(
-    pendingOfflineRouteOpen: PendingOfflineRouteOpenRequest?,
-    offlineRegion: org.maplibre.android.offline.OfflineRegion?,
-    regionNavigationNonce: Int,
-    mapView: MapView,
-    cameraPosition: MutableState<CameraPosition>,
-    setDisplayedSavedRoute: (DisplayedSavedRoute) -> Unit,
-    setDisplayedSavedRouteVisible: (Boolean) -> Unit,
-    clearPendingOfflineRouteOpen: () -> Unit,
-) {
-    LaunchedEffect(pendingOfflineRouteOpen, offlineRegion?.id, regionNavigationNonce) {
-        val pending = pendingOfflineRouteOpen ?: return@LaunchedEffect
-        val activeOfflineRegionId = offlineRegion?.id
-        when {
-            activeOfflineRegionId == pending.targetOfflineRegionId -> {
-                setDisplayedSavedRoute(
-                    DisplayedSavedRoute(
-                        recordingId = pending.recordingId,
-                        regionId = pending.routeRegionId,
-                        name = pending.name,
-                        recordedDurationMillis = pending.recordedDurationMillis,
-                        stats = pending.stats,
-                        points = pending.points,
-                    ),
-                )
-                setDisplayedSavedRouteVisible(true)
-                centerMapOnRecordedRoute(
-                    mapView = mapView,
-                    routePoints = pending.points,
-                    cameraPosition = cameraPosition,
-                )
-                clearPendingOfflineRouteOpen()
-            }
-
-            activeOfflineRegionId == null ||
-                    activeOfflineRegionId != pending.originOfflineRegionId -> {
-                clearPendingOfflineRouteOpen()
-            }
-        }
-    }
-}
-
-@Composable
-internal fun MapScreenPendingImportedRouteDisplayEffect(
-    pendingImportedRouteDisplay: PendingImportedRouteDisplayRequest?,
-    activeRecordingRegionId: String?,
-    showImportedRoute: (
-        recordingId: String,
-        regionId: String?,
-        name: String,
-        recordedDurationMillis: Long?,
-        stats: RecordedRouteStats,
-        points: List<RecordedTrackPoint>,
-    ) -> Unit,
-    clearPendingImportedRouteDisplay: () -> Unit,
-) {
-    LaunchedEffect(pendingImportedRouteDisplay, activeRecordingRegionId) {
-        val pending = pendingImportedRouteDisplay ?: return@LaunchedEffect
-        if (activeRecordingRegionId != pending.targetRegionId) {
-            return@LaunchedEffect
-        }
-        showImportedRoute(
-            pending.recordingId,
-            pending.targetRegionId,
-            pending.name,
-            pending.recordedDurationMillis,
-            pending.stats,
-            pending.points,
-        )
-        clearPendingImportedRouteDisplay()
     }
 }
 

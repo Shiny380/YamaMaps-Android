@@ -1,7 +1,7 @@
 package com.dmcdev.yama
 
-import com.dmcdev.yama.map.screen.OfflineSavedRouteCandidate
-import com.dmcdev.yama.map.screen.resolveOfflineSavedRouteOpen
+import com.dmcdev.yama.map.screen.route.OfflineSavedRouteCandidate
+import com.dmcdev.yama.map.screen.route.resolveOfflineSavedRouteOpen
 import com.dmcdev.yama.offline.NavRegion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

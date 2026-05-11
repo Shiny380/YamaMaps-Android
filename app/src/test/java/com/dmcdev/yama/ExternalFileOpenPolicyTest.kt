@@ -154,9 +154,10 @@ class ExternalFileOpenPolicyTest {
         assertTrue(action is ExternalGpxImportAction.QueuePendingImportedRoute)
         val request = (action as ExternalGpxImportAction.QueuePendingImportedRoute).request
         assertEquals("region-2", request.targetRegionId)
-        assertEquals(90_000L, request.recordedDurationMillis)
-        assertEquals(stats, request.stats)
-        assertEquals(points, request.points)
+        assertEquals(90_000L, request.payload.recordedDurationMillis)
+        assertEquals(stats, request.payload.stats)
+        assertEquals(points, request.payload.points)
+        assertEquals(false, request.payload.startTrackingOnDisplay)
     }
 
     @Test
@@ -183,6 +184,7 @@ class ExternalFileOpenPolicyTest {
         assertEquals(90_000L, showNow.recordedDurationMillis)
         assertEquals(stats, showNow.stats)
         assertEquals(points, showNow.points)
+        assertEquals(false, showNow.startTrackingOnDisplay)
     }
 
     @Test

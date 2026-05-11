@@ -20,14 +20,17 @@ import com.dmcdev.yama.draw.normalizeDrawingExportFileName
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
 import com.dmcdev.yama.draw.savedCanvasExportScopes
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
-import com.dmcdev.yama.map.location.centerMapOnRecordedRoute
-import com.dmcdev.yama.map.model.MapMode
+import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
+import com.dmcdev.yama.map.screen.route.PendingRouteDisplayRequest
+import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
+import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionCallbacks
+import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionState
+import com.dmcdev.yama.map.screen.route.openSavedRecordingFromPicker
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.RouteRecordingExitTrigger
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.record.SavedRouteRecording
-import com.dmcdev.yama.record.calculateRecordedRouteStats
 import com.dmcdev.yama.record.canConfirmSaveRecordedRoute
 import com.dmcdev.yama.utils.stripOptionalFileExtension
 import kotlinx.coroutines.CoroutineScope
@@ -67,7 +70,7 @@ internal data class MapScreenDialogEventBuilderState(
     val exportFormat: DrawingExportFormat,
     val exportFileName: String,
     val displayedSavedRoute: DisplayedSavedRoute?,
-    val mapMode: MapMode,
+    val savedRouteSelectionState: SavedRouteDisplaySelectionState,
     val currentOfflineRegionId: Long?,
     val currentOfflineRegionBounds: LatLngBounds?,
     val currentOfflineSourceRegionId: String?,
@@ -98,10 +101,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val openSavedCanvasInfoEditor: (SavedCanvas) -> Unit,
     val dismissCanvasInfoEditor: () -> Unit,
     val applyRouteRecordingExit: (RouteRecordingExitTrigger) -> Unit,
-    val resolveCurrentSavedRouteSelectionRequestToken: () -> Int,
-    val nextSavedRouteSelectionRequestToken: () -> Int,
-    val resolveCurrentRegionNavigationNonce: () -> Int,
-    val isRecordingPickerVisible: () -> Boolean,
+    val savedRouteSelectionCallbacks: SavedRouteDisplaySelectionCallbacks,
     val setShowCanvasPicker: (Boolean) -> Unit,
     val setCanvasInfoTitle: (String) -> Unit,
     val setCanvasInfoNotes: (String) -> Unit,
@@ -110,8 +110,8 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val setShowSaveCanvasDialog: (Boolean) -> Unit,
     val setSaveCanvasName: (String) -> Unit,
     val setDisplayedSavedRoute: (DisplayedSavedRoute?) -> Unit,
-    val setDisplayedSavedRouteVisible: (Boolean) -> Unit,
-    val setPendingOfflineRouteOpen: (PendingOfflineRouteOpenRequest?) -> Unit,
+    val showRoute: (RouteDisplayPayload) -> Unit,
+    val setPendingRouteDisplayRequest: (PendingRouteDisplayRequest?) -> Unit,
     val setShowSaveRouteDialog: (Boolean) -> Unit,
     val setRouteFileName: (String) -> Unit,
     val setShowRecordingCancelDialog: (Boolean) -> Unit,
@@ -209,108 +209,26 @@ internal fun buildMapScreenDialogEvents(
         state.activityLaunchers.importRecordingDocument()
     },
     onRecordingSelected = { savedRecording ->
-        state.coroutineScope.launch {
-            val selectionRegionId = callbacks.resolveCurrentRecordingRegionId()
-            val selectionNavigationNonce = callbacks.resolveCurrentRegionNavigationNonce()
-            val requestToken = callbacks.nextSavedRouteSelectionRequestToken()
-            val selectionStartElapsed = SystemClock.elapsedRealtime()
-            val loadedRoute = withContext(Dispatchers.IO) {
-                state.routeGpxRepository.loadSavedRoute(savedRecording)
-            }
-            val isStaleSelection =
-                requestToken != callbacks.resolveCurrentSavedRouteSelectionRequestToken() ||
-                        selectionRegionId != callbacks.resolveCurrentRecordingRegionId() ||
-                        selectionNavigationNonce != callbacks.resolveCurrentRegionNavigationNonce() ||
-                        !callbacks.isRecordingPickerVisible()
-            if (isStaleSelection) return@launch
-            val loadedPoints = loadedRoute?.points.orEmpty()
-            if (loadedPoints.isEmpty()) {
-                Log.e(
-                    MAP_SCREEN_TAG,
-                    "Saved route load failed or returned no points for recordingId=${savedRecording.id} file=${savedRecording.backingFile.absolutePath}",
-                )
-                Toast.makeText(state.context, "Could not load route.", Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            Log.d(
-                MAP_SCREEN_TAG,
-                "Saved route selection finished recordingId=${savedRecording.id} totalElapsedMs=${SystemClock.elapsedRealtime() - selectionStartElapsed}",
-            )
-            val routeStats = loadedRoute?.let(::calculateRecordedRouteStats)
-                ?: calculateRecordedRouteStats(
-                    points = loadedPoints,
-                    recordedDurationMillis = null,
-                )
-            val resolvedOfflineOpen = if (state.mapMode == MapMode.OFFLINE) {
-                resolveOfflineSavedRouteOpen(
-                    routePoints = loadedPoints,
-                    currentOfflineRegionId = state.currentOfflineRegionId,
-                    currentOfflineRegionBounds = state.currentOfflineRegionBounds,
-                    currentSourceRegionId = state.currentOfflineSourceRegionId,
-                    offlineRegions = state.offlineRegions.map { region ->
-                        OfflineSavedRouteCandidate(
-                            offlineRegionId = region.offlineRegion.id,
-                            bounds = region.bounds,
-                            sourceRegionId = region.sourceRegionId,
-                        )
-                    },
-                )
-            } else {
-                null
-            }
-            if (state.mapMode == MapMode.OFFLINE) {
-                val fallbackRegion =
-                    resolvedOfflineOpen?.targetOfflineRegionId?.let { targetOfflineRegionId ->
-                        state.offlineRegions.firstOrNull { it.offlineRegion.id == targetOfflineRegionId }
-                    }
-                when {
-                    resolvedOfflineOpen?.openInCurrentRegion == true -> Unit
-                    fallbackRegion != null -> {
-                        callbacks.setPendingOfflineRouteOpen(
-                            PendingOfflineRouteOpenRequest(
-                                recordingId = savedRecording.id,
-                                routeRegionId = savedRecording.regionMetadata.regionId,
-                                name = loadedRoute?.name ?: savedRecording.name,
-                                recordedDurationMillis = loadedRoute?.recordedDurationMillis,
-                                stats = routeStats,
-                                points = loadedPoints,
-                                originOfflineRegionId = state.currentOfflineRegionId,
-                                targetOfflineRegionId = fallbackRegion.offlineRegion.id,
-                            ),
-                        )
-                        callbacks.dismissRecordingPicker()
-                        callbacks.onOfflineRegionSelected(fallbackRegion)
-                        return@launch
-                    }
-
-                    else -> {
-                        Toast.makeText(
-                            state.context,
-                            "No offline region for route",
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                        return@launch
-                    }
-                }
-            }
-            callbacks.setDisplayedSavedRoute(
-                DisplayedSavedRoute(
-                    recordingId = savedRecording.id,
-                    regionId = savedRecording.regionMetadata.regionId,
-                    name = loadedRoute?.name ?: savedRecording.name,
-                    recordedDurationMillis = loadedRoute?.recordedDurationMillis,
-                    stats = routeStats,
-                    points = loadedPoints,
-                ),
-            )
-            callbacks.setDisplayedSavedRouteVisible(true)
-            callbacks.dismissRecordingPicker()
-            centerMapOnRecordedRoute(
-                mapView = state.mapView,
-                routePoints = loadedPoints,
-                cameraPosition = state.cameraPosition,
-            )
-        }
+        openSavedRecordingFromPicker(
+            context = state.context,
+            coroutineScope = state.coroutineScope,
+            routeGpxRepository = state.routeGpxRepository,
+            savedRecording = savedRecording,
+            startTrackingOnDisplay = false,
+            state = state.savedRouteSelectionState,
+            callbacks = callbacks.savedRouteSelectionCallbacks,
+        )
+    },
+    onRecordingTrackRequested = { savedRecording ->
+        openSavedRecordingFromPicker(
+            context = state.context,
+            coroutineScope = state.coroutineScope,
+            routeGpxRepository = state.routeGpxRepository,
+            savedRecording = savedRecording,
+            startTrackingOnDisplay = true,
+            state = state.savedRouteSelectionState,
+            callbacks = callbacks.savedRouteSelectionCallbacks,
+        )
     },
     onRecordingExportRequested = { savedRecording ->
         val suggestedFileName = savedRecording.backingFile.name

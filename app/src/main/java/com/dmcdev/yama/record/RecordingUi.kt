@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -17,7 +16,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -30,8 +28,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
+import com.dmcdev.yama.draw.BASE_LINE_WIDTH
+import com.dmcdev.yama.draw.TRACKED_LINE_END_POINT_COLOR
+import com.dmcdev.yama.draw.TRACKED_LINE_HALO_COLOR
+import com.dmcdev.yama.draw.TRACKED_LINE_HALO_WIDTH
+import com.dmcdev.yama.draw.TRACKED_LINE_HALO_Z_INDEX
+import com.dmcdev.yama.draw.TRACKED_LINE_HANDLE_Z_INDEX
+import com.dmcdev.yama.draw.TRACKED_LINE_MAIN_Z_INDEX
+import com.dmcdev.yama.draw.TRACKED_LINE_START_POINT_COLOR
 import com.dmcdev.yama.draw.formatMeasurementDistance
+import com.dmcdev.yama.ui.PaletteCardShape
 import com.dmcdev.yama.ui.PaletteIconButton
+import com.dmcdev.yama.ui.paletteCardColors
+import com.dmcdev.yama.ui.paletteCardElevation
 import org.maplibre.android.geometry.LatLng
 import org.ramani.compose.Circle
 import org.ramani.compose.Polyline
@@ -49,12 +58,10 @@ fun RecordingPalette(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier.widthIn(max = 220.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = modifier.widthIn(max = 280.dp),
+        shape = PaletteCardShape,
+        colors = paletteCardColors(),
+        elevation = paletteCardElevation(),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
@@ -150,16 +157,17 @@ fun SavedRoutePalette(
     routeName: String,
     recordedDurationMillis: Long?,
     stats: RecordedRouteStats,
+    canTrackRoute: Boolean,
+    isTrackingRoute: Boolean,
+    onTrackRoute: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier.widthIn(max = 220.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = modifier.widthIn(max = 280.dp),
+        shape = PaletteCardShape,
+        colors = paletteCardColors(),
+        elevation = paletteCardElevation(),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -184,9 +192,16 @@ fun SavedRoutePalette(
                     )
                 }
                 Column(
+                    modifier = Modifier.widthIn(min = 80.dp),
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.Bottom,
                 ) {
+                    TextButton(
+                        onClick = onTrackRoute,
+                        enabled = canTrackRoute && !isTrackingRoute,
+                    ) {
+                        Text(if (isTrackingRoute) "Tracking" else "Track")
+                    }
                     PaletteIconButton(onClick = onClose) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -373,21 +388,41 @@ fun RecordingCancelDialog(
 @Composable
 fun RouteRecordingOverlay(
     points: List<RecordedTrackPoint>,
+    isTracked: Boolean = false,
 ) {
     val mapPoints = points.map { LatLng(it.latitude, it.longitude) }
     if (mapPoints.size >= 2) {
+        if (isTracked) {
+            Polyline(
+                points = mapPoints,
+                color = TRACKED_LINE_HALO_COLOR,
+                lineWidth = TRACKED_LINE_HALO_WIDTH,
+                zIndex = TRACKED_LINE_HALO_Z_INDEX,
+            )
+        }
         Polyline(
             points = mapPoints,
             color = "#FF3B30",
-            lineWidth = 4f,
+            lineWidth = BASE_LINE_WIDTH,
+            zIndex = TRACKED_LINE_MAIN_Z_INDEX,
         )
     }
     mapPoints.firstOrNull()?.let { startPoint ->
         Circle(
             center = startPoint,
             radius = 10f,
-            color = "#30D158",
-            zIndex = 4,
+            color = TRACKED_LINE_START_POINT_COLOR,
+            zIndex = TRACKED_LINE_HANDLE_Z_INDEX,
         )
+    }
+    if (isTracked) {
+        mapPoints.lastOrNull()?.let { endPoint ->
+            Circle(
+                center = endPoint,
+                radius = 10f,
+                color = TRACKED_LINE_END_POINT_COLOR,
+                zIndex = TRACKED_LINE_HANDLE_Z_INDEX,
+            )
+        }
     }
 }

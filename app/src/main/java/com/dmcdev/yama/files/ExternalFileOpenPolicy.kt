@@ -1,8 +1,8 @@
 package com.dmcdev.yama.files
 
 import com.dmcdev.yama.RegionOpenByIdResult
-import com.dmcdev.yama.map.screen.PendingImportedRouteDisplayRequest
-import com.dmcdev.yama.map.screen.PendingOfflineRouteOpenRequest
+import com.dmcdev.yama.map.screen.route.PendingRouteDisplayRequest
+import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordedTrackPoint
 
@@ -264,14 +264,15 @@ internal sealed interface ExternalGpxImportAction {
         val recordedDurationMillis: Long?,
         val stats: RecordedRouteStats,
         val points: List<RecordedTrackPoint>,
+        val startTrackingOnDisplay: Boolean,
     ) : ExternalGpxImportAction
 
     data class QueuePendingImportedRoute(
-        val request: PendingImportedRouteDisplayRequest,
+        val request: PendingRouteDisplayRequest.AwaitRecordingRegion,
     ) : ExternalGpxImportAction
 
     data class QueuePendingOfflineRoute(
-        val request: PendingOfflineRouteOpenRequest,
+        val request: PendingRouteDisplayRequest.AwaitOfflineRegion,
     ) : ExternalGpxImportAction
 
     data class ShowError(val message: String) : ExternalGpxImportAction
@@ -290,17 +291,22 @@ internal fun resolveExternalGpxImportAction(
     if (targetRegionId.isNullOrBlank()) {
         return ExternalGpxImportAction.ShowError("Imported GPX region not available in app.")
     }
+    val payload = RouteDisplayPayload(
+        recordingId = recordingId,
+        regionId = targetRegionId,
+        name = name,
+        recordedDurationMillis = recordedDurationMillis,
+        stats = stats,
+        points = points,
+        startTrackingOnDisplay = false,
+    )
     return when (openResult) {
         is RegionOpenByIdResult.Online -> {
             if (openResult.changed) {
                 ExternalGpxImportAction.QueuePendingImportedRoute(
-                    PendingImportedRouteDisplayRequest(
-                        recordingId = recordingId,
+                    PendingRouteDisplayRequest.AwaitRecordingRegion(
+                        payload = payload,
                         targetRegionId = targetRegionId,
-                        name = name,
-                        recordedDurationMillis = recordedDurationMillis,
-                        stats = stats,
-                        points = points,
                     ),
                 )
             } else {
@@ -311,6 +317,7 @@ internal fun resolveExternalGpxImportAction(
                     recordedDurationMillis = recordedDurationMillis,
                     stats = stats,
                     points = points,
+                    startTrackingOnDisplay = false,
                 )
             }
         }
@@ -318,13 +325,8 @@ internal fun resolveExternalGpxImportAction(
         is RegionOpenByIdResult.Offline -> {
             if (openResult.changed) {
                 ExternalGpxImportAction.QueuePendingOfflineRoute(
-                    PendingOfflineRouteOpenRequest(
-                        recordingId = recordingId,
-                        routeRegionId = targetRegionId,
-                        name = name,
-                        recordedDurationMillis = recordedDurationMillis,
-                        stats = stats,
-                        points = points,
+                    PendingRouteDisplayRequest.AwaitOfflineRegion(
+                        payload = payload,
                         originOfflineRegionId = originOfflineRegionId,
                         targetOfflineRegionId = openResult.region.offlineRegion.id,
                     ),
@@ -337,6 +339,7 @@ internal fun resolveExternalGpxImportAction(
                     recordedDurationMillis = recordedDurationMillis,
                     stats = stats,
                     points = points,
+                    startTrackingOnDisplay = false,
                 )
             }
         }

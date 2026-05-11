@@ -31,7 +31,6 @@ import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
 import com.dmcdev.yama.draw.ExportScope
-import com.dmcdev.yama.draw.LineTrackingResult
 import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
 import com.dmcdev.yama.emptyOnlineStyleBucket
 import com.dmcdev.yama.map.chrome.rememberCompassBearing
@@ -47,6 +46,20 @@ import com.dmcdev.yama.map.model.MapMode
 import com.dmcdev.yama.map.model.MapUiPreferences
 import com.dmcdev.yama.map.model.resolveLayerOverrideKey
 import com.dmcdev.yama.map.policy.persistedMapActivityState
+import com.dmcdev.yama.map.screen.route.MapRouteDisplayLineTrackingEffect
+import com.dmcdev.yama.map.screen.route.MapRouteDisplayPendingOpenEffect
+import com.dmcdev.yama.map.screen.route.MapRouteDisplayState
+import com.dmcdev.yama.map.screen.route.OfflineSavedRouteCandidate
+import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
+import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionCallbacks
+import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionState
+import com.dmcdev.yama.map.screen.route.deriveMapRouteDisplayRenderState
+import com.dmcdev.yama.map.screen.route.isTrackableLineDrawing
+import com.dmcdev.yama.map.screen.route.isTrackingSelectedDrawing
+import com.dmcdev.yama.map.screen.route.resolveTrackedLineDrawing
+import com.dmcdev.yama.map.screen.route.startDrawingLineTracking
+import com.dmcdev.yama.map.screen.route.startSavedRouteLineTracking
+import com.dmcdev.yama.map.screen.route.stopLineTracking
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.RememberRegionSelection
 import com.dmcdev.yama.parseOfflineRegionMetadata
@@ -133,10 +146,6 @@ internal data class MapScreenRuntimeState(
     val downloadRegionSelection: MutableState<RememberRegionSelection>,
     val drawUiSettings: UiSettings,
     val drawingHandleSnapshot: MutableState<DrawingVisibleHandleSnapshot>,
-    val trackedLineDrawingId: MutableState<Long?>,
-    val trackedLineDistances: MutableState<LineTrackingResult?>,
-    val clearTrackedLine: () -> Unit,
-    val resolveTrackedLineDrawing: () -> com.dmcdev.yama.draw.MapDrawing?,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -173,11 +182,7 @@ internal data class MapScreenUiState(
     val layersSheetState: SheetState,
     val showLayersSheet: MutableState<Boolean>,
     val isDrawingCanvasVisible: MutableState<Boolean>,
-    val displayedSavedRoute: MutableState<DisplayedSavedRoute?>,
-    val isDisplayedSavedRouteVisible: MutableState<Boolean>,
-    val savedRouteSelectionRequestToken: MutableState<Int>,
-    val pendingOfflineRouteOpen: MutableState<PendingOfflineRouteOpenRequest?>,
-    val pendingImportedRouteDisplay: MutableState<PendingImportedRouteDisplayRequest?>,
+    val routeDisplay: MapRouteDisplayState,
 )
 
 internal data class MapScreenDrawingCallbacks(
@@ -222,14 +227,7 @@ internal data class MapScreenRecordingCallbacks(
 
 internal data class MapScreenRouteCallbacks(
     val clearDisplayedSavedRoute: () -> Unit,
-    val showImportedRoute: (
-        recordingId: String,
-        regionId: String?,
-        name: String,
-        recordedDurationMillis: Long?,
-        stats: com.dmcdev.yama.record.RecordedRouteStats,
-        points: List<com.dmcdev.yama.record.RecordedTrackPoint>,
-    ) -> Unit,
+    val showRoute: (RouteDisplayPayload) -> Unit,
     val dismissRecordingPicker: () -> Unit,
     val openRecordingPicker: () -> Unit,
     val refreshSavedRecordings: suspend (String?) -> Unit,
@@ -278,6 +276,7 @@ internal fun rememberMapScreenEnvironment(
 internal fun rememberMapScreenRuntimeState(
     mapViewModel: MapViewModel,
     env: MapScreenEnvironment,
+    routeDisplay: MapRouteDisplayState,
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
@@ -403,18 +402,6 @@ internal fun rememberMapScreenRuntimeState(
     val drawingHandleSnapshot = remember {
         mutableStateOf(DrawingVisibleHandleSnapshot())
     }
-    val trackedLineDrawingId = rememberSaveable {
-        mutableStateOf<Long?>(null)
-    }
-    val trackedLineDistances = remember {
-        mutableStateOf<LineTrackingResult?>(null)
-    }
-    val clearTrackedLine = remember(trackedLineDrawingId, trackedLineDistances) {
-        {
-            trackedLineDrawingId.value = null
-            trackedLineDistances.value = null
-        }
-    }
     val drawUiSettings = remember {
         UiSettings(
             scrollGesturesEnabled = true,
@@ -467,15 +454,6 @@ internal fun rememberMapScreenRuntimeState(
         downloadRegionSelection = downloadRegionSelection,
         drawUiSettings = drawUiSettings,
         drawingHandleSnapshot = drawingHandleSnapshot,
-        trackedLineDrawingId = trackedLineDrawingId,
-        trackedLineDistances = trackedLineDistances,
-        clearTrackedLine = clearTrackedLine,
-        resolveTrackedLineDrawing = {
-            resolveTrackedLineDrawing(
-                drawings = env.drawingCanvasState.drawings,
-                trackedLineDrawingId = trackedLineDrawingId.value,
-            )
-        },
     )
 }
 
@@ -483,6 +461,7 @@ internal fun rememberMapScreenRuntimeState(
 @Composable
 internal fun rememberMapScreenUiState(
     env: MapScreenEnvironment,
+    routeDisplay: MapRouteDisplayState,
 ): MapScreenUiState {
     return MapScreenUiState(
         isActionDockExpanded = rememberSaveable { mutableStateOf(false) },
@@ -543,17 +522,7 @@ internal fun rememberMapScreenUiState(
         isDrawingCanvasVisible = rememberSaveable {
             mutableStateOf(env.uiState.mapSessionState.isDrawingCanvasVisible)
         },
-        displayedSavedRoute = remember { mutableStateOf<DisplayedSavedRoute?>(null) },
-        isDisplayedSavedRouteVisible = rememberSaveable {
-            mutableStateOf(false)
-        },
-        savedRouteSelectionRequestToken = remember { mutableStateOf(0) },
-        pendingOfflineRouteOpen = remember {
-            mutableStateOf<PendingOfflineRouteOpenRequest?>(null)
-        },
-        pendingImportedRouteDisplay = remember {
-            mutableStateOf<PendingImportedRouteDisplayRequest?>(null)
-        },
+        routeDisplay = routeDisplay,
     )
 }
 
@@ -658,12 +627,21 @@ internal fun MapScreenEffectsHost(
         recordingCallbacks.resolveCurrentRecordingRegionMetadata,
         env.routeRecordingSession,
     )
-    MapScreenLineTrackingEffect(
-        trackedLineDrawingId = runtime.trackedLineDrawingId,
-        trackedLineDistances = runtime.trackedLineDistances,
-        resolveTrackedLineDrawing = runtime.resolveTrackedLineDrawing,
-        userLocation = runtime.userLocation,
-        clearTrackedLine = runtime.clearTrackedLine,
+    val resolveTrackedLineDrawingState = {
+        resolveTrackedLineDrawing(
+            drawings = env.drawingCanvasState.drawings,
+            trackedLineTarget = ui.routeDisplay.trackedLineTarget.value,
+            activeRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
+            availableSavedRouteRecordingIds = ui.savedRecordings.value
+                .map(SavedRouteRecording::id)
+                .toSet(),
+        )
+    }
+    MapRouteDisplayLineTrackingEffect(
+        routeDisplayState = ui.routeDisplay,
+        userLocation = runtime.userLocation.value,
+        resolveTrackedLineDrawing = resolveTrackedLineDrawingState,
+        clearTrackedLine = { stopLineTracking(ui.routeDisplay) },
     )
     MapScreenCanvasDraftCacheDisposeEffect(
         activeCanvasRegionId = ui.activeCanvasRegionId.value,
@@ -726,32 +704,19 @@ internal fun MapScreenEffectsHost(
     MapScreenRecordingRegionRefreshEffect(
         recordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
         regionNavigationNonce = regionNavigationNonce,
-        displayedSavedRoute = ui.displayedSavedRoute.value,
+        displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
         onInvalidateSelectionRequest = {
-            ui.savedRouteSelectionRequestToken.value += 1
+            ui.routeDisplay.savedRouteSelectionRequestToken.value += 1
         },
         clearDisplayedSavedRoute = routeCallbacks.clearDisplayedSavedRoute,
         refreshSavedRecordings = routeCallbacks.refreshSavedRecordings,
     )
-    MapScreenPendingOfflineRouteOpenEffect(
-        pendingOfflineRouteOpen = ui.pendingOfflineRouteOpen.value,
+    MapRouteDisplayPendingOpenEffect(
+        routeDisplayState = ui.routeDisplay,
         offlineRegion = offlineRegion,
-        regionNavigationNonce = regionNavigationNonce,
-        mapView = runtime.mapView,
-        cameraPosition = runtime.cameraPosition,
-        setDisplayedSavedRoute = { ui.displayedSavedRoute.value = it },
-        setDisplayedSavedRouteVisible = {
-            ui.isDisplayedSavedRouteVisible.value = it
-        },
-        clearPendingOfflineRouteOpen = { ui.pendingOfflineRouteOpen.value = null },
-    )
-    MapScreenPendingImportedRouteDisplayEffect(
-        pendingImportedRouteDisplay = ui.pendingImportedRouteDisplay.value,
         activeRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
-        showImportedRoute = routeCallbacks.showImportedRoute,
-        clearPendingImportedRouteDisplay = {
-            ui.pendingImportedRouteDisplay.value = null
-        },
+        regionNavigationNonce = regionNavigationNonce,
+        showRoute = routeCallbacks.showRoute,
     )
     MapScreenActivityCleanupEffect(
         activityState = ui.activityState.value,
@@ -788,18 +753,18 @@ internal fun MapScreenRenderHost(
     val selectedDrawingForSheet = env.drawingCanvasState.selectedDrawingId?.let { selectedId ->
         env.drawingCanvasState.drawings.firstOrNull { it.id == selectedId }
     }
-    val isLineTrackingActive = runtime.trackedLineDrawingId.value != null
-    val trackedLineDrawing = runtime.resolveTrackedLineDrawing()
+    val routeDisplayRenderState = deriveMapRouteDisplayRenderState(
+        routeDisplayState = ui.routeDisplay,
+        drawings = env.drawingCanvasState.drawings,
+        activeRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
+        savedRecordings = ui.savedRecordings.value,
+    )
+    val displayedSavedRoute = routeDisplayRenderState.displayedSavedRoute
     val canTrackSelectedLine = selectedDrawingForSheet?.isTrackableLineDrawing() == true
-    val isTrackingSelectedLine = selectedDrawingForSheet?.id == runtime.trackedLineDrawingId.value
-    val lineTrackingDisplay = if (isLineTrackingActive) {
-        formatLineTrackingDisplay(
-            result = runtime.trackedLineDistances.value,
-            drawing = trackedLineDrawing,
-        )
-    } else {
-        null
-    }
+    val isTrackingSelectedLine = isTrackingSelectedDrawing(
+        selectedDrawing = selectedDrawingForSheet,
+        trackedLineTarget = routeDisplayRenderState.trackedLineTarget,
+    )
     val onStyleLoaded = createMapScreenStyleLoadedCallback(
         currentStyleUri = runtime.currentStyleUri,
         activeMode = runtime.activeMode,
@@ -880,10 +845,11 @@ internal fun MapScreenRenderHost(
         activeStyleState = runtime.activeStyleState,
         drawingCanvasState = env.drawingCanvasState,
         drawingHandleSnapshot = runtime.drawingHandleSnapshot.value,
-        trackedLineDrawingId = runtime.trackedLineDrawingId.value,
+        trackedLineDrawingId = routeDisplayRenderState.trackedLineDrawingId,
+        trackedSavedRouteRecordingId = routeDisplayRenderState.trackedSavedRouteRecordingId,
         isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
-        displayedSavedRoute = ui.displayedSavedRoute.value,
-        isDisplayedSavedRouteVisible = ui.isDisplayedSavedRouteVisible.value,
+        displayedSavedRoute = displayedSavedRoute,
+        isDisplayedSavedRouteVisible = ui.routeDisplay.isDisplayedSavedRouteVisible.value,
         recordingSnapshot = env.recordingSnapshot,
         activityState = ui.activityState.value,
         downloadRegionSelection = runtime.downloadRegionSelection,
@@ -901,8 +867,8 @@ internal fun MapScreenRenderHost(
         activityStateState = ui.activityState,
         downloadRegionSelection = runtime.downloadRegionSelection,
         isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
-        displayedSavedRoute = ui.displayedSavedRoute.value,
-        isDisplayedSavedRouteVisible = ui.isDisplayedSavedRouteVisible.value,
+        displayedSavedRoute = displayedSavedRoute,
+        isDisplayedSavedRouteVisible = ui.routeDisplay.isDisplayedSavedRouteVisible.value,
         recordingSnapshot = env.recordingSnapshot,
         recordedDurationMillis = recordedDurationMillis,
         recordingStats = recordingStats,
@@ -916,10 +882,12 @@ internal fun MapScreenRenderHost(
         locationEnabled = runtime.locationEnabled.value,
         isBearingBoxExpanded = runtime.isBearingBoxExpanded.value,
         cameraModeCustom = runtime.cameraModeCustom.value,
-        isLineTrackingActive = isLineTrackingActive,
-        lineTrackingDisplay = lineTrackingDisplay,
+        isLineTrackingActive = routeDisplayRenderState.isLineTrackingActive,
+        lineTrackingDisplay = routeDisplayRenderState.lineTrackingDisplay,
         canTrackSelectedLine = canTrackSelectedLine,
         isTrackingSelectedLine = isTrackingSelectedLine,
+        canTrackDisplayedSavedRoute = routeDisplayRenderState.canTrackDisplayedSavedRoute,
+        isTrackingDisplayedSavedRoute = routeDisplayRenderState.isTrackingDisplayedSavedRoute,
     )
     val layerState = MapScreenLayerState(
         showLayersSheet = ui.showLayersSheet.value,
@@ -936,8 +904,8 @@ internal fun MapScreenRenderHost(
         state = MapScreenEventBuilderState(
             onlineRegion = onlineRegion,
             isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
-            displayedSavedRoute = ui.displayedSavedRoute.value,
-            isDisplayedSavedRouteVisible = ui.isDisplayedSavedRouteVisible.value,
+            displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
+            isDisplayedSavedRouteVisible = ui.routeDisplay.isDisplayedSavedRouteVisible.value,
             recordingSnapshot = env.recordingSnapshot,
             activeCanvasRegionId = ui.activeCanvasRegionId.value,
             currentCanvasName = env.drawingCanvasSession.currentCanvasName,
@@ -965,8 +933,8 @@ internal fun MapScreenRenderHost(
             },
             setOverlayVisibility = { nextVisibility ->
                 ui.isDrawingCanvasVisible.value = nextVisibility
-                if (ui.displayedSavedRoute.value != null) {
-                    ui.isDisplayedSavedRouteVisible.value = nextVisibility
+                if (ui.routeDisplay.displayedSavedRoute.value != null) {
+                    ui.routeDisplay.isDisplayedSavedRouteVisible.value = nextVisibility
                 }
             },
             openLayers = { ui.showLayersSheet.value = true },
@@ -1030,14 +998,23 @@ internal fun MapScreenRenderHost(
             },
             clearDisplayedSavedRoute = routeCallbacks.clearDisplayedSavedRoute,
             startLineTracking = { drawing ->
-                startLineTracking(
+                startDrawingLineTracking(
                     drawing = drawing,
-                    setTrackedLineDrawingId = { runtime.trackedLineDrawingId.value = it },
-                    setTrackedLineDistances = { runtime.trackedLineDistances.value = it },
+                    routeDisplayState = ui.routeDisplay,
                     setActivityState = { ui.activityState.value = it },
                 )
             },
-            stopLineTracking = runtime.clearTrackedLine,
+            stopLineTracking = { stopLineTracking(ui.routeDisplay) },
+            startSavedRouteTracking = {
+                displayedSavedRoute?.let { savedRoute ->
+                    startSavedRouteLineTracking(
+                        routeDisplayState = ui.routeDisplay,
+                        recordingId = savedRoute.recordingId,
+                        routeRegionId = savedRoute.regionId,
+                        points = savedRoute.points,
+                    )
+                }
+            },
         ),
     )
     val dialogState = MapScreenDialogState(
@@ -1092,8 +1069,20 @@ internal fun MapScreenRenderHost(
             exportScope = ui.exportScope.value,
             exportFormat = ui.exportFormat.value,
             exportFileName = ui.exportFileName.value,
-            displayedSavedRoute = ui.displayedSavedRoute.value,
-            mapMode = runtime.activeMode,
+            displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
+            savedRouteSelectionState = SavedRouteDisplaySelectionState(
+                mapMode = runtime.activeMode,
+                currentOfflineRegionId = offlineRegion?.id,
+                currentOfflineRegionBounds = offlineRegion?.definition?.bounds,
+                currentOfflineSourceRegionId = runtime.offlineMetadata?.sourceRegionId,
+                offlineRouteCandidates = env.uiState.offlineRegions.map { region ->
+                    OfflineSavedRouteCandidate(
+                        offlineRegionId = region.offlineRegion.id,
+                        bounds = region.bounds,
+                        sourceRegionId = region.sourceRegionId,
+                    )
+                },
+            ),
             currentOfflineRegionId = offlineRegion?.id,
             currentOfflineRegionBounds = offlineRegion?.definition?.bounds,
             currentOfflineSourceRegionId = runtime.offlineMetadata?.sourceRegionId,
@@ -1144,16 +1133,30 @@ internal fun MapScreenRenderHost(
                 )
             },
             applyRouteRecordingExit = recordingCallbacks.applyRouteRecordingExit,
-            resolveCurrentSavedRouteSelectionRequestToken = {
-                ui.savedRouteSelectionRequestToken.value
-            },
-            nextSavedRouteSelectionRequestToken = {
-                val nextToken = ui.savedRouteSelectionRequestToken.value + 1
-                ui.savedRouteSelectionRequestToken.value = nextToken
-                nextToken
-            },
-            resolveCurrentRegionNavigationNonce = { regionNavigationNonce },
-            isRecordingPickerVisible = { ui.showRecordingPicker.value },
+            savedRouteSelectionCallbacks = SavedRouteDisplaySelectionCallbacks(
+                resolveCurrentRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId,
+                resolveCurrentSavedRouteSelectionRequestToken = {
+                    ui.routeDisplay.savedRouteSelectionRequestToken.value
+                },
+                nextSavedRouteSelectionRequestToken = {
+                    val nextToken = ui.routeDisplay.savedRouteSelectionRequestToken.value + 1
+                    ui.routeDisplay.savedRouteSelectionRequestToken.value = nextToken
+                    nextToken
+                },
+                resolveCurrentRegionNavigationNonce = { regionNavigationNonce },
+                isRecordingPickerVisible = { ui.showRecordingPicker.value },
+                dismissRecordingPicker = routeCallbacks.dismissRecordingPicker,
+                resolveOfflineRegionItem = { targetOfflineRegionId ->
+                    env.uiState.offlineRegions.firstOrNull { region ->
+                        region.offlineRegion.id == targetOfflineRegionId
+                    }
+                },
+                onOfflineRegionSelected = mapViewModel::onOfflineRegionClicked,
+                setPendingRouteDisplayRequest = {
+                    ui.routeDisplay.pendingRouteDisplayRequest.value = it
+                },
+                showRoute = routeCallbacks.showRoute,
+            ),
             setShowCanvasPicker = { ui.showCanvasPicker.value = it },
             setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
             setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
@@ -1161,11 +1164,11 @@ internal fun MapScreenRenderHost(
             setRenameRouteFileName = { ui.renameRouteFileName.value = it },
             setShowSaveCanvasDialog = { ui.showSaveCanvasDialog.value = it },
             setSaveCanvasName = { ui.saveCanvasName.value = it },
-            setDisplayedSavedRoute = { ui.displayedSavedRoute.value = it },
-            setDisplayedSavedRouteVisible = {
-                ui.isDisplayedSavedRouteVisible.value = it
+            setDisplayedSavedRoute = { ui.routeDisplay.displayedSavedRoute.value = it },
+            showRoute = routeCallbacks.showRoute,
+            setPendingRouteDisplayRequest = {
+                ui.routeDisplay.pendingRouteDisplayRequest.value = it
             },
-            setPendingOfflineRouteOpen = { ui.pendingOfflineRouteOpen.value = it },
             setShowSaveRouteDialog = { ui.showSaveRouteDialog.value = it },
             setRouteFileName = { ui.routeFileName.value = it },
             setShowRecordingCancelDialog = {

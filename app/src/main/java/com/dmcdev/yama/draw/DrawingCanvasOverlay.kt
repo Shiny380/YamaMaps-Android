@@ -9,18 +9,16 @@ import org.ramani.compose.Polyline
 import org.ramani.compose.Symbol
 
 private const val ACTIVE_DRAWING_LINE_WIDTH = 4f
-private const val DRAWING_LINE_WIDTH = 4f
+private const val DRAWING_LINE_WIDTH = BASE_LINE_WIDTH
 private const val ACTIVE_ERASER_LINE_WIDTH = 8f
 private const val EDIT_HANDLE_RADIUS = 10f
 private const val HALO_LINE_WIDTH = 8f
 private const val ROTATE_HANDLE_CONNECTOR_WIDTH = 2f
 private const val ERASER_PREVIEW_COLOR = "#D1D1D6"
 private const val SELECTION_HALO_COLOR = "#FFFFFF"
-private const val TRACKED_LINE_HALO_COLOR = "#34C759"
-private const val ACTIVE_START_POINT_COLOR = "#30D158"
-private const val ACTIVE_LATEST_POINT_COLOR = "#FFD60A"
+private const val ACTIVE_START_POINT_COLOR = TRACKED_LINE_START_POINT_COLOR
+private const val ACTIVE_LATEST_POINT_COLOR = TRACKED_LINE_END_POINT_COLOR
 private const val SELECTED_VERTEX_HANDLE_COLOR = "#FFFFFF"
-private const val TRACKED_LINE_HALO_WIDTH = 10f
 private const val POI_SYMBOL_SIZE = 1.1f
 private const val SELECTED_POI_HALO_SIZE = 1.45f
 private val SELECTED_POI_HALO_OFFSET = arrayOf(0f, 4f)
@@ -46,6 +44,7 @@ internal fun DrawingCanvasOverlay(
                 points = drawing.points,
                 strokeColor = TRACKED_LINE_HALO_COLOR,
                 lineWidth = TRACKED_LINE_HALO_WIDTH,
+                zIndex = TRACKED_LINE_HALO_Z_INDEX,
             )
             renderPointListEditingHandles(
                 visibleHandles = trackedLineEndpointHandles(drawing),
@@ -56,6 +55,7 @@ internal fun DrawingCanvasOverlay(
             mode = drawing.mode,
             points = drawing.points,
             strokeColor = drawing.color.hex,
+            zIndex = TRACKED_LINE_MAIN_Z_INDEX,
         )
     }
 
@@ -66,6 +66,7 @@ internal fun DrawingCanvasOverlay(
                 points = drawing.points,
                 strokeColor = TRACKED_LINE_HALO_COLOR,
                 lineWidth = TRACKED_LINE_HALO_WIDTH,
+                zIndex = TRACKED_LINE_HALO_Z_INDEX,
             )
             renderPointListEditingHandles(
                 visibleHandles = trackedLineEndpointHandles(drawing),
@@ -78,6 +79,7 @@ internal fun DrawingCanvasOverlay(
                 points = drawing.points,
                 strokeColor = SELECTION_HALO_COLOR,
                 lineWidth = HALO_LINE_WIDTH,
+                zIndex = TRACKED_LINE_MAIN_Z_INDEX,
             )
         }
         renderDrawing(
@@ -85,6 +87,7 @@ internal fun DrawingCanvasOverlay(
             points = drawing.points,
             strokeColor = drawing.color.hex,
             showPoiSelectionHalo = drawing.mode == DrawMode.POI,
+            zIndex = TRACKED_LINE_MAIN_Z_INDEX,
         )
         renderSelectedEditingHandles(
             drawing = drawing,
@@ -224,7 +227,7 @@ private fun renderPointListEditingHandles(
             center = handle.point.toLatLng(),
             radius = handle.radius,
             color = handleColor,
-            zIndex = 4,
+            zIndex = TRACKED_LINE_HANDLE_Z_INDEX,
         )
     }
 }
@@ -236,6 +239,7 @@ private fun renderDrawing(
     strokeColor: String,
     lineWidth: Float = DRAWING_LINE_WIDTH,
     showPoiSelectionHalo: Boolean = false,
+    zIndex: Int = TRACKED_LINE_MAIN_Z_INDEX,
 ) {
     when (mode) {
         DrawMode.LINE,
@@ -245,6 +249,7 @@ private fun renderDrawing(
                     points = points.map(GeoPoint::toLatLng),
                     color = strokeColor,
                     lineWidth = lineWidth,
+                    zIndex = zIndex,
                 )
             }
         }
@@ -267,6 +272,7 @@ private fun renderDrawing(
                     points = borderPoints,
                     color = strokeColor,
                     lineWidth = lineWidth,
+                    zIndex = zIndex,
                 )
             }
         }
@@ -285,6 +291,7 @@ private fun renderDrawing(
                     points = mapPoints + mapPoints.first(),
                     color = strokeColor,
                     lineWidth = lineWidth,
+                    zIndex = zIndex,
                 )
             }
         }

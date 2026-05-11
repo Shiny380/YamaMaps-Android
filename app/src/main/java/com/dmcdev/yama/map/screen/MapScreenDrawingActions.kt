@@ -9,7 +9,6 @@ import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingGpxExporter
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
-import com.dmcdev.yama.draw.LineTrackingResult
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.buildDrawingExportFileName
@@ -129,18 +128,6 @@ internal fun beginDrawingForActiveRegion(
     val regionId = activeCanvasRegionId ?: return
     loadDraftForRegion(drawingCanvasSession, regionId, clearTrackedLine)
     enterDrawSession(setDrawingCanvasVisible, setActivityState)
-}
-
-internal fun startLineTracking(
-    drawing: MapDrawing,
-    setTrackedLineDrawingId: (Long?) -> Unit,
-    setTrackedLineDistances: (LineTrackingResult?) -> Unit,
-    setActivityState: (MapActivityState) -> Unit,
-) {
-    if (!drawing.isTrackableLineDrawing()) return
-    setTrackedLineDrawingId(drawing.id)
-    setTrackedLineDistances(null)
-    setActivityState(MapActivityState.DEFAULT)
 }
 
 internal fun resetDrawingSessionForRegionOpen(

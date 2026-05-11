@@ -14,9 +14,13 @@ import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
 import com.dmcdev.yama.map.model.MapUiPreferences
+import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
+import com.dmcdev.yama.map.screen.route.clearDisplayedSavedRoute
+import com.dmcdev.yama.map.screen.route.dismissRecordingPicker
+import com.dmcdev.yama.map.screen.route.rememberMapRouteDisplayState
+import com.dmcdev.yama.map.screen.route.showRoute
+import com.dmcdev.yama.map.screen.route.stopLineTracking
 import com.dmcdev.yama.offline.NavRegion
-import com.dmcdev.yama.record.RecordedRouteStats
-import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.utils.rememberLocationPermissionLauncher
 import org.maplibre.android.offline.OfflineRegion
@@ -33,35 +37,6 @@ internal data class PendingDrawingExportRequest(
 internal data class PendingRecordingExportRequest(
     val recording: SavedRouteRecording,
     val fileName: String,
-)
-
-internal data class DisplayedSavedRoute(
-    val recordingId: String,
-    val regionId: String?,
-    val name: String,
-    val recordedDurationMillis: Long?,
-    val stats: RecordedRouteStats,
-    val points: List<RecordedTrackPoint>,
-)
-
-internal data class PendingOfflineRouteOpenRequest(
-    val recordingId: String,
-    val routeRegionId: String?,
-    val name: String,
-    val recordedDurationMillis: Long?,
-    val stats: RecordedRouteStats,
-    val points: List<RecordedTrackPoint>,
-    val originOfflineRegionId: Long?,
-    val targetOfflineRegionId: Long,
-)
-
-internal data class PendingImportedRouteDisplayRequest(
-    val recordingId: String,
-    val targetRegionId: String,
-    val name: String,
-    val recordedDurationMillis: Long?,
-    val stats: RecordedRouteStats,
-    val points: List<RecordedTrackPoint>,
 )
 
 internal data class ExportDialogContext(
@@ -99,16 +74,18 @@ internal fun MapScreen(
         mapViewModel = mapViewModel,
         user = user,
     )
+    val routeDisplay = rememberMapRouteDisplayState()
     val runtime = rememberMapScreenRuntimeState(
         mapViewModel = mapViewModel,
         env = env,
+        routeDisplay = routeDisplay,
         onlineRegion = onlineRegion,
         offlineRegion = offlineRegion,
         baseMapStyles = baseMapStyles,
         hasServerConnectionIssue = hasServerConnectionIssue,
         mapUiPreferences = mapUiPreferences,
     )
-    val ui = rememberMapScreenUiState(env)
+    val ui = rememberMapScreenUiState(env, routeDisplay)
     val resolveCurrentRecordingRegionId = {
         resolveCurrentRecordingRegionId(
             onlineRegion = onlineRegion,
@@ -212,25 +189,16 @@ internal fun MapScreen(
             runtime.hasLocationPermission.value = false
         },
     )
-    val showImportedRoute = { recordingId: String,
-                              regionId: String?,
-                              name: String,
-                              recordedDurationMillis: Long?,
-                              stats: RecordedRouteStats,
-                              points: List<RecordedTrackPoint> ->
-        showImportedRoute(
+
+    fun showRouteOnMap(payload: RouteDisplayPayload) {
+        showRoute(
+            routeDisplayState = routeDisplay,
             mapView = runtime.mapView,
             cameraPosition = runtime.cameraPosition,
-            setDisplayedSavedRoute = { ui.displayedSavedRoute.value = it },
-            setDisplayedSavedRouteVisible = { ui.isDisplayedSavedRouteVisible.value = it },
-            recordingId = recordingId,
-            regionId = regionId,
-            name = name,
-            recordedDurationMillis = recordedDurationMillis,
-            stats = stats,
-            points = points,
+            payload = payload,
         )
     }
+
     val activityLaunchers = rememberMapScreenActivityLaunchers(
         context = env.context,
         routeRecordingSession = env.routeRecordingSession,
@@ -272,12 +240,10 @@ internal fun MapScreen(
             onExternalGpxImported(
                 context = env.context,
                 mapViewModel = mapViewModel,
+                mapMode = runtime.activeMode,
                 offlineRegion = offlineRegion,
-                setPendingOfflineRouteOpen = { ui.pendingOfflineRouteOpen.value = it },
-                setPendingImportedRouteDisplay = {
-                    ui.pendingImportedRouteDisplay.value = it
-                },
-                showImportedRoute = showImportedRoute,
+                routeDisplayState = routeDisplay,
+                showRoute = ::showRouteOnMap,
                 result = result,
             )
         },
@@ -301,10 +267,10 @@ internal fun MapScreen(
                 loadDraftForRegion(
                     drawingCanvasSession = env.drawingCanvasSession,
                     regionId = regionId,
-                    clearTrackedLine = runtime.clearTrackedLine,
+                    clearTrackedLine = { stopLineTracking(routeDisplay) },
                 )
             },
-            clearTrackedLine = runtime.clearTrackedLine,
+            clearTrackedLine = { stopLineTracking(routeDisplay) },
             enterDrawSession = {
                 enterDrawSession(
                     setDrawingCanvasVisible = { ui.isDrawingCanvasVisible.value = it },
@@ -315,7 +281,7 @@ internal fun MapScreen(
                 beginDrawingForActiveRegion(
                     drawingCanvasSession = env.drawingCanvasSession,
                     activeCanvasRegionId = ui.activeCanvasRegionId.value,
-                    clearTrackedLine = runtime.clearTrackedLine,
+                    clearTrackedLine = { stopLineTracking(routeDisplay) },
                     setDrawingCanvasVisible = { ui.isDrawingCanvasVisible.value = it },
                     setActivityState = { ui.activityState.value = it },
                 )
@@ -324,7 +290,7 @@ internal fun MapScreen(
                 resetDrawingSessionForRegionOpen(
                     drawingCanvasSession = env.drawingCanvasSession,
                     drawingCanvasState = env.drawingCanvasState,
-                    clearTrackedLine = runtime.clearTrackedLine,
+                    clearTrackedLine = { stopLineTracking(routeDisplay) },
                     discardCurrentDraft = discardCurrentDraft,
                     uiDrawingCanvasVisible = env.uiState.mapSessionState.isDrawingCanvasVisible,
                     setActivityState = { ui.activityState.value = it },
@@ -335,9 +301,7 @@ internal fun MapScreen(
                     setShowCanvasPicker = { ui.showCanvasPicker.value = it },
                     dismissRecordingPicker = {
                         dismissRecordingPicker(
-                            bumpSavedRouteSelectionRequestToken = {
-                                ui.savedRouteSelectionRequestToken.value += 1
-                            },
+                            routeDisplayState = routeDisplay,
                             setShowRecordingPicker = { ui.showRecordingPicker.value = it },
                         )
                     },
@@ -418,22 +382,12 @@ internal fun MapScreen(
     val routeCallbacks = remember(mapViewModel, env, runtime, ui, offlineRegion) {
         MapScreenRouteCallbacks(
             clearDisplayedSavedRoute = {
-                clearDisplayedSavedRoute(
-                    bumpSavedRouteSelectionRequestToken = {
-                        ui.savedRouteSelectionRequestToken.value += 1
-                    },
-                    setDisplayedSavedRoute = { ui.displayedSavedRoute.value = it },
-                    setDisplayedSavedRouteVisible = {
-                        ui.isDisplayedSavedRouteVisible.value = it
-                    },
-                )
+                clearDisplayedSavedRoute(routeDisplay)
             },
-            showImportedRoute = showImportedRoute,
+            showRoute = ::showRouteOnMap,
             dismissRecordingPicker = {
                 dismissRecordingPicker(
-                    bumpSavedRouteSelectionRequestToken = {
-                        ui.savedRouteSelectionRequestToken.value += 1
-                    },
+                    routeDisplayState = routeDisplay,
                     setShowRecordingPicker = { ui.showRecordingPicker.value = it },
                 )
             },
@@ -444,22 +398,14 @@ internal fun MapScreen(
                 )
             },
             refreshSavedRecordings = { regionId ->
-                refreshSavedRecordings(
+                refreshMapScreenSavedRecordings(
                     routeGpxRepository = env.routeGpxRepository,
                     currentUserId = env.currentUserId,
                     regionId = regionId,
                     setSavedRecordings = { ui.savedRecordings.value = it },
-                    getDisplayedSavedRoute = { ui.displayedSavedRoute.value },
+                    getDisplayedSavedRoute = { routeDisplay.displayedSavedRoute.value },
                     clearDisplayedSavedRoute = {
-                        clearDisplayedSavedRoute(
-                            bumpSavedRouteSelectionRequestToken = {
-                                ui.savedRouteSelectionRequestToken.value += 1
-                            },
-                            setDisplayedSavedRoute = { ui.displayedSavedRoute.value = it },
-                            setDisplayedSavedRouteVisible = {
-                                ui.isDisplayedSavedRouteVisible.value = it
-                            },
-                        )
+                        clearDisplayedSavedRoute(routeDisplay)
                     },
                 )
             },
@@ -483,12 +429,10 @@ internal fun MapScreen(
                 onExternalGpxImported(
                     context = env.context,
                     mapViewModel = mapViewModel,
+                    mapMode = runtime.activeMode,
                     offlineRegion = offlineRegion,
-                    setPendingOfflineRouteOpen = { ui.pendingOfflineRouteOpen.value = it },
-                    setPendingImportedRouteDisplay = {
-                        ui.pendingImportedRouteDisplay.value = it
-                    },
-                    showImportedRoute = showImportedRoute,
+                    routeDisplayState = routeDisplay,
+                    showRoute = ::showRouteOnMap,
                     result = result,
                 )
             },
