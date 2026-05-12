@@ -1,6 +1,10 @@
 package com.dmcdev.yama.map.screen
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.dmcdev.yama.draw.CanvasDrawingStats
 import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasPickerSheet
@@ -11,7 +15,9 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.record.RecordingCancelDialog
 import com.dmcdev.yama.record.RecordingPickerSheet
 import com.dmcdev.yama.record.RecordingSaveDialog
+import com.dmcdev.yama.record.RouteStatsGrid
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.ui.DialogStatsSection
 import com.dmcdev.yama.ui.EntityInfoDialog
 import com.dmcdev.yama.ui.EntityInfoDialogStrings
 
@@ -22,12 +28,14 @@ internal data class MapScreenDialogState(
     val canvasRegionName: String?,
     val hasWipCanvas: Boolean,
     val canvasInfoEditor: CanvasInfoEditorSession?,
+    val canvasInfoStats: CanvasDrawingStats?,
     val canvasInfoTitle: String,
     val canvasInfoNotes: String,
     val showRecordingPicker: Boolean,
     val savedRecordings: List<SavedRouteRecording>,
     val recordingRegionName: String?,
     val recordingInfoEditor: RecordingInfoEditorSession?,
+    val recordingInfoStatsState: RecordingInfoStatsState,
     val recordingInfoTitle: String,
     val recordingInfoNotes: String,
     val showSaveCanvasDialog: Boolean,
@@ -63,6 +71,7 @@ internal data class MapScreenDialogEvents(
     val onConfirmCanvasInfo: () -> Unit,
     val onRecordingInfoTitleChange: (String) -> Unit,
     val onRecordingInfoNotesChange: (String) -> Unit,
+    val onLoadRecordingInfoStats: () -> Unit,
     val onDismissRecordingInfo: () -> Unit,
     val onConfirmRecordingInfo: () -> Unit,
     val onSaveCanvasNameChange: (String) -> Unit,
@@ -124,6 +133,7 @@ internal fun MapScreenDialogs(
                 notes = state.canvasInfoNotes,
             ),
             requireNonBlankTitle = canvasInfoEditor.editorConfig.requiresNonBlankTitle,
+            stats = requireNotNull(state.canvasInfoStats),
             onTitleChange = events.onCanvasInfoTitleChange,
             onNotesChange = events.onCanvasInfoNotesChange,
             onDismiss = events.onDismissCanvasInfo,
@@ -150,6 +160,12 @@ internal fun MapScreenDialogs(
                 editContentDescription = "Edit activity info",
                 stopEditingContentDescription = "Stop editing activity info",
             ),
+            footerContent = {
+                RecordingInfoStatsFooter(
+                    state = state.recordingInfoStatsState,
+                    onLoad = events.onLoadRecordingInfoStats,
+                )
+            },
             onTitleChange = events.onRecordingInfoTitleChange,
             onNotesChange = events.onRecordingInfoNotesChange,
             onDismiss = events.onDismissRecordingInfo,
@@ -196,5 +212,53 @@ internal fun MapScreenDialogs(
             onDismiss = events.onDismissExportDialog,
             onConfirm = events.onConfirmExportDialog,
         )
+    }
+}
+
+@Composable
+private fun RecordingInfoStatsFooter(
+    state: RecordingInfoStatsState,
+    onLoad: () -> Unit,
+) {
+    DialogStatsSection(title = "Stats") {
+        when (state) {
+            RecordingInfoStatsState.Unloaded -> {
+                TextButton(onClick = onLoad) {
+                    Text("Load")
+                }
+            }
+
+            RecordingInfoStatsState.Loading -> {
+                Text(
+                    text = "Loading stats...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(
+                    onClick = onLoad,
+                    enabled = false,
+                ) {
+                    Text("Load")
+                }
+            }
+
+            is RecordingInfoStatsState.Loaded -> {
+                RouteStatsGrid(
+                    recordedDurationMillis = state.recordedDurationMillis,
+                    stats = state.stats,
+                )
+            }
+
+            RecordingInfoStatsState.Failed -> {
+                Text(
+                    text = "Couldn't load stats.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = onLoad) {
+                    Text("Load")
+                }
+            }
+        }
     }
 }

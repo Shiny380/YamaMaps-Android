@@ -1,5 +1,9 @@
 package com.dmcdev.yama.draw
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,17 +33,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
+import com.dmcdev.yama.ui.CopyableAnnotatedLine
 import com.dmcdev.yama.ui.PaletteCardShape
 import com.dmcdev.yama.ui.PaletteIconButton
+import com.dmcdev.yama.ui.copyableAnnotatedLine
 import com.dmcdev.yama.ui.paletteCardColors
 import com.dmcdev.yama.ui.paletteCardElevation
 
@@ -294,6 +302,12 @@ private fun SelectedDrawingInfoRow(
     onDeselect: () -> Unit,
     onTrackSelectedLine: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val clipboardManager = remember(context) {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    }
+    val poiCoordinatesLine = selectedDrawing.poiCoordinatesInfo()
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -311,14 +325,40 @@ private fun SelectedDrawingInfoRow(
                 text = "Type: ${selectedDrawing.mode.label}",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Text(
-                text = "Points: ${selectedDrawing.points.size}",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            if (selectedDrawing.mode !in setOf(
+                    DrawMode.POI,
+                    DrawMode.RECTANGLE,
+                    DrawMode.ELLIPSE
+                )
+            ) {
+                Text(
+                    text = "Points: ${selectedDrawing.points.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             selectedDrawing.measurementInfo()?.let { (label, value) ->
                 Text(
                     text = "$label: $value",
                     style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            poiCoordinatesLine?.let { line ->
+                Text(
+                    text = line.annotatedText,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.clickable(enabled = line.copyText != null) {
+                        line.copyText?.let { copyText ->
+                            clipboardManager.setPrimaryClip(
+                                ClipData.newPlainText("drawing_coordinates", copyText),
+                            )
+                            Toast.makeText(
+                                context,
+                                "Copied drawing coordinates",
+                                Toast.LENGTH_SHORT
+                            )
+                                .show()
+                        }
+                    },
                 )
             }
         }
@@ -366,6 +406,19 @@ private fun MapDrawing.measurementInfo(): Pair<String, String>? = when (mode) {
 
     DrawMode.HAND,
     DrawMode.ERASER -> null
+}
+
+internal fun MapDrawing.poiCoordinatesInfo(): CopyableAnnotatedLine? {
+    if (mode != DrawMode.POI) {
+        return null
+    }
+
+    val point = points.firstOrNull() ?: return null
+    val copyText = "%.5f, %.5f".format(point.latitude, point.longitude)
+    return copyableAnnotatedLine(
+        prefix = "Lat/Lng: ",
+        copyText = copyText,
+    )
 }
 
 @Composable

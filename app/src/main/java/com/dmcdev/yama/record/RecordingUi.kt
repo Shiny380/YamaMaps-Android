@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -36,6 +35,8 @@ import com.dmcdev.yama.draw.TRACKED_LINE_HALO_COLOR
 import com.dmcdev.yama.draw.TRACKED_LINE_HALO_WIDTH
 import com.dmcdev.yama.draw.TRACKED_LINE_START_POINT_COLOR
 import com.dmcdev.yama.draw.formatMeasurementDistance
+import com.dmcdev.yama.ui.DialogStatItem
+import com.dmcdev.yama.ui.DialogStatsGrid
 import com.dmcdev.yama.ui.PaletteCardShape
 import com.dmcdev.yama.ui.PaletteIconButton
 import com.dmcdev.yama.ui.paletteCardColors
@@ -232,79 +233,35 @@ fun RouteStatsGrid(
     stats: RecordedRouteStats?,
     modifier: Modifier = Modifier,
 ) {
-    val durationValue = formatSavedRouteDurationMillis(recordedDurationMillis)
-    val distanceValue = stats?.let { formatMeasurementDistance(it.totalDistanceMeters) } ?: "--"
-    val paceValue =
-        stats?.let { formatAveragePaceMillisPerKm(it.averagePaceMillisPerKm) } ?: "--:--"
-    val ascentValue =
-        stats?.let { formatRecordedRouteElevationMeters(it.totalAscentMeters) } ?: "--"
-    val descentValue =
-        stats?.let { formatRecordedRouteElevationMeters(it.totalDescentMeters) } ?: "--"
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RouteStatsCell(
+    DialogStatsGrid(
+        items = listOf(
+            DialogStatItem(
                 label = stringResource(R.string.route_stats_label_time),
-                value = durationValue,
-                modifier = Modifier.weight(1f),
-            )
-            RouteStatsCell(
+                value = formatSavedRouteDurationMillis(recordedDurationMillis),
+            ),
+            DialogStatItem(
                 label = stringResource(R.string.route_stats_label_distance),
-                value = distanceValue,
-                modifier = Modifier.weight(1f),
-            )
-            RouteStatsCell(
+                value = stats?.let { formatMeasurementDistance(it.totalDistanceMeters) } ?: "--",
+            ),
+            DialogStatItem(
                 label = stringResource(R.string.route_stats_label_pace),
-                value = paceValue,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RouteStatsCell(
+                value = stats?.let { formatAveragePaceMillisPerKm(it.averagePaceMillisPerKm) }
+                    ?: "--:--",
+            ),
+            DialogStatItem(
                 label = stringResource(R.string.route_stats_label_ascent),
-                value = ascentValue,
-                modifier = Modifier.weight(1f),
-            )
-            RouteStatsCell(
+                value = stats?.let { formatRecordedRouteElevationMeters(it.totalAscentMeters) }
+                    ?: "--",
+            ),
+            DialogStatItem(
                 label = stringResource(R.string.route_stats_label_descent),
-                value = descentValue,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun RouteStatsCell(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.heightIn(min = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-    }
+                value = stats?.let { formatRecordedRouteElevationMeters(it.totalDescentMeters) }
+                    ?: "--",
+            ),
+        ),
+        columns = 3,
+        modifier = modifier,
+    )
 }
 
 @Composable

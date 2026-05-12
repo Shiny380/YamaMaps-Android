@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 import org.maplibre.android.geometry.LatLng
 import kotlin.math.cos
 
-private const val MIN_POINT_DISTANCE_METERS = 40.0
+private const val MIN_POINT_DISTANCE_METERS = 20.0
 private const val ERASER_HIT_RADIUS_METERS = 8.0
 private const val MAX_DRAWING_HISTORY_ENTRIES = 100
 private const val MAX_ACTIVE_STROKE_HISTORY_ENTRIES = 200

@@ -48,6 +48,7 @@ fun EntityInfoDialog(
     confirmLabel: String,
     requireNonBlankTitle: Boolean,
     strings: EntityInfoDialogStrings,
+    footerContent: (@Composable () -> Unit)? = null,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -128,6 +129,12 @@ fun EntityInfoDialog(
                         ),
                         scrollable = true,
                     )
+                }
+                footerContent?.let { footer ->
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                    footer()
                 }
             }
         },

@@ -43,11 +43,13 @@ Project docs live in `docs/`. Local device reverse proxy helper lives in `revers
 
 Run from repo root:
 
-- `./gradlew assembleDebug`
-- `./gradlew installDebug`
-- `./gradlew testDebugUnitTest`
-- `./gradlew connectedDebugAndroidTest`
-- `./gradlew lintDebug`
+- Always add `--no-daemon` to `./gradlew` commands in this repo. Agent env can fail when Gradle
+  uses daemon/test-executor spawn path.
+- `./gradlew assembleDebug --no-daemon`
+- `./gradlew installDebug --no-daemon`
+- `./gradlew testDebugUnitTest --no-daemon`
+- `./gradlew connectedDebugAndroidTest --no-daemon`
+- `./gradlew lintDebug --no-daemon`
 
 Use Android Studio for Compose previews, emulator work, and final formatting pass.
 

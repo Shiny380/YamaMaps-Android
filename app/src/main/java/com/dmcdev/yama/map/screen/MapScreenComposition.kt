@@ -32,6 +32,7 @@ import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
+import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.emptyOnlineStyleBucket
 import com.dmcdev.yama.map.chrome.rememberCompassBearing
 import com.dmcdev.yama.map.layer.createMapScreenLayerController
@@ -176,6 +177,7 @@ internal data class MapScreenUiState(
     val showSaveRouteDialog: MutableState<Boolean>,
     val routeFileName: MutableState<String>,
     val recordingInfoEditor: MutableState<RecordingInfoEditorSession?>,
+    val recordingInfoStatsState: MutableState<RecordingInfoStatsState>,
     val recordingInfoTitle: MutableState<String>,
     val recordingInfoNotes: MutableState<String>,
     val showRecordingCancelDialog: MutableState<Boolean>,
@@ -506,6 +508,9 @@ internal fun rememberMapScreenUiState(
         routeFileName = rememberSaveable { mutableStateOf("") },
         recordingInfoEditor = remember {
             mutableStateOf<RecordingInfoEditorSession?>(null)
+        },
+        recordingInfoStatsState = remember {
+            mutableStateOf<RecordingInfoStatsState>(RecordingInfoStatsState.Unloaded)
         },
         recordingInfoTitle = rememberSaveable { mutableStateOf("") },
         recordingInfoNotes = rememberSaveable { mutableStateOf("") },
@@ -1005,9 +1010,11 @@ internal fun MapScreenRenderHost(
                 ui.routeDisplay.displayedSavedRoute.value?.recording?.let { savedRecording ->
                     openSavedRecordingInfoEditor(
                         savedRecording = savedRecording,
+                        displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
                         setRecordingInfoEditor = { ui.recordingInfoEditor.value = it },
                         setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
                         setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
+                        setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
                     )
                 }
             },
@@ -1038,12 +1045,21 @@ internal fun MapScreenRenderHost(
         canvasRegionName = canvasRegionName,
         hasWipCanvas = hasWipCanvas,
         canvasInfoEditor = ui.canvasInfoEditor.value,
+        canvasInfoStats = ui.canvasInfoEditor.value?.let { editor ->
+            calculateCanvasDrawingStats(
+                drawings = when (editor.target) {
+                    CanvasInfoEditorTarget.Draft -> env.drawingCanvasState.drawings
+                    CanvasInfoEditorTarget.SavedCanvas -> requireNotNull(editor.savedCanvas).drawings
+                },
+            )
+        },
         canvasInfoTitle = ui.canvasInfoTitle.value,
         canvasInfoNotes = ui.canvasInfoNotes.value,
         showRecordingPicker = ui.showRecordingPicker.value,
         savedRecordings = ui.savedRecordings.value,
         recordingRegionName = recordingCallbacks.resolveRecordingPickerRegionLabel(),
         recordingInfoEditor = ui.recordingInfoEditor.value,
+        recordingInfoStatsState = ui.recordingInfoStatsState.value,
         recordingInfoTitle = ui.recordingInfoTitle.value,
         recordingInfoNotes = ui.recordingInfoNotes.value,
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
@@ -1077,6 +1093,7 @@ internal fun MapScreenRenderHost(
             canvasInfoTitle = ui.canvasInfoTitle.value,
             canvasInfoNotes = ui.canvasInfoNotes.value,
             recordingInfoEditor = ui.recordingInfoEditor.value,
+            recordingInfoStatsState = ui.recordingInfoStatsState.value,
             recordingInfoTitle = ui.recordingInfoTitle.value,
             recordingInfoNotes = ui.recordingInfoNotes.value,
             saveCanvasName = ui.saveCanvasName.value,
@@ -1151,9 +1168,11 @@ internal fun MapScreenRenderHost(
             openSavedRecordingInfoEditor = { savedRecording ->
                 openSavedRecordingInfoEditor(
                     savedRecording = savedRecording,
+                    displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
                     setRecordingInfoEditor = { ui.recordingInfoEditor.value = it },
                     setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
                     setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
+                    setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
                 )
             },
             dismissRecordingInfoEditor = {
@@ -1161,6 +1180,7 @@ internal fun MapScreenRenderHost(
                     setRecordingInfoEditor = { ui.recordingInfoEditor.value = it },
                     setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
                     setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
+                    setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
                 )
             },
             applyRouteRecordingExit = recordingCallbacks.applyRouteRecordingExit,
@@ -1193,6 +1213,7 @@ internal fun MapScreenRenderHost(
             setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
             setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
             setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
+            setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
             setShowSaveCanvasDialog = { ui.showSaveCanvasDialog.value = it },
             setSaveCanvasName = { ui.saveCanvasName.value = it },
             setDisplayedSavedRoute = { ui.routeDisplay.displayedSavedRoute.value = it },

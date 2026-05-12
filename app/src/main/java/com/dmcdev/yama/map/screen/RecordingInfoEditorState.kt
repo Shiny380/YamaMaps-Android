@@ -1,6 +1,9 @@
 package com.dmcdev.yama.map.screen
 
+import com.dmcdev.yama.record.RecordedRoute
+import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.calculateRecordedRouteStats
 
 internal data class RecordingInfoEditorSession(
     val savedRecording: SavedRouteRecording,
@@ -32,3 +35,36 @@ internal fun recordingInfoConfirmLabel(
 
     else -> "Close"
 }
+
+internal sealed interface RecordingInfoStatsState {
+    data object Unloaded : RecordingInfoStatsState
+
+    data object Loading : RecordingInfoStatsState
+
+    data class Loaded(
+        val recordedDurationMillis: Long?,
+        val stats: RecordedRouteStats,
+    ) : RecordingInfoStatsState
+
+    data object Failed : RecordingInfoStatsState
+}
+
+internal fun loadedRecordingInfoStatsFromDisplayedRoute(
+    savedRecordingId: String,
+    displayedSavedRoute: com.dmcdev.yama.map.screen.route.DisplayedSavedRoute?,
+): RecordingInfoStatsState.Loaded? {
+    if (displayedSavedRoute?.recordingId != savedRecordingId) {
+        return null
+    }
+    return RecordingInfoStatsState.Loaded(
+        recordedDurationMillis = displayedSavedRoute.recordedDurationMillis,
+        stats = displayedSavedRoute.stats,
+    )
+}
+
+internal fun loadedRecordingInfoStatsFromRoute(
+    route: RecordedRoute,
+): RecordingInfoStatsState.Loaded = RecordingInfoStatsState.Loaded(
+    recordedDurationMillis = route.recordedDurationMillis,
+    stats = calculateRecordedRouteStats(route),
+)

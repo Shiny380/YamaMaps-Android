@@ -178,26 +178,67 @@ class MapScreenDialogEventBuilderTest {
     @Test
     fun openSavedRecordingInfoEditor_populatesEditorTitleAndNotes() {
         var editor: RecordingInfoEditorSession? = null
+        var statsState: RecordingInfoStatsState = RecordingInfoStatsState.Loading
         var title = ""
         var notes = ""
         val savedRecording = savedRouteRecording(regionId = "region-1")
 
         openSavedRecordingInfoEditor(
             savedRecording = savedRecording,
+            displayedSavedRoute = null,
             setRecordingInfoEditor = { editor = it },
             setRecordingInfoTitle = { title = it },
             setRecordingInfoNotes = { notes = it },
+            setRecordingInfoStatsState = { statsState = it },
         )
 
         assertEquals(savedRecording, editor?.savedRecording)
         assertEquals(savedRecording.name, title)
         assertEquals(savedRecording.notes, notes)
+        assertEquals(RecordingInfoStatsState.Unloaded, statsState)
+    }
+
+    @Test
+    fun openSavedRecordingInfoEditor_prefillsStatsWhenSameRouteAlreadyDisplayed() {
+        var statsState: RecordingInfoStatsState = RecordingInfoStatsState.Unloaded
+        val savedRecording = savedRouteRecording(regionId = "region-1")
+        val displayedSavedRoute = DisplayedSavedRoute(
+            recording = savedRecording,
+            recordingId = savedRecording.id,
+            regionId = "region-1",
+            name = savedRecording.name,
+            notes = savedRecording.notes,
+            recordedDurationMillis = 120_000L,
+            stats = routeStats(),
+            points = routePoints(),
+        )
+
+        openSavedRecordingInfoEditor(
+            savedRecording = savedRecording,
+            displayedSavedRoute = displayedSavedRoute,
+            setRecordingInfoEditor = {},
+            setRecordingInfoTitle = {},
+            setRecordingInfoNotes = {},
+            setRecordingInfoStatsState = { statsState = it },
+        )
+
+        assertEquals(
+            RecordingInfoStatsState.Loaded(
+                recordedDurationMillis = 120_000L,
+                stats = routeStats(),
+            ),
+            statsState,
+        )
     }
 
     @Test
     fun dismissRecordingInfoEditor_clearsEditorTitleAndNotes() {
         var editor: RecordingInfoEditorSession? = RecordingInfoEditorSession(
             savedRouteRecording(regionId = "region-1")
+        )
+        var statsState: RecordingInfoStatsState = RecordingInfoStatsState.Loaded(
+            recordedDurationMillis = 1_000L,
+            stats = routeStats(),
         )
         var title = "Route 1"
         var notes = "Route notes"
@@ -206,11 +247,13 @@ class MapScreenDialogEventBuilderTest {
             setRecordingInfoEditor = { editor = it },
             setRecordingInfoTitle = { title = it },
             setRecordingInfoNotes = { notes = it },
+            setRecordingInfoStatsState = { statsState = it },
         )
 
         assertEquals(null, editor)
         assertEquals("", title)
         assertEquals("", notes)
+        assertEquals(RecordingInfoStatsState.Unloaded, statsState)
     }
 
     @Test

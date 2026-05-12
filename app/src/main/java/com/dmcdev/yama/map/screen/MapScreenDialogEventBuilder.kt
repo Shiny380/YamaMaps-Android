@@ -62,6 +62,7 @@ internal data class MapScreenDialogEventBuilderState(
     val canvasInfoTitle: String,
     val canvasInfoNotes: String,
     val recordingInfoEditor: RecordingInfoEditorSession?,
+    val recordingInfoStatsState: RecordingInfoStatsState,
     val recordingInfoTitle: String,
     val recordingInfoNotes: String,
     val saveCanvasName: String,
@@ -110,6 +111,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val setCanvasInfoNotes: (String) -> Unit,
     val setRecordingInfoTitle: (String) -> Unit,
     val setRecordingInfoNotes: (String) -> Unit,
+    val setRecordingInfoStatsState: (RecordingInfoStatsState) -> Unit,
     val setShowSaveCanvasDialog: (Boolean) -> Unit,
     val setSaveCanvasName: (String) -> Unit,
     val setDisplayedSavedRoute: (DisplayedSavedRoute?) -> Unit,
@@ -316,6 +318,29 @@ internal fun buildMapScreenDialogEvents(
     },
     onRecordingInfoTitleChange = callbacks.setRecordingInfoTitle,
     onRecordingInfoNotesChange = callbacks.setRecordingInfoNotes,
+    onLoadRecordingInfoStats = {
+        val editor = state.recordingInfoEditor ?: return@MapScreenDialogEvents
+        if (state.recordingInfoStatsState == RecordingInfoStatsState.Loading) {
+            return@MapScreenDialogEvents
+        }
+
+        loadedRecordingInfoStatsFromDisplayedRoute(
+            savedRecordingId = editor.savedRecording.id,
+            displayedSavedRoute = state.displayedSavedRoute,
+        )?.let { loadedStats ->
+            callbacks.setRecordingInfoStatsState(loadedStats)
+            return@MapScreenDialogEvents
+        }
+
+        callbacks.setRecordingInfoStatsState(RecordingInfoStatsState.Loading)
+        state.coroutineScope.launch {
+            val loadedState = withContext(Dispatchers.IO) {
+                state.routeGpxRepository.loadSavedRoute(editor.savedRecording)
+            }?.let(::loadedRecordingInfoStatsFromRoute)
+                ?: RecordingInfoStatsState.Failed
+            callbacks.setRecordingInfoStatsState(loadedState)
+        }
+    },
     onDismissRecordingInfo = callbacks.dismissRecordingInfoEditor,
     onConfirmRecordingInfo = {
         val editor = state.recordingInfoEditor

@@ -38,6 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
+import com.dmcdev.yama.ui.DialogStatItem
+import com.dmcdev.yama.ui.DialogStatSummaryRow
+import com.dmcdev.yama.ui.DialogStatsGrid
+import com.dmcdev.yama.ui.DialogStatsSection
 import com.dmcdev.yama.ui.EntityInfoDialog
 import com.dmcdev.yama.ui.EntityInfoDialogStrings
 import com.dmcdev.yama.ui.entityInfoDisplayValue
@@ -364,11 +368,12 @@ fun CanvasExportDialog(
 }
 
 @Composable
-fun CanvasInfoDialog(
+internal fun CanvasInfoDialog(
     title: String,
     notes: String,
     confirmLabel: String,
     requireNonBlankTitle: Boolean,
+    stats: CanvasDrawingStats,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -389,6 +394,23 @@ fun CanvasInfoDialog(
             editContentDescription = "Edit canvas info",
             stopEditingContentDescription = "Stop editing canvas info",
         ),
+        footerContent = {
+            DialogStatsSection(title = "Stats") {
+                DialogStatSummaryRow(
+                    label = "Total drawings",
+                    value = stats.totalDrawings.toString(),
+                )
+                DialogStatsGrid(
+                    items = stats.typeCounts.map { typeCount ->
+                        DialogStatItem(
+                            label = typeCount.type.label,
+                            value = typeCount.count.toString(),
+                        )
+                    },
+                    columns = 3,
+                )
+            }
+        },
         onTitleChange = onTitleChange,
         onNotesChange = onNotesChange,
         onDismiss = onDismiss,

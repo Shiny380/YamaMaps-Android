@@ -42,13 +42,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dmcdev.yama.R
+import com.dmcdev.yama.ui.CopyableAnnotatedLine
+import com.dmcdev.yama.ui.copyableAnnotatedLine
 import org.ramani.compose.CameraPosition
 
 @Composable
@@ -258,27 +256,17 @@ private fun formatBearingLine(bearing: Double): String {
     return "${bearingToCardinal(bearing)} | %.1f°".format(bearing)
 }
 
-private data class BearingBoxLine(
-    val annotatedText: AnnotatedString,
-    val copyText: String? = null,
-)
-
-private fun formatMapLine(cameraPosition: CameraPosition): BearingBoxLine {
+private fun formatMapLine(cameraPosition: CameraPosition): CopyableAnnotatedLine {
     val target = cameraPosition.target
     val zoom = cameraPosition.zoom
     return if (target == null || zoom == null) {
-        BearingBoxLine(annotatedText = AnnotatedString("map: --"))
+        CopyableAnnotatedLine(annotatedText = AnnotatedString("map: --"))
     } else {
         val copyText = "%.5f, %.5f".format(target.latitude, target.longitude)
-        BearingBoxLine(
-            annotatedText = buildAnnotatedString {
-                append("map: ")
-                withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
-                    append(copyText)
-                }
-                append(" (z:%.2f)".format(zoom))
-            },
+        copyableAnnotatedLine(
+            prefix = "map: ",
             copyText = copyText,
+            suffix = " (z:%.2f)".format(zoom),
         )
     }
 }
@@ -286,9 +274,9 @@ private fun formatMapLine(cameraPosition: CameraPosition): BearingBoxLine {
 private fun formatLocationLine(
     locationEnabled: Boolean,
     userLocation: Location,
-): BearingBoxLine {
+): CopyableAnnotatedLine {
     if (!locationEnabled || userLocation.provider == null) {
-        return BearingBoxLine(annotatedText = AnnotatedString("loc: --"))
+        return CopyableAnnotatedLine(annotatedText = AnnotatedString("loc: --"))
     }
 
     val altitude = if (userLocation.hasAltitude()) {
@@ -301,15 +289,10 @@ private fun formatLocationLine(
         userLocation.longitude,
     )
 
-    return BearingBoxLine(
-        annotatedText = buildAnnotatedString {
-            append("loc: ")
-            withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
-                append(copyText)
-            }
-            append(", $altitude")
-        },
+    return copyableAnnotatedLine(
+        prefix = "loc: ",
         copyText = copyText,
+        suffix = ", $altitude",
     )
 }
 
