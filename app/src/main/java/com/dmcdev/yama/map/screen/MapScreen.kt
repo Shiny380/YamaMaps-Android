@@ -270,6 +270,40 @@ internal fun MapScreen(
                     clearTrackedLine = { stopLineTracking(routeDisplay) },
                 )
             },
+            requestCanvasCloseIfDirty = { continueClose ->
+                requestCanvasCloseIfDirty(
+                    drawingCanvasSession = env.drawingCanvasSession,
+                    savedCanvases = ui.savedCanvases.value,
+                    setPendingCanvasCloseAction = {
+                        ui.pendingCanvasCloseAction.value = it
+                    },
+                    setShowUnsavedCanvasChangesDialog = {
+                        ui.showUnsavedCanvasChangesDialog.value = it
+                    },
+                    continueClose = continueClose,
+                )
+            },
+            continuePendingCanvasClose = {
+                continuePendingCanvasClose(
+                    pendingCanvasCloseAction = ui.pendingCanvasCloseAction.value,
+                    setPendingCanvasCloseAction = {
+                        ui.pendingCanvasCloseAction.value = it
+                    },
+                    setShowUnsavedCanvasChangesDialog = {
+                        ui.showUnsavedCanvasChangesDialog.value = it
+                    },
+                )
+            },
+            cancelPendingCanvasClose = {
+                cancelPendingCanvasClose(
+                    setPendingCanvasCloseAction = {
+                        ui.pendingCanvasCloseAction.value = it
+                    },
+                    setShowUnsavedCanvasChangesDialog = {
+                        ui.showUnsavedCanvasChangesDialog.value = it
+                    },
+                )
+            },
             clearTrackedLine = { stopLineTracking(routeDisplay) },
             enterDrawSession = {
                 enterDrawSession(

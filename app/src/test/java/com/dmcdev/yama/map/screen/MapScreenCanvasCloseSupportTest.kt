@@ -1,0 +1,298 @@
+package com.dmcdev.yama.map.screen
+
+import com.dmcdev.yama.draw.CanvasInfo
+import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.draw.GeoPoint
+import com.dmcdev.yama.draw.MapDrawing
+import com.dmcdev.yama.draw.SavedCanvas
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MapScreenCanvasCloseSupportTest {
+
+    @Test
+    fun hasUnsavedCanvasChanges_falseForBlankDraft() {
+        val session = DrawingCanvasSessionState()
+
+        assertFalse(hasUnsavedCanvasChanges(session, emptyList()))
+    }
+
+    @Test
+    fun hasUnsavedCanvasChanges_falseWhenDraftMatchesSavedCanvas() {
+        val savedCanvas = savedCanvas(
+            id = "canvas-1",
+            info = CanvasInfo(title = "Ridge", notes = "notes"),
+            drawings = listOf(sampleDrawing(id = 7L)),
+        )
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = savedCanvas.id
+            currentCanvasInfo = savedCanvas.info
+            canvasState.loadCanvas(savedCanvas.drawings)
+        }
+
+        assertFalse(hasUnsavedCanvasChanges(session, listOf(savedCanvas)))
+    }
+
+    @Test
+    fun hasUnsavedCanvasChanges_trueWhenDraftInfoChanges() {
+        val savedCanvas = savedCanvas(
+            id = "canvas-1",
+            info = CanvasInfo(title = "Ridge", notes = "notes"),
+        )
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = savedCanvas.id
+            currentCanvasInfo = CanvasInfo(title = "Ridge 2", notes = "notes")
+        }
+
+        assertTrue(hasUnsavedCanvasChanges(session, listOf(savedCanvas)))
+    }
+
+    @Test
+    fun hasUnsavedCanvasChanges_trueWhenDraftDrawingsChange() {
+        val savedCanvas = savedCanvas(
+            id = "canvas-1",
+            drawings = listOf(sampleDrawing(id = 7L)),
+        )
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = savedCanvas.id
+            currentCanvasInfo = savedCanvas.info
+            canvasState.loadCanvas(listOf(sampleDrawing(id = 8L)))
+        }
+
+        assertTrue(hasUnsavedCanvasChanges(session, listOf(savedCanvas)))
+    }
+
+    @Test
+    fun requestCanvasCloseIfDirty_defersWhenDraftDirty() {
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasName = "Draft"
+        }
+        var pendingAction: PendingCanvasCloseAction? = null
+        var showDialog = false
+        var continued = false
+
+        requestCanvasCloseIfDirty(
+            drawingCanvasSession = session,
+            savedCanvases = emptyList(),
+            setPendingCanvasCloseAction = { pendingAction = it },
+            setShowUnsavedCanvasChangesDialog = { showDialog = it },
+            continueClose = { continued = true },
+        )
+
+        assertFalse(continued)
+        assertTrue(showDialog)
+        assertNotNull(pendingAction)
+    }
+
+    @Test
+    fun requestCanvasCloseIfDirty_continuesImmediatelyWhenClean() {
+        val session = DrawingCanvasSessionState()
+        var pendingAction: PendingCanvasCloseAction? = null
+        var showDialog = false
+        var continued = false
+
+        requestCanvasCloseIfDirty(
+            drawingCanvasSession = session,
+            savedCanvases = emptyList(),
+            setPendingCanvasCloseAction = { pendingAction = it },
+            setShowUnsavedCanvasChangesDialog = { showDialog = it },
+            continueClose = { continued = true },
+        )
+
+        assertTrue(continued)
+        assertFalse(showDialog)
+        assertNull(pendingAction)
+    }
+
+    @Test
+    fun continuePendingCanvasClose_runsActionAndClearsState() {
+        var continued = false
+        var pendingAction: PendingCanvasCloseAction? =
+            PendingCanvasCloseAction { continued = true }
+        var showDialog = true
+
+        continuePendingCanvasClose(
+            pendingCanvasCloseAction = pendingAction,
+            setPendingCanvasCloseAction = { pendingAction = it },
+            setShowUnsavedCanvasChangesDialog = { showDialog = it },
+        )
+
+        assertTrue(continued)
+        assertFalse(showDialog)
+        assertNull(pendingAction)
+    }
+
+    @Test
+    fun cancelPendingCanvasClose_clearsStateWithoutRunningAction() {
+        var ran = false
+        var pendingAction: PendingCanvasCloseAction? = PendingCanvasCloseAction { ran = true }
+        var showDialog = true
+
+        cancelPendingCanvasClose(
+            setPendingCanvasCloseAction = { pendingAction = it },
+            setShowUnsavedCanvasChangesDialog = { showDialog = it },
+        )
+
+        assertFalse(ran)
+        assertFalse(showDialog)
+        assertNull(pendingAction)
+    }
+
+    @Test
+    fun resolveCanvasCloseSaveDecision_overwritesWhenNameUnchanged() {
+        val decision = resolveCanvasCloseSaveDecision(
+            currentCanvasId = "canvas-1",
+            currentCanvasName = "Ridge",
+            savedCanvases = listOf(
+                savedCanvas(id = "canvas-1", info = CanvasInfo(title = "Ridge", notes = ""))
+            ),
+        )
+
+        assertTrue(decision.shouldOverwriteCurrent)
+        assertEquals("Ridge", decision.requestedName)
+    }
+
+    @Test
+    fun resolveCanvasCloseSaveDecision_usesSavedNameWhenDraftNameBlank() {
+        val decision = resolveCanvasCloseSaveDecision(
+            currentCanvasId = "canvas-1",
+            currentCanvasName = "   ",
+            savedCanvases = listOf(
+                savedCanvas(id = "canvas-1", info = CanvasInfo(title = "Ridge", notes = ""))
+            ),
+        )
+
+        assertTrue(decision.shouldOverwriteCurrent)
+        assertEquals("Ridge", decision.requestedName)
+    }
+
+    @Test
+    fun resolveCanvasCloseSaveDecision_blocksOverwriteWhenDraftRenamed() {
+        val decision = resolveCanvasCloseSaveDecision(
+            currentCanvasId = "canvas-1",
+            currentCanvasName = "New name",
+            savedCanvases = listOf(
+                savedCanvas(id = "canvas-1", info = CanvasInfo(title = "Ridge", notes = ""))
+            ),
+        )
+
+        assertFalse(decision.shouldOverwriteCurrent)
+        assertEquals("New name", decision.requestedName)
+    }
+
+    @Test
+    fun resolveCanvasCloseDialogPrefillName_fallsBackToSavedName() {
+        val prefill = resolveCanvasCloseDialogPrefillName(
+            currentCanvasId = "canvas-1",
+            currentCanvasName = null,
+            savedCanvases = listOf(
+                savedCanvas(id = "canvas-1", info = CanvasInfo(title = "Ridge", notes = ""))
+            ),
+        )
+
+        assertEquals("Ridge", prefill)
+    }
+
+    @Test
+    fun requestNewCanvasWithCloseCheck_runsNewCanvasFlowAfterConfirmation() {
+        var pendingAction: (() -> Unit)? = null
+        var cleared = false
+        var regionId: String? = null
+        var dismissed = false
+        var entered = false
+
+        requestNewCanvasWithCloseCheck(
+            regionId = "region-1",
+            requestCanvasCloseIfDirty = { pendingAction = it },
+            clearTrackedLine = { cleared = true },
+            clearActiveCanvas = { cleared = true },
+            setRegionDraft = { nextRegionId, _ -> regionId = nextRegionId },
+            dismissPicker = { dismissed = true },
+            enterDrawSession = { entered = true },
+        )
+        pendingAction?.invoke()
+
+        assertTrue(cleared)
+        assertEquals("region-1", regionId)
+        assertTrue(dismissed)
+        assertTrue(entered)
+    }
+
+    @Test
+    fun requestSavedCanvasOpenWithCloseCheck_sameCanvasSkipsPrompt() {
+        var requestedPrompt = false
+        var dismissed = false
+        var entered = false
+        var loadedCanvas: SavedCanvas? = null
+        val savedCanvas = savedCanvas(id = "canvas-1")
+
+        requestSavedCanvasOpenWithCloseCheck(
+            regionId = "region-1",
+            currentCanvasSourceId = "canvas-1",
+            savedCanvas = savedCanvas,
+            requestCanvasCloseIfDirty = { requestedPrompt = true },
+            clearTrackedLine = {},
+            loadCanvas = { loadedCanvas = it },
+            dismissPicker = { dismissed = true },
+            enterDrawSession = { entered = true },
+        )
+
+        assertFalse(requestedPrompt)
+        assertNull(loadedCanvas)
+        assertTrue(dismissed)
+        assertTrue(entered)
+    }
+
+    @Test
+    fun requestSavedCanvasOpenWithCloseCheck_loadsDifferentCanvasAfterConfirmation() {
+        var pendingAction: (() -> Unit)? = null
+        var loadedCanvas: SavedCanvas? = null
+        var dismissed = false
+        var entered = false
+        val savedCanvas = savedCanvas(id = "canvas-2")
+
+        requestSavedCanvasOpenWithCloseCheck(
+            regionId = "region-1",
+            currentCanvasSourceId = "canvas-1",
+            savedCanvas = savedCanvas,
+            requestCanvasCloseIfDirty = { pendingAction = it },
+            clearTrackedLine = {},
+            loadCanvas = { loadedCanvas = it },
+            dismissPicker = { dismissed = true },
+            enterDrawSession = { entered = true },
+        )
+        pendingAction?.invoke()
+
+        assertEquals(savedCanvas, loadedCanvas)
+        assertTrue(dismissed)
+        assertTrue(entered)
+    }
+
+    private fun savedCanvas(
+        id: String = "canvas-1",
+        info: CanvasInfo = CanvasInfo(title = "Canvas", notes = ""),
+        drawings: List<MapDrawing> = emptyList(),
+    ) = SavedCanvas(
+        id = id,
+        userId = "user-1",
+        regionId = "region-1",
+        info = info,
+        createdAtEpochMs = 1L,
+        updatedAtEpochMs = 2L,
+        drawings = drawings,
+    )
+
+    private fun sampleDrawing(id: Long) = MapDrawing(
+        id = id,
+        mode = DrawMode.LINE,
+        points = listOf(
+            GeoPoint(latitude = -33.86, longitude = 151.20),
+            GeoPoint(latitude = -33.87, longitude = 151.21),
+        ),
+    )
+}

@@ -87,6 +87,23 @@ class MapScreenEventBuilderTest {
     }
 
     @Test
+    fun mainMenuClick_requestsNavigationCallback() {
+        var requested = false
+        val events = buildMapScreenEvents(
+            onStyleLoaded = {},
+            onDownloadRegionSave = {},
+            state = baseState(),
+            callbacks = baseCallbacks(
+                requestNavigateBackToMainMenu = { requested = true },
+            ),
+        )
+
+        events.onMainMenuClick()
+
+        assertTrue(requested)
+    }
+
+    @Test
     fun savedRouteInfoClick_callsCallback() {
         var opened = false
         val events = buildMapScreenEvents(
@@ -173,6 +190,7 @@ class MapScreenEventBuilderTest {
     )
 
     private fun baseCallbacks(
+        requestNavigateBackToMainMenu: () -> Unit = {},
         setOverlayVisibility: (Boolean) -> Unit = {},
         clearDisplayedSavedRoute: () -> Unit = {},
         openDisplayedSavedRouteInfoEditor: () -> Unit = {},
@@ -180,7 +198,7 @@ class MapScreenEventBuilderTest {
         stopLineTracking: () -> Unit = {},
     ) = MapScreenEventBuilderCallbacks(
         setActionDockExpanded = {},
-        navigateBackToMainMenu = {},
+        requestNavigateBackToMainMenu = requestNavigateBackToMainMenu,
         openCanvasPicker = {},
         openDraftCanvasInfoEditor = {},
         openRecordingPicker = {},

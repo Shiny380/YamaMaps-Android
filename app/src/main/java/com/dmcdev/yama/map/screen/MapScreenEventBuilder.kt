@@ -35,7 +35,7 @@ internal data class MapScreenEventBuilderState(
 
 internal data class MapScreenEventBuilderCallbacks(
     val setActionDockExpanded: (Boolean) -> Unit,
-    val navigateBackToMainMenu: () -> Unit,
+    val requestNavigateBackToMainMenu: () -> Unit,
     val openCanvasPicker: () -> Unit,
     val openDraftCanvasInfoEditor: () -> Unit,
     val openRecordingPicker: () -> Unit,
@@ -86,7 +86,7 @@ internal fun buildMapScreenEvents(
     onDownloadRegionSave = onDownloadRegionSave,
     onDismissDownloadRegion = callbacks.setDefaultActivity,
     onActionDockExpandedChange = callbacks.setActionDockExpanded,
-    onMainMenuClick = callbacks.navigateBackToMainMenu,
+    onMainMenuClick = callbacks.requestNavigateBackToMainMenu,
     onCanvasPickerClick = callbacks.openCanvasPicker,
     onCanvasInfoClick = callbacks.openDraftCanvasInfoEditor,
     onRecordingsClick = callbacks.openRecordingPicker,

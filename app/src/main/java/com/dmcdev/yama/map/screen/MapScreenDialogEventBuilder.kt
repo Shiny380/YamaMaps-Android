@@ -77,11 +77,15 @@ internal data class MapScreenDialogEventBuilderState(
     val currentOfflineRegionBounds: LatLngBounds?,
     val currentOfflineSourceRegionId: String?,
     val offlineRegions: List<OfflineRegionItem>,
+    val savedCanvases: List<SavedCanvas>,
 )
 
 internal data class MapScreenDialogEventBuilderCallbacks(
     val enterDrawSession: () -> Unit,
     val loadDraftForRegion: (String) -> Unit,
+    val requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
+    val continuePendingCanvasClose: () -> Unit,
+    val cancelPendingCanvasClose: () -> Unit,
     val clearTrackedLine: () -> Unit,
     val openExportDialog: (
         drawings: List<com.dmcdev.yama.draw.MapDrawing>,
@@ -112,6 +116,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val setRecordingInfoTitle: (String) -> Unit,
     val setRecordingInfoNotes: (String) -> Unit,
     val setRecordingInfoStatsState: (RecordingInfoStatsState) -> Unit,
+    val setShowUnsavedCanvasChangesDialog: (Boolean) -> Unit,
     val setShowSaveCanvasDialog: (Boolean) -> Unit,
     val setSaveCanvasName: (String) -> Unit,
     val setDisplayedSavedRoute: (DisplayedSavedRoute?) -> Unit,
@@ -134,14 +139,19 @@ internal fun buildMapScreenDialogEvents(
 ): MapScreenDialogEvents = MapScreenDialogEvents(
     onDismissCanvasPicker = { callbacks.setShowCanvasPicker(false) },
     onNewCanvas = {
-        val regionId = state.activeCanvasRegionId
-        if (regionId != null) {
-            callbacks.clearTrackedLine()
-            state.drawingCanvasSession.clearActiveCanvas(resetHistory = true)
-            state.drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft()
-            callbacks.setShowCanvasPicker(false)
-            callbacks.enterDrawSession()
-        }
+        requestNewCanvasWithCloseCheck(
+            regionId = state.activeCanvasRegionId,
+            requestCanvasCloseIfDirty = callbacks.requestCanvasCloseIfDirty,
+            clearTrackedLine = callbacks.clearTrackedLine,
+            clearActiveCanvas = {
+                state.drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+            },
+            setRegionDraft = { regionId, draft ->
+                state.drawingCanvasSession.wipCanvasesByRegion[regionId] = draft
+            },
+            dismissPicker = { callbacks.setShowCanvasPicker(false) },
+            enterDrawSession = callbacks.enterDrawSession,
+        )
     },
     onOpenWipCanvas = {
         val regionId = state.activeCanvasRegionId
@@ -157,20 +167,27 @@ internal fun buildMapScreenDialogEvents(
         state.activityLaunchers.importCanvasDocument()
     },
     onCanvasSelected = { savedCanvas ->
-        val regionId = state.activeCanvasRegionId
-        if (regionId != null) {
-            callbacks.clearTrackedLine()
-            state.drawingCanvasState.loadCanvas(savedCanvas.drawings)
-            state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
-            state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
-            state.drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft(
-                sourceCanvasId = savedCanvas.id,
-                info = savedCanvas.info,
-                drawings = savedCanvas.drawings,
-            )
-            callbacks.setShowCanvasPicker(false)
-            callbacks.enterDrawSession()
-        }
+        requestSavedCanvasOpenWithCloseCheck(
+            regionId = state.activeCanvasRegionId,
+            currentCanvasSourceId = state.currentCanvasSourceId,
+            savedCanvas = savedCanvas,
+            requestCanvasCloseIfDirty = callbacks.requestCanvasCloseIfDirty,
+            clearTrackedLine = callbacks.clearTrackedLine,
+            loadCanvas = { selectedCanvas ->
+                val regionId = requireNotNull(state.activeCanvasRegionId)
+                state.drawingCanvasState.loadCanvas(selectedCanvas.drawings)
+                state.drawingCanvasSession.currentCanvasSourceId = selectedCanvas.id
+                state.drawingCanvasSession.currentCanvasInfo = selectedCanvas.info
+                state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
+                    CanvasDraft(
+                        sourceCanvasId = selectedCanvas.id,
+                        info = selectedCanvas.info,
+                        drawings = selectedCanvas.drawings,
+                    )
+            },
+            dismissPicker = { callbacks.setShowCanvasPicker(false) },
+            enterDrawSession = callbacks.enterDrawSession,
+        )
     },
     onCanvasExportRequested = { savedCanvas ->
         callbacks.setShowCanvasPicker(false)
@@ -385,8 +402,56 @@ internal fun buildMapScreenDialogEvents(
             }
         }
     },
+    onDismissUnsavedCanvasChanges = callbacks.cancelPendingCanvasClose,
+    onConfirmUnsavedCanvasSave = {
+        val regionId = state.activeCanvasRegionId
+        val userId = state.currentUserId
+        val saveDecision = resolveCanvasCloseSaveDecision(
+            currentCanvasId = state.currentCanvasSourceId,
+            currentCanvasName = state.currentCanvasName,
+            savedCanvases = state.savedCanvases,
+        )
+        if (regionId != null && userId != null && saveDecision.shouldOverwriteCurrent) {
+            val drawingsToSave = state.drawingCanvasState.snapshotDrawings()
+            callbacks.setShowUnsavedCanvasChangesDialog(false)
+            state.coroutineScope.launch {
+                val savedCanvas = state.canvasRepository.saveCanvas(
+                    userId = userId,
+                    regionId = regionId,
+                    canvasId = state.currentCanvasSourceId,
+                    name = saveDecision.requestedName,
+                    notes = state.currentCanvasNotes,
+                    drawings = drawingsToSave,
+                )
+                state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
+                state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+                state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
+                    callbacks.snapshotCurrentDraft(
+                        savedCanvas.id,
+                        savedCanvas.name,
+                    )
+                callbacks.refreshSavedCanvases(regionId)
+                callbacks.continuePendingCanvasClose()
+            }
+        } else {
+            openSaveCanvasDialog(
+                currentCanvasName = resolveCanvasCloseDialogPrefillName(
+                    currentCanvasId = state.currentCanvasSourceId,
+                    currentCanvasName = state.currentCanvasName,
+                    savedCanvases = state.savedCanvases,
+                ),
+                setSaveCanvasName = callbacks.setSaveCanvasName,
+                setShowSaveCanvasDialog = callbacks.setShowSaveCanvasDialog,
+            )
+            callbacks.setShowUnsavedCanvasChangesDialog(false)
+        }
+    },
+    onConfirmUnsavedCanvasDiscard = callbacks.continuePendingCanvasClose,
     onSaveCanvasNameChange = callbacks.setSaveCanvasName,
-    onDismissSaveCanvas = { callbacks.setShowSaveCanvasDialog(false) },
+    onDismissSaveCanvas = {
+        callbacks.setShowSaveCanvasDialog(false)
+        callbacks.cancelPendingCanvasClose()
+    },
     onConfirmSaveCanvas = {
         val regionId = state.activeCanvasRegionId
         val userId = state.currentUserId
@@ -415,6 +480,7 @@ internal fun buildMapScreenDialogEvents(
                     )
                 callbacks.refreshSavedCanvases(regionId)
                 callbacks.setShowSaveCanvasDialog(false)
+                callbacks.continuePendingCanvasClose()
             }
         }
     },

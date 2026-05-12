@@ -161,8 +161,10 @@ internal data class MapScreenUiState(
     val activeRegionName: MutableState<String?>,
     val showCanvasPicker: MutableState<Boolean>,
     val showRecordingPicker: MutableState<Boolean>,
+    val showUnsavedCanvasChangesDialog: MutableState<Boolean>,
     val showSaveCanvasDialog: MutableState<Boolean>,
     val saveCanvasName: MutableState<String>,
+    val pendingCanvasCloseAction: MutableState<PendingCanvasCloseAction?>,
     val canvasInfoEditor: MutableState<CanvasInfoEditorSession?>,
     val canvasInfoTitle: MutableState<String>,
     val canvasInfoNotes: MutableState<String>,
@@ -194,6 +196,9 @@ internal data class MapScreenDrawingCallbacks(
     val cacheCurrentDraft: (String?) -> Unit,
     val snapshotCurrentDraft: (String?, String?) -> com.dmcdev.yama.draw.CanvasDraft,
     val loadDraftForRegion: (String) -> Unit,
+    val requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
+    val continuePendingCanvasClose: () -> Unit,
+    val cancelPendingCanvasClose: () -> Unit,
     val clearTrackedLine: () -> Unit,
     val enterDrawSession: () -> Unit,
     val beginDrawingForActiveRegion: () -> Unit,
@@ -477,8 +482,14 @@ internal fun rememberMapScreenUiState(
         activeRegionName = rememberSaveable { mutableStateOf<String?>(null) },
         showCanvasPicker = rememberSaveable { mutableStateOf(false) },
         showRecordingPicker = rememberSaveable { mutableStateOf(false) },
+        showUnsavedCanvasChangesDialog = remember {
+            mutableStateOf(false)
+        },
         showSaveCanvasDialog = rememberSaveable { mutableStateOf(false) },
         saveCanvasName = rememberSaveable { mutableStateOf("") },
+        pendingCanvasCloseAction = remember {
+            mutableStateOf<PendingCanvasCloseAction?>(null)
+        },
         canvasInfoEditor = remember {
             mutableStateOf<CanvasInfoEditorSession?>(null)
         },
@@ -756,7 +767,9 @@ internal fun MapScreenRenderHost(
     modifier: androidx.compose.ui.Modifier,
 ) {
     BackHandler(enabled = backNavigationEnabled) {
-        recordingCallbacks.navigateBackToMainMenu()
+        drawingCallbacks.requestCanvasCloseIfDirty(
+            recordingCallbacks.navigateBackToMainMenu
+        )
     }
 
     val selectedDrawingForSheet = env.drawingCanvasState.selectedDrawingId?.let { selectedId ->
@@ -927,7 +940,11 @@ internal fun MapScreenRenderHost(
         ),
         callbacks = MapScreenEventBuilderCallbacks(
             setActionDockExpanded = { ui.isActionDockExpanded.value = it },
-            navigateBackToMainMenu = recordingCallbacks.navigateBackToMainMenu,
+            requestNavigateBackToMainMenu = {
+                drawingCallbacks.requestCanvasCloseIfDirty(
+                    recordingCallbacks.navigateBackToMainMenu
+                )
+            },
             openCanvasPicker = drawingCallbacks.openCanvasPicker,
             openDraftCanvasInfoEditor = drawingCallbacks.openDraftCanvasInfoEditor,
             openRecordingPicker = routeCallbacks.openRecordingPicker,
@@ -1062,6 +1079,7 @@ internal fun MapScreenRenderHost(
         recordingInfoStatsState = ui.recordingInfoStatsState.value,
         recordingInfoTitle = ui.recordingInfoTitle.value,
         recordingInfoNotes = ui.recordingInfoNotes.value,
+        showUnsavedCanvasChangesDialog = ui.showUnsavedCanvasChangesDialog.value,
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
         showSaveRouteDialog = ui.showSaveRouteDialog.value,
@@ -1120,10 +1138,14 @@ internal fun MapScreenRenderHost(
             currentOfflineRegionBounds = offlineRegion?.definition?.bounds,
             currentOfflineSourceRegionId = runtime.offlineMetadata?.sourceRegionId,
             offlineRegions = env.uiState.offlineRegions,
+            savedCanvases = ui.savedCanvases.value,
         ),
         callbacks = MapScreenDialogEventBuilderCallbacks(
             enterDrawSession = drawingCallbacks.enterDrawSession,
             loadDraftForRegion = drawingCallbacks.loadDraftForRegion,
+            requestCanvasCloseIfDirty = drawingCallbacks.requestCanvasCloseIfDirty,
+            continuePendingCanvasClose = drawingCallbacks.continuePendingCanvasClose,
+            cancelPendingCanvasClose = drawingCallbacks.cancelPendingCanvasClose,
             clearTrackedLine = drawingCallbacks.clearTrackedLine,
             openExportDialog = { drawings,
                                  metadata,
@@ -1214,6 +1236,9 @@ internal fun MapScreenRenderHost(
             setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
             setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
             setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
+            setShowUnsavedCanvasChangesDialog = {
+                ui.showUnsavedCanvasChangesDialog.value = it
+            },
             setShowSaveCanvasDialog = { ui.showSaveCanvasDialog.value = it },
             setSaveCanvasName = { ui.saveCanvasName.value = it },
             setDisplayedSavedRoute = { ui.routeDisplay.displayedSavedRoute.value = it },

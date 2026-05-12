@@ -1,5 +1,6 @@
 package com.dmcdev.yama.map.screen
 
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +39,7 @@ internal data class MapScreenDialogState(
     val recordingInfoStatsState: RecordingInfoStatsState,
     val recordingInfoTitle: String,
     val recordingInfoNotes: String,
+    val showUnsavedCanvasChangesDialog: Boolean,
     val showSaveCanvasDialog: Boolean,
     val saveCanvasName: String,
     val showSaveRouteDialog: Boolean,
@@ -74,6 +76,9 @@ internal data class MapScreenDialogEvents(
     val onLoadRecordingInfoStats: () -> Unit,
     val onDismissRecordingInfo: () -> Unit,
     val onConfirmRecordingInfo: () -> Unit,
+    val onDismissUnsavedCanvasChanges: () -> Unit,
+    val onConfirmUnsavedCanvasSave: () -> Unit,
+    val onConfirmUnsavedCanvasDiscard: () -> Unit,
     val onSaveCanvasNameChange: (String) -> Unit,
     val onDismissSaveCanvas: () -> Unit,
     val onConfirmSaveCanvas: () -> Unit,
@@ -170,6 +175,30 @@ internal fun MapScreenDialogs(
             onNotesChange = events.onRecordingInfoNotesChange,
             onDismiss = events.onDismissRecordingInfo,
             onConfirm = events.onConfirmRecordingInfo,
+        )
+    }
+    if (state.showUnsavedCanvasChangesDialog) {
+        AlertDialog(
+            onDismissRequest = events.onDismissUnsavedCanvasChanges,
+            title = { Text("Save canvas changes?") },
+            text = {
+                Text("Current draft has unsaved changes. Save before closing it?")
+            },
+            confirmButton = {
+                TextButton(onClick = events.onConfirmUnsavedCanvasSave) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                androidx.compose.foundation.layout.Row {
+                    TextButton(onClick = events.onDismissUnsavedCanvasChanges) {
+                        Text("Cancel")
+                    }
+                    TextButton(onClick = events.onConfirmUnsavedCanvasDiscard) {
+                        Text("Discard")
+                    }
+                }
+            },
         )
     }
     if (state.showSaveCanvasDialog) {
