@@ -56,6 +56,7 @@ fun DrawingPalette(
     selectedMode: DrawMode,
     selectedColor: DrawingColor,
     selectedDrawing: MapDrawing?,
+    selectedPoiDistanceDisplay: String?,
     canTrackSelectedLine: Boolean,
     isTrackingSelectedLine: Boolean,
     hasCanvasContent: Boolean,
@@ -136,6 +137,7 @@ fun DrawingPalette(
             if (selectedDrawing != null) {
                 SelectedDrawingInfoRow(
                     selectedDrawing = selectedDrawing,
+                    selectedPoiDistanceDisplay = selectedPoiDistanceDisplay,
                     canTrackSelectedLine = canTrackSelectedLine,
                     isTrackingSelectedLine = isTrackingSelectedLine,
                     onDeselect = onDeselectSelectedDrawing,
@@ -297,6 +299,7 @@ fun DrawingPalette(
 @Composable
 private fun SelectedDrawingInfoRow(
     selectedDrawing: MapDrawing,
+    selectedPoiDistanceDisplay: String?,
     canTrackSelectedLine: Boolean,
     isTrackingSelectedLine: Boolean,
     onDeselect: () -> Unit,
@@ -325,6 +328,12 @@ private fun SelectedDrawingInfoRow(
                 text = "Type: ${selectedDrawing.mode.label}",
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (selectedDrawing.mode == DrawMode.POI) {
+                Text(
+                    text = "Distance: ${selectedPoiDistanceDisplay ?: "--"}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             if (selectedDrawing.mode !in setOf(
                     DrawMode.POI,
                     DrawMode.RECTANGLE,

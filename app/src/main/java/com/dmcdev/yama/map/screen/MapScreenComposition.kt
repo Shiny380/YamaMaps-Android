@@ -185,6 +185,7 @@ internal data class MapScreenUiState(
     val showRecordingCancelDialog: MutableState<Boolean>,
     val pendingRouteRecordingPrimaryAction: MutableState<String?>,
     val recordingClockElapsedRealtime: MutableState<Long>,
+    val selectedPoiDistanceDisplay: MutableState<String?>,
     val activityState: MutableState<MapActivityState>,
     val layersSheetState: SheetState,
     val showLayersSheet: MutableState<Boolean>,
@@ -532,6 +533,7 @@ internal fun rememberMapScreenUiState(
         recordingClockElapsedRealtime = remember {
             mutableStateOf(SystemClock.elapsedRealtime())
         },
+        selectedPoiDistanceDisplay = rememberSaveable { mutableStateOf<String?>(null) },
         activityState = rememberSaveable {
             mutableStateOf(
                 persistedMapActivityState(env.uiState.mapSessionState.activityState)
@@ -657,11 +659,20 @@ internal fun MapScreenEffectsHost(
                 .toSet(),
         )
     }
+    val selectedDrawingForEffects = env.drawingCanvasState.selectedDrawingId?.let { selectedId ->
+        env.drawingCanvasState.drawings.firstOrNull { it.id == selectedId }
+    }
     MapRouteDisplayLineTrackingEffect(
         routeDisplayState = ui.routeDisplay,
         userLocation = runtime.userLocation.value,
         resolveTrackedLineDrawing = resolveTrackedLineDrawingState,
         clearTrackedLine = { stopLineTracking(ui.routeDisplay) },
+    )
+    MapScreenSelectedPoiDistanceEffect(
+        selectedDrawing = selectedDrawingForEffects,
+        currentUserLocation = runtime.userLocation.value,
+        locationClient = runtime.locationClient,
+        selectedPoiDistanceDisplay = ui.selectedPoiDistanceDisplay,
     )
     MapScreenCanvasDraftCacheDisposeEffect(
         activeCanvasRegionId = ui.activeCanvasRegionId.value,
@@ -896,6 +907,7 @@ internal fun MapScreenRenderHost(
         recordingStats = recordingStats,
         currentCanvasName = env.drawingCanvasSession.currentCanvasName,
         selectedDrawingForSheet = selectedDrawingForSheet,
+        selectedPoiDistanceDisplay = ui.selectedPoiDistanceDisplay.value,
         drawingCanvasState = env.drawingCanvasState,
         shouldShowConnectionBanner = runtime.shouldShowConnectionBanner,
         bearingBoxCameraPosition = runtime.bearingBoxCameraPosition.value,
