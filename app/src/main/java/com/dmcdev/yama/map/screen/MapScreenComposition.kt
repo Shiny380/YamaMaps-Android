@@ -83,14 +83,16 @@ import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
 import org.maplibre.android.offline.OfflineRegion
 import org.ramani.compose.CameraPosition
+import org.ramani.compose.CameraPositionState
 import org.ramani.compose.LocationPriority
 import org.ramani.compose.LocationRequestProperties
 import org.ramani.compose.LocationStyling
 import org.ramani.compose.UiSettings
+import org.ramani.compose.rememberCameraPositionState
 import org.ramani.compose.rememberMapViewWithLifecycle
+import org.ramani.compose.MapStyle as RamaniMapStyle
 
 internal data class MapScreenEnvironment(
     val context: android.content.Context,
@@ -117,7 +119,7 @@ internal data class MapScreenRuntimeState(
     val currentMapOpenKey: String?,
     val currentStyleUri: String?,
     val activeLayerOverrideKey: String?,
-    val styleBuilder: Style.Builder?,
+    val styleBuilder: RamaniMapStyle?,
     val currentMapStyle: MapStyle?,
     val tileSettings: Map<String, TileSource>,
     val layerGroups: Map<String, com.dmcdev.yama.LayerGroup>,
@@ -134,7 +136,7 @@ internal data class MapScreenRuntimeState(
     val passiveLocationRestartToken: MutableIntState,
     val hasShownPassiveLocationUnavailableNotice: MutableState<Boolean>,
     val locationEnabled: MutableState<Boolean>,
-    val cameraPosition: MutableState<CameraPosition>,
+    val cameraPosition: CameraPositionState,
     val bearingBoxCameraPosition: MutableState<CameraPosition>,
     val isBearingBoxExpanded: MutableState<Boolean>,
     val cameraModeCustom: MutableState<CameraModeCustom>,
@@ -322,7 +324,7 @@ internal fun rememberMapScreenRuntimeState(
         styleUri = currentStyleUri,
     )
     val styleBuilder = remember(activeMode, currentStyleUri) {
-        currentStyleUri?.let { Style.Builder().fromUri(it) }
+        currentStyleUri?.let { RamaniMapStyle.Uri(it) }
     }
     val currentMapStyle = resolveBaseMapChoice(
         baseMapStyles = baseMapStyles.orEmpty(),
@@ -371,8 +373,8 @@ internal fun rememberMapScreenRuntimeState(
             bearing = env.uiState.mapSessionState.cameraBearing ?: 0.0,
             tilt = env.uiState.mapSessionState.cameraTilt ?: 0.0,
         )
-    val cameraPosition = rememberSaveable { mutableStateOf(defaultCameraPosition) }
-    val bearingBoxCameraPosition = remember { mutableStateOf(cameraPosition.value) }
+    val cameraPosition = rememberCameraPositionState(defaultCameraPosition)
+    val bearingBoxCameraPosition = remember { mutableStateOf(cameraPosition.position) }
     val isBearingBoxExpanded = rememberSaveable { mutableStateOf(false) }
     val cameraModeCustom = rememberSaveable {
         mutableStateOf(CameraModeCustom.NONE)

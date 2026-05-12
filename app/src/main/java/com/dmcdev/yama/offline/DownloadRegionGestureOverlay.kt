@@ -224,4 +224,4 @@ private fun projectDownloadRegionPoint(
     map: MapLibreMap,
     x: Float,
     y: Float,
-): GeoPoint? = map.projection.fromScreenLocation(PointF(x, y))?.let(GeoPoint::fromLatLng)
+): GeoPoint? = map.projection.fromScreenLocation(PointF(x, y)).let(GeoPoint::fromLatLng)

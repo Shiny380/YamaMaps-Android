@@ -24,7 +24,8 @@ internal fun resolveRecordingPickerRegionLabel(
     offlineRegion: OfflineRegion?,
 ): String? =
     if (onlineRegion != null) {
-        activeRegionName ?: onlineRegion.name ?: resolveRecordingRegionId(
+        activeRegionName ?: onlineRegion.name
+        ?: resolveRecordingRegionId(
             onlineRegion = onlineRegion,
             offlineMetadata = offlineMetadata,
             activeRegionId = activeRegionId,

@@ -67,10 +67,10 @@ object DrawingGeoJsonImporter {
             ?: throw GeoJsonImportException(
                 "GeoJSON import requires metadata.regionId.",
             )
-        val canvasName = metadata?.optStringOrNull("canvasName")
+        val canvasName = metadata.optStringOrNull("canvasName")
             ?: fileDisplayName?.toImportedCanvasName()
             ?: "Imported canvas"
-        val canvasNotes = metadata?.optString("notes").orEmpty()
+        val canvasNotes = metadata.optString("notes").orEmpty()
 
         val drawings = mutableListOf<MapDrawing>()
         var skippedFeatureCount = 0

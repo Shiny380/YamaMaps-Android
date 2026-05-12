@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
-import androidx.compose.runtime.MutableState
 import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.RegionOpenByIdResult
 import com.dmcdev.yama.files.ExternalGpxImportAction
@@ -26,7 +25,7 @@ import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.offline.OfflineRegion
-import org.ramani.compose.CameraPosition
+import org.ramani.compose.CameraPositionState
 
 internal data class OfflineSavedRouteCandidate(
     val offlineRegionId: Long,
@@ -85,7 +84,7 @@ internal fun dismissRecordingPicker(
 internal fun showRoute(
     routeDisplayState: MapRouteDisplayState,
     mapView: MapView,
-    cameraPosition: MutableState<CameraPosition>,
+    cameraPosition: CameraPositionState,
     payload: RouteDisplayPayload,
 ) {
     routeDisplayState.displayedSavedRoute.value = DisplayedSavedRoute(
@@ -272,7 +271,8 @@ internal fun resolveImportedRouteDisplayDecision(
 
     is ExternalGpxImportAction.ShowRouteNow -> RouteDisplayDecision.ShowNow(payload)
     is ExternalGpxImportAction.ShowError -> RouteDisplayDecision.ShowError(action.message)
-    else -> if (mapMode == MapMode.OFFLINE) {
+    is ExternalGpxImportAction.QueuePendingImportedRoute,
+    is ExternalGpxImportAction.QueuePendingOfflineRoute -> if (mapMode == MapMode.OFFLINE) {
         RouteDisplayDecision.ShowError("Could not open route.")
     } else {
         RouteDisplayDecision.ShowNow(payload)

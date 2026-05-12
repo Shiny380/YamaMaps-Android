@@ -355,7 +355,7 @@ class MapViewModel(
                 isRefreshingRegions = false,
                 error = when {
                     !hasRegions -> "Failed to load available regions"
-                    styles.isEmpty() && stylesError != null -> stylesError?.message
+                    styles.isEmpty() && stylesError != null -> stylesError.message
                     else -> null
                 },
             )
@@ -822,8 +822,7 @@ class MapViewModel(
                 if (!response.isSuccessful) {
                     throw Exception("Failed to fetch base map styles: ${response.code}")
                 }
-                response.body?.string()
-                    ?: throw Exception("Empty response body for base map styles")
+                response.body.string()
             }
         }
 
@@ -833,8 +832,7 @@ class MapViewModel(
                 if (!response.isSuccessful) {
                     throw Exception("Failed to fetch available_regions: ${response.code}")
                 }
-                response.body?.string()
-                    ?: throw Exception("Empty response body for available_regions")
+                response.body.string()
             }
         }
     }

@@ -22,7 +22,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.maps.MapView
-import org.ramani.compose.CameraPosition
+import org.ramani.compose.CameraPositionState
 import java.util.concurrent.TimeUnit
 
 internal class MapScreenLocationController(
@@ -33,7 +33,7 @@ internal class MapScreenLocationController(
     private val activeRegionBounds: LatLngBounds?,
     private val cameraModeCustom: MutableState<CameraModeCustom>,
     private val cameraMode: MutableIntState,
-    private val cameraPosition: MutableState<CameraPosition>,
+    private val cameraPosition: CameraPositionState,
     private val hasLocationPermission: MutableState<Boolean>,
     private val isPassiveLocationHealthy: MutableState<Boolean>,
     private val passiveLocationRestartToken: MutableIntState,
@@ -411,7 +411,7 @@ internal fun handleLocationPermissionGranted(
     mapView: MapView,
     cameraModeCustom: MutableState<CameraModeCustom>,
     cameraMode: MutableIntState,
-    cameraPosition: MutableState<CameraPosition>,
+    cameraPosition: CameraPositionState,
     userLocation: MutableState<Location>,
     onLocationEnabledChange: (Boolean) -> Unit,
 ) {

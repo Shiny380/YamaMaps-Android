@@ -73,7 +73,7 @@ internal data class HandleViewport(
 }
 
 internal fun currentHandleViewport(map: MapLibreMap): HandleViewport? {
-    val visibleRegion = map.projection.visibleRegion ?: return null
+    val visibleRegion = map.projection.visibleRegion
     val corners = listOf(
         visibleRegion.farLeft,
         visibleRegion.farRight,
@@ -137,7 +137,7 @@ internal fun buildDrawingVisibleHandleSnapshot(
             context = VisibleHandleContext.ACTIVE_STROKE,
             viewport = viewport,
         ) { point ->
-            currentMap.projection.toScreenLocation(point.toLatLng())?.let { screenPoint ->
+            currentMap.projection.toScreenLocation(point.toLatLng()).let { screenPoint ->
                 ScreenPoint(screenPoint.x, screenPoint.y)
             }
         }
@@ -161,7 +161,7 @@ internal fun buildDrawingVisibleHandleSnapshot(
                     context = VisibleHandleContext.SELECTED_DRAWING,
                     viewport = viewport,
                 ) { point ->
-                    currentMap.projection.toScreenLocation(point.toLatLng())?.let { screenPoint ->
+                    currentMap.projection.toScreenLocation(point.toLatLng()).let { screenPoint ->
                         ScreenPoint(screenPoint.x, screenPoint.y)
                     }
                 }

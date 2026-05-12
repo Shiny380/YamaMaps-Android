@@ -81,16 +81,18 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.ramani.compose.CameraPosition
+import org.ramani.compose.CameraPositionState
 import org.ramani.compose.LocationRequestProperties
 import org.ramani.compose.LocationStyling
 import org.ramani.compose.MapLibre
 import org.ramani.compose.UiSettings
+import org.ramani.compose.MapStyle as RamaniMapStyle
 
 internal data class MapScreenSceneState(
-    val styleBuilder: Style.Builder?,
+    val styleBuilder: RamaniMapStyle?,
     val mapView: MapView,
     val mapLibreMap: MapLibreMap?,
-    val cameraPosition: MutableState<CameraPosition>,
+    val cameraPosition: CameraPositionState,
     val locationRequestProperties: LocationRequestProperties,
     val locationStyling: LocationStyling,
     val userLocation: MutableState<Location>,
@@ -219,8 +221,8 @@ internal fun MapScreenContent(
             MapLibre(
                 modifier = Modifier.fillMaxSize(),
                 mapView = sceneState.mapView,
-                styleBuilder = sceneState.styleBuilder,
-                cameraPosition = sceneState.cameraPosition.value,
+                style = sceneState.styleBuilder,
+                cameraPositionState = sceneState.cameraPosition,
                 locationRequestProperties = sceneState.locationRequestProperties,
                 locationStyling = sceneState.locationStyling,
                 userLocation = sceneState.userLocation,
@@ -254,7 +256,7 @@ internal fun MapScreenContent(
                     sceneState.activityState == MapActivityState.CREATE_REGION
                 ) {
                     val startZoom by remember {
-                        mutableStateOf(sceneState.cameraPosition.value.zoom?.toInt() ?: 10)
+                        mutableStateOf(sceneState.cameraPosition.position.zoom?.toInt() ?: 10)
                     }
                     DownloadRegionSelector(
                         sceneState.downloadRegionSelection,

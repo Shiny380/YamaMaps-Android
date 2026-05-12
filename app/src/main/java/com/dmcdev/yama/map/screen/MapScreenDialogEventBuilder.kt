@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
-import androidx.compose.runtime.MutableState
 import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.R
 import com.dmcdev.yama.draw.CanvasDraft
@@ -40,7 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapView
-import org.ramani.compose.CameraPosition
+import org.ramani.compose.CameraPositionState
 import java.time.OffsetDateTime
 
 internal data class MapScreenDialogEventBuilderState(
@@ -53,7 +52,7 @@ internal data class MapScreenDialogEventBuilderState(
     val drawingCanvasState: DrawingCanvasState,
     val routeRecordingSession: RouteRecordingSessionState,
     val mapView: MapView,
-    val cameraPosition: MutableState<CameraPosition>,
+    val cameraPosition: CameraPositionState,
     val currentUserId: String?,
     val activeCanvasRegionId: String?,
     val currentCanvasSourceId: String?,

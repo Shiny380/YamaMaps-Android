@@ -12,9 +12,9 @@ data class RouteRecordingSessionSnapshot(
     val activeRecordingStartedElapsedRealtimeMillis: Long? = null,
     val hasStartedRecording: Boolean = false,
     val regionMetadata: RecordingRegionMetadata? = null,
-    @StringRes val recordingWarningMessageRes: Int? = null,
+    @param:StringRes val recordingWarningMessageRes: Int? = null,
     val interruptionReason: RouteRecordingInterruptionReason? = null,
-    @StringRes val interruptionMessageRes: Int? = null,
+    @param:StringRes val interruptionMessageRes: Int? = null,
 ) {
     val hasDraft: Boolean
         get() = status != RouteRecordingStatus.IDLE || points.isNotEmpty()

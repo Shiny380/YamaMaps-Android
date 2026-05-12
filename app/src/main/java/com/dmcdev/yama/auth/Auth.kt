@@ -44,7 +44,7 @@ suspend fun requestPasswordlessEmailOtp(email: String): OtpChallenge = withConte
         .build()
 
     authClient.newCall(request).execute().use { response ->
-        val responseBody = response.body?.string().orEmpty()
+        val responseBody = response.body.string().orEmpty()
         if (!response.isSuccessful) {
             throw Exception("OTP start failed with code: ${response.code}")
         }
@@ -90,7 +90,7 @@ suspend fun verifyPasswordlessEmailOtp(
         .build()
 
     authClient.newCall(request).execute().use { response ->
-        val responseBody = response.body?.string().orEmpty()
+        val responseBody = response.body.string().orEmpty()
         if (!response.isSuccessful) {
             throw Exception("OTP verification failed with code: ${response.code}")
         }
@@ -119,7 +119,7 @@ suspend fun signInWithGoogleIdToken(idToken: String): ThirdPartyVerifyResult =
             .build()
 
         authClient.newCall(request).execute().use { response ->
-            val responseBody = response.body?.string().orEmpty()
+            val responseBody = response.body.string().orEmpty()
             if (!response.isSuccessful) {
                 Log.e(
                     "Auth",

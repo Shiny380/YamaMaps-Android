@@ -59,14 +59,14 @@ class RouteGpxRepositoryTest {
 
         assertEquals("ridge_walk", parsed.preferredRouteName())
         assertEquals("Steep climb near saddle", parsed.preferredRouteNotes())
-        assertEquals(1_710_000_000_000L, parsed.preferredRouteTimeEpochMillis(loadedRoute!!.points))
+        val loaded = requireNotNull(loadedRoute)
+        assertEquals(1_710_000_000_000L, parsed.preferredRouteTimeEpochMillis(loaded.points))
         assertEquals("region-42", parsed.metadataExtension("id"))
         assertEquals("online", parsed.metadataExtension("source"))
         assertNotNull(parsed.pointExtension(0, "horizontalAccuracyMeters"))
         assertNotNull(parsed.pointExtension(1, "bearingDegrees"))
-        assertNotNull(loadedRoute)
-        assertEquals(2, loadedRoute!!.points.size)
-        assertEquals("Steep climb near saddle", loadedRoute.notes)
+        assertEquals(2, loaded.points.size)
+        assertEquals("Steep climb near saddle", loaded.notes)
         assertTrue(savedFile.exists())
     }
 

@@ -33,7 +33,7 @@ suspend fun submitFeedback(
 
     httpClient.newCall(request).execute().use { response ->
         if (!response.isSuccessful) {
-            val body = response.body?.string().orEmpty()
+            val body = response.body.string().orEmpty()
             val suffix = if (body.isBlank()) "" else ": $body"
             throw Exception("Feedback submit failed with code ${response.code}$suffix")
         }

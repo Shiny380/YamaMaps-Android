@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,9 +34,6 @@ import com.dmcdev.yama.draw.BASE_LINE_WIDTH
 import com.dmcdev.yama.draw.TRACKED_LINE_END_POINT_COLOR
 import com.dmcdev.yama.draw.TRACKED_LINE_HALO_COLOR
 import com.dmcdev.yama.draw.TRACKED_LINE_HALO_WIDTH
-import com.dmcdev.yama.draw.TRACKED_LINE_HALO_Z_INDEX
-import com.dmcdev.yama.draw.TRACKED_LINE_HANDLE_Z_INDEX
-import com.dmcdev.yama.draw.TRACKED_LINE_MAIN_Z_INDEX
 import com.dmcdev.yama.draw.TRACKED_LINE_START_POINT_COLOR
 import com.dmcdev.yama.draw.formatMeasurementDistance
 import com.dmcdev.yama.ui.PaletteCardShape
@@ -43,6 +41,7 @@ import com.dmcdev.yama.ui.PaletteIconButton
 import com.dmcdev.yama.ui.paletteCardColors
 import com.dmcdev.yama.ui.paletteCardElevation
 import org.maplibre.android.geometry.LatLng
+import org.ramani.compose.CenterState
 import org.ramani.compose.Circle
 import org.ramani.compose.Polyline
 
@@ -370,37 +369,35 @@ fun RouteRecordingOverlay(
     isTracked: Boolean = false,
 ) {
     val mapPoints = points.map { LatLng(it.latitude, it.longitude) }
-    if (mapPoints.size >= 2) {
-        if (isTracked) {
+    key(mapPoints, isTracked) {
+        if (mapPoints.size >= 2) {
+            if (isTracked) {
+                Polyline(
+                    points = mapPoints,
+                    color = TRACKED_LINE_HALO_COLOR,
+                    lineWidth = TRACKED_LINE_HALO_WIDTH,
+                )
+            }
             Polyline(
                 points = mapPoints,
-                color = TRACKED_LINE_HALO_COLOR,
-                lineWidth = TRACKED_LINE_HALO_WIDTH,
-                zIndex = TRACKED_LINE_HALO_Z_INDEX,
+                color = "#FF3B30",
+                lineWidth = BASE_LINE_WIDTH,
             )
         }
-        Polyline(
-            points = mapPoints,
-            color = "#FF3B30",
-            lineWidth = BASE_LINE_WIDTH,
-            zIndex = TRACKED_LINE_MAIN_Z_INDEX,
-        )
     }
     mapPoints.firstOrNull()?.let { startPoint ->
         Circle(
-            center = startPoint,
+            centerState = CenterState(startPoint),
             radius = 10f,
             color = TRACKED_LINE_START_POINT_COLOR,
-            zIndex = TRACKED_LINE_HANDLE_Z_INDEX,
         )
     }
     if (isTracked) {
         mapPoints.lastOrNull()?.let { endPoint ->
             Circle(
-                center = endPoint,
+                centerState = CenterState(endPoint),
                 radius = 10f,
                 color = TRACKED_LINE_END_POINT_COLOR,
-                zIndex = TRACKED_LINE_HANDLE_Z_INDEX,
             )
         }
     }

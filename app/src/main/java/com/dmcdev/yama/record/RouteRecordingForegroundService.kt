@@ -62,7 +62,7 @@ class RouteRecordingForegroundService : Service() {
             return START_STICKY
         }
 
-        when (intent?.action) {
+        when (intent.action) {
             RouteRecordingServiceController.ACTION_STOP -> {
                 recorder.stop()
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -96,7 +96,7 @@ class RouteRecordingForegroundService : Service() {
 
         startForegroundCompat(buildNotification(snapshot))
 
-        when (intent?.action) {
+        when (intent.action) {
             RouteRecordingServiceController.ACTION_START -> recorder.start()
             RouteRecordingServiceController.ACTION_RESUME -> recorder.resume()
             else -> recorder.syncWithSession()

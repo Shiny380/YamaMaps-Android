@@ -1225,7 +1225,6 @@ private fun updateDrawingForHandleDrag(
                         drawingId = when (drawingTarget) {
                             is DrawingHitTarget.EllipseCenter -> drawingTarget.drawingId
                             is DrawingHitTarget.DrawingBody -> drawingTarget.drawingId
-                            else -> error("Unexpected target")
                         },
                         target = drawingTarget,
                         deltaLatitude = newPoint.latitude - previousPoint.latitude,
@@ -1631,7 +1630,7 @@ private fun visibleHandleOverridesForSelectedDrawing(
 }
 
 private fun mapProjector(map: MapLibreMap): (GeoPoint) -> ScreenPoint? = { point ->
-    map.projection.toScreenLocation(point.toLatLng())?.let { projected ->
+    map.projection.toScreenLocation(point.toLatLng()).let { projected ->
         ScreenPoint(projected.x, projected.y)
     }
 }
@@ -1728,4 +1727,4 @@ private fun projectOffset(
     map: MapLibreMap,
     x: Float,
     y: Float,
-): GeoPoint? = map.projection.fromScreenLocation(PointF(x, y))?.let(GeoPoint::fromLatLng)
+): GeoPoint? = map.projection.fromScreenLocation(PointF(x, y)).let(GeoPoint::fromLatLng)

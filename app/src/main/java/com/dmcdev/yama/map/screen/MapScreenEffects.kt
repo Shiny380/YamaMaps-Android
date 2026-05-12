@@ -59,6 +59,7 @@ import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.ramani.compose.CameraPosition
+import org.ramani.compose.CameraPositionState
 
 @Composable
 internal fun MapScreenUnauthorizedEffect(onSignOut: () -> Unit) {
@@ -77,7 +78,7 @@ internal fun MapScreenCameraListenersEffect(
     mapViewModel: MapViewModel,
     mapLibreMap: MutableState<MapLibreMap?>,
     drawingHandleViewportVersion: MutableIntState,
-    cameraPosition: MutableState<CameraPosition>,
+    cameraPosition: CameraPositionState,
     bearingBoxCameraPosition: MutableState<CameraPosition>,
     cameraModeCustom: MutableState<CameraModeCustom>,
     userLocation: MutableState<Location>,
@@ -97,8 +98,8 @@ internal fun MapScreenCameraListenersEffect(
                     bearing = map.cameraPosition.bearing,
                     tilt = map.cameraPosition.tilt,
                 )
-                cameraPosition.value = syncedCamera.toRamaniCameraPosition()
-                bearingBoxCameraPosition.value = cameraPosition.value
+                cameraPosition.position = syncedCamera.toRamaniCameraPosition()
+                bearingBoxCameraPosition.value = cameraPosition.position
                 currentMapOpenKey?.let { mapOpenKey ->
                     mapViewModel.updateCameraForMap(mapOpenKey, syncedCamera)
                 }
@@ -408,7 +409,7 @@ internal fun MapScreenOnlineRegionOpenEffect(
     mapViewModel: MapViewModel,
     drawingCanvasSession: com.dmcdev.yama.draw.DrawingCanvasSessionState,
     mapView: MapView,
-    cameraPosition: MutableState<CameraPosition>,
+    cameraPosition: CameraPositionState,
     onResetDrawingSessionForRegionOpen: () -> Unit,
     onActiveRegionResolved: (regionId: String, canvasRegionId: String?, regionName: String?) -> Unit,
 ) {
@@ -468,7 +469,7 @@ internal fun MapScreenOfflineRegionOpenEffect(
     mapViewModel: MapViewModel,
     drawingCanvasSession: com.dmcdev.yama.draw.DrawingCanvasSessionState,
     mapView: MapView,
-    cameraPosition: MutableState<CameraPosition>,
+    cameraPosition: CameraPositionState,
     onResetDrawingSessionForRegionOpen: () -> Unit,
     onActiveRegionResolved: (regionId: String, canvasRegionId: String?, regionName: String?) -> Unit,
     onOfflineStyleStateChange: (StyleStateBucket) -> Unit,

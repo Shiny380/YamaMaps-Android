@@ -1,10 +1,13 @@
 package com.dmcdev.yama.draw
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import com.dmcdev.yama.R
 import org.maplibre.android.style.layers.Property.ICON_ANCHOR_BOTTOM
+import org.ramani.compose.CenterState
 import org.ramani.compose.Circle
 import org.ramani.compose.Polygon
+import org.ramani.compose.PolygonState
 import org.ramani.compose.Polyline
 import org.ramani.compose.Symbol
 
@@ -164,10 +167,9 @@ private fun renderSelectedEditingHandles(
         }
         drawing.parametricEditHandles().forEach { handle ->
             Circle(
-                center = handle.point.toLatLng(),
+                centerState = remember(handle.point) { CenterState(handle.point.toLatLng()) },
                 radius = EDIT_HANDLE_RADIUS,
                 color = SELECTED_VERTEX_HANDLE_COLOR,
-                zIndex = 4,
             )
         }
         return
@@ -182,10 +184,9 @@ private fun renderSelectedEditingHandles(
             else -> SELECTED_VERTEX_HANDLE_COLOR
         }
         Circle(
-            center = handle.point.toLatLng(),
+            centerState = remember(handle.point) { CenterState(handle.point.toLatLng()) },
             radius = handle.radius,
             color = handleColor,
-            zIndex = 4,
             isDraggable = true,
             onCenterDragged = { newCenter ->
                 val target =
@@ -224,10 +225,9 @@ private fun renderPointListEditingHandles(
             else -> SELECTED_VERTEX_HANDLE_COLOR
         }
         Circle(
-            center = handle.point.toLatLng(),
+            centerState = remember(handle.point) { CenterState(handle.point.toLatLng()) },
             radius = handle.radius,
             color = handleColor,
-            zIndex = TRACKED_LINE_HANDLE_Z_INDEX,
         )
     }
 }
@@ -249,7 +249,6 @@ private fun renderDrawing(
                     points = points.map(GeoPoint::toLatLng),
                     color = strokeColor,
                     lineWidth = lineWidth,
-                    zIndex = zIndex,
                 )
             }
         }
@@ -258,7 +257,7 @@ private fun renderDrawing(
             val mapPoints = points.map(GeoPoint::toLatLng)
             if (mapPoints.size >= 3) {
                 Polygon(
-                    vertices = mapPoints,
+                    state = remember(mapPoints) { PolygonState(mapPoints) },
                     fillColor = strokeColor,
                     borderColor = strokeColor,
                     opacity = 0.4f,
@@ -272,7 +271,6 @@ private fun renderDrawing(
                     points = borderPoints,
                     color = strokeColor,
                     lineWidth = lineWidth,
-                    zIndex = zIndex,
                 )
             }
         }
@@ -282,7 +280,7 @@ private fun renderDrawing(
             if (points.size >= 3) {
                 val mapPoints = points.map(GeoPoint::toLatLng)
                 Polygon(
-                    vertices = mapPoints,
+                    state = remember(mapPoints) { PolygonState(mapPoints) },
                     fillColor = strokeColor,
                     borderColor = strokeColor,
                     opacity = 0.4f,
@@ -291,7 +289,6 @@ private fun renderDrawing(
                     points = mapPoints + mapPoints.first(),
                     color = strokeColor,
                     lineWidth = lineWidth,
-                    zIndex = zIndex,
                 )
             }
         }
@@ -300,24 +297,22 @@ private fun renderDrawing(
             val center = points.firstOrNull()?.toLatLng() ?: return
             if (showPoiSelectionHalo) {
                 Symbol(
-                    center = center,
+                    centerState = remember(center) { CenterState(center) },
                     imageId = R.drawable.iconlocationpinfilled_bitmap,
                     imageSdf = true,
                     color = SELECTION_HALO_COLOR,
                     size = SELECTED_POI_HALO_SIZE,
                     imageAnchor = ICON_ANCHOR_BOTTOM,
                     imageOffset = SELECTED_POI_HALO_OFFSET,
-                    zIndex = 3,
                 )
             }
             Symbol(
-                center = center,
+                centerState = remember(center) { CenterState(center) },
                 imageId = R.drawable.iconlocationpinfilled_bitmap,
                 imageSdf = true,
                 color = strokeColor,
                 size = POI_SYMBOL_SIZE,
                 imageAnchor = ICON_ANCHOR_BOTTOM,
-                zIndex = 4,
             )
         }
 

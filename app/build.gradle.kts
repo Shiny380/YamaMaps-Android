@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("kotlin-parcelize")
 }
@@ -59,11 +58,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
     buildFeatures {
         compose = true
@@ -100,9 +96,9 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation(libs.googleid)
 
-    implementation("org.ramani-maps:ramani-maplibre:0.10.0")
+    implementation("org.ramani-maps:ramani-maplibre:0.11.0")
     implementation("org.maplibre.gl:android-plugin-offline-v9:3.0.2")
-    // JPX 4.x now targets newer Java runtimes; 3.2.1 is the latest line that still matches this app's Java 17 toolchain.
+    // JPX 4.x still not needed here; keep existing line until map upgrade settled.
     implementation("io.jenetics:jpx:3.2.1")
     implementation("com.fasterxml.woodstox:woodstox-core:7.1.1")
     implementation("javax.xml.stream:stax-api:1.0-2")

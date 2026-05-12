@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.dmcdev.yama.BuildConfig
 import com.dmcdev.yama.LayerGroup
-import com.dmcdev.yama.R
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.TilesetEnabled
 import com.dmcdev.yama.draw.RectangleCornerHandle
@@ -48,8 +47,10 @@ import com.dmcdev.yama.resolveDefaultSelectedSourcesForOfflineDownload
 import com.dmcdev.yama.utils.calculateTileCount
 import com.dmcdev.yama.utils.isOfflineRegionTileCountOverLimit
 import com.dmcdev.yama.utils.verticesToBounds
+import org.ramani.compose.CenterState
 import org.ramani.compose.Circle
 import org.ramani.compose.Polygon
+import org.ramani.compose.PolygonState
 
 @Composable
 fun RegionSelectionFAB(
@@ -109,10 +110,11 @@ fun DownloadRegionSelector(
     if (rectangle != null) {
         RectangleCornerHandle.values().forEach { corner ->
             Circle(
-                center = rectangle.pointFor(corner).toLatLng(),
+                centerState = remember(corner, rectangle) {
+                    CenterState(rectangle.pointFor(corner).toLatLng())
+                },
                 radius = 10.0F,
                 color = selectionColor,
-                zIndex = 1,
                 isDraggable = true,
                 onCenterDragged = { newCenter ->
                     region.value.updateRectangleCorner(
@@ -125,15 +127,10 @@ fun DownloadRegionSelector(
     }
     if (rectangleVertices.isNotEmpty()) {
         Polygon(
-            vertices = rectangleVertices,
-            isDraggable = true,
-            draggerImageId = R.drawable.icondrag_bitmap,
+            state = remember(rectangleVertices) { PolygonState(rectangleVertices) },
             fillColor = selectionColor,
             borderColor = selectionColor,
             opacity = 0.2f,
-            onVerticesChanged = { newVertices ->
-                region.value.setVerticesAsRectangle(newVertices)
-            },
         )
     }
     if (region.value.pendingAccept.value && rectangleVertices.isNotEmpty()) {
