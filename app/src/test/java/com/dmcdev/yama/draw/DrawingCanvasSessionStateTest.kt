@@ -30,7 +30,7 @@ class DrawingCanvasSessionStateTest {
         assertNull(session.canvasState.selectedDrawingId)
         assertFalse(session.wipCanvasesByRegion.getValue("region-3").drawings.isEmpty())
         assertFalse(session.wipCanvasesByRegion.getValue("region-3").history.undoHistory.isEmpty())
-        assertTrue(restoredSession.canvasState.isPathSnapEnabled)
+        assertFalse(restoredSession.canvasState.isPathSnapEnabled)
     }
 
     @Test
