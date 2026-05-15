@@ -1,7 +1,9 @@
 package com.dmcdev.yama.draw
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DrawingCanvasSessionStateTest {
@@ -11,6 +13,7 @@ class DrawingCanvasSessionStateTest {
         val session = DrawingCanvasSessionState()
         session.loadedCanvasRegionId = "region-3"
         session.canvasState.setMode(DrawMode.LINE)
+        session.canvasState.updatePathSnapEnabled(false)
         session.canvasState.startStroke(GeoPoint(latitude = -35.0, longitude = 149.0))
         session.canvasState.appendPoint(GeoPoint(latitude = -35.001, longitude = 149.001))
         session.canvasState.finishStroke()
@@ -19,8 +22,15 @@ class DrawingCanvasSessionStateTest {
         session.cacheCurrentDraft("region-3")
         session.canvasState.clearSelectionState()
         session.loadDraftForRegion("region-3")
+        val restoredSession = DrawingCanvasSessionState().apply {
+            wipCanvasesByRegion["region-3"] = session.wipCanvasesByRegion.getValue("region-3")
+            loadDraftForRegion("region-3")
+        }
 
         assertNull(session.canvasState.selectedDrawingId)
+        assertFalse(session.wipCanvasesByRegion.getValue("region-3").drawings.isEmpty())
+        assertFalse(session.wipCanvasesByRegion.getValue("region-3").history.undoHistory.isEmpty())
+        assertTrue(restoredSession.canvasState.isPathSnapEnabled)
     }
 
     @Test

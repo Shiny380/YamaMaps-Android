@@ -280,6 +280,7 @@ internal fun MapScreenContent(
             DrawingGestureOverlay(
                 mapView = sceneState.mapView,
                 map = sceneState.mapLibreMap,
+                layerGroups = sceneState.layerGroups,
                 canvasState = actionState.drawingCanvasState,
                 enabled = true,
             )
@@ -472,6 +473,7 @@ private fun BoxScope.MapScreenActionArea(
                 canRedo = actionState.drawingCanvasState.canRedo,
                 canCompleteActiveShape = actionState.drawingCanvasState.canCompleteActiveShape,
                 canCancelActiveShape = actionState.drawingCanvasState.canCancelActiveShape,
+                isPathSnapEnabled = actionState.drawingCanvasState.isPathSnapEnabled,
                 onModeSelected = events.onDrawingModeSelected,
                 onColorSelected = events.onDrawingColorSelected,
                 onOpenCanvasPicker = events.onCanvasPickerClick,
@@ -483,6 +485,7 @@ private fun BoxScope.MapScreenActionArea(
                 onClear = events.onClearDrawing,
                 onCancelActiveShape = events.onCancelActiveShape,
                 onCompleteActiveShape = events.onCompleteActiveShape,
+                onPathSnapEnabledChange = actionState.drawingCanvasState::updatePathSnapEnabled,
                 onDeselectSelectedDrawing = events.onDeselectSelectedDrawing,
                 onTrackSelectedLine = events.onStartLineTracking,
                 onClose = events.onCloseDrawing,

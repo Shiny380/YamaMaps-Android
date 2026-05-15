@@ -65,6 +65,7 @@ fun DrawingPalette(
     canRedo: Boolean,
     canCompleteActiveShape: Boolean,
     canCancelActiveShape: Boolean,
+    isPathSnapEnabled: Boolean,
     onModeSelected: (DrawMode) -> Unit,
     onColorSelected: (DrawingColor) -> Unit,
     onOpenCanvasPicker: () -> Unit,
@@ -76,6 +77,7 @@ fun DrawingPalette(
     onClear: () -> Unit,
     onCancelActiveShape: () -> Unit,
     onCompleteActiveShape: () -> Unit,
+    onPathSnapEnabledChange: (Boolean) -> Unit,
     onDeselectSelectedDrawing: () -> Unit,
     onTrackSelectedLine: () -> Unit,
     onClose: () -> Unit,
@@ -91,12 +93,32 @@ fun DrawingPalette(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (canCancelActiveShape || canCompleteActiveShape) {
+            val showPathSnapToggle = shouldShowPathSnapToggle(
+                selectedMode = selectedMode,
+                canCancelActiveShape = canCancelActiveShape,
+                canCompleteActiveShape = canCompleteActiveShape,
+            )
+            val pathSnapToggleEnabled = isPathSnapToggleEnabled(
+                selectedMode = selectedMode,
+            )
+            if (showPathSnapToggle) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (false) {
+                        PaletteIconButton(
+                            onClick = { onPathSnapEnabledChange(!isPathSnapEnabled) },
+                            selected = isPathSnapEnabled,
+                            enabled = pathSnapToggleEnabled,
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.iconmagnet),
+                                contentDescription = "Path snap",
+                            )
+                        }
+                    }
                     PaletteIconButton(
                         onClick = onCancelActiveShape,
                         enabled = canCancelActiveShape,

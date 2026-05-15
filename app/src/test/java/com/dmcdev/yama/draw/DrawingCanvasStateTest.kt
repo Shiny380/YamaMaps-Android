@@ -1,7 +1,10 @@
 package com.dmcdev.yama.draw
 
+import com.dmcdev.yama.draw.snap.SnapAnchor
+import com.dmcdev.yama.draw.snap.SnapFeatureRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,6 +15,23 @@ class DrawingCanvasStateTest {
     private fun linePoint(index: Int): GeoPoint = GeoPoint(
         latitude = -36.0 + (index * 0.001),
         longitude = 148.0 + (index * 0.001),
+    )
+
+    private fun snapAnchor(point: GeoPoint = linePoint(1)): SnapAnchor = SnapAnchor(
+        featureRef = SnapFeatureRef(
+            sourceId = "source",
+            sourceLayerId = "layer",
+            featureId = "feature",
+            coordinateHash = null,
+            stableId = "source|layer|feature",
+        ),
+        layerId = "roads",
+        sourceGeometry = listOf(linePoint(0), point),
+        snappedPoint = point,
+        segmentIndex = 0,
+        segmentT = 1.0,
+        distanceAlongLineMeters = segmentDistanceMeters(linePoint(0), point),
+        tapDistancePx = 4f,
     )
 
     private fun assertGeoPointEquals(expected: GeoPoint, actual: GeoPoint) {
@@ -42,6 +62,76 @@ class DrawingCanvasStateTest {
         canvas.appendPoint(GeoPoint(-36.0, 148.000001))
 
         assertEquals(1, canvas.activeStroke.size)
+    }
+
+    @Test
+    fun appendPoints_appendsChunkAndRecordsSingleUndoStep() {
+        val canvas = DrawingCanvasState()
+        val start = linePoint(0)
+        val first = linePoint(1)
+        val nearFirst = GeoPoint(first.latitude, first.longitude + 0.000001)
+        val second = linePoint(2)
+
+        canvas.setMode(DrawMode.LINE)
+        canvas.startStroke(start)
+        canvas.appendPoints(listOf(first, nearFirst, second))
+
+        assertEquals(listOf(start, first, second), canvas.activeStroke)
+
+        canvas.undo()
+        assertEquals(listOf(start), canvas.activeStroke)
+
+        canvas.undo()
+        assertTrue(canvas.activeStroke.isEmpty())
+    }
+
+    @Test
+    fun cancelFinishModeSwitchAndUndoClearPathSnapAnchor() {
+        val canvas = DrawingCanvasState()
+
+        canvas.setMode(DrawMode.LINE)
+        canvas.startStroke(linePoint(0))
+        canvas.updatePathSnapAnchor(snapAnchor())
+        canvas.cancelActiveStroke()
+        assertNull(canvas.lastPathSnapAnchor)
+
+        canvas.startStroke(linePoint(0))
+        canvas.appendPoint(linePoint(1))
+        canvas.updatePathSnapAnchor(snapAnchor(linePoint(1)))
+        canvas.finishStroke()
+        assertNull(canvas.lastPathSnapAnchor)
+
+        canvas.startStroke(linePoint(0))
+        canvas.updatePathSnapAnchor(snapAnchor())
+        canvas.setMode(DrawMode.POLYGON)
+        assertNull(canvas.lastPathSnapAnchor)
+
+        canvas.startStroke(linePoint(0))
+        canvas.updatePathSnapAnchor(snapAnchor())
+        canvas.undo()
+        assertTrue(canvas.activeStroke.isEmpty())
+        assertNull(canvas.lastPathSnapAnchor)
+    }
+
+    @Test
+    fun undoAndRedoActiveStrokeClearPathSnapAnchorWhenStrokeRemains() {
+        val canvas = DrawingCanvasState()
+
+        canvas.setMode(DrawMode.LINE)
+        canvas.startStroke(linePoint(0))
+        canvas.appendPoints(listOf(linePoint(1), linePoint(2)))
+        canvas.updatePathSnapAnchor(snapAnchor(linePoint(2)))
+
+        canvas.undo()
+
+        assertEquals(listOf(linePoint(0)), canvas.activeStroke)
+        assertNull(canvas.lastPathSnapAnchor)
+
+        canvas.updatePathSnapAnchor(snapAnchor(linePoint(1)))
+        canvas.redo()
+
+        assertEquals(listOf(linePoint(0), linePoint(1), linePoint(2)), canvas.activeStroke)
+        assertNull(canvas.lastPathSnapAnchor)
     }
 
     @Test

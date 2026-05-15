@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import com.dmcdev.yama.draw.snap.SnapAnchor
 import org.maplibre.android.geometry.LatLng
 import kotlin.math.cos
 
@@ -105,6 +106,12 @@ class DrawingCanvasState {
     var activeStroke by mutableStateOf(emptyList<GeoPoint>())
         private set
 
+    var isPathSnapEnabled by mutableStateOf(false)
+        private set
+
+    var lastPathSnapAnchor by mutableStateOf<SnapAnchor?>(null)
+        private set
+
     private var activeShapeRotationDegrees by mutableStateOf<Double?>(null)
 
     var selectedDrawingId by mutableStateOf<Long?>(null)
@@ -174,6 +181,21 @@ class DrawingCanvasState {
         clearSelectionState()
     }
 
+    fun updatePathSnapEnabled(enabled: Boolean) {
+        isPathSnapEnabled = enabled
+        if (!enabled) {
+            clearPathSnapAnchor()
+        }
+    }
+
+    fun updatePathSnapAnchor(anchor: SnapAnchor?) {
+        lastPathSnapAnchor = anchor
+    }
+
+    fun clearPathSnapAnchor() {
+        lastPathSnapAnchor = null
+    }
+
     fun setColor(color: DrawingColor) {
         val selectedId = selectedDrawingId
         if (selectedId != null) {
@@ -206,6 +228,7 @@ class DrawingCanvasState {
         }
         endFreehandHistoryGroup()
         clearActiveStrokeHistory()
+        clearPathSnapAnchor()
         activeStroke = listOf(point)
         activeShapeRotationDegrees = rotationDegrees.takeIf {
             selectedMode == DrawMode.RECTANGLE || selectedMode == DrawMode.ELLIPSE
@@ -215,6 +238,7 @@ class DrawingCanvasState {
 
     fun updateDragPoint(point: GeoPoint) {
         val start = activeStroke.firstOrNull() ?: return
+        clearPathSnapAnchor()
         activeStroke = listOf(start, point)
     }
 
@@ -235,6 +259,51 @@ class DrawingCanvasState {
         activeStroke = activeStroke + point
     }
 
+    fun appendPoints(points: List<GeoPoint>) {
+        if (points.isEmpty()) {
+            return
+        }
+
+        val startingStroke = activeStroke
+        val startedEmpty = startingStroke.isEmpty()
+        var updatedStroke = startingStroke
+        var mutated = false
+        var recordedHistory = false
+
+        if (startedEmpty) {
+            clearActiveStrokeHistory()
+            activeShapeRotationDegrees = null
+        }
+
+        points.forEach { point ->
+            val lastPoint = updatedStroke.lastOrNull()
+            if (lastPoint == null) {
+                updatedStroke = listOf(point)
+                mutated = true
+                return@forEach
+            }
+
+            if (lastPoint == point || distanceMeters(
+                    lastPoint,
+                    point
+                ) < MIN_POINT_DISTANCE_METERS
+            ) {
+                return@forEach
+            }
+
+            if (!startedEmpty && !recordedHistory) {
+                recordActiveStrokeHistoryBeforeMutation()
+                recordedHistory = true
+            }
+            updatedStroke = updatedStroke + point
+            mutated = true
+        }
+
+        if (mutated) {
+            activeStroke = updatedStroke
+        }
+    }
+
     fun reverseActiveStroke() {
         if (activeStroke.size < 2) return
         if (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) {
@@ -243,6 +312,7 @@ class DrawingCanvasState {
             activeStrokeRedoHistory = emptyList()
         }
         activeStroke = activeStroke.reversed()
+        clearPathSnapAnchor()
     }
 
     fun beginActiveStrokeEdit() {
@@ -255,6 +325,7 @@ class DrawingCanvasState {
         activeStrokeUndoHistory =
             appendActiveStrokeHistoryEntry(activeStrokeUndoHistory, activeStroke.toList())
         activeStrokeRedoHistory = emptyList()
+        clearPathSnapAnchor()
     }
 
     fun beginFreehandHistoryGroup() {
@@ -277,6 +348,7 @@ class DrawingCanvasState {
             activeShapeRotationDegrees = null
             continuedDrawingSession = null
             isFreehandContinuationActive = false
+            clearPathSnapAnchor()
             return
         }
 
@@ -289,6 +361,7 @@ class DrawingCanvasState {
             activeShapeRotationDegrees = null
             continuedDrawingSession = null
             isFreehandContinuationActive = false
+            clearPathSnapAnchor()
             return
         }
 
@@ -320,6 +393,7 @@ class DrawingCanvasState {
         activeShapeRotationDegrees = null
         continuedDrawingSession = null
         isFreehandContinuationActive = false
+        clearPathSnapAnchor()
         endFreehandHistoryGroup()
         clearActiveStrokeHistory()
     }
@@ -476,6 +550,7 @@ class DrawingCanvasState {
         clearActiveStrokeHistory()
         activeStroke = resumedPoints
         activeShapeRotationDegrees = null
+        clearPathSnapAnchor()
         selectedMode = continuationMode
         selectedColor = drawing.color
         selectedDrawingId = null
@@ -544,6 +619,7 @@ class DrawingCanvasState {
             return
         }
 
+        clearPathSnapAnchor()
         activeStroke = activeStroke.toMutableList().apply {
             this[vertexIndex] = newPoint
         }
@@ -847,6 +923,7 @@ class DrawingCanvasState {
                 appendActiveStrokeHistoryEntry(activeStrokeRedoHistory, activeStroke.toList())
             activeStroke = activeStrokeUndoHistory.last()
             activeStrokeUndoHistory = activeStrokeUndoHistory.dropLast(1)
+            clearPathSnapAnchor()
             return true
         }
 
@@ -857,6 +934,7 @@ class DrawingCanvasState {
         activeStrokeRedoHistory =
             appendActiveStrokeHistoryEntry(activeStrokeRedoHistory, activeStroke.toList())
         activeStroke = emptyList()
+        clearPathSnapAnchor()
         return true
     }
 
@@ -872,6 +950,7 @@ class DrawingCanvasState {
         }
         activeStrokeRedoHistory = activeStrokeRedoHistory.dropLast(1)
         activeStroke = nextStroke
+        clearPathSnapAnchor()
         return true
     }
 
@@ -881,6 +960,7 @@ class DrawingCanvasState {
         activeShapeRotationDegrees = null
         continuedDrawingSession = null
         isFreehandContinuationActive = false
+        clearPathSnapAnchor()
         clearActiveStrokeHistory()
     }
 

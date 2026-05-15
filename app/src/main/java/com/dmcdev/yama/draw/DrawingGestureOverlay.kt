@@ -10,6 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import com.dmcdev.yama.LayerGroup
+import com.dmcdev.yama.draw.snap.PathSnapFailureReason
+import com.dmcdev.yama.draw.snap.PathSnapResult
+import com.dmcdev.yama.map.snap.RenderedMapPathSnapper
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import kotlin.math.hypot
@@ -106,11 +110,13 @@ private val PASS_THROUGH_BODY_DRAGGABLE_MODES = emptySet<DrawMode>()
 internal fun DrawingGestureOverlay(
     mapView: MapView,
     map: MapLibreMap?,
+    layerGroups: Map<String, LayerGroup>,
     canvasState: DrawingCanvasState,
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val forwardingState = remember { GestureForwardingState() }
+    val renderedPathSnapper = remember(map) { map?.let(::RenderedMapPathSnapper) }
     val touchSlop = remember(mapView) {
         ViewConfiguration.get(mapView.context).scaledTouchSlop.toFloat()
     }
@@ -132,6 +138,7 @@ internal fun DrawingGestureOverlay(
                             event = event,
                             mapView = mapView,
                             map = currentMap,
+                            layerGroups = layerGroups,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
                             touchSlop = touchSlop,
@@ -144,6 +151,7 @@ internal fun DrawingGestureOverlay(
                             event = event,
                             mapView = mapView,
                             map = currentMap,
+                            layerGroups = layerGroups,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
                             touchSlop = touchSlop,
@@ -156,10 +164,12 @@ internal fun DrawingGestureOverlay(
                             event = event,
                             mapView = mapView,
                             map = currentMap,
+                            layerGroups = layerGroups,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
                             touchSlop = touchSlop,
                             longPressTimeoutMillis = longPressTimeoutMillis,
+                            renderedPathSnapper = renderedPathSnapper,
                         )
                     }
 
@@ -169,10 +179,12 @@ internal fun DrawingGestureOverlay(
                             event = event,
                             mapView = mapView,
                             map = currentMap,
+                            layerGroups = layerGroups,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
                             touchSlop = touchSlop,
                             longPressTimeoutMillis = longPressTimeoutMillis,
+                            renderedPathSnapper = renderedPathSnapper,
                         )
                     }
 
@@ -182,10 +194,12 @@ internal fun DrawingGestureOverlay(
                             event = event,
                             mapView = mapView,
                             map = currentMap,
+                            layerGroups = layerGroups,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
                             touchSlop = touchSlop,
                             longPressTimeoutMillis = longPressTimeoutMillis,
+                            renderedPathSnapper = renderedPathSnapper,
                         )
                     }
 
@@ -196,6 +210,7 @@ internal fun DrawingGestureOverlay(
                             event = event,
                             mapView = mapView,
                             map = currentMap,
+                            layerGroups = layerGroups,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
                             touchSlop = touchSlop,
@@ -210,6 +225,7 @@ private fun handleHandGesture(
     event: MotionEvent,
     mapView: MapView,
     map: MapLibreMap,
+    layerGroups: Map<String, LayerGroup>,
     canvasState: DrawingCanvasState,
     forwardingState: GestureForwardingState,
     touchSlop: Float,
@@ -252,6 +268,7 @@ private fun handleHandGesture(
                     event = event,
                     mapView = mapView,
                     map = map,
+                    layerGroups = layerGroups,
                     canvasState = canvasState,
                     forwardingState = forwardingState,
                     touchSlop = touchSlop,
@@ -319,6 +336,7 @@ private fun handleHandGesture(
             if (finishSelectedHandleInteraction(
                     event = event,
                     map = map,
+                    layerGroups = layerGroups,
                     canvasState = canvasState,
                     forwardingState = forwardingState,
                 )
@@ -330,6 +348,7 @@ private fun handleHandGesture(
                 trySelectCompletedDrawingAtTap(
                     canvasState = canvasState,
                     map = map,
+                    layerGroups = layerGroups,
                     tap = ScreenPoint(event.x, event.y),
                 )
             }
@@ -351,10 +370,12 @@ private fun handleTapToAddGesture(
     event: MotionEvent,
     mapView: MapView,
     map: MapLibreMap,
+    layerGroups: Map<String, LayerGroup>,
     canvasState: DrawingCanvasState,
     forwardingState: GestureForwardingState,
     touchSlop: Float,
     longPressTimeoutMillis: Int,
+    renderedPathSnapper: com.dmcdev.yama.map.snap.RenderedMapPathSnapper?,
 ): Boolean {
     when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
@@ -380,6 +401,8 @@ private fun handleTapToAddGesture(
                     ).also { pendingHandle ->
                         schedulePendingLineEndpointContinuationActivation(
                             mapView = mapView,
+                            map = map,
+                            layerGroups = layerGroups,
                             canvasState = canvasState,
                             forwardingState = forwardingState,
                             pendingHandle = pendingHandle,
@@ -417,6 +440,7 @@ private fun handleTapToAddGesture(
                     event = event,
                     mapView = mapView,
                     map = map,
+                    layerGroups = layerGroups,
                     canvasState = canvasState,
                     forwardingState = forwardingState,
                     touchSlop = touchSlop,
@@ -501,6 +525,7 @@ private fun handleTapToAddGesture(
             if (finishSelectedHandleInteraction(
                     event = event,
                     map = map,
+                    layerGroups = layerGroups,
                     canvasState = canvasState,
                     forwardingState = forwardingState,
                 )
@@ -514,6 +539,7 @@ private fun handleTapToAddGesture(
                     trySelectCompletedDrawingAtTap(
                         canvasState = canvasState,
                         map = map,
+                        layerGroups = layerGroups,
                         tap = tap,
                     )
                 } else {
@@ -525,7 +551,49 @@ private fun handleTapToAddGesture(
                         if (canvasState.selectedMode == DrawMode.POI) {
                             canvasState.startStroke(mapPoint)
                         } else {
-                            canvasState.appendPoint(mapPoint)
+                            when (
+                                val action = resolveTapAddPathAction(
+                                    selectedMode = canvasState.selectedMode,
+                                    isPathSnapEnabled = canvasState.isPathSnapEnabled,
+                                    rawPoint = mapPoint,
+                                    screenPoint = tap,
+                                    previousAnchor = canvasState.lastPathSnapAnchor,
+                                    snapLayerIds = if (
+                                        canvasState.isPathSnapEnabled &&
+                                        supportsTapPathSnap(canvasState.selectedMode)
+                                    ) {
+                                        resolveVisibleRenderedLineLayerIds(map, layerGroups)
+                                    } else {
+                                        emptySet()
+                                    },
+                                    snapper = { request, layerIds ->
+                                        renderedPathSnapper?.snap(request, layerIds)
+                                            ?: PathSnapResult.NotSnapped(PathSnapFailureReason.NO_CANDIDATE)
+                                    },
+                                )
+                            ) {
+                                is TapAddPathAction.AppendRaw -> {
+                                    debugDrawingSnap(
+                                        "DrawingGestureOverlay: raw append point=${action.point} clearedAnchor",
+                                    )
+                                    canvasState.appendPoint(action.point)
+                                    canvasState.clearPathSnapAnchor()
+                                }
+
+                                is TapAddPathAction.AppendSnapped -> {
+                                    debugDrawingSnap(
+                                        "DrawingGestureOverlay: snapped append count=${action.points.size} " +
+                                                "points=${action.points} anchor=${action.anchor.featureRef.stableId} " +
+                                                "seg=${action.anchor.segmentIndex}",
+                                    )
+                                    canvasState.appendPoints(action.points)
+                                    canvasState.updatePathSnapAnchor(action.anchor)
+                                }
+
+                                TapAddPathAction.NoOp -> {
+                                    debugDrawingSnap("DrawingGestureOverlay: snap no-op zero-length continuation")
+                                }
+                            }
                         }
                     }
                 }
@@ -553,6 +621,10 @@ private fun handleTapToAddGesture(
     return true
 }
 
+private fun debugDrawingSnap(message: String) {
+    println("MapScreen $message")
+}
+
 private fun cancelPendingLongPressActivation(
     forwardingState: GestureForwardingState,
 ) {
@@ -565,6 +637,7 @@ private fun handleDragStrokeGesture(
     event: MotionEvent,
     mapView: MapView,
     map: MapLibreMap,
+    layerGroups: Map<String, LayerGroup>,
     canvasState: DrawingCanvasState,
     forwardingState: GestureForwardingState,
     touchSlop: Float,
@@ -606,6 +679,7 @@ private fun handleDragStrokeGesture(
                     event = event,
                     mapView = mapView,
                     map = map,
+                    layerGroups = layerGroups,
                     canvasState = canvasState,
                     forwardingState = forwardingState,
                     touchSlop = touchSlop,
@@ -676,6 +750,7 @@ private fun handleDragStrokeGesture(
             if (finishSelectedHandleInteraction(
                     event = event,
                     map = map,
+                    layerGroups = layerGroups,
                     canvasState = canvasState,
                     forwardingState = forwardingState,
                 )
@@ -688,6 +763,7 @@ private fun handleDragStrokeGesture(
                     trySelectCompletedDrawingAtTap(
                         canvasState = canvasState,
                         map = map,
+                        layerGroups = layerGroups,
                         tap = ScreenPoint(event.x, event.y),
                     )
                 }
@@ -714,6 +790,7 @@ private fun handleDragShapeGesture(
     event: MotionEvent,
     mapView: MapView,
     map: MapLibreMap,
+    layerGroups: Map<String, LayerGroup>,
     canvasState: DrawingCanvasState,
     forwardingState: GestureForwardingState,
     touchSlop: Float,
@@ -755,6 +832,7 @@ private fun handleDragShapeGesture(
                     event = event,
                     mapView = mapView,
                     map = map,
+                    layerGroups = layerGroups,
                     canvasState = canvasState,
                     forwardingState = forwardingState,
                     touchSlop = touchSlop,
@@ -827,6 +905,7 @@ private fun handleDragShapeGesture(
             if (finishSelectedHandleInteraction(
                     event = event,
                     map = map,
+                    layerGroups = layerGroups,
                     canvasState = canvasState,
                     forwardingState = forwardingState,
                 )
@@ -839,6 +918,7 @@ private fun handleDragShapeGesture(
                     trySelectCompletedDrawingAtTap(
                         canvasState = canvasState,
                         map = map,
+                        layerGroups = layerGroups,
                         tap = ScreenPoint(event.x, event.y),
                     )
                 }
@@ -937,6 +1017,7 @@ private fun handleSelectedHandleDragMove(
     event: MotionEvent,
     mapView: MapView,
     map: MapLibreMap,
+    layerGroups: Map<String, LayerGroup>,
     canvasState: DrawingCanvasState,
     forwardingState: GestureForwardingState,
     touchSlop: Float,
@@ -978,6 +1059,8 @@ private fun handleSelectedHandleDragMove(
     val activeHandleDrag = if (canActivateContinuation) {
         activatePendingLineEndpointContinuation(
             mapView = mapView,
+            map = map,
+            layerGroups = layerGroups,
             canvasState = canvasState,
             pendingHandle = pendingHandle,
         )
@@ -1001,6 +1084,8 @@ private fun handleSelectedHandleDragMove(
 
 private fun schedulePendingLineEndpointContinuationActivation(
     mapView: MapView,
+    map: MapLibreMap,
+    layerGroups: Map<String, LayerGroup>,
     canvasState: DrawingCanvasState,
     forwardingState: GestureForwardingState,
     pendingHandle: PendingHandleDrag,
@@ -1015,6 +1100,8 @@ private fun schedulePendingLineEndpointContinuationActivation(
         forwardingState.pendingHandleDrag = null
         forwardingState.activeHandleDrag = activatePendingLineEndpointContinuation(
             mapView = mapView,
+            map = map,
+            layerGroups = layerGroups,
             canvasState = canvasState,
             pendingHandle = pendingHandle,
         )
@@ -1056,10 +1143,14 @@ private fun schedulePendingLineFreehandStartActivation(
 
 private fun activatePendingLineEndpointContinuation(
     mapView: MapView,
+    map: MapLibreMap,
+    layerGroups: Map<String, LayerGroup>,
     canvasState: DrawingCanvasState,
     pendingHandle: PendingHandleDrag,
 ): PendingHandleDrag {
     maybeBeginLineEndpointContinuation(
+        map = map,
+        layerGroups = layerGroups,
         canvasState = canvasState,
         target = pendingHandle.target,
     )
@@ -1072,6 +1163,7 @@ private fun activatePendingLineEndpointContinuation(
 private fun finishSelectedHandleInteraction(
     event: MotionEvent,
     map: MapLibreMap,
+    layerGroups: Map<String, LayerGroup>,
     canvasState: DrawingCanvasState,
     forwardingState: GestureForwardingState,
 ): Boolean {
@@ -1108,6 +1200,7 @@ private fun finishSelectedHandleInteraction(
     return trySelectCompletedDrawingAtTap(
         canvasState = canvasState,
         map = map,
+        layerGroups = layerGroups,
         tap = ScreenPoint(event.x, event.y),
     ).also {
         if (!it) {
@@ -1242,6 +1335,8 @@ private fun updateDrawingForHandleDrag(
 }
 
 private fun maybeBeginLineEndpointContinuation(
+    map: MapLibreMap,
+    layerGroups: Map<String, LayerGroup>,
     canvasState: DrawingCanvasState,
     target: GestureHandleTarget,
 ) {
@@ -1260,7 +1355,17 @@ private fun maybeBeginLineEndpointContinuation(
             if (drawingTarget !is DrawingHitTarget.Endpoint) return
             if (canvasState.selectedMode != DrawMode.LINE) return
             if (canvasState.continuedDrawingSession != null) return
-            canvasState.beginContinuation(drawingTarget)
+            if (canvasState.beginContinuation(drawingTarget)) {
+                canvasState.updatePathSnapAnchor(
+                    canvasState.activeStroke.lastOrNull()?.let { tailPoint ->
+                        seedContinuationPathSnapAnchor(
+                            tailPoint = tailPoint,
+                            map = map,
+                            snapLayerIds = resolveVisibleRenderedLineLayerIds(map, layerGroups),
+                        )
+                    }
+                )
+            }
         }
     }
 }
@@ -1494,6 +1599,7 @@ private fun resolveParametricHandleHit(
 private fun trySelectCompletedDrawingAtTap(
     canvasState: DrawingCanvasState,
     map: MapLibreMap,
+    layerGroups: Map<String, LayerGroup>,
     tap: ScreenPoint,
 ): Boolean {
     val projector = mapProjector(map)
@@ -1510,6 +1616,15 @@ private fun trySelectCompletedDrawingAtTap(
     )
     if (hit != null) {
         if (canvasState.beginContinuation(hit.target)) {
+            canvasState.updatePathSnapAnchor(
+                canvasState.activeStroke.lastOrNull()?.let { tailPoint ->
+                    seedContinuationPathSnapAnchor(
+                        tailPoint = tailPoint,
+                        map = map,
+                        snapLayerIds = resolveVisibleRenderedLineLayerIds(map, layerGroups),
+                    )
+                }
+            )
             return true
         }
         when (val target = hit.target) {
