@@ -118,7 +118,6 @@ internal fun MapScreenCameraListenersEffect(
                                 )
                             }
                             .getOrNull()
-                        null
                     }
                     rasterDemElevationMeters.value = elevation
                     Log.d(
