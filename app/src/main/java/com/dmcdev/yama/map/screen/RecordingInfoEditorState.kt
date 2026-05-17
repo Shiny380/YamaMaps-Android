@@ -1,9 +1,12 @@
 package com.dmcdev.yama.map.screen
 
+import com.dmcdev.yama.elevation.ElevationProfile
 import com.dmcdev.yama.record.RecordedRoute
 import com.dmcdev.yama.record.RecordedRouteStats
+import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.record.calculateRecordedRouteStats
+import com.dmcdev.yama.record.deriveRecordedRouteElevationProfile
 
 internal data class RecordingInfoEditorSession(
     val savedRecording: SavedRouteRecording,
@@ -53,6 +56,7 @@ internal sealed interface RecordingInfoStatsState {
     data class Loaded(
         val recordedDurationMillis: Long?,
         val stats: RecordedRouteStats,
+        val elevationProfile: ElevationProfile?,
     ) : RecordingInfoStatsState
 
     data object Failed : RecordingInfoStatsState
@@ -68,6 +72,7 @@ internal fun loadedRecordingInfoStatsFromDisplayedRoute(
     return RecordingInfoStatsState.Loaded(
         recordedDurationMillis = displayedSavedRoute.recordedDurationMillis,
         stats = displayedSavedRoute.stats,
+        elevationProfile = deriveRecordedRouteElevationProfile(displayedSavedRoute.points),
     )
 }
 
@@ -76,4 +81,12 @@ internal fun loadedRecordingInfoStatsFromRoute(
 ): RecordingInfoStatsState.Loaded = RecordingInfoStatsState.Loaded(
     recordedDurationMillis = route.recordedDurationMillis,
     stats = calculateRecordedRouteStats(route),
+    elevationProfile = deriveRecordedRouteElevationProfile(route.points),
 )
+
+internal fun loadRecordingInfoStatsFromRepository(
+    savedRecording: SavedRouteRecording,
+    routeGpxRepository: RouteGpxRepository,
+): RecordingInfoStatsState = routeGpxRepository.loadSavedRoute(savedRecording)
+    ?.let(::loadedRecordingInfoStatsFromRoute)
+    ?: RecordingInfoStatsState.Failed

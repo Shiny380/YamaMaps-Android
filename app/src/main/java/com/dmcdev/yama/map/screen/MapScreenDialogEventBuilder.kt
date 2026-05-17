@@ -307,9 +307,11 @@ internal fun buildMapScreenDialogEvents(
         callbacks.setRecordingInfoStatsState(RecordingInfoStatsState.Loading)
         state.coroutineScope.launch {
             val loadedState = withContext(Dispatchers.IO) {
-                state.routeGpxRepository.loadSavedRoute(editor.savedRecording)
-            }?.let(::loadedRecordingInfoStatsFromRoute)
-                ?: RecordingInfoStatsState.Failed
+                loadRecordingInfoStatsFromRepository(
+                    savedRecording = editor.savedRecording,
+                    routeGpxRepository = state.routeGpxRepository,
+                )
+            }
             callbacks.setRecordingInfoStatsState(loadedState)
         }
     },

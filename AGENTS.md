@@ -41,10 +41,12 @@ Project docs live in `docs/`. Local device reverse proxy helper lives in `revers
 
 ## Build, Test, and Development Commands
 
+- Always add `--no-daemon` to `./gradlew` commands in this repo. Agent env can fail when Gradle uses
+  daemon/test-executor spawn path.
+- only ever run 1 at a time to avoid racing compiles
+
 Run from repo root:
 
-- Always add `--no-daemon` to `./gradlew` commands in this repo. Agent env can fail when Gradle
-  uses daemon/test-executor spawn path.
 - `./gradlew assembleDebug --no-daemon`
 - `./gradlew installDebug --no-daemon`
 - `./gradlew testDebugUnitTest --no-daemon`

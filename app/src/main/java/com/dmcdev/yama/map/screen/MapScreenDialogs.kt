@@ -1,7 +1,6 @@
 package com.dmcdev.yama.map.screen
 
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,9 +15,7 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.record.RecordingCancelDialog
 import com.dmcdev.yama.record.RecordingPickerSheet
 import com.dmcdev.yama.record.RecordingSaveDialog
-import com.dmcdev.yama.record.RouteStatsGrid
 import com.dmcdev.yama.record.SavedRouteRecording
-import com.dmcdev.yama.ui.DialogStatsSection
 import com.dmcdev.yama.ui.EntityInfoDialog
 import com.dmcdev.yama.ui.EntityInfoDialogStrings
 
@@ -281,52 +278,4 @@ private fun SaveChangesDialog(
             }
         },
     )
-}
-
-@Composable
-private fun RecordingInfoStatsFooter(
-    state: RecordingInfoStatsState,
-    onLoad: () -> Unit,
-) {
-    DialogStatsSection(title = "Stats") {
-        when (state) {
-            RecordingInfoStatsState.Unloaded -> {
-                TextButton(onClick = onLoad) {
-                    Text("Load")
-                }
-            }
-
-            RecordingInfoStatsState.Loading -> {
-                Text(
-                    text = "Loading stats...",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(
-                    onClick = onLoad,
-                    enabled = false,
-                ) {
-                    Text("Load")
-                }
-            }
-
-            is RecordingInfoStatsState.Loaded -> {
-                RouteStatsGrid(
-                    recordedDurationMillis = state.recordedDurationMillis,
-                    stats = state.stats,
-                )
-            }
-
-            RecordingInfoStatsState.Failed -> {
-                Text(
-                    text = "Couldn't load stats.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                TextButton(onClick = onLoad) {
-                    Text("Load")
-                }
-            }
-        }
-    }
 }

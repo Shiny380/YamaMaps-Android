@@ -1,15 +1,21 @@
 package com.dmcdev.yama.record
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.dmcdev.yama.MapActionDock
-import com.dmcdev.yama.MapActivityState
 import com.dmcdev.yama.R
+import com.dmcdev.yama.map.chrome.MapActionDock
+import com.dmcdev.yama.map.model.MapActivityState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,6 +25,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RouteRecordingInstrumentedTest {
+    private val userId = "user-1"
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -51,13 +59,16 @@ class RouteRecordingInstrumentedTest {
             ),
         )
 
-        val savedFile = repository.saveRoute(route, "instrumented_route")
-        val parsed = repository.readRouteFile(savedFile.toPath())
+        val savedFile = repository.saveRoute(
+            userId = userId,
+            route = route,
+            requestedFileName = "instrumented_route",
+        )
+        val parsed = repository.readRouteDocument(savedFile.toPath())
 
         assertTrue(savedFile.exists())
-        assertEquals("routes", savedFile.parentFile?.name)
-        assertEquals(1, parsed.gpx.getTracks().size)
-        assertEquals(2, parsed.gpx.getTracks().single().getSegments().single().getPoints().size)
+        assertEquals("routes", savedFile.parentFile?.parentFile?.name)
+        assertEquals(2, parsed.trackPoints().size)
         assertEquals("region-1", parsed.metadataExtension("id"))
     }
 
@@ -118,11 +129,14 @@ class RouteRecordingInstrumentedTest {
 
         composeRule.setContent {
             MaterialTheme {
+                var expanded by remember { mutableStateOf(true) }
                 MapActionDock(
                     dockOnLeft = false,
+                    expanded = expanded,
                     canDraw = true,
                     canRecord = false,
                     canDownloadRegion = false,
+                    onExpandedChange = { expanded = it },
                     onMainMenuClick = {},
                     onCanvasPickerClick = {},
                     onRecordingsClick = { disabledRecordingsClicks += 1 },
@@ -134,9 +148,8 @@ class RouteRecordingInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Open action dock").performClick()
-        composeRule.onNodeWithText(recordLabel).assertExists()
-        composeRule.onNodeWithText(recordingsLabel).assertExists()
+        assertEquals(1, composeRule.onAllNodesWithText(recordLabel).fetchSemanticsNodes().size)
+        assertEquals(1, composeRule.onAllNodesWithText(recordingsLabel).fetchSemanticsNodes().size)
         composeRule.onNodeWithText(recordLabel).performClick()
         composeRule.onNodeWithText(recordingsLabel).performClick()
         assertEquals(0, disabledRecordClicks)
@@ -146,11 +159,14 @@ class RouteRecordingInstrumentedTest {
         var enabledRecordingsClicks = 0
         composeRule.setContent {
             MaterialTheme {
+                var expanded by remember { mutableStateOf(true) }
                 MapActionDock(
                     dockOnLeft = false,
+                    expanded = expanded,
                     canDraw = true,
                     canRecord = true,
                     canDownloadRegion = false,
+                    onExpandedChange = { expanded = it },
                     onMainMenuClick = {},
                     onCanvasPickerClick = {},
                     onRecordingsClick = { enabledRecordingsClicks += 1 },
@@ -162,9 +178,7 @@ class RouteRecordingInstrumentedTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Open action dock").performClick()
         composeRule.onNodeWithText(recordingsLabel).performClick()
-        composeRule.onNodeWithContentDescription("Open action dock").performClick()
         composeRule.onNodeWithText(recordLabel).performClick()
         assertEquals(1, enabledRecordClicks)
         assertEquals(1, enabledRecordingsClicks)
@@ -178,18 +192,31 @@ class RouteRecordingInstrumentedTest {
                     recordings = emptyList(),
                     regionName = "Ridge",
                     onDismiss = {},
+                    onRecordingImportRequested = {},
+                    onRecordingSelected = {},
+                    onRecordingTrackRequested = {},
+                    onRecordingExportRequested = {},
+                    onRecordingInfoRequested = {},
                     onRecordingDeleteRequested = {},
                 )
             }
         }
 
-        composeRule.onNodeWithText("Activities for Ridge").assertExists()
-        composeRule.onNodeWithText("No saved activities for this region yet.").assertExists()
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithText("Activities for Ridge").fetchSemanticsNodes().size,
+        )
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithText("No saved activities for this region yet.")
+                .fetchSemanticsNodes().size,
+        )
     }
 
     @Test
-    fun recordingPickerSheetShowsDeleteMenuAndRowTapIsAPlaceholder() {
+    fun recordingPickerSheetShowsDeleteMenuAndRowTapDoesNotTriggerDelete() {
         var deleteClicks = 0
+        var selectClicks = 0
         composeRule.setContent {
             MaterialTheme {
                 RecordingPickerSheet(
@@ -213,22 +240,28 @@ class RouteRecordingInstrumentedTest {
                     ),
                     regionName = "Ridge",
                     onDismiss = {},
+                    onRecordingImportRequested = {},
+                    onRecordingSelected = { selectClicks += 1 },
+                    onRecordingTrackRequested = {},
+                    onRecordingExportRequested = {},
+                    onRecordingInfoRequested = {},
                     onRecordingDeleteRequested = { deleteClicks += 1 },
                 )
             }
         }
 
         composeRule.onNodeWithText("Morning Walk").performClick()
+        assertEquals(1, selectClicks)
         assertEquals(0, deleteClicks)
 
         composeRule.onNodeWithContentDescription("Recording actions").performClick()
-        composeRule.onNodeWithText("Delete").assertExists()
+        assertEquals(1, composeRule.onAllNodesWithText("Delete").fetchSemanticsNodes().size)
         composeRule.onNodeWithText("Delete").performClick()
         assertEquals(1, deleteClicks)
     }
 
     @Test
-    fun newRecordDraftStartsPausedAndDoneLeavesDraftResumable() {
+    fun newRecordDraftStartsPausedAndCloseLeavesDraftResumable() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val session = RouteRecordingSessionState()
         session.ensureDraft(
@@ -244,34 +277,47 @@ class RouteRecordingInstrumentedTest {
         assertEquals(RouteRecordingStatus.PAUSED, snapshot.status)
         assertTrue(snapshot.hasDraft)
         assertTrue(snapshot.points.isEmpty())
-        assertEquals(RouteRecordingPrimaryAction.START, resolveRouteRecordingPrimaryAction(snapshot))
+        assertEquals(
+            RouteRecordingPrimaryAction.START,
+            resolveRouteRecordingPrimaryAction(snapshot)
+        )
 
-        var doneClicks = 0
+        var closeClicks = 0
         composeRule.setContent {
             MaterialTheme {
                 RecordingPalette(
                     snapshot = snapshot,
-                    recordedDurationText = null,
+                    recordedDurationMillis = null,
+                    stats = null,
                     onStartOrResume = {},
                     onPause = {},
                     onCancel = {},
                     onSave = {},
-                    onDone = { doneClicks += 1 },
+                    onClose = { closeClicks += 1 },
                 )
             }
         }
 
         composeRule.onNodeWithContentDescription(
             context.getString(R.string.route_recording_action_start_description),
-        ).assertExists()
+        )
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithContentDescription(
+                context.getString(R.string.route_recording_action_start_description),
+            ).fetchSemanticsNodes().size,
+        )
         composeRule.onNodeWithContentDescription(
-            context.getString(R.string.route_recording_done_description),
+            context.getString(R.string.route_recording_close_description),
         ).performClick()
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.route_recording_save_description),
-        ).assertDoesNotExist()
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithContentDescription(
+                context.getString(R.string.route_recording_save_description),
+            ).fetchSemanticsNodes().size,
+        )
 
-        assertEquals(1, doneClicks)
+        assertEquals(1, closeClicks)
         assertFalse(resolveRouteRecordingExit(RouteRecordingExitTrigger.CLOSE).shouldClearDraft)
         assertEquals(RouteRecordingStatus.PAUSED, session.currentState().status)
         assertTrue(session.currentState().hasDraft)
@@ -302,6 +348,7 @@ class RouteRecordingInstrumentedTest {
         session.pause(nowElapsedRealtimeMillis = 25L)
 
         val savedFile = repository.saveRoute(
+            userId = userId,
             route = session.snapshotRoute(
                 name = "paused_route",
                 exportedAtEpochMillis = 50L,

@@ -1,9 +1,7 @@
 package com.dmcdev.yama.record
 
 import com.dmcdev.yama.draw.formatMeasurementDistance
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.sqrt
 
 data class RecordedRouteStats(
     val totalDistanceMeters: Double,
@@ -19,7 +17,7 @@ fun calculateRecordedRouteStats(route: RecordedRoute): RecordedRouteStats =
     )
 
 fun calculateRecordedRouteDistanceMeters(points: List<RecordedTrackPoint>): Double =
-    points.zipWithNext().sumOf { (start, end) -> distanceMeters(start, end) }
+    points.zipWithNext().sumOf { (start, end) -> recordedTrackPointDistanceMeters(start, end) }
 
 fun calculateRecordedRouteStats(
     points: List<RecordedTrackPoint>,
@@ -75,15 +73,4 @@ private fun calculateAveragePaceMillisPerKm(
     val distanceKilometers = totalDistanceMeters / 1_000.0
     val paceMillisPerKm = durationMillis / distanceKilometers
     return max(0L, paceMillisPerKm.toLong())
-}
-
-private fun distanceMeters(first: RecordedTrackPoint, second: RecordedTrackPoint): Double {
-    val latitudeMeters = (second.latitude - first.latitude) * 111_320.0
-    val avgLatitudeRadians = Math.toRadians((first.latitude + second.latitude) / 2.0)
-    val longitudeMeters =
-        (second.longitude - first.longitude) * 111_320.0 * cos(avgLatitudeRadians)
-
-    return sqrt(
-        latitudeMeters * latitudeMeters + longitudeMeters * longitudeMeters
-    )
 }

@@ -2,6 +2,7 @@ package com.dmcdev.yama.map.screen
 
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.elevation.ElevationProfile
 import com.dmcdev.yama.map.model.MapMode
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.OfflineSavedRouteCandidate
@@ -14,6 +15,7 @@ import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.deriveRecordedRouteElevationProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -226,6 +228,7 @@ class MapScreenDialogEventBuilderTest {
             RecordingInfoStatsState.Loaded(
                 recordedDurationMillis = 120_000L,
                 stats = routeStats(),
+                elevationProfile = routeProfile(),
             ),
             statsState,
         )
@@ -239,6 +242,7 @@ class MapScreenDialogEventBuilderTest {
         var statsState: RecordingInfoStatsState = RecordingInfoStatsState.Loaded(
             recordedDurationMillis = 1_000L,
             stats = routeStats(),
+            elevationProfile = routeProfile(),
         )
         var title = "Route 1"
         var notes = "Route notes"
@@ -440,13 +444,18 @@ class MapScreenDialogEventBuilderTest {
             latitude = 0.0,
             longitude = 0.0,
             timeEpochMillis = 1L,
+            elevationMeters = 100.0,
         ),
         RecordedTrackPoint(
             latitude = 0.5,
             longitude = 0.5,
             timeEpochMillis = 2L,
+            elevationMeters = 120.0,
         ),
     )
+
+    private fun routeProfile(): ElevationProfile =
+        requireNotNull(deriveRecordedRouteElevationProfile(routePoints()))
 
     private fun offlineRouteCandidate(
         offlineRegionId: Long,

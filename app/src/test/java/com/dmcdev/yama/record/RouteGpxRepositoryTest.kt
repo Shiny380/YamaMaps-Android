@@ -4,6 +4,7 @@ import com.dmcdev.yama.offline.NavRegion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -637,6 +638,63 @@ class RouteGpxRepositoryTest {
         assertEquals(45_000L, loadedRoute.recordedDurationMillis)
         assertEquals("region-1", loadedRoute.regionMetadata?.regionId)
         assertEquals(1.0, loadedRoute.regionMetadata?.bounds?.north ?: 0.0, 0.0)
+    }
+
+    @Test
+    fun loadSavedRoute_readsStandardEleTrackPointsForElevationProfile() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-load-ele").toFile())
+        val file = File(repository.routesDirectory(), "ele_route.gpx").apply {
+            writeText(
+                """
+                <gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+                  <trk>
+                    <name>Elevation Route</name>
+                    <trkseg>
+                      <trkpt lat="-36.0" lon="148.0">
+                        <ele>100.5</ele>
+                        <time>2024-03-09T16:00:00Z</time>
+                      </trkpt>
+                      <trkpt lat="-36.0005" lon="148.0005">
+                        <time>2024-03-09T16:00:30Z</time>
+                      </trkpt>
+                      <trkpt lat="-36.001" lon="148.001">
+                        <ele>112.25</ele>
+                        <time>2024-03-09T16:01:00Z</time>
+                      </trkpt>
+                    </trkseg>
+                  </trk>
+                </gpx>
+                """.trimIndent()
+            )
+        }
+
+        val loadedRoute = repository.loadSavedRoute(
+            SavedRouteRecording(
+                id = file.absolutePath,
+                name = "Elevation Route",
+                savedAtEpochMs = 0L,
+                updatedAtEpochMs = 0L,
+                backingFile = file,
+                regionMetadata = RecordingRegionMetadata(
+                    regionId = "region-1",
+                    regionName = "Region 1",
+                    regionSlug = "region-1",
+                    source = "online",
+                ),
+            )
+        )
+
+        val loaded = requireNotNull(loadedRoute)
+        assertEquals(100.5, loaded.points.first().elevationMeters ?: 0.0, 0.0)
+        assertNull(loaded.points[1].elevationMeters)
+        assertEquals(112.25, loaded.points.last().elevationMeters ?: 0.0, 0.0)
+
+        val profile = deriveRecordedRouteElevationProfile(loaded.points)
+        assertNotNull(profile)
+        assertEquals(2, profile!!.samples.size)
+        assertEquals(100.5, profile.samples.first().elevationMeters, 0.0)
+        assertEquals(112.25, profile.samples.last().elevationMeters, 0.0)
     }
 
     @Test
