@@ -83,6 +83,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation(libs.androidx.compose.runtime)
+    implementation(libs.vico.compose)
+    implementation(libs.vico.compose.m3)
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.androidx.junit)
@@ -96,7 +98,7 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation(libs.googleid)
 
-    implementation("org.ramani-maps:ramani-maplibre:0.11.0")
+    implementation("org.ramani-maps:ramani-maplibre:0.11.0-local.2")
     implementation("org.maplibre.gl:android-plugin-offline-v9:3.0.2")
     // JPX 4.x still not needed here; keep existing line until map upgrade settled.
     implementation("io.jenetics:jpx:3.2.1")
