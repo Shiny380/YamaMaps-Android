@@ -39,6 +39,11 @@ internal data class PendingRecordingExportRequest(
     val fileName: String,
 )
 
+internal enum class PendingInfoDismissTarget {
+    Canvas,
+    Recording,
+}
+
 internal data class ExportDialogContext(
     val drawings: List<MapDrawing>,
     val metadata: ExportableCanvasMetadata,

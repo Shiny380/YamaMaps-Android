@@ -171,6 +171,7 @@ internal data class MapScreenUiState(
     val canvasInfoEditor: MutableState<CanvasInfoEditorSession?>,
     val canvasInfoTitle: MutableState<String>,
     val canvasInfoNotes: MutableState<String>,
+    val pendingInfoDismissTarget: MutableState<PendingInfoDismissTarget?>,
     val exportFormat: MutableState<DrawingExportFormat>,
     val exportScope: MutableState<ExportScope>,
     val exportFileName: MutableState<String>,
@@ -506,6 +507,9 @@ internal fun rememberMapScreenUiState(
         },
         canvasInfoTitle = rememberSaveable { mutableStateOf("") },
         canvasInfoNotes = rememberSaveable { mutableStateOf("") },
+        pendingInfoDismissTarget = remember {
+            mutableStateOf<PendingInfoDismissTarget?>(null)
+        },
         exportFormat = rememberSaveable {
             mutableStateOf(DrawingExportFormat.GeoJson)
         },
@@ -1107,6 +1111,20 @@ internal fun MapScreenRenderHost(
         recordingInfoStatsState = ui.recordingInfoStatsState.value,
         recordingInfoTitle = ui.recordingInfoTitle.value,
         recordingInfoNotes = ui.recordingInfoNotes.value,
+        pendingInfoDismissTarget = ui.pendingInfoDismissTarget.value,
+        canConfirmPendingInfoDismissSave = when (ui.pendingInfoDismissTarget.value) {
+            PendingInfoDismissTarget.Canvas -> canConfirmCanvasInfo(
+                ui.canvasInfoEditor.value,
+                ui.canvasInfoTitle.value,
+            )
+
+            PendingInfoDismissTarget.Recording -> canConfirmRecordingInfo(
+                ui.recordingInfoEditor.value,
+                ui.recordingInfoTitle.value,
+            )
+
+            null -> false
+        },
         showUnsavedCanvasChangesDialog = ui.showUnsavedCanvasChangesDialog.value,
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
@@ -1142,6 +1160,7 @@ internal fun MapScreenRenderHost(
             recordingInfoStatsState = ui.recordingInfoStatsState.value,
             recordingInfoTitle = ui.recordingInfoTitle.value,
             recordingInfoNotes = ui.recordingInfoNotes.value,
+            pendingInfoDismissTarget = ui.pendingInfoDismissTarget.value,
             saveCanvasName = ui.saveCanvasName.value,
             routeFileName = ui.routeFileName.value,
             exportDialogContext = ui.exportDialogContext.value,
@@ -1264,6 +1283,7 @@ internal fun MapScreenRenderHost(
             setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
             setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
             setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
+            setPendingInfoDismissTarget = { ui.pendingInfoDismissTarget.value = it },
             setShowUnsavedCanvasChangesDialog = {
                 ui.showUnsavedCanvasChangesDialog.value = it
             },

@@ -39,6 +39,8 @@ internal data class MapScreenDialogState(
     val recordingInfoStatsState: RecordingInfoStatsState,
     val recordingInfoTitle: String,
     val recordingInfoNotes: String,
+    val pendingInfoDismissTarget: PendingInfoDismissTarget?,
+    val canConfirmPendingInfoDismissSave: Boolean,
     val showUnsavedCanvasChangesDialog: Boolean,
     val showSaveCanvasDialog: Boolean,
     val saveCanvasName: String,
@@ -76,6 +78,9 @@ internal data class MapScreenDialogEvents(
     val onLoadRecordingInfoStats: () -> Unit,
     val onDismissRecordingInfo: () -> Unit,
     val onConfirmRecordingInfo: () -> Unit,
+    val onDismissInfoChanges: () -> Unit,
+    val onConfirmInfoChangesSave: () -> Unit,
+    val onConfirmInfoChangesDiscard: () -> Unit,
     val onDismissUnsavedCanvasChanges: () -> Unit,
     val onConfirmUnsavedCanvasSave: () -> Unit,
     val onConfirmUnsavedCanvasDiscard: () -> Unit,
@@ -177,28 +182,28 @@ internal fun MapScreenDialogs(
             onConfirm = events.onConfirmRecordingInfo,
         )
     }
+    state.pendingInfoDismissTarget?.let { dismissTarget ->
+        SaveChangesDialog(
+            body = when (dismissTarget) {
+                PendingInfoDismissTarget.Canvas ->
+                    "Canvas info has unsaved changes. Save before closing?"
+
+                PendingInfoDismissTarget.Recording ->
+                    "Activity info has unsaved changes. Save before closing?"
+            },
+            onDismiss = events.onDismissInfoChanges,
+            onSave = events.onConfirmInfoChangesSave,
+            onDiscard = events.onConfirmInfoChangesDiscard,
+            saveEnabled = state.canConfirmPendingInfoDismissSave,
+        )
+    }
     if (state.showUnsavedCanvasChangesDialog) {
-        AlertDialog(
-            onDismissRequest = events.onDismissUnsavedCanvasChanges,
-            title = { Text("Save canvas changes?") },
-            text = {
-                Text("Current draft has unsaved changes. Save before closing it?")
-            },
-            confirmButton = {
-                TextButton(onClick = events.onConfirmUnsavedCanvasSave) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                androidx.compose.foundation.layout.Row {
-                    TextButton(onClick = events.onDismissUnsavedCanvasChanges) {
-                        Text("Cancel")
-                    }
-                    TextButton(onClick = events.onConfirmUnsavedCanvasDiscard) {
-                        Text("Discard")
-                    }
-                }
-            },
+        SaveChangesDialog(
+            title = "Save canvas changes?",
+            body = "Current draft has unsaved changes. Save before closing it?",
+            onDismiss = events.onDismissUnsavedCanvasChanges,
+            onSave = events.onConfirmUnsavedCanvasSave,
+            onDiscard = events.onConfirmUnsavedCanvasDiscard,
         )
     }
     if (state.showSaveCanvasDialog) {
@@ -242,6 +247,40 @@ internal fun MapScreenDialogs(
             onConfirm = events.onConfirmExportDialog,
         )
     }
+}
+
+@Composable
+private fun SaveChangesDialog(
+    body: String,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
+    saveEnabled: Boolean = true,
+    title: String = "Save changes?",
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = {
+            TextButton(
+                onClick = onSave,
+                enabled = saveEnabled,
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            androidx.compose.foundation.layout.Row {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+                TextButton(onClick = onDiscard) {
+                    Text("Discard")
+                }
+            }
+        },
+    )
 }
 
 @Composable

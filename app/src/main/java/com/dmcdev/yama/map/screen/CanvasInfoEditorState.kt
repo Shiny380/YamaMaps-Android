@@ -38,6 +38,32 @@ internal fun canConfirmCanvasInfo(
     title: String,
 ): Boolean = canConfirmEntityInfo(editor?.editorConfig, title)
 
+internal fun hasCanvasInfoChanges(
+    editor: CanvasInfoEditorSession?,
+    currentCanvasName: String?,
+    currentCanvasNotes: String,
+    title: String,
+    notes: String,
+): Boolean = when (editor?.target) {
+    null -> false
+    CanvasInfoEditorTarget.Draft -> hasEntityInfoChanges(
+        originalTitle = currentCanvasName.orEmpty(),
+        originalNotes = currentCanvasNotes,
+        currentTitle = title,
+        currentNotes = notes,
+    )
+
+    CanvasInfoEditorTarget.SavedCanvas -> {
+        val savedCanvas = requireNotNull(editor.savedCanvas)
+        hasEntityInfoChanges(
+            originalTitle = savedCanvas.name,
+            originalNotes = savedCanvas.notes,
+            currentTitle = title,
+            currentNotes = notes,
+        )
+    }
+}
+
 internal fun canvasInfoConfirmLabel(
     editor: CanvasInfoEditorSession?,
     title: String,
@@ -46,15 +72,7 @@ internal fun canvasInfoConfirmLabel(
     null -> "Close"
     CanvasInfoEditorTarget.Draft -> editor.editorConfig.confirmLabel
     CanvasInfoEditorTarget.SavedCanvas -> {
-        val savedCanvas = requireNotNull(editor.savedCanvas)
-        if (
-            hasEntityInfoChanges(
-                originalTitle = savedCanvas.name,
-                originalNotes = savedCanvas.notes,
-                currentTitle = title,
-                currentNotes = notes,
-            )
-        ) {
+        if (hasCanvasInfoChanges(editor, null, "", title, notes)) {
             editor.editorConfig.confirmLabel
         } else {
             "Close"

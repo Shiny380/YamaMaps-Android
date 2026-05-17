@@ -109,15 +109,16 @@ internal fun MapScreenCameraListenersEffect(
                 }
                 if (isBearingBoxExpanded.value) {
                     val elevation = rasterDemSourceId.value?.let { sourceId ->
-                        runCatching { map.queryRasterDEMElevation(sourceId, target) }
-                            .onFailure { exception ->
-                                Log.w(
-                                    MAP_SCREEN_TAG,
-                                    "DEM elevation query failed for $sourceId at $target",
-                                    exception,
-                                )
-                            }
-                            .getOrNull()
+//                        runCatching { map.queryRasterDEMElevation(sourceId, target) }
+//                            .onFailure { exception ->
+//                                Log.w(
+//                                    MAP_SCREEN_TAG,
+//                                    "DEM elevation query failed for $sourceId at $target",
+//                                    exception,
+//                                )
+//                            }
+//                            .getOrNull()
+                        null
                     }
                     rasterDemElevationMeters.value = elevation
                     Log.d(

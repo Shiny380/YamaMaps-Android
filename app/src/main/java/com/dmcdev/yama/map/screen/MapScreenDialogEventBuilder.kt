@@ -65,6 +65,7 @@ internal data class MapScreenDialogEventBuilderState(
     val recordingInfoStatsState: RecordingInfoStatsState,
     val recordingInfoTitle: String,
     val recordingInfoNotes: String,
+    val pendingInfoDismissTarget: PendingInfoDismissTarget?,
     val saveCanvasName: String,
     val routeFileName: String,
     val exportDialogContext: ExportDialogContext?,
@@ -116,6 +117,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val setRecordingInfoTitle: (String) -> Unit,
     val setRecordingInfoNotes: (String) -> Unit,
     val setRecordingInfoStatsState: (RecordingInfoStatsState) -> Unit,
+    val setPendingInfoDismissTarget: (PendingInfoDismissTarget?) -> Unit,
     val setShowUnsavedCanvasChangesDialog: (Boolean) -> Unit,
     val setShowSaveCanvasDialog: (Boolean) -> Unit,
     val setSaveCanvasName: (String) -> Unit,
@@ -279,59 +281,12 @@ internal fun buildMapScreenDialogEvents(
     },
     onCanvasInfoTitleChange = callbacks.setCanvasInfoTitle,
     onCanvasInfoNotesChange = callbacks.setCanvasInfoNotes,
-    onDismissCanvasInfo = callbacks.dismissCanvasInfoEditor,
+    onDismissCanvasInfo = { requestCanvasInfoDismiss(state, callbacks) },
     onConfirmCanvasInfo = {
-        val editor = state.canvasInfoEditor
-        if (canConfirmCanvasInfo(editor, state.canvasInfoTitle)) {
-            when (editor) {
-                null -> Unit
-                else -> when (editor.target) {
-                    CanvasInfoEditorTarget.Draft -> {
-                        applyDraftCanvasInfoToSession(
-                            drawingCanvasSession = state.drawingCanvasSession,
-                            regionId = state.activeCanvasRegionId,
-                            sourceCanvasId = state.currentCanvasSourceId,
-                            title = state.canvasInfoTitle,
-                            notes = state.canvasInfoNotes,
-                        )
-                        callbacks.dismissCanvasInfoEditor()
-                    }
-
-                    CanvasInfoEditorTarget.SavedCanvas -> {
-                        val regionId = state.activeCanvasRegionId
-                        val userId = state.currentUserId
-                        val requestedTitle = state.canvasInfoTitle.trim()
-                        val savedCanvas = requireNotNull(editor.savedCanvas)
-                        val hasChanges = hasEntityInfoChanges(
-                            originalTitle = savedCanvas.name,
-                            originalNotes = savedCanvas.notes,
-                            currentTitle = state.canvasInfoTitle,
-                            currentNotes = state.canvasInfoNotes,
-                        )
-                        if (!hasChanges) {
-                            callbacks.dismissCanvasInfoEditor()
-                        } else if (regionId != null &&
-                            userId != null &&
-                            requestedTitle.isNotEmpty()
-                        ) {
-                            state.coroutineScope.launch {
-                                val updatedCanvas = state.canvasRepository.saveCanvas(
-                                    userId = userId,
-                                    regionId = regionId,
-                                    canvasId = savedCanvas.id,
-                                    name = requestedTitle,
-                                    notes = state.canvasInfoNotes,
-                                    drawings = savedCanvas.drawings,
-                                )
-                                callbacks.syncSavedCanvasToDrafts(regionId, updatedCanvas)
-                                callbacks.refreshSavedCanvases(regionId)
-                                callbacks.dismissCanvasInfoEditor()
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        confirmCanvasInfo(
+            state = state,
+            callbacks = callbacks,
+        )
     },
     onRecordingInfoTitleChange = callbacks.setRecordingInfoTitle,
     onRecordingInfoNotesChange = callbacks.setRecordingInfoNotes,
@@ -358,50 +313,16 @@ internal fun buildMapScreenDialogEvents(
             callbacks.setRecordingInfoStatsState(loadedState)
         }
     },
-    onDismissRecordingInfo = callbacks.dismissRecordingInfoEditor,
+    onDismissRecordingInfo = { requestRecordingInfoDismiss(state, callbacks) },
     onConfirmRecordingInfo = {
-        val editor = state.recordingInfoEditor
-        val savedRecording = editor?.savedRecording
-        val regionId = callbacks.resolveCurrentRecordingRegionId()
-        val userId = state.currentUserId
-        val requestedTitle = state.recordingInfoTitle.trim()
-        if (savedRecording != null &&
-            regionId != null &&
-            userId != null &&
-            canConfirmRecordingInfo(editor, state.recordingInfoTitle)
-        ) {
-            val hasChanges = hasEntityInfoChanges(
-                originalTitle = savedRecording.name,
-                originalNotes = savedRecording.notes,
-                currentTitle = state.recordingInfoTitle,
-                currentNotes = state.recordingInfoNotes,
-                normalizeNotes = { value -> value.takeUnless(String::isBlank).orEmpty() },
-            )
-            if (!hasChanges) {
-                callbacks.dismissRecordingInfoEditor()
-            } else {
-                state.coroutineScope.launch {
-                    val updatedRecording = withContext(Dispatchers.IO) {
-                        state.routeGpxRepository.updateSavedRecordingInfo(
-                            userId = userId,
-                            recording = savedRecording,
-                            requestedName = requestedTitle,
-                            requestedNotes = state.recordingInfoNotes,
-                        )
-                    }
-                    callbacks.setDisplayedSavedRoute(
-                        applyUpdatedRecordingInfoToDisplayedSavedRoute(
-                            displayedSavedRoute = state.displayedSavedRoute,
-                            originalRecordingId = savedRecording.id,
-                            updatedRecording = updatedRecording,
-                        ),
-                    )
-                    callbacks.refreshSavedRecordings(regionId)
-                    callbacks.dismissRecordingInfoEditor()
-                }
-            }
-        }
+        confirmRecordingInfo(
+            state = state,
+            callbacks = callbacks,
+        )
     },
+    onDismissInfoChanges = { callbacks.setPendingInfoDismissTarget(null) },
+    onConfirmInfoChangesSave = { confirmPendingInfoDismissSave(state, callbacks) },
+    onConfirmInfoChangesDiscard = { discardPendingInfoDismiss(state, callbacks) },
     onDismissUnsavedCanvasChanges = callbacks.cancelPendingCanvasClose,
     onConfirmUnsavedCanvasSave = {
         val regionId = state.activeCanvasRegionId
@@ -603,3 +524,167 @@ internal fun buildMapScreenDialogEvents(
         }
     },
 )
+
+private fun requestCanvasInfoDismiss(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    if (
+        hasCanvasInfoChanges(
+            editor = state.canvasInfoEditor,
+            currentCanvasName = state.currentCanvasName,
+            currentCanvasNotes = state.currentCanvasNotes,
+            title = state.canvasInfoTitle,
+            notes = state.canvasInfoNotes,
+        )
+    ) {
+        callbacks.setPendingInfoDismissTarget(PendingInfoDismissTarget.Canvas)
+    } else {
+        callbacks.dismissCanvasInfoEditor()
+    }
+}
+
+private fun requestRecordingInfoDismiss(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    if (
+        hasRecordingInfoChanges(
+            editor = state.recordingInfoEditor,
+            title = state.recordingInfoTitle,
+            notes = state.recordingInfoNotes,
+        )
+    ) {
+        callbacks.setPendingInfoDismissTarget(PendingInfoDismissTarget.Recording)
+    } else {
+        callbacks.dismissRecordingInfoEditor()
+    }
+}
+
+private fun confirmPendingInfoDismissSave(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    callbacks.setPendingInfoDismissTarget(null)
+    when (state.pendingInfoDismissTarget) {
+        PendingInfoDismissTarget.Canvas -> confirmCanvasInfo(state, callbacks)
+        PendingInfoDismissTarget.Recording -> confirmRecordingInfo(state, callbacks)
+        null -> Unit
+    }
+}
+
+private fun discardPendingInfoDismiss(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    callbacks.setPendingInfoDismissTarget(null)
+    when (state.pendingInfoDismissTarget) {
+        PendingInfoDismissTarget.Canvas -> callbacks.dismissCanvasInfoEditor()
+        PendingInfoDismissTarget.Recording -> callbacks.dismissRecordingInfoEditor()
+        null -> Unit
+    }
+}
+
+private fun confirmCanvasInfo(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    val editor = state.canvasInfoEditor
+    if (!canConfirmCanvasInfo(editor, state.canvasInfoTitle)) {
+        return
+    }
+    when (editor) {
+        null -> Unit
+        else -> when (editor.target) {
+            CanvasInfoEditorTarget.Draft -> {
+                applyDraftCanvasInfoToSession(
+                    drawingCanvasSession = state.drawingCanvasSession,
+                    regionId = state.activeCanvasRegionId,
+                    sourceCanvasId = state.currentCanvasSourceId,
+                    title = state.canvasInfoTitle,
+                    notes = state.canvasInfoNotes,
+                )
+                callbacks.dismissCanvasInfoEditor()
+            }
+
+            CanvasInfoEditorTarget.SavedCanvas -> {
+                val regionId = state.activeCanvasRegionId
+                val userId = state.currentUserId
+                val requestedTitle = state.canvasInfoTitle.trim()
+                val savedCanvas = requireNotNull(editor.savedCanvas)
+                val hasChanges = hasCanvasInfoChanges(
+                    editor = editor,
+                    currentCanvasName = state.currentCanvasName,
+                    currentCanvasNotes = state.currentCanvasNotes,
+                    title = state.canvasInfoTitle,
+                    notes = state.canvasInfoNotes,
+                )
+                if (!hasChanges) {
+                    callbacks.dismissCanvasInfoEditor()
+                } else if (regionId != null &&
+                    userId != null &&
+                    requestedTitle.isNotEmpty()
+                ) {
+                    state.coroutineScope.launch {
+                        val updatedCanvas = state.canvasRepository.saveCanvas(
+                            userId = userId,
+                            regionId = regionId,
+                            canvasId = savedCanvas.id,
+                            name = requestedTitle,
+                            notes = state.canvasInfoNotes,
+                            drawings = savedCanvas.drawings,
+                        )
+                        callbacks.syncSavedCanvasToDrafts(regionId, updatedCanvas)
+                        callbacks.refreshSavedCanvases(regionId)
+                        callbacks.dismissCanvasInfoEditor()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun confirmRecordingInfo(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    val editor = state.recordingInfoEditor
+    val savedRecording = editor?.savedRecording
+    val regionId = callbacks.resolveCurrentRecordingRegionId()
+    val userId = state.currentUserId
+    val requestedTitle = state.recordingInfoTitle.trim()
+    if (savedRecording != null &&
+        regionId != null &&
+        userId != null &&
+        canConfirmRecordingInfo(editor, state.recordingInfoTitle)
+    ) {
+        val hasChanges = hasRecordingInfoChanges(
+            editor = editor,
+            title = state.recordingInfoTitle,
+            notes = state.recordingInfoNotes,
+        )
+        if (!hasChanges) {
+            callbacks.dismissRecordingInfoEditor()
+        } else {
+            state.coroutineScope.launch {
+                val updatedRecording = withContext(Dispatchers.IO) {
+                    state.routeGpxRepository.updateSavedRecordingInfo(
+                        userId = userId,
+                        recording = savedRecording,
+                        requestedName = requestedTitle,
+                        requestedNotes = state.recordingInfoNotes,
+                    )
+                }
+                callbacks.setDisplayedSavedRoute(
+                    applyUpdatedRecordingInfoToDisplayedSavedRoute(
+                        displayedSavedRoute = state.displayedSavedRoute,
+                        originalRecordingId = savedRecording.id,
+                        updatedRecording = updatedRecording,
+                    ),
+                )
+                callbacks.refreshSavedRecordings(regionId)
+                callbacks.dismissRecordingInfoEditor()
+            }
+        }
+    }
+}

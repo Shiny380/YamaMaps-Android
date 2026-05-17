@@ -19,19 +19,28 @@ internal fun canConfirmRecordingInfo(
     title: String,
 ): Boolean = canConfirmEntityInfo(editor?.editorConfig, title)
 
+internal fun hasRecordingInfoChanges(
+    editor: RecordingInfoEditorSession?,
+    title: String,
+    notes: String,
+): Boolean = when {
+    editor == null -> false
+    else -> hasEntityInfoChanges(
+        originalTitle = editor.savedRecording.name,
+        originalNotes = editor.savedRecording.notes,
+        currentTitle = title,
+        currentNotes = notes,
+        normalizeNotes = { value -> value.takeUnless(String::isBlank).orEmpty() },
+    )
+}
+
 internal fun recordingInfoConfirmLabel(
     editor: RecordingInfoEditorSession?,
     title: String,
     notes: String,
 ): String = when {
     editor == null -> "Close"
-    hasEntityInfoChanges(
-        originalTitle = editor.savedRecording.name,
-        originalNotes = editor.savedRecording.notes,
-        currentTitle = title,
-        currentNotes = notes,
-        normalizeNotes = { value -> value.takeUnless(String::isBlank).orEmpty() },
-    ) -> editor.editorConfig.confirmLabel
+    hasRecordingInfoChanges(editor, title, notes) -> editor.editorConfig.confirmLabel
 
     else -> "Close"
 }

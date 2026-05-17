@@ -9,13 +9,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
 private val EntityInfoNotesMaxHeight = 180.dp
+private val EntityInfoSheetHorizontalPadding = 16.dp
+private val EntityInfoSheetVerticalPadding = 8.dp
 
 data class EntityInfoDialogStrings(
     val dialogTitle: String,
@@ -41,8 +45,9 @@ data class EntityInfoDialogStrings(
     val stopEditingContentDescription: String,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EntityInfoDialog(
+fun EntityInfoSheet(
     title: String,
     notes: String,
     confirmLabel: String,
@@ -57,107 +62,190 @@ fun EntityInfoDialog(
     val isEditing = rememberSaveable { mutableStateOf(false) }
     val titleError = requireNonBlankTitle && title.trim().isEmpty()
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = strings.dialogTitle)
-                IconButton(
-                    onClick = { isEditing.value = !isEditing.value },
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = if (isEditing.value) {
-                            strings.stopEditingContentDescription
-                        } else {
-                            strings.editContentDescription
-                        },
-                    )
-                }
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = EntityInfoSheetHorizontalPadding,
+                vertical = EntityInfoSheetVerticalPadding,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            EntityInfoSheetHeader(
+                title = strings.dialogTitle,
+                isEditing = isEditing.value,
+                confirmLabel = confirmLabel.takeUnless { it == "Close" },
+                confirmEnabled = !titleError,
+                editContentDescription = strings.editContentDescription,
+                stopEditingContentDescription = strings.stopEditingContentDescription,
+                onConfirm = onConfirm,
+                onToggleEditing = { isEditing.value = !isEditing.value },
+            )
+            EntityInfoPrimarySection(
+                isEditing = isEditing.value,
+                value = title,
+                label = strings.titleLabel,
+                emptyLabel = strings.emptyTitleLabel,
+                titleError = titleError,
+                onValueChange = onTitleChange,
+            )
+            if (titleError) {
+                Text(
+                    text = strings.requiredTitleMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (isEditing.value) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = onTitleChange,
-                        singleLine = true,
-                        label = { Text(strings.titleLabel) },
-                        isError = titleError,
-                    )
-                } else {
-                    EntityInfoReadOnlySection(
-                        heading = strings.titleLabel,
-                        value = entityInfoDisplayValue(
-                            value = title,
-                            emptyLabel = strings.emptyTitleLabel,
-                        ),
-                    )
-                }
-                if (titleError) {
-                    Text(
-                        text = strings.requiredTitleMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
+            EntityInfoNotesSection(
+                isEditing = isEditing.value,
+                value = notes,
+                label = strings.notesLabel,
+                emptyLabel = strings.emptyNotesLabel,
+                onValueChange = onNotesChange,
+            )
+            footerContent?.let { footer ->
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 )
-                if (isEditing.value) {
-                    OutlinedTextField(
-                        value = notes,
-                        onValueChange = onNotesChange,
-                        modifier = Modifier.heightIn(max = EntityInfoNotesMaxHeight),
-                        label = { Text(strings.notesLabel) },
-                        minLines = 4,
-                        maxLines = 6,
-                    )
-                } else {
-                    EntityInfoReadOnlySection(
-                        heading = strings.notesLabel,
-                        value = entityInfoDisplayValue(
-                            value = notes,
-                            emptyLabel = strings.emptyNotesLabel,
-                        ),
-                        scrollable = true,
-                    )
-                }
-                footerContent?.let { footer ->
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    )
-                    footer()
-                }
+                footer()
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                enabled = !titleError,
-            ) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
+        }
+    }
 }
+
+@Composable
+fun EntityInfoDialog(
+    title: String,
+    notes: String,
+    confirmLabel: String,
+    requireNonBlankTitle: Boolean,
+    strings: EntityInfoDialogStrings,
+    footerContent: (@Composable () -> Unit)? = null,
+    onTitleChange: (String) -> Unit,
+    onNotesChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) = EntityInfoSheet(
+    title = title,
+    notes = notes,
+    confirmLabel = confirmLabel,
+    requireNonBlankTitle = requireNonBlankTitle,
+    strings = strings,
+    footerContent = footerContent,
+    onTitleChange = onTitleChange,
+    onNotesChange = onNotesChange,
+    onDismiss = onDismiss,
+    onConfirm = onConfirm,
+)
 
 fun entityInfoDisplayValue(
     value: String,
     emptyLabel: String,
 ): String = value.trim().ifEmpty { emptyLabel }
+
+@Composable
+private fun EntityInfoSheetHeader(
+    title: String,
+    isEditing: Boolean,
+    confirmLabel: String?,
+    confirmEnabled: Boolean,
+    editContentDescription: String,
+    stopEditingContentDescription: String,
+    onConfirm: () -> Unit,
+    onToggleEditing: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = title)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            confirmLabel?.let { actionLabel ->
+                TextButton(
+                    onClick = onConfirm,
+                    enabled = confirmEnabled,
+                ) {
+                    Text(actionLabel)
+                }
+            }
+            IconButton(onClick = onToggleEditing) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = if (isEditing) {
+                        stopEditingContentDescription
+                    } else {
+                        editContentDescription
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntityInfoPrimarySection(
+    isEditing: Boolean,
+    value: String,
+    label: String,
+    emptyLabel: String,
+    titleError: Boolean,
+    onValueChange: (String) -> Unit,
+) {
+    if (isEditing) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            label = { Text(label) },
+            isError = titleError,
+        )
+    } else {
+        EntityInfoReadOnlySection(
+            heading = label,
+            value = entityInfoDisplayValue(
+                value = value,
+                emptyLabel = emptyLabel,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun EntityInfoNotesSection(
+    isEditing: Boolean,
+    value: String,
+    label: String,
+    emptyLabel: String,
+    onValueChange: (String) -> Unit,
+) {
+    if (isEditing) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.heightIn(max = EntityInfoNotesMaxHeight),
+            label = { Text(label) },
+            minLines = 4,
+            maxLines = 6,
+        )
+    } else {
+        EntityInfoReadOnlySection(
+            heading = label,
+            value = entityInfoDisplayValue(
+                value = value,
+                emptyLabel = emptyLabel,
+            ),
+            scrollable = true,
+        )
+    }
+}
+
 
 @Composable
 private fun EntityInfoReadOnlySection(
