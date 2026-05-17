@@ -138,6 +138,7 @@ internal data class MapScreenRuntimeState(
     val hasShownPassiveLocationUnavailableNotice: MutableState<Boolean>,
     val locationEnabled: MutableState<Boolean>,
     val cameraPosition: CameraPositionState,
+    val observedCameraPosition: MutableState<CameraPosition>,
     val bearingBoxCameraPosition: MutableState<CameraPosition>,
     val rasterDemSourceId: MutableState<String?>,
     val rasterDemElevationMeters: MutableState<Double?>,
@@ -384,6 +385,7 @@ internal fun rememberMapScreenRuntimeState(
             tilt = env.uiState.mapSessionState.cameraTilt ?: 0.0,
         )
     val cameraPosition = rememberCameraPositionState(defaultCameraPosition)
+    val observedCameraPosition = remember { mutableStateOf(defaultCameraPosition) }
     val bearingBoxCameraPosition = remember { mutableStateOf(cameraPosition.position) }
     val rasterDemSourceId = remember { mutableStateOf<String?>(null) }
     val rasterDemElevationMeters = remember { mutableStateOf<Double?>(null) }
@@ -406,6 +408,7 @@ internal fun rememberMapScreenRuntimeState(
         cameraModeCustom = cameraModeCustom,
         cameraMode = cameraMode,
         cameraPosition = cameraPosition,
+        observedCameraPosition = observedCameraPosition,
         hasLocationPermission = hasLocationPermission,
         isPassiveLocationHealthy = isPassiveLocationHealthy,
         passiveLocationRestartToken = passiveLocationRestartToken,
@@ -458,6 +461,7 @@ internal fun rememberMapScreenRuntimeState(
         hasShownPassiveLocationUnavailableNotice = hasShownPassiveLocationUnavailableNotice,
         locationEnabled = locationEnabled,
         cameraPosition = cameraPosition,
+        observedCameraPosition = observedCameraPosition,
         bearingBoxCameraPosition = bearingBoxCameraPosition,
         rasterDemSourceId = rasterDemSourceId,
         rasterDemElevationMeters = rasterDemElevationMeters,
@@ -587,7 +591,7 @@ internal fun MapScreenEffectsHost(
         mapViewModel = mapViewModel,
         mapLibreMap = runtime.mapLibreMap,
         drawingHandleViewportVersion = runtime.drawingHandleViewportVersion,
-        cameraPosition = runtime.cameraPosition,
+        observedCameraPosition = runtime.observedCameraPosition,
         bearingBoxCameraPosition = runtime.bearingBoxCameraPosition,
         isBearingBoxExpanded = runtime.isBearingBoxExpanded,
         rasterDemSourceId = runtime.rasterDemSourceId,

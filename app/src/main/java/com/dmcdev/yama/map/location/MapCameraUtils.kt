@@ -168,13 +168,14 @@ fun setNextCameraMode(
     cameraModeCustom: MutableState<CameraModeCustom>,
     cameraMode: MutableIntState,
     cameraPosition: CameraPositionState,
+    currentCameraPosition: CameraPosition,
     userLocation: Location,
 ): CameraModeCustom {
     when (cameraModeCustom.value) {
         CameraModeCustom.NONE -> {
             cameraModeCustom.value = CameraModeCustom.TRACKING
             cameraMode.intValue = CameraMode.TRACKING
-            cameraPosition.position = cameraPosition.position.copy(
+            cameraPosition.position = currentCameraPosition.copy(
                 target = LatLng(userLocation.latitude, userLocation.longitude),
             )
             return CameraModeCustom.TRACKING
@@ -189,7 +190,7 @@ fun setNextCameraMode(
         else -> {
             cameraModeCustom.value = CameraModeCustom.NONE
             cameraMode.intValue = CameraMode.NONE
-            cameraPosition.position = cameraPosition.position.copy(
+            cameraPosition.position = currentCameraPosition.copy(
                 bearing = 0.0,
                 target = LatLng(userLocation.latitude, userLocation.longitude),
             )

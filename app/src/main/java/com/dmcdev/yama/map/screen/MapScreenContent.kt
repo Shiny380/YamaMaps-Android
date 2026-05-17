@@ -258,7 +258,7 @@ internal fun MapScreenContent(
                     sceneState.activityState == MapActivityState.CREATE_REGION
                 ) {
                     val startZoom by remember {
-                        mutableStateOf(sceneState.cameraPosition.position.zoom?.toInt() ?: 10)
+                        mutableStateOf(actionState.bearingBoxCameraPosition.zoom?.toInt() ?: 10)
                     }
                     DownloadRegionSelector(
                         sceneState.downloadRegionSelection,

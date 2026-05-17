@@ -22,6 +22,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.maps.MapView
+import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
 import java.util.concurrent.TimeUnit
 
@@ -34,6 +35,7 @@ internal class MapScreenLocationController(
     private val cameraModeCustom: MutableState<CameraModeCustom>,
     private val cameraMode: MutableIntState,
     private val cameraPosition: CameraPositionState,
+    private val observedCameraPosition: MutableState<CameraPosition>,
     private val hasLocationPermission: MutableState<Boolean>,
     private val isPassiveLocationHealthy: MutableState<Boolean>,
     private val passiveLocationRestartToken: MutableIntState,
@@ -107,6 +109,7 @@ internal class MapScreenLocationController(
             cameraModeCustom = cameraModeCustom,
             cameraMode = cameraMode,
             cameraPosition = cameraPosition,
+            observedCameraPosition = observedCameraPosition,
             userLocation = userLocation,
             onLocationEnabledChange = { locationEnabled.value = it },
         )
@@ -190,6 +193,7 @@ internal class MapScreenLocationController(
                             cameraModeCustom,
                             cameraMode,
                             cameraPosition,
+                            observedCameraPosition.value,
                             userLocation.value,
                         )
                         locationEnabled.value = nextMode != CameraModeCustom.NONE
@@ -217,6 +221,7 @@ internal class MapScreenLocationController(
                     cameraModeCustom,
                     cameraMode,
                     cameraPosition,
+                    observedCameraPosition.value,
                     userLocation.value,
                 )
                 locationEnabled.value = nextMode != CameraModeCustom.NONE
@@ -412,6 +417,7 @@ internal fun handleLocationPermissionGranted(
     cameraModeCustom: MutableState<CameraModeCustom>,
     cameraMode: MutableIntState,
     cameraPosition: CameraPositionState,
+    observedCameraPosition: MutableState<CameraPosition>,
     userLocation: MutableState<Location>,
     onLocationEnabledChange: (Boolean) -> Unit,
 ) {
@@ -419,6 +425,7 @@ internal fun handleLocationPermissionGranted(
         cameraModeCustom = cameraModeCustom,
         cameraMode = cameraMode,
         cameraPosition = cameraPosition,
+        currentCameraPosition = observedCameraPosition.value,
         userLocation = userLocation.value,
     )
     onLocationEnabledChange(nextMode != CameraModeCustom.NONE)

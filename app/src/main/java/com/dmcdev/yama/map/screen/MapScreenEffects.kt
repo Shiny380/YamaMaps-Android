@@ -78,7 +78,7 @@ internal fun MapScreenCameraListenersEffect(
     mapViewModel: MapViewModel,
     mapLibreMap: MutableState<MapLibreMap?>,
     drawingHandleViewportVersion: MutableIntState,
-    cameraPosition: CameraPositionState,
+    observedCameraPosition: MutableState<CameraPosition>,
     bearingBoxCameraPosition: MutableState<CameraPosition>,
     isBearingBoxExpanded: MutableState<Boolean>,
     rasterDemSourceId: MutableState<String?>,
@@ -101,8 +101,9 @@ internal fun MapScreenCameraListenersEffect(
                     bearing = map.cameraPosition.bearing,
                     tilt = map.cameraPosition.tilt,
                 )
-                cameraPosition.position = syncedCamera.toRamaniCameraPosition()
-                bearingBoxCameraPosition.value = cameraPosition.position
+                val nativeCameraPosition = syncedCamera.toRamaniCameraPosition()
+                observedCameraPosition.value = nativeCameraPosition
+                bearingBoxCameraPosition.value = nativeCameraPosition
                 currentMapOpenKey?.let { mapOpenKey ->
                     mapViewModel.updateCameraForMap(mapOpenKey, syncedCamera)
                 }
@@ -138,12 +139,14 @@ internal fun MapScreenCameraListenersEffect(
         val cameraMoveListener = object : MapLibreMap.OnCameraMoveListener {
             override fun onCameraMove() {
                 val map = attachedMap ?: return
-                bearingBoxCameraPosition.value = CameraPosition(
+                val nativeCameraPosition = CameraPosition(
                     map.cameraPosition.target,
                     map.cameraPosition.zoom,
                     map.cameraPosition.tilt,
                     map.cameraPosition.bearing,
                 )
+                observedCameraPosition.value = nativeCameraPosition
+                bearingBoxCameraPosition.value = nativeCameraPosition
             }
         }
         val moveListener = object : MapLibreMap.OnMoveListener {
