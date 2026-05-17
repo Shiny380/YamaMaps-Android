@@ -408,10 +408,10 @@ class MapStyleStateResolutionTest {
             loadedStyleJson = """{"version":8}""",
             tileSettings = mapOf(
                 "source" to TileSource(
-                    "source",
-                    "Source",
-                    false,
-                    mutableListOf()
+                    id = "source",
+                    label = "Source",
+                    isRaster = false,
+                    layers = mutableListOf(),
                 )
             ),
             layerGroups = mapOf("group" to LayerGroup("group", "Group", false, mutableListOf())),
@@ -436,10 +436,10 @@ class MapStyleStateResolutionTest {
             loadedStyleJson = """{"version":8}""",
             tileSettings = mapOf(
                 "source" to TileSource(
-                    "source",
-                    "Source",
-                    false,
-                    mutableListOf()
+                    id = "source",
+                    label = "Source",
+                    isRaster = false,
+                    layers = mutableListOf(),
                 )
             ),
             layerGroups = mapOf("group" to LayerGroup("group", "Group", false, mutableListOf())),

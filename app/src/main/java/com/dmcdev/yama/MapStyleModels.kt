@@ -14,6 +14,7 @@ data class MapStyle(
 data class TileSource(
     val id: String,
     val label: String,
+    val type: String? = null,
     val isRaster: Boolean = false,
     val layers: MutableList<LayerProps>,
     val legend: SourceLegend? = null,

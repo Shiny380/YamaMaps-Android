@@ -30,6 +30,8 @@ internal fun createMapScreenStyleLoadedCallback(
     mapView: MapView,
     onOnlineStyleStateChange: (StyleStateBucket) -> Unit,
     onOfflineStyleStateChange: (StyleStateBucket) -> Unit,
+    onRasterDemSourceIdChange: (String?) -> Unit,
+    onRasterDemElevationChange: (Double?) -> Unit,
 ): (Style) -> Unit = onStyleLoaded@{ loadedStyle ->
     val styleUri = runCatching { loadedStyle.uri }
         .onFailure { exception ->
@@ -79,6 +81,17 @@ internal fun createMapScreenStyleLoadedCallback(
                 )
             }
     }
+    val rasterDemSourceId = resolveRasterDemSourceId(parsedTileSettings)
+    Log.d(
+        MAP_SCREEN_TAG,
+        if (rasterDemSourceId == null) {
+            "No raster-dem source found for style $styleUri"
+        } else {
+            "Using raster-dem source $rasterDemSourceId for style $styleUri"
+        }
+    )
+    onRasterDemSourceIdChange(rasterDemSourceId)
+    onRasterDemElevationChange(null)
 
     val resolvedStyleId = when (activeMode) {
         MapMode.ONLINE -> getStyleIdFromURL(styleUri) ?: onlineStyleState.selectedStyleId
@@ -126,3 +139,6 @@ internal fun createMapScreenStyleLoadedCallback(
         applyLayerSettings(mergedLayerGroups, mapView)
     }
 }
+
+internal fun resolveRasterDemSourceId(tileSources: Map<String, TileSource>): String? =
+    tileSources.entries.firstOrNull { it.value.type == "raster-dem" }?.key

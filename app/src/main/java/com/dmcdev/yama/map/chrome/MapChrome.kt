@@ -81,6 +81,7 @@ private fun CenterCrossArm(modifier: Modifier) {
 fun BearingBox(
     compassBearing: Double,
     cameraPosition: CameraPosition,
+    elevationMeters: Double?,
     userLocation: Location,
     locationEnabled: Boolean,
     currentCanvasName: String?,
@@ -94,6 +95,7 @@ fun BearingBox(
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     }
     val mapLine = formatMapLine(cameraPosition)
+    val elevationLine = formatElevationLine(elevationMeters)
     val locationLine = formatLocationLine(locationEnabled, userLocation)
 
     Card(
@@ -163,6 +165,11 @@ fun BearingBox(
                                 .show()
                         }
                     },
+                )
+                Text(
+                    text = elevationLine,
+                    color = Color.White,
+                    fontSize = 12.sp,
                 )
                 Text(
                     text = locationLine.annotatedText,
@@ -295,6 +302,9 @@ private fun formatLocationLine(
         suffix = ", $altitude",
     )
 }
+
+private fun formatElevationLine(elevationMeters: Double?): String =
+    if (elevationMeters == null) "elev: --" else "elev: %.1f m".format(elevationMeters)
 
 @Composable
 fun rememberCompassBearing(): MutableState<Double> {

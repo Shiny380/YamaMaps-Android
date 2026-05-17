@@ -299,7 +299,7 @@ private fun renderDrawing(
                 Symbol(
                     centerState = remember(center) { CenterState(center) },
                     imageId = R.drawable.iconlocationpinfilled_bitmap,
-                    imageSdf = true,
+                    sdf = true,
                     color = SELECTION_HALO_COLOR,
                     size = SELECTED_POI_HALO_SIZE,
                     imageAnchor = ICON_ANCHOR_BOTTOM,
@@ -309,7 +309,7 @@ private fun renderDrawing(
             Symbol(
                 centerState = remember(center) { CenterState(center) },
                 imageId = R.drawable.iconlocationpinfilled_bitmap,
-                imageSdf = true,
+                sdf = true,
                 color = strokeColor,
                 size = POI_SYMBOL_SIZE,
                 imageAnchor = ICON_ANCHOR_BOTTOM,

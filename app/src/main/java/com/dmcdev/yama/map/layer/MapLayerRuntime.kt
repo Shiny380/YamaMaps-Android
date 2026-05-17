@@ -32,10 +32,12 @@ internal fun parseStyleJson(
         val jsonSources = rootObject.getJSONObject("sources")
         for (key in jsonSources.keys()) {
             val source = jsonSources.getJSONObject(key)
-            val isRaster = source.getString("type") == "raster"
+            val sourceType = source.optString("type").ifEmpty { null }
+            val isRaster = sourceType == "raster"
             parsedSources[key] = TileSource(
                 id = key,
                 label = key.toHumanReadable(),
+                type = sourceType,
                 isRaster = isRaster,
                 layers = mutableListOf(),
                 legend = parseSourceLegend(source),
@@ -117,7 +119,9 @@ internal fun parseStyleJson(
     } catch (exception: JSONException) {
         Log.e(MAP_SCREEN_TAG, "Error parsing server style JSON", exception)
     }
-    val tileSources = parsedSources.filter { it.value.layers.isNotEmpty() }
+    val tileSources = parsedSources.filter { sourceEntry ->
+        sourceEntry.value.layers.isNotEmpty() || sourceEntry.value.type == "raster-dem"
+    }
     val layerGroups = parsedGroups.filter { it.value.layers.isNotEmpty() }
     return Pair(tileSources, layerGroups)
 }

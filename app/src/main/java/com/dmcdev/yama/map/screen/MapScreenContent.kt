@@ -138,6 +138,7 @@ internal data class MapScreenActionState(
     val drawingCanvasState: DrawingCanvasState,
     val shouldShowConnectionBanner: Boolean,
     val bearingBoxCameraPosition: CameraPosition,
+    val rasterDemElevationMeters: Double?,
     val compassBearing: Double,
     val userLocation: Location,
     val locationEnabled: Boolean,
@@ -316,6 +317,7 @@ internal fun MapScreenContent(
                 .align(Alignment.TopCenter),
             compassBearing = actionState.compassBearing,
             cameraPosition = actionState.bearingBoxCameraPosition,
+            elevationMeters = actionState.rasterDemElevationMeters,
             userLocation = actionState.userLocation,
             locationEnabled = actionState.locationEnabled,
             currentCanvasName = if (actionState.activityState == MapActivityState.DRAW) {

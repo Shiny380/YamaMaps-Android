@@ -80,6 +80,9 @@ internal fun MapScreenCameraListenersEffect(
     drawingHandleViewportVersion: MutableIntState,
     cameraPosition: CameraPositionState,
     bearingBoxCameraPosition: MutableState<CameraPosition>,
+    isBearingBoxExpanded: MutableState<Boolean>,
+    rasterDemSourceId: MutableState<String?>,
+    rasterDemElevationMeters: MutableState<Double?>,
     cameraModeCustom: MutableState<CameraModeCustom>,
     userLocation: MutableState<Location>,
     onTrackingReset: () -> Unit,
@@ -102,6 +105,28 @@ internal fun MapScreenCameraListenersEffect(
                 bearingBoxCameraPosition.value = cameraPosition.position
                 currentMapOpenKey?.let { mapOpenKey ->
                     mapViewModel.updateCameraForMap(mapOpenKey, syncedCamera)
+                }
+                if (isBearingBoxExpanded.value) {
+                    val elevation = rasterDemSourceId.value?.let { sourceId ->
+                        runCatching { map.queryRasterDEMElevation(sourceId, target) }
+                            .onFailure { exception ->
+                                Log.w(
+                                    MAP_SCREEN_TAG,
+                                    "DEM elevation query failed for $sourceId at $target",
+                                    exception,
+                                )
+                            }
+                            .getOrNull()
+                    }
+                    rasterDemElevationMeters.value = elevation
+                    Log.d(
+                        MAP_SCREEN_TAG,
+                        if (rasterDemSourceId.value == null) {
+                            "DEM elevation skipped; no raster-dem source cached"
+                        } else {
+                            "DEM elevation source=${rasterDemSourceId.value} target=$target elevation=$elevation"
+                        }
+                    )
                 }
                 if (cameraModeCustom.value == CameraModeCustom.TRACKING &&
                     !isCameraTargetFollowingUserLocation(target, userLocation.value)

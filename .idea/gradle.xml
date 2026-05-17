@@ -7,9 +7,9 @@
         <compositeConfiguration>
           <compositeBuild compositeDefinitionSource="SCRIPT">
             <builds>
-              <build path="$USER_HOME$/Projects/map/ramani-maps-merge-test/ramani-maplibre" name="ramani-maplibre">
+              <build path="$USER_HOME$/Projects/map/ramani-maps/ramani-maplibre" name="ramani-maplibre">
                 <projects>
-                  <project path="$USER_HOME$/Projects/map/ramani-maps-merge-test/ramani-maplibre" />
+                  <project path="$USER_HOME$/Projects/map/ramani-maps/ramani-maplibre" />
                 </projects>
               </build>
             </builds>
@@ -22,7 +22,7 @@
           <set>
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/app" />
-            <option value="$USER_HOME$/Projects/map/ramani-maps-merge-test/ramani-maplibre" />
+            <option value="$USER_HOME$/Projects/map/ramani-maps/ramani-maplibre" />
           </set>
         </option>
       </GradleProjectSettings>

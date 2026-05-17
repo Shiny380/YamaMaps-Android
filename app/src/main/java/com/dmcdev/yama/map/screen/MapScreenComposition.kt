@@ -139,6 +139,8 @@ internal data class MapScreenRuntimeState(
     val locationEnabled: MutableState<Boolean>,
     val cameraPosition: CameraPositionState,
     val bearingBoxCameraPosition: MutableState<CameraPosition>,
+    val rasterDemSourceId: MutableState<String?>,
+    val rasterDemElevationMeters: MutableState<Double?>,
     val isBearingBoxExpanded: MutableState<Boolean>,
     val cameraModeCustom: MutableState<CameraModeCustom>,
     val cameraMode: MutableIntState,
@@ -383,6 +385,8 @@ internal fun rememberMapScreenRuntimeState(
         )
     val cameraPosition = rememberCameraPositionState(defaultCameraPosition)
     val bearingBoxCameraPosition = remember { mutableStateOf(cameraPosition.position) }
+    val rasterDemSourceId = remember { mutableStateOf<String?>(null) }
+    val rasterDemElevationMeters = remember { mutableStateOf<Double?>(null) }
     val isBearingBoxExpanded = rememberSaveable { mutableStateOf(false) }
     val cameraModeCustom = rememberSaveable {
         mutableStateOf(CameraModeCustom.NONE)
@@ -455,6 +459,8 @@ internal fun rememberMapScreenRuntimeState(
         locationEnabled = locationEnabled,
         cameraPosition = cameraPosition,
         bearingBoxCameraPosition = bearingBoxCameraPosition,
+        rasterDemSourceId = rasterDemSourceId,
+        rasterDemElevationMeters = rasterDemElevationMeters,
         isBearingBoxExpanded = isBearingBoxExpanded,
         cameraModeCustom = cameraModeCustom,
         cameraMode = cameraMode,
@@ -583,6 +589,9 @@ internal fun MapScreenEffectsHost(
         drawingHandleViewportVersion = runtime.drawingHandleViewportVersion,
         cameraPosition = runtime.cameraPosition,
         bearingBoxCameraPosition = runtime.bearingBoxCameraPosition,
+        isBearingBoxExpanded = runtime.isBearingBoxExpanded,
+        rasterDemSourceId = runtime.rasterDemSourceId,
+        rasterDemElevationMeters = runtime.rasterDemElevationMeters,
         cameraModeCustom = runtime.cameraModeCustom,
         userLocation = runtime.userLocation,
         onTrackingReset = runtime.locationController::resetLocationTracking,
@@ -810,6 +819,8 @@ internal fun MapScreenRenderHost(
         mapView = runtime.mapView,
         onOnlineStyleStateChange = { runtime.onlineStyleState.value = it },
         onOfflineStyleStateChange = { runtime.offlineStyleState.value = it },
+        onRasterDemSourceIdChange = { runtime.rasterDemSourceId.value = it },
+        onRasterDemElevationChange = { runtime.rasterDemElevationMeters.value = it },
     )
     val onDownloadRegionSave = createMapScreenDownloadRegionSave(
         onlineRegion = onlineRegion,
@@ -911,6 +922,7 @@ internal fun MapScreenRenderHost(
         drawingCanvasState = env.drawingCanvasState,
         shouldShowConnectionBanner = runtime.shouldShowConnectionBanner,
         bearingBoxCameraPosition = runtime.bearingBoxCameraPosition.value,
+        rasterDemElevationMeters = runtime.rasterDemElevationMeters.value,
         compassBearing = runtime.compassBearing,
         userLocation = runtime.userLocation.value,
         locationEnabled = runtime.locationEnabled.value,
