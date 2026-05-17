@@ -40,13 +40,13 @@ internal class MapScreenLocationController(
     private val isPassiveLocationHealthy: MutableState<Boolean>,
     private val passiveLocationRestartToken: MutableIntState,
     private val hasShownPassiveLocationUnavailableNotice: MutableState<Boolean>,
-    private val locationEnabled: MutableState<Boolean>,
+    private val isLocationTrackingEnabled: MutableState<Boolean>,
 ) {
     fun resetLocationTracking() {
         resetLocationTrackingState(
             cameraModeCustom = cameraModeCustom,
             cameraMode = cameraMode,
-            onLocationEnabledChange = { locationEnabled.value = it },
+            onLocationTrackingEnabledChange = { isLocationTrackingEnabled.value = it },
         )
     }
 
@@ -111,7 +111,7 @@ internal class MapScreenLocationController(
             cameraPosition = cameraPosition,
             observedCameraPosition = observedCameraPosition,
             userLocation = userLocation,
-            onLocationEnabledChange = { locationEnabled.value = it },
+            onLocationTrackingEnabledChange = { isLocationTrackingEnabled.value = it },
         )
     }
 
@@ -196,7 +196,7 @@ internal class MapScreenLocationController(
                             observedCameraPosition.value,
                             userLocation.value,
                         )
-                        locationEnabled.value = nextMode != CameraModeCustom.NONE
+                        isLocationTrackingEnabled.value = nextMode != CameraModeCustom.NONE
                     },
                     onResolvedOutsideRegion = {
                         hasShownPassiveLocationUnavailableNotice.value = false
@@ -224,7 +224,7 @@ internal class MapScreenLocationController(
                     observedCameraPosition.value,
                     userLocation.value,
                 )
-                locationEnabled.value = nextMode != CameraModeCustom.NONE
+                isLocationTrackingEnabled.value = nextMode != CameraModeCustom.NONE
             }
         }
     }
@@ -233,11 +233,11 @@ internal class MapScreenLocationController(
 internal fun resetLocationTrackingState(
     cameraModeCustom: MutableState<CameraModeCustom>,
     cameraMode: MutableIntState,
-    onLocationEnabledChange: (Boolean) -> Unit,
+    onLocationTrackingEnabledChange: (Boolean) -> Unit,
 ) {
     cameraModeCustom.value = CameraModeCustom.NONE
     cameraMode.intValue = CameraMode.NONE
-    onLocationEnabledChange(false)
+    onLocationTrackingEnabledChange(false)
 }
 
 internal fun resolveActiveRegionBounds(
@@ -419,7 +419,7 @@ internal fun handleLocationPermissionGranted(
     cameraPosition: CameraPositionState,
     observedCameraPosition: MutableState<CameraPosition>,
     userLocation: MutableState<Location>,
-    onLocationEnabledChange: (Boolean) -> Unit,
+    onLocationTrackingEnabledChange: (Boolean) -> Unit,
 ) {
     val nextMode = setNextCameraMode(
         cameraModeCustom = cameraModeCustom,
@@ -428,7 +428,7 @@ internal fun handleLocationPermissionGranted(
         currentCameraPosition = observedCameraPosition.value,
         userLocation = userLocation.value,
     )
-    onLocationEnabledChange(nextMode != CameraModeCustom.NONE)
+    onLocationTrackingEnabledChange(nextMode != CameraModeCustom.NONE)
 
     mapView.getMapAsync { map ->
         Log.d(MAP_SCREEN_TAG, "Checking Location Cmp Activated")

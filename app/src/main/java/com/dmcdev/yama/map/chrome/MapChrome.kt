@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -83,7 +85,7 @@ fun BearingBox(
     cameraPosition: CameraPosition,
     elevationMeters: Double?,
     userLocation: Location,
-    locationEnabled: Boolean,
+    hasUserLocationFix: Boolean,
     currentCanvasName: String?,
     lineTrackingDisplay: String?,
     expanded: Boolean,
@@ -95,8 +97,9 @@ fun BearingBox(
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     }
     val mapLine = formatMapLine(cameraPosition)
-    val elevationLine = formatElevationLine(elevationMeters)
-    val locationLine = formatLocationLine(locationEnabled, userLocation)
+    val mapElevationLine = formatElevationLine(elevationMeters)
+    val locationLine = formatLocationLine(hasUserLocationFix, userLocation)
+    val locationElevationLine = formatLocationElevationLine(hasUserLocationFix, userLocation)
 
     Card(
         modifier = modifier,
@@ -110,7 +113,7 @@ fun BearingBox(
                 .width(IntrinsicSize.Max)
                 .widthIn(min = 150.dp)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Box(
@@ -142,6 +145,7 @@ fun BearingBox(
                     text = canvasName,
                     color = Color.White,
                     fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }
             lineTrackingDisplay?.let { trackingLine ->
@@ -149,14 +153,15 @@ fun BearingBox(
                     text = trackingLine,
                     color = Color.White,
                     fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }
             if (expanded) {
-                Text(
-                    text = mapLine.annotatedText,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    modifier = Modifier.clickable(enabled = mapLine.copyText != null) {
+                BearingInfoRow(
+                    label = "map:",
+                    primaryLine = mapLine,
+                    secondaryLine = mapElevationLine,
+                    onPrimaryClick = {
                         mapLine.copyText?.let { copyText ->
                             clipboardManager.setPrimaryClip(
                                 ClipData.newPlainText("map_coordinates", copyText),
@@ -166,16 +171,11 @@ fun BearingBox(
                         }
                     },
                 )
-                Text(
-                    text = elevationLine,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                )
-                Text(
-                    text = locationLine.annotatedText,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    modifier = Modifier.clickable(enabled = locationLine.copyText != null) {
+                BearingInfoRow(
+                    label = "loc:",
+                    primaryLine = locationLine,
+                    secondaryLine = locationElevationLine,
+                    onPrimaryClick = {
                         locationLine.copyText?.let { copyText ->
                             clipboardManager.setPrimaryClip(
                                 ClipData.newPlainText("location_coordinates", copyText),
@@ -260,36 +260,30 @@ private fun bearingToCardinal(bearing: Double): String {
 }
 
 private fun formatBearingLine(bearing: Double): String {
-    return "${bearingToCardinal(bearing)} | %.1f°".format(bearing)
+    return "${bearingToCardinal(bearing)} %.1f°".format(bearing)
 }
 
 private fun formatMapLine(cameraPosition: CameraPosition): CopyableAnnotatedLine {
     val target = cameraPosition.target
     val zoom = cameraPosition.zoom
     return if (target == null || zoom == null) {
-        CopyableAnnotatedLine(annotatedText = AnnotatedString("map: --"))
+        CopyableAnnotatedLine(annotatedText = AnnotatedString("--"))
     } else {
         val copyText = "%.5f, %.5f".format(target.latitude, target.longitude)
         copyableAnnotatedLine(
-            prefix = "map: ",
+            prefix = "",
             copyText = copyText,
-            suffix = " (z:%.2f)".format(zoom),
+            suffix = " (%.2f)".format(zoom),
         )
     }
 }
 
 private fun formatLocationLine(
-    locationEnabled: Boolean,
+    hasUserLocationFix: Boolean,
     userLocation: Location,
 ): CopyableAnnotatedLine {
-    if (!locationEnabled || userLocation.provider == null) {
-        return CopyableAnnotatedLine(annotatedText = AnnotatedString("loc: --"))
-    }
-
-    val altitude = if (userLocation.hasAltitude()) {
-        "%.1f".format(userLocation.altitude)
-    } else {
-        "--"
+    if (!hasUserLocationFix || userLocation.provider == null) {
+        return CopyableAnnotatedLine(annotatedText = AnnotatedString("--"))
     }
     val copyText = "%.5f, %.5f".format(
         userLocation.latitude,
@@ -297,14 +291,69 @@ private fun formatLocationLine(
     )
 
     return copyableAnnotatedLine(
-        prefix = "loc: ",
+        prefix = "",
         copyText = copyText,
-        suffix = ", $altitude",
     )
 }
 
+private fun formatLocationElevationLine(
+    hasUserLocationFix: Boolean,
+    userLocation: Location,
+): String {
+    val altitudeMeters =
+        if (hasUserLocationFix && userLocation.provider != null && userLocation.hasAltitude()) {
+            userLocation.altitude
+        } else {
+            null
+        }
+    return formatElevationLine(altitudeMeters)
+}
+
 private fun formatElevationLine(elevationMeters: Double?): String =
-    if (elevationMeters == null) "elev: --" else "elev: %.1f m".format(elevationMeters)
+    if (elevationMeters == null) "--" else "%.1f m".format(elevationMeters)
+
+@Composable
+private fun BearingInfoRow(
+    label: String,
+    primaryLine: CopyableAnnotatedLine,
+    secondaryLine: String,
+    onPrimaryClick: () -> Unit,
+) {
+    val labelWidth = 32.dp
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier.width(labelWidth),
+            )
+            Text(
+                text = primaryLine.annotatedText,
+                color = Color.White,
+                fontSize = 12.sp,
+                modifier = Modifier.clickable(
+                    enabled = primaryLine.copyText != null,
+                    onClick = onPrimaryClick
+                ),
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Spacer(modifier = Modifier.width(labelWidth))
+            Text(
+                text = secondaryLine,
+                color = Color.White,
+                fontSize = 12.sp,
+            )
+        }
+    }
+}
 
 @Composable
 fun rememberCompassBearing(): MutableState<Double> {

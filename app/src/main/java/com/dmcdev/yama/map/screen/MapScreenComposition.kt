@@ -136,7 +136,7 @@ internal data class MapScreenRuntimeState(
     val isPassiveLocationHealthy: MutableState<Boolean>,
     val passiveLocationRestartToken: MutableIntState,
     val hasShownPassiveLocationUnavailableNotice: MutableState<Boolean>,
-    val locationEnabled: MutableState<Boolean>,
+    val isLocationTrackingEnabled: MutableState<Boolean>,
     val cameraPosition: CameraPositionState,
     val observedCameraPosition: MutableState<CameraPosition>,
     val bearingBoxCameraPosition: MutableState<CameraPosition>,
@@ -374,7 +374,7 @@ internal fun rememberMapScreenRuntimeState(
     val hasShownPassiveLocationUnavailableNotice = rememberSaveable {
         mutableStateOf(false)
     }
-    val locationEnabled = rememberSaveable { mutableStateOf(false) }
+    val isLocationTrackingEnabled = rememberSaveable { mutableStateOf(false) }
     val defaultCameraPosition = savedCameraForCurrentMap?.toRamaniCameraPosition()
         ?: CameraPosition(
             target = LatLng(
@@ -414,7 +414,7 @@ internal fun rememberMapScreenRuntimeState(
         isPassiveLocationHealthy = isPassiveLocationHealthy,
         passiveLocationRestartToken = passiveLocationRestartToken,
         hasShownPassiveLocationUnavailableNotice = hasShownPassiveLocationUnavailableNotice,
-        locationEnabled = locationEnabled,
+        isLocationTrackingEnabled = isLocationTrackingEnabled,
     )
     val compassBearing by rememberCompassBearing()
     val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
@@ -460,7 +460,7 @@ internal fun rememberMapScreenRuntimeState(
         isPassiveLocationHealthy = isPassiveLocationHealthy,
         passiveLocationRestartToken = passiveLocationRestartToken,
         hasShownPassiveLocationUnavailableNotice = hasShownPassiveLocationUnavailableNotice,
-        locationEnabled = locationEnabled,
+        isLocationTrackingEnabled = isLocationTrackingEnabled,
         cameraPosition = cameraPosition,
         observedCameraPosition = observedCameraPosition,
         bearingBoxCameraPosition = bearingBoxCameraPosition,
@@ -933,7 +933,7 @@ internal fun MapScreenRenderHost(
         rasterDemElevationMeters = runtime.rasterDemElevationMeters.value,
         compassBearing = runtime.compassBearing,
         userLocation = runtime.userLocation.value,
-        locationEnabled = runtime.locationEnabled.value,
+        hasUserLocationFix = runtime.userLocation.value.provider != null,
         isBearingBoxExpanded = runtime.isBearingBoxExpanded.value,
         cameraModeCustom = runtime.cameraModeCustom.value,
         isLineTrackingActive = routeDisplayRenderState.isLineTrackingActive,

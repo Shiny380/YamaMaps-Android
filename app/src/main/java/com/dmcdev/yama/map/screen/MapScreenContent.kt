@@ -141,7 +141,7 @@ internal data class MapScreenActionState(
     val rasterDemElevationMeters: Double?,
     val compassBearing: Double,
     val userLocation: Location,
-    val locationEnabled: Boolean,
+    val hasUserLocationFix: Boolean,
     val isBearingBoxExpanded: Boolean,
     val cameraModeCustom: CameraModeCustom,
     val isLineTrackingActive: Boolean,
@@ -319,7 +319,7 @@ internal fun MapScreenContent(
             cameraPosition = actionState.bearingBoxCameraPosition,
             elevationMeters = actionState.rasterDemElevationMeters,
             userLocation = actionState.userLocation,
-            locationEnabled = actionState.locationEnabled,
+            hasUserLocationFix = actionState.hasUserLocationFix,
             currentCanvasName = if (actionState.activityState == MapActivityState.DRAW) {
                 actionState.currentCanvasName ?: "New / unsaved canvas"
             } else {
