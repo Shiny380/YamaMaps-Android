@@ -177,6 +177,7 @@ class DrawingGestureOverlayTest {
     @Test
     fun shouldHandleMissedTouchInOverlay_onlyKeepsModesThatCanStartDrawing() {
         assertFalse(shouldHandleMissedTouchInOverlay(DrawMode.HAND))
+        assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.HAND, hasSelection = true))
         assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.POI))
         assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.ERASER))
         assertTrue(shouldHandleMissedTouchInOverlay(DrawMode.LINE))
@@ -278,6 +279,21 @@ class DrawingGestureOverlayTest {
         assertNull(resolution.selectedDrawingDraggableTarget)
         assertNull(resolution.completedDrawingHit)
         assertFalse(resolution.shouldHandleInOverlay)
+    }
+
+    @Test
+    fun resolveActionDown_blankTouchWithSelectionStaysInOverlay() {
+        val resolution = resolveActionDown(
+            canvasState = selectedLineCanvasState(),
+            touch = ScreenPoint(x = 40f, y = 40f),
+            viewport = viewport(maxX = 250f),
+            projector = projector(offsetX = 100f),
+        )
+
+        assertNull(resolution.activeStrokeDraggableTarget)
+        assertNull(resolution.selectedDrawingDraggableTarget)
+        assertNull(resolution.completedDrawingHit)
+        assertTrue(resolution.shouldHandleInOverlay)
     }
 
     @Test

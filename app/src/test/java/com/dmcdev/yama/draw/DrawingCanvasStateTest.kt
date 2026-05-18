@@ -255,6 +255,34 @@ class DrawingCanvasStateTest {
     }
 
     @Test
+    fun updatePoiElevation_updatesOnlyTargetPoi() {
+        val canvas = DrawingCanvasState()
+        val poiPoint = GeoPoint(-36.0, 148.0)
+
+        canvas.setMode(DrawMode.POI)
+        canvas.startStroke(poiPoint)
+        val poiId = canvas.drawings.single().id
+
+        canvas.setMode(DrawMode.LINE)
+        canvas.startStroke(linePoint(0))
+        canvas.appendPoint(linePoint(1))
+        canvas.finishStroke()
+        val lineId = canvas.drawings.last().id
+
+        canvas.updatePoiElevation(
+            drawingId = poiId,
+            elevationMeters = 123.4,
+        )
+
+        assertEquals(
+            123.4,
+            canvas.drawings.first { it.id == poiId }.measurements.poiElevationMeters ?: 0.0,
+            geometryToleranceMeters,
+        )
+        assertNull(canvas.drawings.first { it.id == lineId }.measurements.poiElevationMeters)
+    }
+
+    @Test
     fun rectangleMode_commitsClosedFourCornerShape() {
         val state = DrawingCanvasState()
 

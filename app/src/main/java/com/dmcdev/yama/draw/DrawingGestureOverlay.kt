@@ -55,6 +55,12 @@ internal data class ActionDownResolution(
         get() = activeStrokeDraggableTarget ?: selectedDrawingDraggableTarget
 }
 
+private enum class CompletedDrawingTapResult {
+    HIT,
+    DESELECTED_MISS,
+    MISS,
+}
+
 internal fun hasDraggedBeyondTouchSlop(
     pendingStroke: PendingStroke,
     x: Float,
@@ -535,7 +541,7 @@ private fun handleTapToAddGesture(
                 forwardMotionEventToMap(mapView = mapView, event = event)
             } else if (!forwardingState.isDelegatingToMap && !forwardingState.ignoreSinglePointerUntilUp) {
                 val tap = ScreenPoint(event.x, event.y)
-                val didSelect = if (!canvasState.hasActiveStroke) {
+                val tapResult = if (!canvasState.hasActiveStroke) {
                     trySelectCompletedDrawingAtTap(
                         canvasState = canvasState,
                         map = map,
@@ -543,10 +549,10 @@ private fun handleTapToAddGesture(
                         tap = tap,
                     )
                 } else {
-                    false
+                    CompletedDrawingTapResult.MISS
                 }
 
-                if (!didSelect) {
+                if (tapResult == CompletedDrawingTapResult.MISS) {
                     projectOffset(map, event.x, event.y)?.let { mapPoint ->
                         if (canvasState.selectedMode == DrawMode.POI) {
                             canvasState.startStroke(mapPoint)
@@ -992,7 +998,10 @@ internal fun resolveActionDown(
             hitTarget = completedDrawingHit.target,
         )
 
-        else -> shouldHandleMissedTouchInOverlay(canvasState.selectedMode)
+        else -> shouldHandleMissedTouchInOverlay(
+            mode = canvasState.selectedMode,
+            hasSelection = canvasState.selectedDrawingId != null,
+        )
     }
     return ActionDownResolution(
         activeStrokeDraggableTarget = activeStrokeDraggableTarget,
@@ -1002,8 +1011,11 @@ internal fun resolveActionDown(
     )
 }
 
-internal fun shouldHandleMissedTouchInOverlay(mode: DrawMode): Boolean = when (mode) {
-    DrawMode.HAND -> false
+internal fun shouldHandleMissedTouchInOverlay(
+    mode: DrawMode,
+    hasSelection: Boolean = false,
+): Boolean = when (mode) {
+    DrawMode.HAND -> hasSelection
     DrawMode.POI,
     DrawMode.ERASER,
     DrawMode.LINE,
@@ -1197,12 +1209,12 @@ private fun finishSelectedHandleInteraction(
     ) {
         return true
     }
-    return trySelectCompletedDrawingAtTap(
+    return (trySelectCompletedDrawingAtTap(
         canvasState = canvasState,
         map = map,
         layerGroups = layerGroups,
         tap = ScreenPoint(event.x, event.y),
-    ).also {
+    ) == CompletedDrawingTapResult.HIT).also {
         if (!it) {
             forwardingState.pendingHandleDrag = null
         }
@@ -1601,7 +1613,7 @@ private fun trySelectCompletedDrawingAtTap(
     map: MapLibreMap,
     layerGroups: Map<String, LayerGroup>,
     tap: ScreenPoint,
-): Boolean {
+): CompletedDrawingTapResult {
     val projector = mapProjector(map)
     val hit = resolveCompletedDrawingHitTarget(
         touch = tap,
@@ -1625,55 +1637,60 @@ private fun trySelectCompletedDrawingAtTap(
                     )
                 }
             )
-            return true
+            return CompletedDrawingTapResult.HIT
         }
         when (val target = hit.target) {
             is DrawingHitTarget.DrawingBody -> {
                 canvasState.selectDrawing(target.drawingId, target = target)
-                return true
+                return CompletedDrawingTapResult.HIT
             }
 
             is DrawingHitTarget.Vertex -> {
                 canvasState.selectDrawing(target.drawingId, target = target)
-                return true
+                return CompletedDrawingTapResult.HIT
             }
 
             is DrawingHitTarget.Endpoint -> {
                 canvasState.selectDrawing(target.drawingId, target = target)
-                return true
+                return CompletedDrawingTapResult.HIT
             }
 
             is DrawingHitTarget.Segment -> {
                 canvasState.selectDrawing(target.drawingId, target = target)
-                return true
+                return CompletedDrawingTapResult.HIT
             }
 
             is DrawingHitTarget.RectangleCorner -> {
                 canvasState.selectDrawing(target.drawingId, target = target)
-                return true
+                return CompletedDrawingTapResult.HIT
             }
 
             is DrawingHitTarget.EllipseCenter -> {
                 canvasState.selectDrawing(target.drawingId, target = target)
-                return true
+                return CompletedDrawingTapResult.HIT
             }
 
             is DrawingHitTarget.EllipseAxisHandle -> {
                 canvasState.selectDrawing(target.drawingId, target = target)
-                return true
+                return CompletedDrawingTapResult.HIT
             }
 
             is DrawingHitTarget.ShapeRotateHandle -> {
                 canvasState.selectDrawing(target.drawingId, target = target)
-                return true
+                return CompletedDrawingTapResult.HIT
             }
 
             DrawingHitTarget.LocationPuck -> Unit
         }
     }
 
+    if (canvasState.selectedDrawingId != null) {
+        canvasState.clearSelectionState()
+        return CompletedDrawingTapResult.DESELECTED_MISS
+    }
+
     canvasState.clearSelectionState()
-    return false
+    return CompletedDrawingTapResult.MISS
 }
 
 private fun MapDrawing.toProjectedDrawing(

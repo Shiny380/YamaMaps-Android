@@ -9,6 +9,7 @@ import kotlin.math.sqrt
 data class DrawingMeasurements(
     val lineDistanceMeters: Double? = null,
     val perimeterMeters: Double? = null,
+    val poiElevationMeters: Double? = null,
 ) {
     companion object {
         fun from(mode: DrawMode, geometry: DrawingGeometry): DrawingMeasurements = when (mode) {
@@ -40,6 +41,9 @@ data class DrawingMeasurements(
 fun MapDrawing.recalculateMeasurements(): MapDrawing =
     copy(measurements = DrawingMeasurements.from(mode = mode, geometry = geometry))
 
+fun MapDrawing.withPoiElevationMeters(elevationMeters: Double?): MapDrawing =
+    copy(measurements = measurements.copy(poiElevationMeters = elevationMeters))
+
 fun MapDrawing.withUpdatedShape(
     mode: DrawMode = this.mode,
     geometry: DrawingGeometry = this.geometry,
@@ -64,6 +68,9 @@ internal fun formatMeasurementDistance(meters: Double): String =
     } else {
         String.format(Locale.US, "%.0f m", meters)
     }
+
+internal fun formatMeasurementElevation(meters: Double): String =
+    String.format(Locale.US, "%.0f m", meters)
 
 internal fun segmentDistanceMeters(first: GeoPoint, second: GeoPoint): Double {
     val latitudeMeters = (second.latitude - first.latitude) * 111_320.0

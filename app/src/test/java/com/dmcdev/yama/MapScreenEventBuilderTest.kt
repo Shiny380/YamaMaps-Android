@@ -137,6 +137,37 @@ class MapScreenEventBuilderTest {
     }
 
     @Test
+    fun showSelectedDrawingStats_callsCallbackForSelectedDrawing() {
+        val drawing = lineDrawing(id = 7L)
+        var openedDrawing: MapDrawing? = null
+        val events = buildMapScreenEvents(
+            onStyleLoaded = {},
+            onDownloadRegionSave = {},
+            state = baseState(selectedDrawingForSheet = drawing),
+            callbacks = baseCallbacks(openSelectedDrawingStats = { openedDrawing = it }),
+        )
+
+        events.onShowSelectedDrawingStats()
+
+        assertEquals(drawing, openedDrawing)
+    }
+
+    @Test
+    fun showSelectedDrawingStats_ignoresWhenNoSelectedDrawing() {
+        var called = false
+        val events = buildMapScreenEvents(
+            onStyleLoaded = {},
+            onDownloadRegionSave = {},
+            state = baseState(),
+            callbacks = baseCallbacks(openSelectedDrawingStats = { called = true }),
+        )
+
+        events.onShowSelectedDrawingStats()
+
+        assertFalse(called)
+    }
+
+    @Test
     fun startLineTracking_ignoresWhenNoSelectedDrawing() {
         var called = false
         val events = buildMapScreenEvents(
@@ -194,6 +225,7 @@ class MapScreenEventBuilderTest {
         setOverlayVisibility: (Boolean) -> Unit = {},
         clearDisplayedSavedRoute: () -> Unit = {},
         openDisplayedSavedRouteInfoEditor: () -> Unit = {},
+        openSelectedDrawingStats: (MapDrawing) -> Unit = {},
         startLineTracking: (MapDrawing) -> Unit = {},
         stopLineTracking: () -> Unit = {},
     ) = MapScreenEventBuilderCallbacks(
@@ -227,6 +259,7 @@ class MapScreenEventBuilderTest {
         showRecordingCancelDialog = {},
         clearDisplayedSavedRoute = clearDisplayedSavedRoute,
         openDisplayedSavedRouteInfoEditor = openDisplayedSavedRouteInfoEditor,
+        openSelectedDrawingStats = openSelectedDrawingStats,
         startLineTracking = startLineTracking,
         stopLineTracking = stopLineTracking,
         startSavedRouteTracking = {},

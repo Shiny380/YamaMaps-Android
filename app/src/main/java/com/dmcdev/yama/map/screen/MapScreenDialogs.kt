@@ -10,6 +10,7 @@ import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasPickerSheet
 import com.dmcdev.yama.draw.CanvasSaveDialog
 import com.dmcdev.yama.draw.DrawingExportFormat
+import com.dmcdev.yama.draw.DrawingStatsSheet
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.record.RecordingCancelDialog
@@ -44,6 +45,7 @@ internal data class MapScreenDialogState(
     val showSaveRouteDialog: Boolean,
     val routeFileName: String,
     val showRecordingCancelDialog: Boolean,
+    val drawingStatsSheetState: DrawingStatsSheetState?,
     val exportDialogContext: ExportDialogContext?,
     val exportScope: ExportScope,
     val exportFormat: DrawingExportFormat,
@@ -89,6 +91,7 @@ internal data class MapScreenDialogEvents(
     val onConfirmSaveRoute: () -> Unit,
     val onDismissRecordingCancel: () -> Unit,
     val onConfirmRecordingCancel: () -> Unit,
+    val onDismissDrawingStatsSheet: () -> Unit,
     val onExportScopeChange: (ExportScope) -> Unit,
     val onExportFormatChange: (DrawingExportFormat) -> Unit,
     val onExportFileNameChange: (String) -> Unit,
@@ -223,6 +226,13 @@ internal fun MapScreenDialogs(
         RecordingCancelDialog(
             onDismiss = events.onDismissRecordingCancel,
             onConfirm = events.onConfirmRecordingCancel,
+        )
+    }
+    state.drawingStatsSheetState?.let { sheetState ->
+        DrawingStatsSheet(
+            drawing = sheetState.drawing,
+            lineElevationState = sheetState.lineElevationState,
+            onDismiss = events.onDismissDrawingStatsSheet,
         )
     }
     state.exportDialogContext?.let { exportDialogContext ->

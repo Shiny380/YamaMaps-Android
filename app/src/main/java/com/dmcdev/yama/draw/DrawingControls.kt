@@ -31,7 +31,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -44,10 +43,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
-import com.dmcdev.yama.ui.CopyableAnnotatedLine
 import com.dmcdev.yama.ui.PaletteCardShape
 import com.dmcdev.yama.ui.PaletteIconButton
-import com.dmcdev.yama.ui.copyableAnnotatedLine
 import com.dmcdev.yama.ui.paletteCardColors
 import com.dmcdev.yama.ui.paletteCardElevation
 
@@ -79,6 +76,7 @@ fun DrawingPalette(
     onCompleteActiveShape: () -> Unit,
     onPathSnapEnabledChange: (Boolean) -> Unit,
     onDeselectSelectedDrawing: () -> Unit,
+    onShowSelectedDrawingStats: () -> Unit,
     onTrackSelectedLine: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -163,6 +161,7 @@ fun DrawingPalette(
                     canTrackSelectedLine = canTrackSelectedLine,
                     isTrackingSelectedLine = isTrackingSelectedLine,
                     onDeselect = onDeselectSelectedDrawing,
+                    onShowStats = onShowSelectedDrawingStats,
                     onTrackSelectedLine = onTrackSelectedLine,
                 )
             } else {
@@ -325,13 +324,17 @@ private fun SelectedDrawingInfoRow(
     canTrackSelectedLine: Boolean,
     isTrackingSelectedLine: Boolean,
     onDeselect: () -> Unit,
+    onShowStats: () -> Unit,
     onTrackSelectedLine: () -> Unit,
 ) {
     val context = LocalContext.current
     val clipboardManager = remember(context) {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     }
-    val poiCoordinatesLine = selectedDrawing.poiCoordinatesInfo()
+    val previewStats = buildSelectedDrawingPreviewStats(
+        drawing = selectedDrawing,
+        selectedPoiDistanceDisplay = selectedPoiDistanceDisplay,
+    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -342,43 +345,16 @@ private fun SelectedDrawingInfoRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text = "Selected drawing",
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                text = "Type: ${selectedDrawing.mode.label}",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (selectedDrawing.mode == DrawMode.POI) {
+            previewStats.forEachIndexed { index, stat ->
                 Text(
-                    text = "Distance: ${selectedPoiDistanceDisplay ?: "--"}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (selectedDrawing.mode !in setOf(
-                    DrawMode.POI,
-                    DrawMode.RECTANGLE,
-                    DrawMode.ELLIPSE
-                )
-            ) {
-                Text(
-                    text = "Points: ${selectedDrawing.points.size}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            selectedDrawing.measurementInfo()?.let { (label, value) ->
-                Text(
-                    text = "$label: $value",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            poiCoordinatesLine?.let { line ->
-                Text(
-                    text = line.annotatedText,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.clickable(enabled = line.copyText != null) {
-                        line.copyText?.let { copyText ->
+                    text = "${stat.label}: ${stat.value}",
+                    style = if (index == 0) {
+                        MaterialTheme.typography.bodyMedium
+                    } else {
+                        MaterialTheme.typography.bodySmall
+                    },
+                    modifier = Modifier.clickable(enabled = stat.copyText != null) {
+                        stat.copyText?.let { copyText ->
                             clipboardManager.setPrimaryClip(
                                 ClipData.newPlainText("drawing_coordinates", copyText),
                             )
@@ -395,60 +371,59 @@ private fun SelectedDrawingInfoRow(
         }
         Column(
             horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            SelectedDrawingActionText(
+                label = "Stats",
+                onClick = onShowStats,
+            )
             if (canTrackSelectedLine || isTrackingSelectedLine) {
-                TextButton(
+                SelectedDrawingActionText(
+                    label = if (isTrackingSelectedLine) "Tracking" else "Track",
                     onClick = onTrackSelectedLine,
                     enabled = !isTrackingSelectedLine,
-                ) {
-                    Text(if (isTrackingSelectedLine) "Tracking" else "Track")
-                }
+                )
             }
-            TextButton(onClick = onDeselect) {
-                Text("Deselect")
-            }
+            SelectedDrawingActionText(
+                label = "Deselect",
+                onClick = onDeselect,
+            )
         }
     }
 }
 
-private val DrawMode.label: String
-    get() = when (this) {
-        DrawMode.HAND -> "Hand"
-        DrawMode.POI -> "POI"
-        DrawMode.LINE -> "Line"
-        DrawMode.POLYGON -> "Polygon"
-        DrawMode.RECTANGLE -> "Rectangle"
-        DrawMode.ELLIPSE -> "Ellipse"
-        DrawMode.ERASER -> "Eraser"
+private fun buildSelectedDrawingPreviewStats(
+    drawing: MapDrawing,
+    selectedPoiDistanceDisplay: String?,
+): List<DrawingStatItem> = buildList {
+    addAll(buildDrawingBasicStats(drawing))
+    if (drawing.mode == DrawMode.POI) {
+        add(
+            index = 1,
+            element = DrawingStatItem(
+                label = "Distance",
+                value = selectedPoiDistanceDisplay ?: "--",
+            ),
+        )
     }
-
-private fun MapDrawing.measurementInfo(): Pair<String, String>? = when (mode) {
-    DrawMode.POI -> null
-    DrawMode.LINE -> measurements.lineDistanceMeters?.let { meters ->
-        "Distance" to formatMeasurementDistance(meters)
-    }
-
-    DrawMode.POLYGON,
-    DrawMode.RECTANGLE,
-    DrawMode.ELLIPSE -> measurements.perimeterMeters?.let { meters ->
-        "Perimeter" to formatMeasurementDistance(meters)
-    }
-
-    DrawMode.HAND,
-    DrawMode.ERASER -> null
 }
 
-internal fun MapDrawing.poiCoordinatesInfo(): CopyableAnnotatedLine? {
-    if (mode != DrawMode.POI) {
-        return null
-    }
-
-    val point = points.firstOrNull() ?: return null
-    val copyText = "%.5f, %.5f".format(point.latitude, point.longitude)
-    return copyableAnnotatedLine(
-        prefix = "Lat/Lng: ",
-        copyText = copyText,
+@Composable
+private fun SelectedDrawingActionText(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val activeColor = MaterialTheme.colorScheme.primary
+    val disabledColor = activeColor.copy(alpha = 0.38f)
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        color = if (enabled) activeColor else disabledColor,
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
     )
 }
 

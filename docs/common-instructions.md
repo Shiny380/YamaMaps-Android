@@ -12,7 +12,8 @@ notes:
     etc. etc.
     ```
 - don't include the initial task of writing the plan to a file. I will do that.
-- add instructions to keep a very strong to-do list so agent doesn't get lost
+- add instructions to keep a very strong, explicit TODO list so agent doesn't get lost. say to
+  update it regularly but not preemptively.
 - add instructions to use caveman always
 - add very explicit instructions to keep new logic OUT of MapScreen composable
 

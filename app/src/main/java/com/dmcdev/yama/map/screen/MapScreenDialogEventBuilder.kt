@@ -127,6 +127,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val setShowSaveRouteDialog: (Boolean) -> Unit,
     val setRouteFileName: (String) -> Unit,
     val setShowRecordingCancelDialog: (Boolean) -> Unit,
+    val setDrawingStatsSheetState: (DrawingStatsSheetState?) -> Unit,
     val setExportScope: (ExportScope) -> Unit,
     val setExportFormat: (DrawingExportFormat) -> Unit,
     val setExportFileName: (String) -> Unit,
@@ -472,6 +473,7 @@ internal fun buildMapScreenDialogEvents(
     onConfirmRecordingCancel = {
         callbacks.applyRouteRecordingExit(RouteRecordingExitTrigger.DISCARD)
     },
+    onDismissDrawingStatsSheet = { callbacks.setDrawingStatsSheetState(null) },
     onExportScopeChange = { nextScope ->
         val dialogContext = state.exportDialogContext
         if (dialogContext != null && nextScope in dialogContext.availableScopes) {

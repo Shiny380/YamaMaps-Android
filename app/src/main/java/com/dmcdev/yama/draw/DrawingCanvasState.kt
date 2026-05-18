@@ -704,6 +704,27 @@ class DrawingCanvasState {
         }
     }
 
+    fun updatePoiElevation(
+        drawingId: Long,
+        elevationMeters: Double?,
+    ) {
+        val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
+        if (drawing.mode != DrawMode.POI) {
+            return
+        }
+        if (drawing.measurements.poiElevationMeters == elevationMeters) {
+            return
+        }
+
+        drawings = drawings.map { current ->
+            if (current.id == drawingId) {
+                current.withPoiElevationMeters(elevationMeters)
+            } else {
+                current
+            }
+        }
+    }
+
     fun updateRectangleCorner(
         drawingId: Long,
         corner: RectangleCornerHandle,

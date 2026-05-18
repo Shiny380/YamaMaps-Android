@@ -187,6 +187,7 @@ internal data class MapScreenUiState(
     val recordingInfoTitle: MutableState<String>,
     val recordingInfoNotes: MutableState<String>,
     val showRecordingCancelDialog: MutableState<Boolean>,
+    val drawingStatsSheetState: MutableState<DrawingStatsSheetState?>,
     val pendingRouteRecordingPrimaryAction: MutableState<String?>,
     val recordingClockElapsedRealtime: MutableState<Long>,
     val selectedPoiDistanceDisplay: MutableState<String?>,
@@ -541,6 +542,9 @@ internal fun rememberMapScreenUiState(
         recordingInfoTitle = rememberSaveable { mutableStateOf("") },
         recordingInfoNotes = rememberSaveable { mutableStateOf("") },
         showRecordingCancelDialog = rememberSaveable { mutableStateOf(false) },
+        drawingStatsSheetState = remember {
+            mutableStateOf<DrawingStatsSheetState?>(null)
+        },
         pendingRouteRecordingPrimaryAction = rememberSaveable {
             mutableStateOf<String?>(null)
         },
@@ -690,6 +694,19 @@ internal fun MapScreenEffectsHost(
         currentUserLocation = runtime.userLocation.value,
         locationClient = runtime.locationClient,
         selectedPoiDistanceDisplay = ui.selectedPoiDistanceDisplay,
+    )
+    MapScreenSelectedPoiElevationEffect(
+        selectedDrawing = selectedDrawingForEffects,
+        mapLibreMap = runtime.mapLibreMap.value,
+        rasterDemSourceId = runtime.rasterDemSourceId.value,
+        onPoiElevationResolved = env.drawingCanvasState::updatePoiElevation,
+    )
+    MapScreenDrawingStatsSheetEffect(
+        drawingStatsSheetState = ui.drawingStatsSheetState.value,
+        mapLibreMap = runtime.mapLibreMap.value,
+        rasterDemSourceId = runtime.rasterDemSourceId.value,
+        currentDrawingStatsSheetState = { ui.drawingStatsSheetState.value },
+        onDrawingStatsSheetStateChange = { ui.drawingStatsSheetState.value = it },
     )
     MapScreenCanvasDraftCacheDisposeEffect(
         activeCanvasRegionId = ui.activeCanvasRegionId.value,
@@ -1067,6 +1084,9 @@ internal fun MapScreenRenderHost(
                     )
                 }
             },
+            openSelectedDrawingStats = { drawing ->
+                ui.drawingStatsSheetState.value = openDrawingStatsSheet(drawing)
+            },
             startLineTracking = { drawing ->
                 startDrawingLineTracking(
                     drawing = drawing,
@@ -1131,6 +1151,7 @@ internal fun MapScreenRenderHost(
         showSaveRouteDialog = ui.showSaveRouteDialog.value,
         routeFileName = ui.routeFileName.value,
         showRecordingCancelDialog = ui.showRecordingCancelDialog.value,
+        drawingStatsSheetState = ui.drawingStatsSheetState.value,
         exportDialogContext = ui.exportDialogContext.value,
         exportScope = ui.exportScope.value,
         exportFormat = ui.exportFormat.value,
@@ -1299,6 +1320,7 @@ internal fun MapScreenRenderHost(
             setShowRecordingCancelDialog = {
                 ui.showRecordingCancelDialog.value = it
             },
+            setDrawingStatsSheetState = { ui.drawingStatsSheetState.value = it },
             setExportScope = { ui.exportScope.value = it },
             setExportFormat = { ui.exportFormat.value = it },
             setExportFileName = { ui.exportFileName.value = it },

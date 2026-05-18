@@ -71,6 +71,7 @@ internal data class MapScreenEventBuilderCallbacks(
     val showRecordingCancelDialog: () -> Unit,
     val clearDisplayedSavedRoute: () -> Unit,
     val openDisplayedSavedRouteInfoEditor: () -> Unit,
+    val openSelectedDrawingStats: (MapDrawing) -> Unit,
     val startLineTracking: (MapDrawing) -> Unit,
     val stopLineTracking: () -> Unit,
     val startSavedRouteTracking: () -> Unit,
@@ -141,6 +142,9 @@ internal fun buildMapScreenEvents(
     ),
     onBearingBoxExpandedChange = callbacks.toggleBearingBoxExpanded,
     onStatusIndicatorClick = callbacks.beginRouteRecordingForActiveRegion,
+    onShowSelectedDrawingStats = {
+        state.selectedDrawingForSheet?.let(callbacks.openSelectedDrawingStats)
+    },
     onStartLineTracking = {
         state.selectedDrawingForSheet?.let(callbacks.startLineTracking)
     },
