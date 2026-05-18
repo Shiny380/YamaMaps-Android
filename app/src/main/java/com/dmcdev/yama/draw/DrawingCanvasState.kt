@@ -56,6 +56,7 @@ data class MapDrawing(
     val mode: DrawMode,
     val geometry: DrawingGeometry,
     val color: DrawingColor = DrawingColor.Red,
+    val info: CanvasInfo = CanvasInfo(),
     val measurements: DrawingMeasurements = DrawingMeasurements.from(
         mode = mode,
         geometry = geometry,
@@ -66,15 +67,23 @@ data class MapDrawing(
         mode: DrawMode,
         points: List<GeoPoint>,
         color: DrawingColor = DrawingColor.Red,
+        info: CanvasInfo = CanvasInfo(),
     ) : this(
         id = id,
         mode = mode,
         geometry = drawingGeometryForMode(mode = mode, points = points),
         color = color,
+        info = info,
     )
 
     val points: List<GeoPoint>
         get() = geometry.renderPoints()
+
+    val name: String
+        get() = info.title.orEmpty()
+
+    val notes: String
+        get() = info.notes
 }
 
 data class DrawingHistorySnapshot(
@@ -723,6 +732,31 @@ class DrawingCanvasState {
                 current
             }
         }
+    }
+
+    fun updateDrawingInfo(
+        drawingId: Long,
+        title: String,
+        notes: String,
+    ) {
+        val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
+        val updatedInfo = drawing.info.copy(
+            title = title.trim().takeUnless(String::isEmpty),
+            notes = notes,
+        )
+        if (drawing.info == updatedInfo) {
+            return
+        }
+
+        recordHistoryBeforeMutation()
+        drawings = drawings.map { current ->
+            if (current.id == drawingId) {
+                current.copy(info = updatedInfo)
+            } else {
+                current
+            }
+        }
+        syncSelectionFromDrawings()
     }
 
     fun updateRectangleCorner(

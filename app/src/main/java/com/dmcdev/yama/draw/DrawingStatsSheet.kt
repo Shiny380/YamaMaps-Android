@@ -3,13 +3,9 @@ package com.dmcdev.yama.draw
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -18,36 +14,62 @@ import com.dmcdev.yama.map.screen.DrawingStatsLineElevationState
 import com.dmcdev.yama.ui.DialogStatItem
 import com.dmcdev.yama.ui.DialogStatsGrid
 import com.dmcdev.yama.ui.DialogStatsSection
+import com.dmcdev.yama.ui.EntityInfoDialog
+import com.dmcdev.yama.ui.EntityInfoDialogStrings
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DrawingStatsSheet(
     drawing: MapDrawing,
+    title: String,
+    notes: String,
+    requireNonBlankTitle: Boolean,
     lineElevationState: DrawingStatsLineElevationState,
+    onTitleChange: (String) -> Unit,
+    onNotesChange: (String) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EntityInfoDialog(
+        title = title,
+        notes = notes,
+        confirmLabel = "Close",
+        requireNonBlankTitle = requireNonBlankTitle,
+        strings = EntityInfoDialogStrings(
+            dialogTitle = "Drawing info",
+            titleLabel = "Name",
+            notesLabel = "Notes",
+            emptyTitleLabel = "No name",
+            emptyNotesLabel = "No notes",
+            requiredTitleMessage = "Name is required.",
+            editContentDescription = "Edit drawing info",
+            stopEditingContentDescription = "Stop editing drawing info",
+        ),
+        footerContent = {
+            DrawingInfoStatsFooter(
+                drawing = drawing,
+                lineElevationState = lineElevationState,
+                modifier = modifier,
+            )
+        },
+        onTitleChange = onTitleChange,
+        onNotesChange = onNotesChange,
+        onDismiss = onDismiss,
+        onConfirm = onDismiss,
+    )
+}
+
+@Composable
+internal fun DrawingInfoStatsFooter(
+    drawing: MapDrawing,
+    lineElevationState: DrawingStatsLineElevationState,
     modifier: Modifier = Modifier,
 ) {
     val basicStats = buildDrawingBasicStats(drawing)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = "Stats",
-                style = MaterialTheme.typography.titleLarge,
-            )
-            DrawingBasicStatsSection(stats = basicStats)
-            if (drawing.mode == DrawMode.LINE) {
-                DrawingLineElevationSection(lineElevationState = lineElevationState)
-            }
+    Column(modifier = modifier) {
+        DrawingBasicStatsSection(stats = basicStats)
+        if (drawing.mode == DrawMode.LINE) {
+            DrawingLineElevationSection(lineElevationState = lineElevationState)
         }
     }
 }

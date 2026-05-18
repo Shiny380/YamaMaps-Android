@@ -54,7 +54,7 @@ private data class StoredCanvasRecord(
         ),
         createdAtEpochMs = createdAtEpochMs,
         updatedAtEpochMs = updatedAtEpochMs,
-        drawings = drawings,
+        drawings = drawings.map(MapDrawing::deepCopy),
     )
 }
 

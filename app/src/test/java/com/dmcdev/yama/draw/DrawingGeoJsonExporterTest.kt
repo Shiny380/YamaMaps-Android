@@ -97,23 +97,22 @@ class DrawingGeoJsonExporterTest {
     @Test
     fun buildGeoJson_selectedDrawingScopeExportsExactlyOneFeature() {
         val geoJson = DrawingGeoJsonExporter.buildGeoJson(
-            drawings = listOf(lineDrawing(), polygonDrawing()),
+            drawings = listOf(lineDrawing(), polygonDrawingWithInfo()),
             metadata = metadata(),
             scope = ExportScope.SelectedDrawing,
             selectedDrawingId = 2L,
         )
 
         val featureCollection = JSONObject(geoJson)
+        val properties = featureCollection
+            .getJSONArray("features")
+            .getJSONObject(0)
+            .getJSONObject("properties")
 
         assertEquals(1, featureCollection.getJSONArray("features").length())
-        assertEquals(
-            2L,
-            featureCollection
-                .getJSONArray("features")
-                .getJSONObject(0)
-                .getJSONObject("properties")
-                .getLong("drawingId"),
-        )
+        assertEquals(2L, properties.getLong("drawingId"))
+        assertEquals("Lookout loop", properties.getString("name"))
+        assertEquals("Steep drop on east side", properties.getString("notes"))
     }
 
     @Test
@@ -153,7 +152,7 @@ class DrawingGeoJsonExporterTest {
     @Test
     fun buildGeoJson_includesColorMeasurementsAndCanvasLinkageProperties() {
         val geoJson = DrawingGeoJsonExporter.buildGeoJson(
-            drawings = listOf(lineDrawing()),
+            drawings = listOf(lineDrawingWithInfo()),
             metadata = metadata(),
             scope = ExportScope.EntireCanvas,
         )
@@ -164,6 +163,8 @@ class DrawingGeoJsonExporterTest {
 
         assertEquals("Red", properties.getString("colorLabel"))
         assertEquals("#FF3B30", properties.getString("colorHex"))
+        assertEquals("Fence line", properties.getString("name"))
+        assertEquals("Follow creek edge", properties.getString("notes"))
         assertTrue(measurements.has("lineDistanceMeters"))
         assertEquals("canvas-7", properties.getString("canvasId"))
         assertEquals("Survey notes", properties.getString("canvasName"))
@@ -178,7 +179,7 @@ class DrawingGeoJsonExporterTest {
     @Test
     fun buildGeoJson_omitsUnselectedFeaturesForSelectedScope() {
         val geoJson = DrawingGeoJsonExporter.buildGeoJson(
-            drawings = listOf(lineDrawing(), polygonDrawing()),
+            drawings = listOf(lineDrawingWithInfo(), polygonDrawingWithInfo()),
             metadata = metadata(),
             scope = ExportScope.SelectedDrawing,
             selectedDrawingId = 1L,
@@ -192,6 +193,20 @@ class DrawingGeoJsonExporterTest {
                 .getJSONObject("properties")
                 .getLong("drawingId") == 2L,
         )
+    }
+
+    @Test
+    fun buildGeoJson_omitsBlankDrawingMetadataProperties() {
+        val geoJson = DrawingGeoJsonExporter.buildGeoJson(
+            drawings = listOf(lineDrawing()),
+            metadata = metadata(),
+            scope = ExportScope.EntireCanvas,
+        )
+
+        val properties = singleFeature(geoJson).getJSONObject("properties")
+
+        assertFalse(properties.has("name"))
+        assertFalse(properties.has("notes"))
     }
 
     @Test
@@ -246,6 +261,11 @@ class DrawingGeoJsonExporterTest {
         color = DrawingColor.Red,
     )
 
+    private fun lineDrawingWithInfo() = lineDrawing().withInfo(
+        title = "Fence line",
+        notes = "Follow creek edge",
+    )
+
     private fun poiDrawing() = MapDrawing(
         id = 5L,
         mode = DrawMode.POI,
@@ -266,6 +286,11 @@ class DrawingGeoJsonExporterTest {
             ),
         ),
         color = DrawingColor.Green,
+    )
+
+    private fun polygonDrawingWithInfo() = polygonDrawing().withInfo(
+        title = "Lookout loop",
+        notes = "Steep drop on east side",
     )
 
     private fun rectangleDrawing() = MapDrawing(

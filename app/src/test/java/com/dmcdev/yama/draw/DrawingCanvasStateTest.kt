@@ -1109,6 +1109,28 @@ class DrawingCanvasStateTest {
     }
 
     @Test
+    fun setColor_preservesDrawingInfo() {
+        val state = DrawingCanvasState()
+        val drawing = MapDrawing(
+            id = 11L,
+            mode = DrawMode.LINE,
+            points = listOf(linePoint(0), linePoint(1)),
+            info = CanvasInfo(
+                title = "Ridge path",
+                notes = "keep for export",
+            ),
+        )
+        state.loadCanvas(listOf(drawing))
+        state.selectDrawing(drawing.id)
+
+        state.setColor(DrawingColor.Green)
+
+        val updatedDrawing = state.drawings.single()
+        assertEquals("Ridge path", updatedDrawing.name)
+        assertEquals("keep for export", updatedDrawing.notes)
+    }
+
+    @Test
     fun setColor_withoutSelectionLeavesExistingDrawingsUnchanged() {
         val state = DrawingCanvasState()
         state.setMode(DrawMode.LINE)
@@ -1120,6 +1142,58 @@ class DrawingCanvasStateTest {
 
         assertEquals(DrawingColor.Red, state.drawings.single().color)
         assertEquals(DrawingColor.Black, state.selectedColor)
+    }
+
+    @Test
+    fun updateDrawingInfo_updatesSelectedDrawingAndSupportsUndo() {
+        val state = DrawingCanvasState()
+        val drawing = MapDrawing(
+            id = 12L,
+            mode = DrawMode.LINE,
+            points = listOf(linePoint(0), linePoint(1)),
+        )
+        state.loadCanvas(listOf(drawing))
+        state.selectDrawing(drawing.id)
+
+        state.updateDrawingInfo(
+            drawingId = drawing.id,
+            title = "Ridge path",
+            notes = "windy section",
+        )
+
+        assertEquals("Ridge path", state.drawings.single().name)
+        assertEquals("windy section", state.drawings.single().notes)
+
+        state.undo()
+
+        assertEquals("", state.drawings.single().name)
+        assertEquals("", state.drawings.single().notes)
+    }
+
+    @Test
+    fun updateDrawingVertex_preservesDrawingInfo() {
+        val state = DrawingCanvasState()
+        val drawing = MapDrawing(
+            id = 13L,
+            mode = DrawMode.LINE,
+            points = listOf(linePoint(0), linePoint(1)),
+            info = CanvasInfo(
+                title = "Ridge path",
+                notes = "keep during geometry edit",
+            ),
+        )
+        state.loadCanvas(listOf(drawing))
+
+        state.updateDrawingVertex(
+            drawingId = drawing.id,
+            vertexIndex = 1,
+            newPoint = linePoint(2),
+        )
+
+        val updatedDrawing = state.drawings.single()
+        assertEquals("Ridge path", updatedDrawing.name)
+        assertEquals("keep during geometry edit", updatedDrawing.notes)
+        assertEquals(linePoint(2), updatedDrawing.points[1])
     }
 
     @Test

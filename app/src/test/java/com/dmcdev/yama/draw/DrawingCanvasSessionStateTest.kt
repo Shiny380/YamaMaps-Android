@@ -3,7 +3,6 @@ package com.dmcdev.yama.draw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DrawingCanvasSessionStateTest {
@@ -43,6 +42,10 @@ class DrawingCanvasSessionStateTest {
                 GeoPoint(latitude = -33.86, longitude = 151.20),
                 GeoPoint(latitude = -33.87, longitude = 151.21),
             ),
+            info = CanvasInfo(
+                title = "Fence line",
+                notes = "east side",
+            ),
         )
         session.wipCanvasesByRegion["region-1"] = CanvasDraft(
             sourceCanvasId = "canvas-7",
@@ -59,6 +62,8 @@ class DrawingCanvasSessionStateTest {
         assertEquals("Survey A", session.currentCanvasName)
         assertEquals("tree line", session.currentCanvasNotes)
         assertEquals(listOf(savedDrawing), session.canvasState.drawings)
+        assertEquals("Fence line", session.canvasState.drawings.single().name)
+        assertEquals("east side", session.canvasState.drawings.single().notes)
     }
 
     @Test

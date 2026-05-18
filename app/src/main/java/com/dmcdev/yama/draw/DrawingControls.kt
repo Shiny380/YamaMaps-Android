@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
+import com.dmcdev.yama.map.screen.drawingNameDisplayValue
 import com.dmcdev.yama.ui.PaletteCardShape
 import com.dmcdev.yama.ui.PaletteIconButton
 import com.dmcdev.yama.ui.paletteCardColors
@@ -345,14 +346,14 @@ private fun SelectedDrawingInfoRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            Text(
+                text = drawingNameDisplayValue(selectedDrawing.name),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             previewStats.forEachIndexed { index, stat ->
                 Text(
                     text = "${stat.label}: ${stat.value}",
-                    style = if (index == 0) {
-                        MaterialTheme.typography.bodyMedium
-                    } else {
-                        MaterialTheme.typography.bodySmall
-                    },
+                    style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.clickable(enabled = stat.copyText != null) {
                         stat.copyText?.let { copyText ->
                             clipboardManager.setPrimaryClip(
@@ -374,7 +375,7 @@ private fun SelectedDrawingInfoRow(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             SelectedDrawingActionText(
-                label = "Stats",
+                label = "Info",
                 onClick = onShowStats,
             )
             if (canTrackSelectedLine || isTrackingSelectedLine) {

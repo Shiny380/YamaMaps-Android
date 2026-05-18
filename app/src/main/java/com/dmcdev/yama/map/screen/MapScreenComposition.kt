@@ -1177,6 +1177,7 @@ internal fun MapScreenRenderHost(
             canvasInfoEditor = ui.canvasInfoEditor.value,
             canvasInfoTitle = ui.canvasInfoTitle.value,
             canvasInfoNotes = ui.canvasInfoNotes.value,
+            drawingStatsSheetState = ui.drawingStatsSheetState.value,
             recordingInfoEditor = ui.recordingInfoEditor.value,
             recordingInfoStatsState = ui.recordingInfoStatsState.value,
             recordingInfoTitle = ui.recordingInfoTitle.value,

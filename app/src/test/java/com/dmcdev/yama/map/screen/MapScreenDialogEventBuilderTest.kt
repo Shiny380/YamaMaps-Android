@@ -7,6 +7,7 @@ import com.dmcdev.yama.map.model.MapMode
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.OfflineSavedRouteCandidate
 import com.dmcdev.yama.map.screen.route.RouteDisplayDecision
+import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionCallbacks
 import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionState
 import com.dmcdev.yama.map.screen.route.applyUpdatedRecordingInfoToDisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.resolveSavedRecordingDisplayDecision
@@ -53,6 +54,62 @@ class MapScreenDialogEventBuilderTest {
                 title = "   ",
             ),
         )
+    }
+
+    @Test
+    fun openDrawingStatsSheet_prefillsDrawingNameAndNotes() {
+        val drawing = sampleDrawing().copy(
+            info = CanvasInfo(
+                title = "Lookout",
+                notes = "great view",
+            ),
+        )
+
+        val sheetState = openDrawingStatsSheet(drawing)
+
+        assertEquals(drawing, sheetState.drawing)
+        assertEquals("Lookout", sheetState.title)
+        assertEquals("great view", sheetState.notes)
+        assertEquals(drawing, sheetState.editor.originalDrawing)
+    }
+
+    @Test
+    fun dismissDrawingInfoSheet_closesSheetWithoutPendingSaveFlow() {
+        val drawingCanvasState = com.dmcdev.yama.draw.DrawingCanvasState().apply {
+            loadCanvas(
+                listOf(
+                    sampleDrawing().copy(
+                        info = CanvasInfo(
+                            title = "Lookout",
+                            notes = "great view",
+                        ),
+                    ),
+                ),
+            )
+        }
+        var sheetState: DrawingStatsSheetState? = openDrawingStatsSheet(
+            sampleDrawing().copy(
+                info = CanvasInfo(
+                    title = "Lookout",
+                    notes = "great view",
+                ),
+            ),
+        ).copy(
+            title = "Changed title",
+            notes = "Changed notes",
+        )
+
+        dismissDrawingInfoSheet(
+            sheetState = sheetState,
+            drawingCanvasState = drawingCanvasState,
+            callbacks = dialogCallbacks(
+                setDrawingStatsSheetState = { sheetState = it },
+            ),
+        )
+
+        assertEquals(null, sheetState)
+        assertEquals("Changed title", drawingCanvasState.drawings.single().name)
+        assertEquals("Changed notes", drawingCanvasState.drawings.single().notes)
     }
 
     @Test
@@ -398,6 +455,15 @@ class MapScreenDialogEventBuilderTest {
         drawings = emptyList(),
     )
 
+    private fun sampleDrawing() = com.dmcdev.yama.draw.MapDrawing(
+        id = 3L,
+        mode = com.dmcdev.yama.draw.DrawMode.LINE,
+        points = listOf(
+            com.dmcdev.yama.draw.GeoPoint(latitude = -35.0, longitude = 149.0),
+            com.dmcdev.yama.draw.GeoPoint(latitude = -35.001, longitude = 149.001),
+        ),
+    )
+
     private fun savedRouteRecording(regionId: String?) = SavedRouteRecording(
         id = "route-1",
         name = "Route 1",
@@ -468,5 +534,65 @@ class MapScreenDialogEventBuilderTest {
         offlineRegionId = offlineRegionId,
         bounds = org.maplibre.android.geometry.LatLngBounds.from(north, east, south, west),
         sourceRegionId = sourceRegionId,
+    )
+
+    private fun dialogCallbacks(
+        setDrawingStatsSheetState: (DrawingStatsSheetState?) -> Unit = {},
+    ) = MapScreenDialogEventBuilderCallbacks(
+        enterDrawSession = {},
+        loadDraftForRegion = { _ -> },
+        requestCanvasCloseIfDirty = {},
+        continuePendingCanvasClose = {},
+        cancelPendingCanvasClose = {},
+        clearTrackedLine = {},
+        openExportDialog = { _, _, _, _, _, _, _ -> },
+        detachDeletedCanvasFromDrafts = { _, _ -> },
+        dismissRecordingPicker = {},
+        resolveCurrentRecordingRegionId = { null },
+        refreshSavedCanvases = { },
+        refreshSavedRecordings = { },
+        onOfflineRegionSelected = { _ -> },
+        syncSavedCanvasToDrafts = { _, _ -> },
+        snapshotCurrentDraft = { _, _ -> com.dmcdev.yama.draw.CanvasDraft() },
+        openSavedCanvasInfoEditor = { _ -> },
+        dismissCanvasInfoEditor = {},
+        openSavedRecordingInfoEditor = { _ -> },
+        dismissRecordingInfoEditor = {},
+        applyRouteRecordingExit = { _ -> },
+        savedRouteSelectionCallbacks = SavedRouteDisplaySelectionCallbacks(
+            resolveCurrentRecordingRegionId = { null },
+            resolveCurrentSavedRouteSelectionRequestToken = { 0 },
+            nextSavedRouteSelectionRequestToken = { 1 },
+            resolveCurrentRegionNavigationNonce = { 0 },
+            isRecordingPickerVisible = { false },
+            dismissRecordingPicker = {},
+            resolveOfflineRegionItem = { null },
+            onOfflineRegionSelected = { _ -> },
+            setPendingRouteDisplayRequest = { _ -> },
+            showRoute = { _ -> },
+        ),
+        setShowCanvasPicker = { _ -> },
+        setCanvasInfoTitle = { _ -> },
+        setCanvasInfoNotes = { _ -> },
+        setRecordingInfoTitle = { _ -> },
+        setRecordingInfoNotes = { _ -> },
+        setRecordingInfoStatsState = { _ -> },
+        setPendingInfoDismissTarget = {},
+        setShowUnsavedCanvasChangesDialog = { _ -> },
+        setShowSaveCanvasDialog = { _ -> },
+        setSaveCanvasName = { _ -> },
+        setDisplayedSavedRoute = { _ -> },
+        showRoute = { _ -> },
+        setPendingRouteDisplayRequest = { _ -> },
+        setShowSaveRouteDialog = { _ -> },
+        setRouteFileName = { _ -> },
+        setShowRecordingCancelDialog = { _ -> },
+        setDrawingStatsSheetState = setDrawingStatsSheetState,
+        setExportScope = { _ -> },
+        setExportFormat = { _ -> },
+        setExportFileName = { _ -> },
+        setExportDialogContext = { _ -> },
+        setPendingExportRequest = { _ -> },
+        setPendingRecordingExportRequest = { _ -> },
     )
 }

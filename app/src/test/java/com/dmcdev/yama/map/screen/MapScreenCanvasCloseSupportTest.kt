@@ -68,6 +68,27 @@ class MapScreenCanvasCloseSupportTest {
     }
 
     @Test
+    fun hasUnsavedCanvasChanges_trueWhenAppliedDrawingMetadataChanges() {
+        val savedCanvas = savedCanvas(
+            id = "canvas-1",
+            drawings = listOf(sampleDrawing(id = 7L)),
+        )
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = savedCanvas.id
+            currentCanvasInfo = savedCanvas.info
+            canvasState.loadCanvas(savedCanvas.drawings)
+        }
+
+        session.canvasState.updateDrawingInfo(
+            drawingId = 7L,
+            title = "Lookout",
+            notes = "Great view",
+        )
+
+        assertTrue(hasUnsavedCanvasChanges(session, listOf(savedCanvas)))
+    }
+
+    @Test
     fun requestCanvasCloseIfDirty_defersWhenDraftDirty() {
         val session = DrawingCanvasSessionState().apply {
             currentCanvasName = "Draft"

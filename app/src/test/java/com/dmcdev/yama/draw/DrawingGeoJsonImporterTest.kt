@@ -13,7 +13,7 @@ class DrawingGeoJsonImporterTest {
     fun parseGeoJson_importsExportedLineAsLine() {
         val payload = DrawingGeoJsonImporter.parseGeoJson(
             geoJson = DrawingGeoJsonExporter.buildGeoJson(
-                drawings = listOf(lineDrawing()),
+                drawings = listOf(lineDrawingWithInfo()),
                 metadata = metadata(),
                 scope = ExportScope.EntireCanvas,
             ),
@@ -24,14 +24,15 @@ class DrawingGeoJsonImporterTest {
 
         assertEquals(0L, drawing.id)
         assertEquals(DrawMode.LINE, drawing.mode)
-        assertEquals(lineDrawing().points, drawing.points)
+        assertEquals(lineDrawingWithInfo().points, drawing.points)
+        assertEquals(lineDrawingWithInfo().info, drawing.info)
     }
 
     @Test
     fun parseGeoJson_importsExportedPoiAsPoi() {
         val payload = DrawingGeoJsonImporter.parseGeoJson(
             geoJson = DrawingGeoJsonExporter.buildGeoJson(
-                drawings = listOf(poiDrawing()),
+                drawings = listOf(poiDrawingWithInfo()),
                 metadata = metadata(),
                 scope = ExportScope.EntireCanvas,
             ),
@@ -41,15 +42,16 @@ class DrawingGeoJsonImporterTest {
         val drawing = payload.drawings.single()
 
         assertEquals(DrawMode.POI, drawing.mode)
-        assertEquals(poiDrawing().geometry, drawing.geometry)
-        assertEquals(poiDrawing().color, drawing.color)
+        assertEquals(poiDrawingWithInfo().geometry, drawing.geometry)
+        assertEquals(poiDrawingWithInfo().color, drawing.color)
+        assertEquals(poiDrawingWithInfo().info, drawing.info)
     }
 
     @Test
     fun parseGeoJson_importsExportedPolygonAsPolygon() {
         val payload = DrawingGeoJsonImporter.parseGeoJson(
             geoJson = DrawingGeoJsonExporter.buildGeoJson(
-                drawings = listOf(polygonDrawing()),
+                drawings = listOf(polygonDrawingWithInfo()),
                 metadata = metadata(),
                 scope = ExportScope.EntireCanvas,
             ),
@@ -59,14 +61,15 @@ class DrawingGeoJsonImporterTest {
         val drawing = payload.drawings.single()
 
         assertEquals(DrawMode.POLYGON, drawing.mode)
-        assertEquals(polygonDrawing().points, drawing.points)
+        assertEquals(polygonDrawingWithInfo().points, drawing.points)
+        assertEquals(polygonDrawingWithInfo().info, drawing.info)
     }
 
     @Test
     fun parseGeoJson_importsRectanglePolygonWithRectangleMetadata() {
         val payload = DrawingGeoJsonImporter.parseGeoJson(
             geoJson = DrawingGeoJsonExporter.buildGeoJson(
-                drawings = listOf(rectangleDrawing()),
+                drawings = listOf(rectangleDrawingWithInfo()),
                 metadata = metadata(),
                 scope = ExportScope.EntireCanvas,
             ),
@@ -77,14 +80,15 @@ class DrawingGeoJsonImporterTest {
         val geometry = drawing.geometry as RectangleGeometry
 
         assertEquals(DrawMode.RECTANGLE, drawing.mode)
-        assertEquals(rectangleDrawing().geometry, geometry)
+        assertEquals(rectangleDrawingWithInfo().geometry, geometry)
+        assertEquals(rectangleDrawingWithInfo().info, drawing.info)
     }
 
     @Test
     fun parseGeoJson_importsEllipsePolygonWithEllipseMetadata() {
         val payload = DrawingGeoJsonImporter.parseGeoJson(
             geoJson = DrawingGeoJsonExporter.buildGeoJson(
-                drawings = listOf(ellipseDrawing()),
+                drawings = listOf(ellipseDrawingWithInfo()),
                 metadata = metadata(),
                 scope = ExportScope.EntireCanvas,
             ),
@@ -95,7 +99,8 @@ class DrawingGeoJsonImporterTest {
         val geometry = drawing.geometry as EllipseGeometry
 
         assertEquals(DrawMode.ELLIPSE, drawing.mode)
-        assertEquals(ellipseDrawing().geometry, geometry)
+        assertEquals(ellipseDrawingWithInfo().geometry, geometry)
+        assertEquals(ellipseDrawingWithInfo().info, drawing.info)
     }
 
     @Test
@@ -258,6 +263,103 @@ class DrawingGeoJsonImporterTest {
         assertEquals("Magenta marker", color.label)
         assertEquals("#AA00CC", color.hex)
         assertEquals(Color(0xFFAA00CC), color.swatchColor)
+    }
+
+    @Test
+    fun parseGeoJson_readsDrawingNameAndNotesFromFeatureProperties() {
+        val payload = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = """
+                {
+                  "type": "FeatureCollection",
+                  "metadata": {
+                    "regionId": "file-region"
+                  },
+                  "features": [
+                    {
+                      "type": "Feature",
+                      "geometry": {
+                        "type": "LineString",
+                        "coordinates": [[145.0, -37.0], [145.1, -37.1]]
+                      },
+                      "properties": {
+                        "mode": "LINE",
+                        "name": "Ridgeline",
+                        "notes": "Loose rock near summit"
+                      }
+                    }
+                  ]
+                }
+            """.trimIndent(),
+            fileDisplayName = "drawing-info.geojson",
+        )
+
+        assertEquals(
+            CanvasInfo(title = "Ridgeline", notes = "Loose rock near summit"),
+            payload.drawings.single().info,
+        )
+    }
+
+    @Test
+    fun parseGeoJson_defaultsMissingDrawingMetadataToEmpty() {
+        val payload = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = """
+                {
+                  "type": "FeatureCollection",
+                  "metadata": {
+                    "regionId": "file-region"
+                  },
+                  "features": [
+                    {
+                      "type": "Feature",
+                      "geometry": {
+                        "type": "LineString",
+                        "coordinates": [[145.0, -37.0], [145.1, -37.1]]
+                      },
+                      "properties": {
+                        "mode": "LINE"
+                      }
+                    }
+                  ]
+                }
+            """.trimIndent(),
+            fileDisplayName = "drawing-info-empty.geojson",
+        )
+
+        assertEquals(CanvasInfo(), payload.drawings.single().info)
+    }
+
+    @Test
+    fun parseGeoJson_normalizesBlankDrawingNotesToEmpty() {
+        val payload = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = """
+                {
+                  "type": "FeatureCollection",
+                  "metadata": {
+                    "regionId": "file-region"
+                  },
+                  "features": [
+                    {
+                      "type": "Feature",
+                      "geometry": {
+                        "type": "LineString",
+                        "coordinates": [[145.0, -37.0], [145.1, -37.1]]
+                      },
+                      "properties": {
+                        "mode": "LINE",
+                        "name": "Ridgeline",
+                        "notes": "   "
+                      }
+                    }
+                  ]
+                }
+            """.trimIndent(),
+            fileDisplayName = "drawing-info-blank-notes.geojson",
+        )
+
+        assertEquals(
+            CanvasInfo(title = "Ridgeline", notes = ""),
+            payload.drawings.single().info,
+        )
     }
 
     @Test
@@ -489,6 +591,11 @@ class DrawingGeoJsonImporterTest {
         color = DrawingColor.Red,
     )
 
+    private fun lineDrawingWithInfo() = lineDrawing().withInfo(
+        title = "Fence line",
+        notes = "Follow creek edge",
+    )
+
     private fun poiDrawing() = MapDrawing(
         id = 5L,
         mode = DrawMode.POI,
@@ -496,6 +603,11 @@ class DrawingGeoJsonImporterTest {
             point = GeoPoint(latitude = -37.6543, longitude = 145.4321),
         ),
         color = DrawingColor.Green,
+    )
+
+    private fun poiDrawingWithInfo() = poiDrawing().withInfo(
+        title = "Water tank",
+        notes = "South corner access",
     )
 
     private fun polygonDrawing() = MapDrawing(
@@ -511,6 +623,11 @@ class DrawingGeoJsonImporterTest {
         color = DrawingColor.Green,
     )
 
+    private fun polygonDrawingWithInfo() = polygonDrawing().withInfo(
+        title = "Lookout loop",
+        notes = "Steep drop on east side",
+    )
+
     private fun rectangleDrawing() = MapDrawing(
         id = 3L,
         mode = DrawMode.RECTANGLE,
@@ -523,6 +640,11 @@ class DrawingGeoJsonImporterTest {
         color = DrawingColor.Blue,
     )
 
+    private fun rectangleDrawingWithInfo() = rectangleDrawing().withInfo(
+        title = "Camp area",
+        notes = "Flat ground near creek",
+    )
+
     private fun ellipseDrawing() = MapDrawing(
         id = 4L,
         mode = DrawMode.ELLIPSE,
@@ -533,5 +655,10 @@ class DrawingGeoJsonImporterTest {
             rotationDegrees = 32.0,
         ),
         color = DrawingColor.Yellow,
+    )
+
+    private fun ellipseDrawingWithInfo() = ellipseDrawing().withInfo(
+        title = "Oval clearing",
+        notes = "Good landing zone",
     )
 }

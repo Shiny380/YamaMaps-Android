@@ -7,6 +7,9 @@ import com.dmcdev.yama.elevation.ElevationProfile
 
 internal data class DrawingStatsSheetState(
     val drawing: MapDrawing,
+    val editor: DrawingInfoEditorSession = DrawingInfoEditorSession(drawing),
+    val title: String = drawing.name,
+    val notes: String = drawing.notes,
     val lineElevationState: DrawingStatsLineElevationState = DrawingStatsLineElevationState.Idle,
 )
 

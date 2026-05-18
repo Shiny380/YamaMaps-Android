@@ -92,6 +92,8 @@ internal data class MapScreenDialogEvents(
     val onDismissRecordingCancel: () -> Unit,
     val onConfirmRecordingCancel: () -> Unit,
     val onDismissDrawingStatsSheet: () -> Unit,
+    val onDrawingInfoTitleChange: (String) -> Unit,
+    val onDrawingInfoNotesChange: (String) -> Unit,
     val onExportScopeChange: (ExportScope) -> Unit,
     val onExportFormatChange: (DrawingExportFormat) -> Unit,
     val onExportFileNameChange: (String) -> Unit,
@@ -231,7 +233,12 @@ internal fun MapScreenDialogs(
     state.drawingStatsSheetState?.let { sheetState ->
         DrawingStatsSheet(
             drawing = sheetState.drawing,
+            title = sheetState.title,
+            notes = sheetState.notes,
+            requireNonBlankTitle = sheetState.editor.editorConfig.requiresNonBlankTitle,
             lineElevationState = sheetState.lineElevationState,
+            onTitleChange = events.onDrawingInfoTitleChange,
+            onNotesChange = events.onDrawingInfoNotesChange,
             onDismiss = events.onDismissDrawingStatsSheet,
         )
     }

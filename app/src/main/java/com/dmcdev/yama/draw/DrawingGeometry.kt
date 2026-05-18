@@ -391,8 +391,11 @@ fun drawingGeometryForMode(
 
 fun MapDrawing.deepCopy(): MapDrawing = copy(
     geometry = geometry.deepCopy(),
+    info = info.normalized(),
     measurements = measurements.copy(),
 )
+
+internal fun CanvasInfo?.normalized(): CanvasInfo = this ?: CanvasInfo()
 
 fun MapDrawing.parametricEditHandles(): List<DrawingEditHandle> =
     when (val currentGeometry = geometry) {

@@ -61,6 +61,7 @@ internal data class MapScreenDialogEventBuilderState(
     val canvasInfoEditor: CanvasInfoEditorSession?,
     val canvasInfoTitle: String,
     val canvasInfoNotes: String,
+    val drawingStatsSheetState: DrawingStatsSheetState?,
     val recordingInfoEditor: RecordingInfoEditorSession?,
     val recordingInfoStatsState: RecordingInfoStatsState,
     val recordingInfoTitle: String,
@@ -473,7 +474,23 @@ internal fun buildMapScreenDialogEvents(
     onConfirmRecordingCancel = {
         callbacks.applyRouteRecordingExit(RouteRecordingExitTrigger.DISCARD)
     },
-    onDismissDrawingStatsSheet = { callbacks.setDrawingStatsSheetState(null) },
+    onDismissDrawingStatsSheet = {
+        dismissDrawingInfoSheet(
+            sheetState = state.drawingStatsSheetState,
+            drawingCanvasState = state.drawingCanvasState,
+            callbacks = callbacks,
+        )
+    },
+    onDrawingInfoTitleChange = { title ->
+        state.drawingStatsSheetState?.let { sheetState ->
+            callbacks.setDrawingStatsSheetState(sheetState.copy(title = title))
+        }
+    },
+    onDrawingInfoNotesChange = { notes ->
+        state.drawingStatsSheetState?.let { sheetState ->
+            callbacks.setDrawingStatsSheetState(sheetState.copy(notes = notes))
+        }
+    },
     onExportScopeChange = { nextScope ->
         val dialogContext = state.exportDialogContext
         if (dialogContext != null && nextScope in dialogContext.availableScopes) {
@@ -548,6 +565,18 @@ private fun requestCanvasInfoDismiss(
     }
 }
 
+internal fun dismissDrawingInfoSheet(
+    sheetState: DrawingStatsSheetState?,
+    drawingCanvasState: DrawingCanvasState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    applyDrawingInfoChanges(
+        sheetState = sheetState,
+        drawingCanvasState = drawingCanvasState,
+    )
+    callbacks.setDrawingStatsSheetState(null)
+}
+
 private fun requestRecordingInfoDismiss(
     state: MapScreenDialogEventBuilderState,
     callbacks: MapScreenDialogEventBuilderCallbacks,
@@ -587,6 +616,31 @@ private fun discardPendingInfoDismiss(
         PendingInfoDismissTarget.Recording -> callbacks.dismissRecordingInfoEditor()
         null -> Unit
     }
+}
+
+internal fun applyDrawingInfoChanges(
+    sheetState: DrawingStatsSheetState?,
+    drawingCanvasState: DrawingCanvasState,
+) {
+    sheetState ?: return
+    if (!canConfirmDrawingInfo(sheetState.editor, sheetState.title)) {
+        return
+    }
+
+    if (!hasDrawingInfoChanges(
+            editor = sheetState.editor,
+            title = sheetState.title,
+            notes = sheetState.notes,
+        )
+    ) {
+        return
+    }
+
+    drawingCanvasState.updateDrawingInfo(
+        drawingId = sheetState.drawing.id,
+        title = sheetState.title,
+        notes = sheetState.notes,
+    )
 }
 
 private fun confirmCanvasInfo(

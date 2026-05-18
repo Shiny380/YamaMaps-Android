@@ -153,6 +153,7 @@ object DrawingGeoJsonExporter {
         put("mode", drawing.mode.name)
         put("colorLabel", drawing.color.label)
         put("colorHex", drawing.color.hex)
+        appendDrawingInfoProperties(drawing)
         put(
             "measurements",
             JSONObject().apply {

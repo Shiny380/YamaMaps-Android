@@ -63,14 +63,14 @@ object DrawingGeoJsonImporter {
         val features = featureCollection.optJSONArray("features")
             ?: throw GeoJsonImportException("GeoJSON file is missing a features array.")
         val metadata = featureCollection.optJSONObject("metadata")
-        val destinationRegionId = metadata?.optStringOrNull("regionId")
+        val destinationRegionId = metadata.optTrimmedStringOrNull("regionId")
             ?: throw GeoJsonImportException(
                 "GeoJSON import requires metadata.regionId.",
             )
-        val canvasName = metadata.optStringOrNull("canvasName")
+        val canvasName = metadata.optTrimmedStringOrNull("canvasName")
             ?: fileDisplayName?.toImportedCanvasName()
             ?: "Imported canvas"
-        val canvasNotes = metadata.optString("notes").orEmpty()
+        val canvasNotes = metadata?.optString("notes").orEmpty()
 
         val drawings = mutableListOf<MapDrawing>()
         var skippedFeatureCount = 0
@@ -145,7 +145,7 @@ object DrawingGeoJsonImporter {
         geometry: JSONObject,
         properties: JSONObject?,
     ): MapDrawing? {
-        val mode = properties?.optStringOrNull("mode")
+        val mode = properties.optTrimmedStringOrNull("mode")
         if (mode != DrawMode.POI.name) {
             return null
         }
@@ -157,6 +157,7 @@ object DrawingGeoJsonImporter {
             mode = DrawMode.POI,
             geometry = SinglePointGeometry(point),
             color = resolveDrawingColor(properties),
+            info = resolveDrawingInfo(properties),
         )
     }
 
@@ -170,7 +171,7 @@ object DrawingGeoJsonImporter {
             return null
         }
 
-        val mode = when (properties?.optStringOrNull("mode")) {
+        val mode = when (properties.optTrimmedStringOrNull("mode")) {
             DrawMode.HAND.name -> DrawMode.HAND
             DrawMode.ERASER.name -> DrawMode.ERASER
             else -> DrawMode.LINE
@@ -181,6 +182,7 @@ object DrawingGeoJsonImporter {
             mode = mode,
             geometry = PointListGeometry(points),
             color = resolveDrawingColor(properties),
+            info = resolveDrawingInfo(properties),
         )
     }
 
@@ -196,7 +198,7 @@ object DrawingGeoJsonImporter {
             return null
         }
 
-        val requestedMode = properties?.optStringOrNull("mode")
+        val requestedMode = properties.optTrimmedStringOrNull("mode")
         val resolvedMode = when (requestedMode) {
             DrawMode.RECTANGLE.name -> DrawMode.RECTANGLE
             DrawMode.ELLIPSE.name -> DrawMode.ELLIPSE
@@ -223,6 +225,7 @@ object DrawingGeoJsonImporter {
             mode = finalMode,
             geometry = resolvedGeometry,
             color = resolveDrawingColor(properties),
+            info = resolveDrawingInfo(properties),
         )
     }
 
@@ -259,8 +262,8 @@ object DrawingGeoJsonImporter {
     }
 
     private fun resolveDrawingColor(properties: JSONObject?): DrawingColor {
-        val importedHex = properties?.optStringOrNull("colorHex")
-        val importedLabel = properties?.optStringOrNull("colorLabel")
+        val importedHex = properties.optTrimmedStringOrNull("colorHex")
+        val importedLabel = properties.optTrimmedStringOrNull("colorLabel")
         val normalizedHex = importedHex?.normalizeHexColor()
 
         normalizedHex?.let { colorHex ->
@@ -282,6 +285,8 @@ object DrawingGeoJsonImporter {
 
         return DrawingColor.Red
     }
+
+    private fun resolveDrawingInfo(properties: JSONObject?): CanvasInfo = properties.toDrawingInfo()
 
     private fun parsePointArray(coordinates: JSONArray?): List<GeoPoint>? {
         coordinates ?: return null
@@ -315,11 +320,6 @@ object DrawingGeoJsonImporter {
         val value = optDouble(name, Double.NaN)
         return value.takeIf(Double::isFinite)
     }
-
-    private fun JSONObject.optStringOrNull(name: String): String? =
-        optString(name)
-            .trim()
-            .takeIf(String::isNotEmpty)
 
     private fun List<GeoPoint>.dropDuplicateClosingPoint(): List<GeoPoint> {
         if (size < 2) {
