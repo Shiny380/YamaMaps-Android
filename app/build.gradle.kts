@@ -27,7 +27,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         val serverUrl = localProperties
-            .getProperty("serverUrl", "http://127.0.0.1:8080")
+            .getProperty("serverUrl", "https://api.yamamaps.com")
             .replace("\"", "\\\"")
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
         val googleWebClientId = (

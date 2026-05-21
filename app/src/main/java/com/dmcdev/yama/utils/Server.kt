@@ -41,7 +41,7 @@ fun isValidServerBaseUrl(baseUrl: String): Boolean {
 }
 
 fun getOnlineURL(): String {
-    return getCurrentServerBaseUrl() + "/api"
+    return getCurrentServerBaseUrl() + "/v0"
 }
 
 fun getAuthURL(): String {
