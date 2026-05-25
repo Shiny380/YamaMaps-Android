@@ -113,6 +113,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val applyRouteRecordingExit: (RouteRecordingExitTrigger) -> Unit,
     val savedRouteSelectionCallbacks: SavedRouteDisplaySelectionCallbacks,
     val setShowCanvasPicker: (Boolean) -> Unit,
+    val setShowCollabPlanDialog: (Boolean) -> Unit,
     val setCanvasInfoTitle: (String) -> Unit,
     val setCanvasInfoNotes: (String) -> Unit,
     val setRecordingInfoTitle: (String) -> Unit,
@@ -142,6 +143,7 @@ internal fun buildMapScreenDialogEvents(
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ): MapScreenDialogEvents = MapScreenDialogEvents(
     onDismissCanvasPicker = { callbacks.setShowCanvasPicker(false) },
+    onDismissCollabPlanDialog = { callbacks.setShowCollabPlanDialog(false) },
     onNewCanvas = {
         requestNewCanvasWithCloseCheck(
             regionId = state.activeCanvasRegionId,

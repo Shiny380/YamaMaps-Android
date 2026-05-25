@@ -46,6 +46,7 @@ fun MapActionDock(
     onCanvasPickerClick: () -> Unit,
     onRecordingsClick: () -> Unit,
     onDrawClick: () -> Unit,
+    onCollabPlanClick: () -> Unit,
     onRecordClick: () -> Unit,
     onDownloadRegionClick: () -> Unit,
     utilityButtons: @Composable ColumnScope.() -> Unit,
@@ -122,6 +123,17 @@ fun MapActionDock(
                         onClick = {
                             if (canDraw) {
                                 onDrawClick()
+                            }
+                            onExpandedChange(false)
+                        },
+                    )
+                    DockActionButton(
+                        iconVector = Icons.Default.Edit,
+                        label = "Collab Plan",
+                        enabled = canDraw,
+                        onClick = {
+                            if (canDraw) {
+                                onCollabPlanClick()
                             }
                             onExpandedChange(false)
                         },

@@ -40,6 +40,7 @@ internal data class MapScreenEventBuilderCallbacks(
     val openDraftCanvasInfoEditor: () -> Unit,
     val openRecordingPicker: () -> Unit,
     val beginDrawingForActiveRegion: () -> Unit,
+    val openCollabPlanDialog: () -> Unit,
     val beginRouteRecordingForActiveRegion: () -> Unit,
     val setDownloadRegionActivity: () -> Unit,
     val setOverlayVisibility: (Boolean) -> Unit,
@@ -92,6 +93,7 @@ internal fun buildMapScreenEvents(
     onCanvasInfoClick = callbacks.openDraftCanvasInfoEditor,
     onRecordingsClick = callbacks.openRecordingPicker,
     onDrawClick = callbacks.beginDrawingForActiveRegion,
+    onCollabPlanClick = callbacks.openCollabPlanDialog,
     onRecordClick = callbacks.beginRouteRecordingForActiveRegion,
     onDownloadRegionClick = buildDownloadRegionClick(
         state.onlineRegion,

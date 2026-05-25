@@ -90,7 +90,6 @@ internal fun RegionsScreen(
                     rootNavRegion = rootNavRegion,
                     onRefreshPulled = onRefreshPulled,
                     onRegionClick = onOnlineRegionClicked,
-                    onOpenInMap = {},
                     onInfoClick = { selectedRegionInfo = it },
                     onBackClick = onBackClick,
                     showTopBar = false,

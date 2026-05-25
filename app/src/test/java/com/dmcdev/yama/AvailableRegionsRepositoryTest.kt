@@ -29,6 +29,63 @@ class AvailableRegionsRepositoryTest {
 
         assertNotNull(cachedRegion)
         assertEquals("Cached Root", cachedRegion?.name)
+        assertTrue(cachedRegion?.available == true)
+    }
+
+    @Test
+    fun loadCachedRegions_defaultsAvailableToTrue_whenFieldMissing() = runBlocking {
+        val snapshot = AvailableRegionsCacheSnapshot(
+            rawJson = regionJson(name = "Default Available"),
+            contentHash = AvailableRegionsStore.hashPayload(regionJson(name = "Default Available")),
+            updatedAtEpochMs = 123L,
+        )
+        val repository = AvailableRegionsRepository(
+            store = FakeAvailableRegionsStore(snapshot),
+            fetchAvailableRegionsJson = { error("unused") },
+        )
+
+        val cachedRegion = repository.loadCachedRegions()
+
+        assertEquals(true, cachedRegion?.available)
+    }
+
+    @Test
+    fun loadCachedRegions_parsesExplicitUnavailableFlag() = runBlocking {
+        val rawJson = regionJson(name = "Coming Soon", available = false)
+        val snapshot = AvailableRegionsCacheSnapshot(
+            rawJson = rawJson,
+            contentHash = AvailableRegionsStore.hashPayload(rawJson),
+            updatedAtEpochMs = 123L,
+        )
+        val repository = AvailableRegionsRepository(
+            store = FakeAvailableRegionsStore(snapshot),
+            fetchAvailableRegionsJson = { error("unused") },
+        )
+
+        val cachedRegion = repository.loadCachedRegions()
+
+        assertEquals(false, cachedRegion?.available)
+    }
+
+    @Test
+    fun loadCachedRegions_allowsUnavailableLeafWithoutBounds() = runBlocking {
+        val rawJson = regionJson(name = "New Zealand", available = false, includeBounds = false)
+        val snapshot = AvailableRegionsCacheSnapshot(
+            rawJson = rawJson,
+            contentHash = AvailableRegionsStore.hashPayload(rawJson),
+            updatedAtEpochMs = 123L,
+        )
+        val repository = AvailableRegionsRepository(
+            store = FakeAvailableRegionsStore(snapshot),
+            fetchAvailableRegionsJson = { error("unused") },
+        )
+
+        val cachedRegion = repository.loadCachedRegions()
+
+        assertNotNull(cachedRegion)
+        assertEquals("New Zealand", cachedRegion?.name)
+        assertEquals(false, cachedRegion?.available)
+        assertEquals(null, cachedRegion?.bounds)
     }
 
     @Test
@@ -85,19 +142,37 @@ class AvailableRegionsRepositoryTest {
         assertEquals(0, store.saveCount)
     }
 
-    private fun regionJson(name: String) = """
-        {
-          "tile_id": "region-1",
-          "name": "$name",
+    private fun regionJson(
+        name: String,
+        available: Boolean? = null,
+        includeBounds: Boolean = true,
+    ): String {
+        val availableLine = available?.let {
+            """  "available": $it,
+"""
+        }.orEmpty()
+        val boundsBlock = if (includeBounds) {
+            """
           "bounds": {
             "north": 1.0,
             "east": 2.0,
             "south": 0.0,
             "west": -1.0
           },
+"""
+        } else {
+            ""
+        }
+        return """
+        {
+          "tile_id": "region-1",
+          "name": "$name",
+$availableLine
+$boundsBlock
           "subRegions": []
         }
     """.trimIndent()
+    }
 
     private class FakeAvailableRegionsStore(
         initialSnapshot: AvailableRegionsCacheSnapshot? = null,

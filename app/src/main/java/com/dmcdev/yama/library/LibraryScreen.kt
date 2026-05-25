@@ -22,7 +22,7 @@ import com.dmcdev.yama.ui.resolveSavedEnumEntry
 
 internal enum class LibraryTab(val label: String) {
     Activities("Activities"),
-    Canvases("Canvases"),
+    Canvases("Plans"),
 }
 
 internal fun resolveLibraryTab(savedKey: String?): LibraryTab =

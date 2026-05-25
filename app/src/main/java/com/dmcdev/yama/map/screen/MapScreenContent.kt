@@ -172,6 +172,7 @@ internal data class MapScreenEvents(
     val onCanvasPickerClick: () -> Unit,
     val onRecordingsClick: () -> Unit,
     val onDrawClick: () -> Unit,
+    val onCollabPlanClick: () -> Unit,
     val onRecordClick: () -> Unit,
     val onDownloadRegionClick: () -> Unit,
     val onOverlayVisibilityClick: () -> Unit,
@@ -426,6 +427,7 @@ private fun BoxScope.MapScreenActionArea(
                 onCanvasPickerClick = events.onCanvasPickerClick,
                 onRecordingsClick = events.onRecordingsClick,
                 onDrawClick = events.onDrawClick,
+                onCollabPlanClick = events.onCollabPlanClick,
                 onRecordClick = events.onRecordClick,
                 onDownloadRegionClick = events.onDownloadRegionClick,
                 utilityButtons = {

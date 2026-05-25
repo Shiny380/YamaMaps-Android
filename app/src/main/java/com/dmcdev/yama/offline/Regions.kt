@@ -1,6 +1,5 @@
 package com.dmcdev.yama.offline
 
-
 import android.content.Intent
 import android.net.Uri
 import android.os.Parcelable
@@ -50,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
@@ -86,6 +86,7 @@ data class NavRegion(
     val id: String,
     val name: String,
     val bounds: LatLngBounds?,
+    val available: Boolean = true,
     val subRegions: List<NavRegion> = emptyList(),
     val availableStyleIds: List<String> = emptyList(),
     val defaultStyleId: String? = null,
@@ -107,6 +108,7 @@ fun parseNavRegion(json: JSONObject): NavRegion? {
     }
     val boundsObject = json.optJSONObject("bounds")
     val subRegionsArray = json.optJSONArray("subRegions")
+    val available = json.optBoolean("available", true)
     val subRegions = mutableListOf<NavRegion>()
     if (subRegionsArray != null) {
         for (i in 0 until subRegionsArray.length()) {
@@ -123,7 +125,7 @@ fun parseNavRegion(json: JSONObject): NavRegion? {
             it.optDouble("west", 0.0)
         )
     }
-    if (bounds == null && subRegions.isEmpty()) {
+    if (bounds == null && subRegions.isEmpty() && available) {
         Log.e(MAP_SCREEN_LOG_TAG, "Leaf region bounds are missing for '$name'")
         return null
     }
@@ -147,6 +149,7 @@ fun parseNavRegion(json: JSONObject): NavRegion? {
         id = id,
         name = name,
         bounds = bounds,
+        available = available,
         subRegions = subRegions,
         availableStyleIds = availableStyleIds,
         defaultStyleId = defaultStyleId,
@@ -198,7 +201,6 @@ fun RegionNavigationList(
     isRefreshing: Boolean = false,
     onRefreshPulled: suspend () -> Unit = {},
     onRegionClick: (NavRegion) -> Unit = {},
-    onOpenInMap: (NavRegion) -> Unit = {},
     onInfoClick: (NavRegion) -> Unit = {},
     onBackClick: () -> Unit = {},
     showTopBar: Boolean = true,
@@ -217,7 +219,6 @@ fun RegionNavigationList(
             isRefreshing = isRefreshing,
             onRefreshPulled = onRefreshPulled,
             onRegionClick = onRegionClick,
-            onOpenInMap = onOpenInMap,
             onInfoClick = onInfoClick,
             onBackClick = onBackClick,
             showInlineHeader = !showTopBar,
@@ -257,7 +258,6 @@ private fun RegionNavigationContent(
     isRefreshing: Boolean = false,
     onRefreshPulled: suspend () -> Unit = {},
     onRegionClick: (NavRegion) -> Unit = {},
-    onOpenInMap: (NavRegion) -> Unit = {},
     onInfoClick: (NavRegion) -> Unit = {},
     onBackClick: () -> Unit = {},
     showInlineHeader: Boolean = false,
@@ -357,7 +357,6 @@ private fun RegionNavigationContent(
                             NavRegionItem(
                                 region = region,
                                 onClick = onRegionClick,
-                                onOpenIn = onOpenInMap,
                                 onInfoClick = onInfoClick,
                             )
                         }
@@ -396,13 +395,15 @@ private fun RegionNavigationInlineHeader(
 fun NavRegionItem(
     region: NavRegion,
     onClick: (NavRegion) -> Unit,
-    onOpenIn: (NavRegion) -> Unit,
     onInfoClick: (NavRegion) -> Unit,
 ) {
+    val isEnabled = region.available
+    val showInfoButton = region.subRegions.isEmpty() && isEnabled
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick(region) },
+            .alpha(if (isEnabled) 1f else 0.6f)
+            .clickable(enabled = isEnabled) { onClick(region) },
     ) {
         Row(
             modifier = Modifier
@@ -417,20 +418,11 @@ fun NavRegionItem(
                 Text(region.name, style = MaterialTheme.typography.titleMedium)
             }
             Spacer(modifier = Modifier.weight(1f))
-            if (region.subRegions.isEmpty()) {
+            if (showInfoButton) {
                 IconButton(onClick = { onInfoClick(region) }) {
                     Icon(
                         imageVector = Icons.Default.Info,
                         contentDescription = "Region info",
-                        modifier = Modifier.requiredSize(24.dp)
-                    )
-                }
-            }
-            if (region.subRegions.isNotEmpty()) {
-                IconButton(onClick = { onOpenIn(region) }) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.iconopenin),
-                        contentDescription = "Open in map",
                         modifier = Modifier.requiredSize(24.dp)
                     )
                 }

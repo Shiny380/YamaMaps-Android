@@ -37,6 +37,7 @@ internal data class MapScreenDialogState(
     val recordingInfoStatsState: RecordingInfoStatsState,
     val recordingInfoTitle: String,
     val recordingInfoNotes: String,
+    val showCollabPlanDialog: Boolean,
     val pendingInfoDismissTarget: PendingInfoDismissTarget?,
     val canConfirmPendingInfoDismissSave: Boolean,
     val showUnsavedCanvasChangesDialog: Boolean,
@@ -77,6 +78,7 @@ internal data class MapScreenDialogEvents(
     val onLoadRecordingInfoStats: () -> Unit,
     val onDismissRecordingInfo: () -> Unit,
     val onConfirmRecordingInfo: () -> Unit,
+    val onDismissCollabPlanDialog: () -> Unit,
     val onDismissInfoChanges: () -> Unit,
     val onConfirmInfoChangesSave: () -> Unit,
     val onConfirmInfoChangesDiscard: () -> Unit,
@@ -182,6 +184,24 @@ internal fun MapScreenDialogs(
             onNotesChange = events.onRecordingInfoNotesChange,
             onDismiss = events.onDismissRecordingInfo,
             onConfirm = events.onConfirmRecordingInfo,
+        )
+    }
+    if (state.showCollabPlanDialog) {
+        AlertDialog(
+            onDismissRequest = events.onDismissCollabPlanDialog,
+            title = { Text("Collab Planning") },
+            text = {
+                Text(
+                    "This feature is coming soon!\n\n" +
+                            "Plan together with real-time collaborative editing.\n\n" +
+                            "If you're excited to try this, send some feedback in the settings page."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = events.onDismissCollabPlanDialog) {
+                    Text("Close")
+                }
+            },
         )
     }
     state.pendingInfoDismissTarget?.let { dismissTarget ->

@@ -45,6 +45,20 @@ import org.maplibre.android.offline.OfflineRegion
 data class SelectedOnlineRegionRef(val regionId: String)
 data class SelectedOfflineRegionRef(val offlineRegionId: Long)
 
+internal enum class OnlineRegionClickAction {
+    Ignore,
+    NavigateToSubRegion,
+    OpenLeafRegion,
+}
+
+internal fun resolveOnlineRegionClickAction(region: NavRegion): OnlineRegionClickAction =
+    when {
+        !region.available -> OnlineRegionClickAction.Ignore
+        region.subRegions.isNotEmpty() -> OnlineRegionClickAction.NavigateToSubRegion
+        region.id.isBlank() -> OnlineRegionClickAction.Ignore
+        else -> OnlineRegionClickAction.OpenLeafRegion
+    }
+
 internal sealed interface RegionOpenByIdResult {
     data class Online(
         val region: NavRegion,
@@ -419,24 +433,38 @@ class MapViewModel(
         _uiState.update { it.copy(mapReturnTab = tab) }
     }
 
-    fun onOnlineRegionClicked(region: NavRegion) {
-        if (region.subRegions.isNotEmpty()) {
-            onNavigateToSubRegion(region)
-            return
-        }
-        // Leaf regions without tile_id are browseable but not mappable.
-        if (region.id.isBlank()) {
-            Log.w(TAG, "Ignoring leaf region without tile_id: name=${region.name}")
-            return
-        }
-        savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = region.id
-        savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
-        _uiState.update {
-            it.copy(
-                selectedOnlineRegionRef = SelectedOnlineRegionRef(region.id),
-                selectedOfflineRegionRef = null,
-                regionNavigationNonce = it.regionNavigationNonce + 1,
-            )
+    fun onOnlineRegionClicked(region: NavRegion): Boolean {
+        return when (resolveOnlineRegionClickAction(region)) {
+            OnlineRegionClickAction.Ignore -> {
+                if (!region.available) {
+                    Log.d(
+                        TAG,
+                        "Ignoring unavailable region click: id=${region.id}, name=${region.name}",
+                    )
+                } else if (region.id.isBlank()) {
+                    // Leaf regions without tile_id are browseable but not mappable.
+                    Log.w(TAG, "Ignoring leaf region without tile_id: name=${region.name}")
+                }
+                false
+            }
+
+            OnlineRegionClickAction.NavigateToSubRegion -> {
+                onNavigateToSubRegion(region)
+                false
+            }
+
+            OnlineRegionClickAction.OpenLeafRegion -> {
+                savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = region.id
+                savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
+                _uiState.update {
+                    it.copy(
+                        selectedOnlineRegionRef = SelectedOnlineRegionRef(region.id),
+                        selectedOfflineRegionRef = null,
+                        regionNavigationNonce = it.regionNavigationNonce + 1,
+                    )
+                }
+                true
+            }
         }
     }
 

@@ -165,6 +165,7 @@ internal data class MapScreenUiState(
     val activeRegionName: MutableState<String?>,
     val showCanvasPicker: MutableState<Boolean>,
     val showRecordingPicker: MutableState<Boolean>,
+    val showCollabPlanDialog: MutableState<Boolean>,
     val showUnsavedCanvasChangesDialog: MutableState<Boolean>,
     val showSaveCanvasDialog: MutableState<Boolean>,
     val saveCanvasName: MutableState<String>,
@@ -497,6 +498,7 @@ internal fun rememberMapScreenUiState(
         activeRegionName = rememberSaveable { mutableStateOf<String?>(null) },
         showCanvasPicker = rememberSaveable { mutableStateOf(false) },
         showRecordingPicker = rememberSaveable { mutableStateOf(false) },
+        showCollabPlanDialog = rememberSaveable { mutableStateOf(false) },
         showUnsavedCanvasChangesDialog = remember {
             mutableStateOf(false)
         },
@@ -1044,6 +1046,7 @@ internal fun MapScreenRenderHost(
             openDraftCanvasInfoEditor = drawingCallbacks.openDraftCanvasInfoEditor,
             openRecordingPicker = routeCallbacks.openRecordingPicker,
             beginDrawingForActiveRegion = drawingCallbacks.beginDrawingForActiveRegion,
+            openCollabPlanDialog = { ui.showCollabPlanDialog.value = true },
             beginRouteRecordingForActiveRegion = {
                 recordingCallbacks.beginRouteRecordingForActiveRegion(
                     env.recordingSnapshot
@@ -1177,6 +1180,7 @@ internal fun MapScreenRenderHost(
         recordingInfoStatsState = ui.recordingInfoStatsState.value,
         recordingInfoTitle = ui.recordingInfoTitle.value,
         recordingInfoNotes = ui.recordingInfoNotes.value,
+        showCollabPlanDialog = ui.showCollabPlanDialog.value,
         pendingInfoDismissTarget = ui.pendingInfoDismissTarget.value,
         canConfirmPendingInfoDismissSave = when (ui.pendingInfoDismissTarget.value) {
             PendingInfoDismissTarget.Canvas -> canConfirmCanvasInfo(
@@ -1311,6 +1315,7 @@ internal fun MapScreenRenderHost(
             applyRouteRecordingExit = recordingCallbacks.applyRouteRecordingExit,
             savedRouteSelectionCallbacks = savedRouteSelectionCallbacks,
             setShowCanvasPicker = { ui.showCanvasPicker.value = it },
+            setShowCollabPlanDialog = { ui.showCollabPlanDialog.value = it },
             setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
             setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
             setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },

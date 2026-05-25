@@ -3,8 +3,14 @@ package com.dmcdev.yama
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,6 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -308,8 +316,8 @@ internal fun MainScreen(
                         onRefreshPulled = { mapViewModel.refreshServerData() },
                         onOnlineRegionClicked = { region ->
                             selectedRegionsTabKey = RegionsTab.Online.name
-                            mapViewModel.onOnlineRegionClicked(region)
-                            if (region.subRegions.isEmpty()) {
+                            val openMap = mapViewModel.onOnlineRegionClicked(region)
+                            if (openMap) {
                                 mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
                                 navController.navigate(Destination.MAP.route) {
                                     launchSingleTop = true
@@ -729,6 +737,54 @@ private fun MainMenuScreen(
                 )
             }
 
+            MAIN_MENU_TAB_COMMUNITY -> {
+                MainMenuPlaceholderScreen(
+                    title = "Community",
+                    modifier = Modifier.padding(innerPadding),
+                ) {
+                    Text(
+                        text = "Community features coming soon!",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "See and share info in each region.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    PlaceholderBulletList(
+                        items = listOf(
+                            "Official and community guides/plans",
+                            "Observations and reports",
+                        ),
+                    )
+                }
+            }
+
+            MAIN_MENU_TAB_PROFILE -> {
+                MainMenuPlaceholderScreen(
+                    title = "Profile",
+                    modifier = Modifier.padding(innerPadding),
+                ) {
+                    Text(
+                        text = "Profile features coming soon!",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    PlaceholderBulletList(
+                        items = listOf(
+                            "Sync your activities and plans with your account",
+                            "See metrics on your activities",
+                        ),
+                    )
+                }
+            }
+
             MAIN_MENU_TAB_SETTINGS -> {
                 SettingsScreen(
                     userId = userId,
@@ -748,3 +804,31 @@ private fun MainMenuScreen(
         }
     }
 }
+
+@Composable
+private fun PlaceholderBulletList(items: List<String>) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach { item ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "\u2022",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = item,
+                    modifier = Modifier.padding(start = 8.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Start,
+                )
+            }
+        }
+    }
+}
+
