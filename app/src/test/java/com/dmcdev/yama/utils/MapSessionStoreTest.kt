@@ -6,10 +6,10 @@ import org.junit.Test
 class MapSessionStoreTest {
 
     @Test
-    fun selectedOnlineStyleIdKey_hasExpectedName() {
+    fun selectedOnlineStyleIdsByRegionKey_hasExpectedName() {
         assertEquals(
-            "selected_online_style_id",
-            MapSessionStore.selectedOnlineStyleIdKey.name,
+            "selected_online_style_ids_by_region",
+            MapSessionStore.selectedOnlineStyleIdsByRegionKey.name,
         )
     }
 }

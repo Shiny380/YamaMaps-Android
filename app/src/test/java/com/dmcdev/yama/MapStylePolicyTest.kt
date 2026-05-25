@@ -68,6 +68,7 @@ class MapStylePolicyTest {
                 MapStyle("a", "A"),
                 MapStyle("b", "B"),
             ),
+            onlineRegion = null,
             preferredStyleId = "b",
         )
 
@@ -77,7 +78,27 @@ class MapStylePolicyTest {
 
     @Test
     fun resolveOnlineStyleSelection_returnsNullWhenNoStylesAndNoPreference() {
-        assertNull(resolveOnlineStyleSelection(emptyList(), null))
+        assertNull(resolveOnlineStyleSelection(emptyList(), null, null))
+    }
+
+    @Test
+    fun resolveAvailableBaseMapStyles_filtersByRegionOrder() {
+        val availableStyles = resolveAvailableBaseMapStyles(
+            baseMapStyles = listOf(
+                MapStyle("basic", "Basic"),
+                MapStyle("terrain", "Terrain"),
+                MapStyle("satellite", "Satellite"),
+            ),
+            onlineRegion = com.dmcdev.yama.offline.NavRegion(
+                id = "region-1",
+                name = "Region 1",
+                bounds = org.maplibre.android.geometry.LatLngBounds.from(1.0, 2.0, 0.0, -1.0),
+                availableStyleIds = listOf("terrain", "basic", "missing"),
+                defaultStyleId = "terrain",
+            ),
+        )
+
+        assertEquals(listOf("terrain", "basic"), availableStyles.map(MapStyle::id))
     }
 
     @Test

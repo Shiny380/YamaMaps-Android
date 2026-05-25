@@ -138,4 +138,74 @@ class CanvasPersistenceTest {
         assertEquals("Windy spot", drawing.notes)
         assertTrue(encoded.contains("\"Lookout\""))
     }
+
+    @Test
+    fun loadAllSavedCanvasesFromEntries_filtersDedupesAndSortsAcrossRegions() {
+        val canvases = loadAllSavedCanvasesFromEntries(
+            entries = mapOf(
+                "saved_canvas_region_a" to encodeSavedCanvases(
+                    listOf(
+                        SavedCanvas(
+                            id = "shared",
+                            userId = "user-1",
+                            regionId = "region-a",
+                            info = CanvasInfo(title = "Older shared"),
+                            createdAtEpochMs = 10,
+                            updatedAtEpochMs = 100,
+                            drawings = emptyList(),
+                        ),
+                        SavedCanvas(
+                            id = "ignore-other-user",
+                            userId = "user-2",
+                            regionId = "region-a",
+                            info = CanvasInfo(title = "Other user"),
+                            createdAtEpochMs = 10,
+                            updatedAtEpochMs = 500,
+                            drawings = emptyList(),
+                        ),
+                    ),
+                ),
+                "saved_canvas_region_b" to encodeSavedCanvases(
+                    listOf(
+                        SavedCanvas(
+                            id = "shared",
+                            userId = "user-1",
+                            regionId = "region-b",
+                            info = CanvasInfo(title = "Newer shared"),
+                            createdAtEpochMs = 10,
+                            updatedAtEpochMs = 300,
+                            drawings = emptyList(),
+                        ),
+                        SavedCanvas(
+                            id = "canvas-2",
+                            userId = "user-1",
+                            regionId = "region-c",
+                            info = CanvasInfo(title = "Newest unique"),
+                            createdAtEpochMs = 10,
+                            updatedAtEpochMs = 400,
+                            drawings = emptyList(),
+                        ),
+                    ),
+                ),
+                "not_a_canvas_key" to encodeSavedCanvases(
+                    listOf(
+                        SavedCanvas(
+                            id = "ignored",
+                            userId = "user-1",
+                            regionId = "region-z",
+                            info = CanvasInfo(title = "Ignored key"),
+                            createdAtEpochMs = 10,
+                            updatedAtEpochMs = 999,
+                            drawings = emptyList(),
+                        ),
+                    ),
+                ),
+            ),
+            userId = "user-1",
+        )
+
+        assertEquals(listOf("canvas-2", "shared"), canvases.map(SavedCanvas::id))
+        assertEquals("region-b", canvases.last().regionId)
+        assertEquals(listOf(400L, 300L), canvases.map(SavedCanvas::updatedAtEpochMs))
+    }
 }

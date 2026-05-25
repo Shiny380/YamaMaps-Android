@@ -161,9 +161,11 @@ internal fun createMapScreenDownloadRegionSave(
             ?: onlineStyleState.loadedStyleUri
             ?: onlineStyleState.requestedStyleUri
             ?: error("Online style URI unavailable for default region ${region.id}")
+    val regionBounds = region.bounds
+        ?: error("Online region bounds unavailable for offline region ${region.id}")
     val defaultRegionMinZoom = estimateFirstTileZoomForBounds(
         map = mapLibreMap,
-        bounds = region.bounds,
+        bounds = regionBounds,
     )
     mapViewModel.createOfflineRegion(
         region = savedDownloadRegion,
@@ -171,7 +173,7 @@ internal fun createMapScreenDownloadRegionSave(
         sourceRegionName = region.name,
         styleUri = styleUriForOffline,
         onlineStyleUri = onlineStyleUriForDefaultRegion,
-        sourceRegionBounds = region.bounds,
+        sourceRegionBounds = regionBounds,
         defaultRegionMinZoom = defaultRegionMinZoom,
         styleId = styleIdForOffline,
         selectedSourceIds = selectedSourceIds,

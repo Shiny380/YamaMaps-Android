@@ -129,11 +129,27 @@ internal fun resolveActiveRegionLocationValidationResult(
 
 fun resolveOnlineStyleSelection(
     baseMapStyles: List<MapStyle>,
+    onlineRegion: NavRegion?,
     preferredStyleId: String?,
 ): ResolvedStyleSelection? {
+    val allowedStyleIds = onlineRegion?.availableStyleIds.orEmpty()
+    val defaultStyleId = onlineRegion?.defaultStyleId
+    val isAllowedByRegion: (String) -> Boolean = { styleId ->
+        allowedStyleIds.isEmpty() || allowedStyleIds.contains(styleId)
+    }
     val resolvedStyleId = when {
-        preferredStyleId != null && baseMapStyles.isEmpty() -> preferredStyleId
-        preferredStyleId != null && baseMapStyles.any { style -> style.id == preferredStyleId } -> preferredStyleId
+        preferredStyleId != null && isAllowedByRegion(preferredStyleId) &&
+                (baseMapStyles.isEmpty() || baseMapStyles.any { style -> style.id == preferredStyleId }) ->
+            preferredStyleId
+
+        defaultStyleId != null && isAllowedByRegion(defaultStyleId) &&
+                (baseMapStyles.isEmpty() || baseMapStyles.any { style -> style.id == defaultStyleId }) ->
+            defaultStyleId
+
+        allowedStyleIds.isNotEmpty() -> allowedStyleIds.firstOrNull { allowedStyleId ->
+            baseMapStyles.isEmpty() || baseMapStyles.any { style -> style.id == allowedStyleId }
+        }
+
         else -> baseMapStyles.firstOrNull()?.id
     } ?: return null
 
@@ -141,6 +157,17 @@ fun resolveOnlineStyleSelection(
         styleId = resolvedStyleId,
         styleUri = getStyleURL(resolvedStyleId),
     )
+}
+
+fun resolveAvailableBaseMapStyles(
+    baseMapStyles: List<MapStyle>,
+    onlineRegion: NavRegion?,
+): List<MapStyle> {
+    val allowedStyleIds = onlineRegion?.availableStyleIds.orEmpty()
+    if (allowedStyleIds.isEmpty()) return baseMapStyles
+
+    val globalStylesById = baseMapStyles.associateBy(MapStyle::id)
+    return allowedStyleIds.mapNotNull(globalStylesById::get)
 }
 
 fun resolveOfflineStyleSelection(

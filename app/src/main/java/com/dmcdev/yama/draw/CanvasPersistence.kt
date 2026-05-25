@@ -2,6 +2,7 @@ package com.dmcdev.yama.draw
 
 import android.content.Context
 import android.util.Log
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -14,6 +15,7 @@ import java.util.UUID
 
 private const val CANVAS_DATASTORE_NAME = "saved_canvases_v2"
 private const val LOG_TAG = "CanvasRepository"
+private const val CANVAS_KEY_PREFIX = "saved_canvas_"
 
 private val Context.canvasDataStore by preferencesDataStore(name = CANVAS_DATASTORE_NAME)
 
@@ -89,6 +91,28 @@ internal fun drawingCanvasGson(): Gson = GsonBuilder()
     .registerTypeAdapter(DrawingGeometry::class.java, DrawingGeometryTypeAdapter())
     .create()
 
+internal fun loadAllSavedCanvasesFromEntries(
+    entries: Map<String, String>,
+    userId: String,
+    gson: Gson = drawingCanvasGson(),
+): List<SavedCanvas> = buildList {
+    entries.forEach { (key, rawJson) ->
+        if (!key.startsWith(CANVAS_KEY_PREFIX)) return@forEach
+        val decoded = runCatching {
+            decodeSavedCanvases(rawJson, gson = gson)
+        }.getOrElse { error ->
+            Log.w(LOG_TAG, "Failed to decode saved canvases; ignoring corrupted data.", error)
+            emptyList()
+        }
+        decoded
+            .filter { canvas -> canvas.userId == userId }
+            .forEach(::add)
+    }
+}.groupBy(SavedCanvas::id)
+    .values
+    .mapNotNull { canvases -> canvases.maxByOrNull(SavedCanvas::updatedAtEpochMs) }
+    .sortedByDescending(SavedCanvas::updatedAtEpochMs)
+
 class CanvasRepository(
     private val context: Context,
     private val gson: Gson = drawingCanvasGson(),
@@ -102,6 +126,15 @@ class CanvasRepository(
         return decode(serialized)
             .filter { it.userId == userId && it.regionId == regionId }
             .sortedByDescending(SavedCanvas::updatedAtEpochMs)
+    }
+
+    suspend fun loadAllCanvases(userId: String): List<SavedCanvas> {
+        val preferences = context.canvasDataStore.data.first()
+        return loadAllSavedCanvasesFromEntries(
+            entries = preferences.stringEntries(),
+            userId = userId,
+            gson = gson,
+        )
     }
 
     suspend fun saveCanvas(
@@ -188,10 +221,17 @@ class CanvasRepository(
     private fun canvasKey(
         userId: String,
         regionId: String,
-    ) = stringPreferencesKey("saved_canvas_${stableKeyPart(userId)}_${stableKeyPart(regionId)}")
+    ) =
+        stringPreferencesKey("${CANVAS_KEY_PREFIX}${stableKeyPart(userId)}_${stableKeyPart(regionId)}")
 
     private fun stableKeyPart(value: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
         return digest.joinToString(separator = "") { byte -> "%02x".format(byte) }
+    }
+}
+
+private fun Preferences.stringEntries(): Map<String, String> = buildMap {
+    asMap().forEach { (key, value) ->
+        (value as? String)?.let { put(key.name, it) }
     }
 }

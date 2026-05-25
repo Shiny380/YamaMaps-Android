@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import org.json.JSONObject
 import java.io.IOException
 
 private const val MAP_SESSION_DATASTORE_NAME = "map_session"
@@ -20,7 +21,7 @@ private val Context.mapSessionDataStore: DataStore<Preferences> by preferencesDa
 class MapSessionStore(
     private val context: Context,
 ) {
-    suspend fun loadSelectedOnlineStyleId(): String? {
+    suspend fun loadSelectedOnlineStyleIdsByRegion(): Map<String, String> {
         val preferences = context.mapSessionDataStore.data
             .catch { exception ->
                 if (exception is IOException) {
@@ -30,21 +31,48 @@ class MapSessionStore(
                 }
             }
             .first()
-        return preferences[selectedOnlineStyleIdKey]
+        return decodeSelectedOnlineStyleIdsByRegion(
+            preferences[selectedOnlineStyleIdsByRegionKey]
+        )
     }
 
-    suspend fun saveSelectedOnlineStyleId(styleId: String?) {
+    suspend fun saveSelectedOnlineStyleIdsByRegion(styleIdsByRegion: Map<String, String>) {
         context.mapSessionDataStore.edit { preferences ->
-            if (styleId.isNullOrBlank()) {
-                preferences.remove(selectedOnlineStyleIdKey)
+            if (styleIdsByRegion.isEmpty()) {
+                preferences.remove(selectedOnlineStyleIdsByRegionKey)
             } else {
-                preferences[selectedOnlineStyleIdKey] = styleId
+                preferences[selectedOnlineStyleIdsByRegionKey] =
+                    encodeSelectedOnlineStyleIdsByRegion(styleIdsByRegion)
             }
         }
     }
 
     companion object {
-        internal val selectedOnlineStyleIdKey =
-            stringPreferencesKey("selected_online_style_id")
+        internal val selectedOnlineStyleIdsByRegionKey =
+            stringPreferencesKey("selected_online_style_ids_by_region")
+
+        internal fun encodeSelectedOnlineStyleIdsByRegion(styleIdsByRegion: Map<String, String>): String {
+            val jsonObject = JSONObject()
+            styleIdsByRegion.forEach { (regionId, styleId) ->
+                if (regionId.isNotBlank() && styleId.isNotBlank()) {
+                    jsonObject.put(regionId, styleId)
+                }
+            }
+            return jsonObject.toString()
+        }
+
+        internal fun decodeSelectedOnlineStyleIdsByRegion(rawJson: String?): Map<String, String> {
+            if (rawJson.isNullOrBlank()) return emptyMap()
+
+            val jsonObject = runCatching { JSONObject(rawJson) }.getOrNull() ?: return emptyMap()
+            return buildMap {
+                jsonObject.keys().forEach { regionId ->
+                    val styleId = jsonObject.optString(regionId).trim()
+                    if (regionId.isNotBlank() && styleId.isNotEmpty()) {
+                        put(regionId, styleId)
+                    }
+                }
+            }
+        }
     }
 }

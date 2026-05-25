@@ -12,7 +12,6 @@ import com.dmcdev.yama.map.layer.parseStyleJson
 import com.dmcdev.yama.map.model.MapMode
 import com.dmcdev.yama.map.model.mergeLayerGroupOverrides
 import com.dmcdev.yama.map.model.resolveLayerOverrideKey
-import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.utils.getStyleIdFromURL
 import com.dmcdev.yama.withLoadedStyle
 import org.maplibre.android.maps.MapView
@@ -24,8 +23,6 @@ internal fun createMapScreenStyleLoadedCallback(
     onlineStyleState: StyleStateBucket,
     offlineStyleState: StyleStateBucket,
     currentMapOpenKey: String?,
-    onlineRegion: NavRegion?,
-    persistedOnlineStyleId: String?,
     mapViewModel: MapViewModel,
     mapView: MapView,
     onOnlineStyleStateChange: (StyleStateBucket) -> Unit,
@@ -118,9 +115,6 @@ internal fun createMapScreenStyleLoadedCallback(
                     parsedLayerGroups = mergedLayerGroups,
                 )
             )
-            if (onlineRegion != null && persistedOnlineStyleId != resolvedStyleId) {
-                mapViewModel.setOnlineStyleId(resolvedStyleId)
-            }
         }
 
         MapMode.OFFLINE -> {

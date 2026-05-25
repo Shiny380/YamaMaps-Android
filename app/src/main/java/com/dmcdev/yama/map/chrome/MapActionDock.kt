@@ -80,7 +80,7 @@ fun MapActionDock(
                     )
                     DockActionButton(
                         icon = R.drawable.iconcanvasfolder,
-                        label = "Canvases",
+                        label = "Plans",
                         enabled = canDraw,
                         onClick = {
                             onCanvasPickerClick()
@@ -117,7 +117,7 @@ fun MapActionDock(
                     )
                     DockActionButton(
                         iconVector = Icons.Default.Edit,
-                        label = "Draw",
+                        label = "Plan",
                         enabled = canDraw,
                         onClick = {
                             if (canDraw) {

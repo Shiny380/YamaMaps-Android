@@ -179,15 +179,11 @@ internal fun buildMapScreenDialogEvents(
             clearTrackedLine = callbacks.clearTrackedLine,
             loadCanvas = { selectedCanvas ->
                 val regionId = requireNotNull(state.activeCanvasRegionId)
-                state.drawingCanvasState.loadCanvas(selectedCanvas.drawings)
-                state.drawingCanvasSession.currentCanvasSourceId = selectedCanvas.id
-                state.drawingCanvasSession.currentCanvasInfo = selectedCanvas.info
-                state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
-                    CanvasDraft(
-                        sourceCanvasId = selectedCanvas.id,
-                        info = selectedCanvas.info,
-                        drawings = selectedCanvas.drawings,
-                    )
+                loadSavedCanvasIntoSession(
+                    regionId = regionId,
+                    savedCanvas = selectedCanvas,
+                    drawingCanvasSession = state.drawingCanvasSession,
+                )
             },
             dismissPicker = { callbacks.setShowCanvasPicker(false) },
             enterDrawSession = callbacks.enterDrawSession,

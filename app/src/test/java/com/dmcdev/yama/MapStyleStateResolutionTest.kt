@@ -14,8 +14,40 @@ import org.maplibre.android.geometry.LatLngBounds
 class MapStyleStateResolutionTest {
 
     @Test
+    fun resolveOnlineStyleIdsByRegionAfterRegionsRefresh_clearsSavedStyleIds_whenRegionsChanged() {
+        val resolved = MapViewModel.resolveOnlineStyleIdsByRegionAfterRegionsRefresh(
+            currentStyleIdsByRegion = mapOf(
+                "kosciuszko" to "terrain",
+                "blue_mountains" to "basic",
+            ),
+            regionsChanged = true,
+        )
+
+        assertTrue(resolved.isEmpty())
+    }
+
+    @Test
+    fun resolveOnlineStyleIdsByRegionAfterRegionsRefresh_keepsSavedStyleIds_whenRegionsUnchanged() {
+        val current = mapOf(
+            "kosciuszko" to "terrain",
+            "blue_mountains" to "basic",
+        )
+
+        val resolved = MapViewModel.resolveOnlineStyleIdsByRegionAfterRegionsRefresh(
+            currentStyleIdsByRegion = current,
+            regionsChanged = false,
+        )
+
+        assertEquals(current, resolved)
+    }
+
+    @Test
     fun resolveOnlineStyleSelection_prefersSavedStyleId() {
-        val resolved = resolveOnlineStyleSelection(emptyList(), preferredStyleId = "satellite")
+        val resolved = resolveOnlineStyleSelection(
+            baseMapStyles = emptyList(),
+            onlineRegion = null,
+            preferredStyleId = "satellite",
+        )
 
         assertNotNull(resolved)
         assertEquals("satellite", resolved?.styleId)
@@ -29,7 +61,11 @@ class MapStyleStateResolutionTest {
             MapStyle("satellite", "Satellite"),
         )
 
-        val resolved = resolveOnlineStyleSelection(styles, preferredStyleId = null)
+        val resolved = resolveOnlineStyleSelection(
+            baseMapStyles = styles,
+            onlineRegion = null,
+            preferredStyleId = null,
+        )
 
         assertNotNull(resolved)
         assertEquals("topographic", resolved?.styleId)
@@ -38,9 +74,74 @@ class MapStyleStateResolutionTest {
 
     @Test
     fun resolveOnlineStyleSelection_returnsNull_whenNoCachedStylesAndNoSavedStyleId() {
-        val resolved = resolveOnlineStyleSelection(emptyList(), preferredStyleId = null)
+        val resolved = resolveOnlineStyleSelection(
+            baseMapStyles = emptyList(),
+            onlineRegion = null,
+            preferredStyleId = null,
+        )
 
         assertNull(resolved)
+    }
+
+    @Test
+    fun resolveOnlineStyleSelection_usesRegionDefaultBeforeFirstGlobalStyle() {
+        val resolved = resolveOnlineStyleSelection(
+            baseMapStyles = listOf(
+                MapStyle("basic", "Basic"),
+                MapStyle("terrain", "Terrain"),
+            ),
+            onlineRegion = NavRegion(
+                id = "kosciuszko",
+                name = "Kosciuszko",
+                bounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+                availableStyleIds = listOf("basic", "terrain"),
+                defaultStyleId = "terrain",
+            ),
+            preferredStyleId = null,
+        )
+
+        assertEquals("terrain", resolved?.styleId)
+    }
+
+    @Test
+    fun resolveOnlineStyleSelection_ignoresSavedStyleWhenNoLongerAllowed() {
+        val resolved = resolveOnlineStyleSelection(
+            baseMapStyles = listOf(
+                MapStyle("basic", "Basic"),
+                MapStyle("terrain", "Terrain"),
+                MapStyle("satellite", "Satellite"),
+            ),
+            onlineRegion = NavRegion(
+                id = "kosciuszko",
+                name = "Kosciuszko",
+                bounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+                availableStyleIds = listOf("basic", "terrain"),
+                defaultStyleId = "terrain",
+            ),
+            preferredStyleId = "satellite",
+        )
+
+        assertEquals("terrain", resolved?.styleId)
+    }
+
+    @Test
+    fun resolveOnlineStyleSelection_fallsBackToFirstAllowedWhenDefaultInvalid() {
+        val resolved = resolveOnlineStyleSelection(
+            baseMapStyles = listOf(
+                MapStyle("basic", "Basic"),
+                MapStyle("terrain", "Terrain"),
+            ),
+            onlineRegion = NavRegion(
+                id = "kosciuszko",
+                name = "Kosciuszko",
+                bounds = LatLngBounds.from(-35.5, 149.5, -36.5, 148.5),
+                availableStyleIds = listOf("terrain", "basic"),
+                defaultStyleId = "missing",
+            ),
+            preferredStyleId = null,
+        )
+
+        assertEquals("terrain", resolved?.styleId)
     }
 
     @Test

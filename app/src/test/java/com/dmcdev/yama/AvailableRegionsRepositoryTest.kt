@@ -42,7 +42,8 @@ class AvailableRegionsRepositoryTest {
 
         val refreshedRegion = repository.refreshRegions()
 
-        assertEquals("Fresh Root", refreshedRegion?.name)
+        assertEquals("Fresh Root", refreshedRegion.region.name)
+        assertTrue(refreshedRegion.changed)
         assertEquals(1, store.saveCount)
         assertEquals(payload, store.snapshot?.rawJson)
     }
@@ -63,7 +64,8 @@ class AvailableRegionsRepositoryTest {
 
         val refreshedRegion = repository.refreshRegions()
 
-        assertEquals("Stable Root", refreshedRegion?.name)
+        assertEquals("Stable Root", refreshedRegion.region.name)
+        assertTrue(!refreshedRegion.changed)
         assertEquals(0, store.saveCount)
         assertEquals(456L, store.snapshot?.updatedAtEpochMs)
     }

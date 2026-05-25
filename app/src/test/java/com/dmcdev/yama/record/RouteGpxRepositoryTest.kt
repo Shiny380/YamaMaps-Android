@@ -257,6 +257,56 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
+    fun listAllSavedRecordingsForUser_returnsUserOwnedRoutesAcrossRegionsOnly() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-library-list-test").toFile())
+        val olderOwned = saveRoute(
+            repository = repository,
+            userId = userId,
+            fileName = "older-owned",
+            routeName = "Older Owned",
+            exportedAt = 1_700_000_000_000L,
+            regionId = "region-1",
+        )
+        saveRoute(
+            repository = repository,
+            userId = userId,
+            fileName = "newer-owned",
+            routeName = "Newer Owned",
+            exportedAt = 1_900_000_000_000L,
+            regionId = "region-2",
+        )
+        saveRoute(
+            repository = repository,
+            userId = otherUserId,
+            fileName = "other-user",
+            routeName = "Other User",
+            exportedAt = 1_950_000_000_000L,
+            regionId = "region-3",
+        )
+        saveLegacyRoute(
+            repository = repository,
+            fileName = "legacy-shared",
+            routeName = "Legacy Shared",
+            exportedAt = 1_875_000_000_000L,
+            regionId = "region-4",
+        )
+        File(olderOwned.parentFile, "broken.gpx").writeText("not gpx")
+
+        val recordings = repository.listAllSavedRecordingsForUser(userId)
+
+        assertEquals(
+            listOf("Newer Owned", "Older Owned"),
+            recordings.map(SavedRouteRecording::name)
+        )
+        assertEquals(
+            listOf("region-2", "region-1"),
+            recordings.map { it.regionMetadata.regionId },
+        )
+        assertTrue(recordings.all { it.backingFile.parentFile == olderOwned.parentFile })
+    }
+
+    @Test
     fun saveRoute_writesIntoUserScopedSubfolder() {
         val repository =
             RouteGpxRepository(Files.createTempDirectory("route-gpx-user-folder-test").toFile())

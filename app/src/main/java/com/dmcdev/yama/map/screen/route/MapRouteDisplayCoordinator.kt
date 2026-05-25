@@ -122,20 +122,46 @@ internal fun openSavedRecordingFromPicker(
     state: SavedRouteDisplaySelectionState,
     callbacks: SavedRouteDisplaySelectionCallbacks,
 ) {
+    val selectionRegionId = callbacks.resolveCurrentRecordingRegionId()
+    val selectionNavigationNonce = callbacks.resolveCurrentRegionNavigationNonce()
+    openSavedRecordingOnMap(
+        context = context,
+        coroutineScope = coroutineScope,
+        routeGpxRepository = routeGpxRepository,
+        savedRecording = savedRecording,
+        startTrackingOnDisplay = startTrackingOnDisplay,
+        state = state,
+        callbacks = callbacks,
+        shouldAbortLoadedResult = { requestToken ->
+            requestToken != callbacks.resolveCurrentSavedRouteSelectionRequestToken() ||
+                    selectionRegionId != callbacks.resolveCurrentRecordingRegionId() ||
+                    selectionNavigationNonce != callbacks.resolveCurrentRegionNavigationNonce() ||
+                    !callbacks.isRecordingPickerVisible()
+        },
+        onBeforeOpenDeferredOfflineRegion = callbacks.dismissRecordingPicker,
+        onBeforeShowRoute = callbacks.dismissRecordingPicker,
+    )
+}
+
+internal fun openSavedRecordingOnMap(
+    context: Context,
+    coroutineScope: CoroutineScope,
+    routeGpxRepository: RouteGpxRepository,
+    savedRecording: SavedRouteRecording,
+    startTrackingOnDisplay: Boolean,
+    state: SavedRouteDisplaySelectionState,
+    callbacks: SavedRouteDisplaySelectionCallbacks,
+    shouldAbortLoadedResult: (Int) -> Boolean = { false },
+    onBeforeOpenDeferredOfflineRegion: () -> Unit = {},
+    onBeforeShowRoute: () -> Unit = {},
+) {
     coroutineScope.launch {
-        val selectionRegionId = callbacks.resolveCurrentRecordingRegionId()
-        val selectionNavigationNonce = callbacks.resolveCurrentRegionNavigationNonce()
         val requestToken = callbacks.nextSavedRouteSelectionRequestToken()
         val selectionStartElapsed = SystemClock.elapsedRealtime()
         val loadedRoute = withContext(Dispatchers.IO) {
             routeGpxRepository.loadSavedRoute(savedRecording)
         }
-        val isStaleSelection =
-            requestToken != callbacks.resolveCurrentSavedRouteSelectionRequestToken() ||
-                    selectionRegionId != callbacks.resolveCurrentRecordingRegionId() ||
-                    selectionNavigationNonce != callbacks.resolveCurrentRegionNavigationNonce() ||
-                    !callbacks.isRecordingPickerVisible()
-        if (isStaleSelection) return@launch
+        if (shouldAbortLoadedResult(requestToken)) return@launch
         val loadedPoints = loadedRoute?.points.orEmpty()
         if (loadedPoints.isEmpty()) {
             Log.e(
@@ -171,7 +197,7 @@ internal fun openSavedRecordingFromPicker(
                     callbacks.resolveOfflineRegionItem(pending.targetOfflineRegionId)
                         ?: return@launch
                 callbacks.setPendingRouteDisplayRequest(decision.request)
-                callbacks.dismissRecordingPicker()
+                onBeforeOpenDeferredOfflineRegion()
                 callbacks.onOfflineRegionSelected(fallbackRegion)
             }
 
@@ -180,7 +206,7 @@ internal fun openSavedRecordingFromPicker(
             }
 
             is RouteDisplayDecision.ShowNow -> {
-                callbacks.dismissRecordingPicker()
+                onBeforeShowRoute()
                 callbacks.showRoute(decision.payload)
             }
         }

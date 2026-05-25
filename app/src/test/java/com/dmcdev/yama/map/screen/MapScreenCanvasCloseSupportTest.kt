@@ -294,6 +294,29 @@ class MapScreenCanvasCloseSupportTest {
         assertTrue(entered)
     }
 
+    @Test
+    fun loadSavedCanvasIntoSession_syncsCurrentCanvasAndDraft() {
+        val session = DrawingCanvasSessionState()
+        val savedCanvas = savedCanvas(
+            id = "canvas-2",
+            info = CanvasInfo(title = "Ridge", notes = "notes"),
+            drawings = listOf(sampleDrawing(id = 9L)),
+        )
+
+        loadSavedCanvasIntoSession(
+            regionId = "region-1",
+            savedCanvas = savedCanvas,
+            drawingCanvasSession = session,
+        )
+
+        assertEquals(savedCanvas.id, session.currentCanvasSourceId)
+        assertEquals(savedCanvas.info, session.currentCanvasInfo)
+        assertEquals(savedCanvas.drawings, session.canvasState.drawings)
+        assertEquals(savedCanvas.id, session.wipCanvasesByRegion["region-1"]?.sourceCanvasId)
+        assertEquals(savedCanvas.info, session.wipCanvasesByRegion["region-1"]?.info)
+        assertEquals(savedCanvas.drawings, session.wipCanvasesByRegion["region-1"]?.drawings)
+    }
+
     private fun savedCanvas(
         id: String = "canvas-1",
         info: CanvasInfo = CanvasInfo(title = "Canvas", notes = ""),

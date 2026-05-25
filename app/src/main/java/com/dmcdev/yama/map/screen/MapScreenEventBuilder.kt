@@ -136,6 +136,7 @@ internal fun buildMapScreenEvents(
     onLayerOpacityChanged = callbacks.updateLayerOpacity,
     onAllowLayeringChanged = callbacks.updateAllowLayering,
     onBaseMapSelected = buildBaseMapSelectionClick(
+        onlineRegion = state.onlineRegion,
         baseMapSelectionEnabled = state.baseMapSelectionEnabled,
         baseMapStyles = state.baseMapStyles,
         requestOnlineBaseMap = callbacks.requestOnlineBaseMap,
@@ -214,6 +215,7 @@ private fun buildExportDrawingClick(
 }
 
 private fun buildBaseMapSelectionClick(
+    onlineRegion: NavRegion?,
     baseMapSelectionEnabled: Boolean,
     baseMapStyles: List<MapStyle>,
     requestOnlineBaseMap: (ResolvedStyleSelection) -> Unit,
@@ -221,6 +223,7 @@ private fun buildBaseMapSelectionClick(
     if (baseMapSelectionEnabled) {
         val selection = resolveOnlineStyleSelection(
             baseMapStyles = baseMapStyles,
+            onlineRegion = onlineRegion,
             preferredStyleId = newStyle.id,
         )
         if (selection != null) {

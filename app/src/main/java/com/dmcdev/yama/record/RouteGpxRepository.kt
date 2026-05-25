@@ -44,24 +44,33 @@ class RouteGpxRepository(private val filesDir: File) {
         if (regionId.isBlank()) {
             return emptyList()
         }
-        val routeFiles = sequenceOf(routesDirectory())
-            .plus(
-                userId
-                    ?.takeIf(String::isNotBlank)
-                    ?.let(::userRoutesDirectory)
-                    ?.let { sequenceOf(it) }
-                    ?: emptySequence()
-            )
-            .flatMap { directory -> directory.listFiles().orEmpty().asSequence() }
-            .filter { file -> file.isFile && file.extension.equals("gpx", ignoreCase = true) }
-            .toList()
-        val recordings = routeFiles
+        val recordings = listRouteFiles(
+            directories = sequenceOf(routesDirectory())
+                .plus(
+                    userId
+                        ?.takeIf(String::isNotBlank)
+                        ?.let(::userRoutesDirectory)
+                        ?.let(::sequenceOf)
+                        ?: emptySequence()
+                )
+        )
             .asSequence()
-            .mapNotNull { file -> parseSavedRecording(file, regionId) }
+            .mapNotNull(::parseSavedRecording)
+            .filter { recording -> recording.regionMetadata.regionId == regionId }
             .distinctBy(SavedRouteRecording::id)
             .sortedByDescending(SavedRouteRecording::updatedAtEpochMs)
             .toList()
         return recordings
+    }
+
+    fun listAllSavedRecordingsForUser(userId: String): List<SavedRouteRecording> {
+        if (userId.isBlank()) return emptyList()
+        return listRouteFiles(sequenceOf(userRoutesDirectory(userId)))
+            .asSequence()
+            .mapNotNull(::parseSavedRecording)
+            .distinctBy(SavedRouteRecording::id)
+            .sortedByDescending(SavedRouteRecording::updatedAtEpochMs)
+            .toList()
     }
 
     fun deleteSavedRecording(
@@ -461,18 +470,17 @@ class RouteGpxRepository(private val filesDir: File) {
         ?.trim('_')
         .orEmpty()
 
-    private fun parseSavedRecording(
-        file: File,
-        expectedRegionId: String,
-    ): SavedRouteRecording? {
+    private fun listRouteFiles(directories: Sequence<File>): List<File> = directories
+        .flatMap { directory -> directory.listFiles().orEmpty().asSequence() }
+        .filter { file -> file.isFile && file.extension.equals("gpx", ignoreCase = true) }
+        .toList()
+
+    private fun parseSavedRecording(file: File): SavedRouteRecording? {
         val parsed = runCatching { readRouteDocument(file.toPath()) }
             .getOrNull()
             ?: return null
         val regionMetadata = parsed.recordingRegionMetadata()
         if (regionMetadata == null) return null
-        if (regionMetadata.regionId != expectedRegionId) {
-            return null
-        }
         val points = parsed.trackPoints()
 
         val savedAtEpochMs = parsed.preferredRouteTimeEpochMillis(points)
@@ -506,16 +514,17 @@ class RouteGpxRepository(private val filesDir: File) {
                 ?: throw GpxImportException("GPX file does not contain any valid track points."),
             root = availableRegionsRoot,
         ) ?: throw GpxImportException("No available region contains this route.")
+        val matchedBounds = matchedRegion.bounds ?: error("Matched region missing bounds")
         return RecordingRegionMetadata(
             regionId = matchedRegion.id,
             regionName = matchedRegion.name,
             regionSlug = slugifyRegionValue(matchedRegion.name.ifBlank { matchedRegion.id }),
             source = IMPORT_INFERRED_REGION_SOURCE,
             bounds = RegionBoundsSnapshot(
-                north = matchedRegion.bounds.latitudeNorth,
-                east = matchedRegion.bounds.longitudeEast,
-                south = matchedRegion.bounds.latitudeSouth,
-                west = matchedRegion.bounds.longitudeWest,
+                north = matchedBounds.latitudeNorth,
+                east = matchedBounds.longitudeEast,
+                south = matchedBounds.latitudeSouth,
+                west = matchedBounds.longitudeWest,
             ),
         )
     }
@@ -527,13 +536,14 @@ class RouteGpxRepository(private val filesDir: File) {
     ): NavRegion? {
         root ?: return null
         return flattenLeafRegions(root).firstOrNull { region ->
+            val bounds = region.bounds ?: return@firstOrNull false
             region.id.isNotBlank() &&
                     isCoordinateInsideBounds(
                         routeStart.latitude,
                         routeStart.longitude,
-                        region.bounds
+                        bounds
                     ) &&
-                    isCoordinateInsideBounds(routeEnd.latitude, routeEnd.longitude, region.bounds)
+                    isCoordinateInsideBounds(routeEnd.latitude, routeEnd.longitude, bounds)
         }
     }
 

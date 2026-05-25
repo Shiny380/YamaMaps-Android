@@ -12,9 +12,13 @@ import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.files.ExternalFileOpenRequest
+import com.dmcdev.yama.library.PendingLibraryMapOpenRequest
 import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
 import com.dmcdev.yama.map.model.MapUiPreferences
+import com.dmcdev.yama.map.screen.route.OfflineSavedRouteCandidate
 import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
+import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionCallbacks
+import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionState
 import com.dmcdev.yama.map.screen.route.clearDisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.dismissRecordingPicker
 import com.dmcdev.yama.map.screen.route.rememberMapRouteDisplayState
@@ -69,8 +73,10 @@ internal fun MapScreen(
     backNavigationEnabled: Boolean = true,
     mapUiPreferences: MapUiPreferences = MapUiPreferences(),
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
+    pendingLibraryMapOpenRequest: PendingLibraryMapOpenRequest? = null,
     onPendingExternalFileOpenRequestSucceeded: () -> Unit = {},
     onPendingExternalFileOpenRequestConsumed: (String) -> Unit = {},
+    onPendingLibraryMapOpenRequestConsumed: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     MapScreenUnauthorizedEffect(onSignOut)
@@ -201,6 +207,28 @@ internal fun MapScreen(
             mapView = runtime.mapView,
             cameraPosition = runtime.cameraPosition,
             payload = payload,
+        )
+    }
+
+    val savedRouteSelectionState = remember(
+        runtime.activeMode,
+        offlineRegion?.id,
+        offlineRegion?.definition?.bounds,
+        runtime.offlineMetadata?.sourceRegionId,
+        env.uiState.offlineRegions,
+    ) {
+        SavedRouteDisplaySelectionState(
+            mapMode = runtime.activeMode,
+            currentOfflineRegionId = offlineRegion?.id,
+            currentOfflineRegionBounds = offlineRegion?.definition?.bounds,
+            currentOfflineSourceRegionId = runtime.offlineMetadata?.sourceRegionId,
+            offlineRouteCandidates = env.uiState.offlineRegions.map { region ->
+                OfflineSavedRouteCandidate(
+                    offlineRegionId = region.offlineRegion.id,
+                    bounds = region.bounds,
+                    sourceRegionId = region.sourceRegionId,
+                )
+            },
         )
     }
 
@@ -477,6 +505,38 @@ internal fun MapScreen(
             },
         )
     }
+    val savedRouteSelectionCallbacks = remember(
+        mapViewModel,
+        env.uiState.offlineRegions,
+        routeDisplay,
+        ui.showRecordingPicker.value,
+        regionNavigationNonce,
+    ) {
+        SavedRouteDisplaySelectionCallbacks(
+            resolveCurrentRecordingRegionId = resolveCurrentRecordingRegionId,
+            resolveCurrentSavedRouteSelectionRequestToken = {
+                ui.routeDisplay.savedRouteSelectionRequestToken.value
+            },
+            nextSavedRouteSelectionRequestToken = {
+                val nextToken = ui.routeDisplay.savedRouteSelectionRequestToken.value + 1
+                ui.routeDisplay.savedRouteSelectionRequestToken.value = nextToken
+                nextToken
+            },
+            resolveCurrentRegionNavigationNonce = { regionNavigationNonce },
+            isRecordingPickerVisible = { ui.showRecordingPicker.value },
+            dismissRecordingPicker = routeCallbacks.dismissRecordingPicker,
+            resolveOfflineRegionItem = { targetOfflineRegionId ->
+                env.uiState.offlineRegions.firstOrNull { region ->
+                    region.offlineRegion.id == targetOfflineRegionId
+                }
+            },
+            onOfflineRegionSelected = mapViewModel::onOfflineRegionClicked,
+            setPendingRouteDisplayRequest = {
+                ui.routeDisplay.pendingRouteDisplayRequest.value = it
+            },
+            showRoute = routeCallbacks.showRoute,
+        )
+    }
     val recordingCallbacks = remember(
         env,
         runtime,
@@ -605,10 +665,14 @@ internal fun MapScreen(
         drawingCallbacks = drawingCallbacks,
         recordingCallbacks = recordingCallbacks,
         routeCallbacks = routeCallbacks,
+        savedRouteSelectionState = savedRouteSelectionState,
+        savedRouteSelectionCallbacks = savedRouteSelectionCallbacks,
         onlineRegion = onlineRegion,
         offlineRegion = offlineRegion,
         regionNavigationNonce = regionNavigationNonce,
         baseMapStyles = baseMapStyles,
+        pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
+        onPendingLibraryMapOpenRequestConsumed = onPendingLibraryMapOpenRequestConsumed,
     )
     MapScreenRenderHost(
         mapViewModel = mapViewModel,
@@ -618,6 +682,8 @@ internal fun MapScreen(
         drawingCallbacks = drawingCallbacks,
         recordingCallbacks = recordingCallbacks,
         routeCallbacks = routeCallbacks,
+        savedRouteSelectionState = savedRouteSelectionState,
+        savedRouteSelectionCallbacks = savedRouteSelectionCallbacks,
         activityLaunchers = activityLaunchers,
         onlineRegion = onlineRegion,
         offlineRegion = offlineRegion,

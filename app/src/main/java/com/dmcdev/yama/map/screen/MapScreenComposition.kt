@@ -50,13 +50,13 @@ import com.dmcdev.yama.map.policy.persistedMapActivityState
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayLineTrackingEffect
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayPendingOpenEffect
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayState
-import com.dmcdev.yama.map.screen.route.OfflineSavedRouteCandidate
 import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
 import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionCallbacks
 import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionState
 import com.dmcdev.yama.map.screen.route.deriveMapRouteDisplayRenderState
 import com.dmcdev.yama.map.screen.route.isTrackableLineDrawing
 import com.dmcdev.yama.map.screen.route.isTrackingSelectedDrawing
+import com.dmcdev.yama.map.screen.route.openSavedRecordingOnMap
 import com.dmcdev.yama.map.screen.route.resolveTrackedLineDrawing
 import com.dmcdev.yama.map.screen.route.startDrawingLineTracking
 import com.dmcdev.yama.map.screen.route.startSavedRouteLineTracking
@@ -70,6 +70,7 @@ import com.dmcdev.yama.record.RouteRecordingSessionSnapshot
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.record.calculateRecordedRouteStats
+import com.dmcdev.yama.resolveAvailableBaseMapStyles
 import com.dmcdev.yama.resolveBaseMapChoice
 import com.dmcdev.yama.resolveOfflineMapOpenKey
 import com.dmcdev.yama.resolveOfflineRegionDisplayLabel
@@ -311,7 +312,8 @@ internal fun rememberMapScreenRuntimeState(
             if (onlineRegion != null) {
                 resolveOnlineStyleSelection(
                     baseMapStyles = baseMapStyles.orEmpty(),
-                    preferredStyleId = env.uiState.mapSessionState.onlineStyleId,
+                    onlineRegion = onlineRegion,
+                    preferredStyleId = mapViewModel.getOnlineStyleIdForRegion(onlineRegion.id),
                 )?.let { emptyOnlineStyleBucket().withRequestedStyle(it) }
                     ?: emptyOnlineStyleBucket()
             } else {
@@ -575,10 +577,14 @@ internal fun MapScreenEffectsHost(
     drawingCallbacks: MapScreenDrawingCallbacks,
     recordingCallbacks: MapScreenRecordingCallbacks,
     routeCallbacks: MapScreenRouteCallbacks,
+    savedRouteSelectionState: SavedRouteDisplaySelectionState,
+    savedRouteSelectionCallbacks: SavedRouteDisplaySelectionCallbacks,
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     regionNavigationNonce: Int,
     baseMapStyles: List<MapStyle>?,
+    pendingLibraryMapOpenRequest: com.dmcdev.yama.library.PendingLibraryMapOpenRequest?,
+    onPendingLibraryMapOpenRequestConsumed: (Int) -> Unit,
 ) {
     val drawingHandleSnapshotRebuildRequest = remember(
         runtime.drawingHandleViewportVersion.intValue,
@@ -656,7 +662,8 @@ internal fun MapScreenEffectsHost(
     )
     MapScreenOnlineStyleSyncEffect(
         baseMapStyles = baseMapStyles,
-        preferredOnlineStyleId = env.uiState.mapSessionState.onlineStyleId,
+        preferredOnlineStyleId = mapViewModel.getOnlineStyleIdForRegion(onlineRegion?.id),
+        onlineRegion = onlineRegion,
         onlineRegionId = onlineRegion?.id,
         onlineStyleState = runtime.onlineStyleState.value,
         onStyleStateChange = { runtime.onlineStyleState.value = it },
@@ -783,6 +790,42 @@ internal fun MapScreenEffectsHost(
         regionNavigationNonce = regionNavigationNonce,
         showRoute = routeCallbacks.showRoute,
     )
+    MapScreenLibraryOpenEffect(
+        pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
+        activeCanvasRegionId = ui.activeCanvasRegionId.value,
+        activeRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
+        regionNavigationNonce = regionNavigationNonce,
+        onCanvasOpenRequested = { regionId, canvas ->
+            requestSavedCanvasOpenWithCloseCheck(
+                regionId = regionId,
+                currentCanvasSourceId = env.drawingCanvasSession.currentCanvasSourceId,
+                savedCanvas = canvas,
+                requestCanvasCloseIfDirty = drawingCallbacks.requestCanvasCloseIfDirty,
+                clearTrackedLine = drawingCallbacks.clearTrackedLine,
+                loadCanvas = { selectedCanvas ->
+                    loadSavedCanvasIntoSession(
+                        regionId = regionId,
+                        savedCanvas = selectedCanvas,
+                        drawingCanvasSession = env.drawingCanvasSession,
+                    )
+                },
+                dismissPicker = {},
+                enterDrawSession = drawingCallbacks.enterDrawSession,
+            )
+        },
+        onRecordingOpenRequested = { _, recording, startTrackingOnDisplay ->
+            openSavedRecordingOnMap(
+                context = env.context,
+                coroutineScope = env.coroutineScope,
+                routeGpxRepository = env.routeGpxRepository,
+                savedRecording = recording,
+                startTrackingOnDisplay = startTrackingOnDisplay,
+                state = savedRouteSelectionState,
+                callbacks = savedRouteSelectionCallbacks,
+            )
+        },
+        onPendingLibraryMapOpenRequestConsumed = onPendingLibraryMapOpenRequestConsumed,
+    )
     MapScreenActivityCleanupEffect(
         activityState = ui.activityState.value,
         downloadRegionSelection = runtime.downloadRegionSelection,
@@ -802,6 +845,8 @@ internal fun MapScreenRenderHost(
     drawingCallbacks: MapScreenDrawingCallbacks,
     recordingCallbacks: MapScreenRecordingCallbacks,
     routeCallbacks: MapScreenRouteCallbacks,
+    savedRouteSelectionState: SavedRouteDisplaySelectionState,
+    savedRouteSelectionCallbacks: SavedRouteDisplaySelectionCallbacks,
     activityLaunchers: MapScreenActivityLaunchers,
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
@@ -838,8 +883,6 @@ internal fun MapScreenRenderHost(
         onlineStyleState = runtime.onlineStyleState.value,
         offlineStyleState = runtime.offlineStyleState.value,
         currentMapOpenKey = runtime.currentMapOpenKey,
-        onlineRegion = onlineRegion,
-        persistedOnlineStyleId = env.uiState.mapSessionState.onlineStyleId,
         mapViewModel = mapViewModel,
         mapView = runtime.mapView,
         onOnlineStyleStateChange = { runtime.onlineStyleState.value = it },
@@ -867,7 +910,10 @@ internal fun MapScreenRenderHost(
     )
     val baseMapSelectionEnabled = runtime.activeMode == MapMode.ONLINE
     val availableBaseMaps = if (baseMapSelectionEnabled) {
-        baseMapStyles.orEmpty()
+        resolveAvailableBaseMapStyles(
+            baseMapStyles = baseMapStyles.orEmpty(),
+            onlineRegion = onlineRegion,
+        )
     } else {
         runtime.currentMapStyle?.let(::listOf).orEmpty()
     }
@@ -1062,7 +1108,7 @@ internal fun MapScreenRenderHost(
             requestOnlineBaseMap = { selection ->
                 runtime.onlineStyleState.value =
                     runtime.onlineStyleState.value.withRequestedStyle(selection)
-                mapViewModel.setOnlineStyleId(selection.styleId)
+                mapViewModel.setOnlineStyleId(onlineRegion?.id, selection.styleId)
             },
             toggleBearingBoxExpanded = {
                 runtime.isBearingBoxExpanded.value =
@@ -1190,19 +1236,7 @@ internal fun MapScreenRenderHost(
             exportFormat = ui.exportFormat.value,
             exportFileName = ui.exportFileName.value,
             displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
-            savedRouteSelectionState = SavedRouteDisplaySelectionState(
-                mapMode = runtime.activeMode,
-                currentOfflineRegionId = offlineRegion?.id,
-                currentOfflineRegionBounds = offlineRegion?.definition?.bounds,
-                currentOfflineSourceRegionId = runtime.offlineMetadata?.sourceRegionId,
-                offlineRouteCandidates = env.uiState.offlineRegions.map { region ->
-                    OfflineSavedRouteCandidate(
-                        offlineRegionId = region.offlineRegion.id,
-                        bounds = region.bounds,
-                        sourceRegionId = region.sourceRegionId,
-                    )
-                },
-            ),
+            savedRouteSelectionState = savedRouteSelectionState,
             currentOfflineRegionId = offlineRegion?.id,
             currentOfflineRegionBounds = offlineRegion?.definition?.bounds,
             currentOfflineSourceRegionId = runtime.offlineMetadata?.sourceRegionId,
@@ -1275,30 +1309,7 @@ internal fun MapScreenRenderHost(
                 )
             },
             applyRouteRecordingExit = recordingCallbacks.applyRouteRecordingExit,
-            savedRouteSelectionCallbacks = SavedRouteDisplaySelectionCallbacks(
-                resolveCurrentRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId,
-                resolveCurrentSavedRouteSelectionRequestToken = {
-                    ui.routeDisplay.savedRouteSelectionRequestToken.value
-                },
-                nextSavedRouteSelectionRequestToken = {
-                    val nextToken = ui.routeDisplay.savedRouteSelectionRequestToken.value + 1
-                    ui.routeDisplay.savedRouteSelectionRequestToken.value = nextToken
-                    nextToken
-                },
-                resolveCurrentRegionNavigationNonce = { regionNavigationNonce },
-                isRecordingPickerVisible = { ui.showRecordingPicker.value },
-                dismissRecordingPicker = routeCallbacks.dismissRecordingPicker,
-                resolveOfflineRegionItem = { targetOfflineRegionId ->
-                    env.uiState.offlineRegions.firstOrNull { region ->
-                        region.offlineRegion.id == targetOfflineRegionId
-                    }
-                },
-                onOfflineRegionSelected = mapViewModel::onOfflineRegionClicked,
-                setPendingRouteDisplayRequest = {
-                    ui.routeDisplay.pendingRouteDisplayRequest.value = it
-                },
-                showRoute = routeCallbacks.showRoute,
-            ),
+            savedRouteSelectionCallbacks = savedRouteSelectionCallbacks,
             setShowCanvasPicker = { ui.showCanvasPicker.value = it },
             setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
             setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },

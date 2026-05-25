@@ -8,6 +8,11 @@ import com.dmcdev.yama.utils.AvailableRegionsStore
 
 private const val LOG_TAG = "AvailableRegionsRepo"
 
+data class RefreshAvailableRegionsResult(
+    val region: NavRegion,
+    val changed: Boolean,
+)
+
 class AvailableRegionsRepository(
     private val store: AvailableRegionsCacheStore,
     private val fetchAvailableRegionsJson: suspend () -> String,
@@ -18,13 +23,14 @@ class AvailableRegionsRepository(
         }
     }
 
-    suspend fun refreshRegions(): NavRegion? {
+    suspend fun refreshRegions(): RefreshAvailableRegionsResult {
         val rawJson = fetchAvailableRegionsJson()
         val parsedRegion = AvailableRegionsStore.parseRegion(rawJson)
             ?: throw IllegalStateException("Failed to parse available regions response")
         val nextHash = AvailableRegionsStore.hashPayload(rawJson)
         val currentSnapshot = store.loadSnapshot()
-        if (currentSnapshot?.contentHash != nextHash) {
+        val changed = currentSnapshot?.contentHash != nextHash
+        if (changed) {
             store.saveSnapshot(
                 AvailableRegionsCacheSnapshot(
                     rawJson = rawJson,
@@ -35,6 +41,9 @@ class AvailableRegionsRepository(
         } else {
             runCatching { Log.d(LOG_TAG, "Available regions unchanged; skipping cache write") }
         }
-        return parsedRegion
+        return RefreshAvailableRegionsResult(
+            region = parsedRegion,
+            changed = changed,
+        )
     }
 }

@@ -11,14 +11,14 @@ class ServerUrlParsingTest {
     fun getOnlineURL_usesBuildConfigServerUrl_whenNoOverrideSet() {
         resetDebugServerBaseUrlOverride()
 
-        assertEquals("${BuildConfig.SERVER_URL.trimEnd('/')}/api", getOnlineURL())
+        assertEquals("${BuildConfig.SERVER_URL.trimEnd('/')}/v0", getOnlineURL())
     }
 
     @Test
     fun getOnlineURL_usesRuntimeOverride_whenOverrideSet() {
         setDebugServerBaseUrlOverride(" http://10.0.2.2:9000/ ")
 
-        assertEquals("http://10.0.2.2:9000/api", getOnlineURL())
+        assertEquals("http://10.0.2.2:9000/v0", getOnlineURL())
 
         resetDebugServerBaseUrlOverride()
     }
@@ -28,7 +28,7 @@ class ServerUrlParsingTest {
         setDebugServerBaseUrlOverride("http://10.0.2.2:9000")
         resetDebugServerBaseUrlOverride()
 
-        assertEquals("${BuildConfig.SERVER_URL.trimEnd('/')}/api", getOnlineURL())
+        assertEquals("${BuildConfig.SERVER_URL.trimEnd('/')}/v0", getOnlineURL())
     }
 
     @Test

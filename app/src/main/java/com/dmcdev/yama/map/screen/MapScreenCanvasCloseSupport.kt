@@ -140,6 +140,21 @@ internal fun requestSavedCanvasOpenWithCloseCheck(
     }
 }
 
+internal fun loadSavedCanvasIntoSession(
+    regionId: String,
+    savedCanvas: SavedCanvas,
+    drawingCanvasSession: DrawingCanvasSessionState,
+) {
+    drawingCanvasSession.canvasState.loadCanvas(savedCanvas.drawings)
+    drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
+    drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+    drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft(
+        sourceCanvasId = savedCanvas.id,
+        info = savedCanvas.info,
+        drawings = savedCanvas.drawings,
+    )
+}
+
 private fun resolveCanvasBaselineDraft(
     currentCanvasSourceId: String?,
     savedCanvases: List<SavedCanvas>,

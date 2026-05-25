@@ -384,11 +384,12 @@ internal fun MapScreenRecordingRegionMetadataEffect(
 internal fun MapScreenOnlineStyleSyncEffect(
     baseMapStyles: List<MapStyle>?,
     preferredOnlineStyleId: String?,
+    onlineRegion: NavRegion?,
     onlineRegionId: String?,
     onlineStyleState: StyleStateBucket,
     onStyleStateChange: (StyleStateBucket) -> Unit,
 ) {
-    LaunchedEffect(baseMapStyles, preferredOnlineStyleId, onlineRegionId) {
+    LaunchedEffect(baseMapStyles, preferredOnlineStyleId, onlineRegion, onlineRegionId) {
         if (onlineRegionId == null) {
             onStyleStateChange(onlineStyleState.clearRequestedStyle())
             return@LaunchedEffect
@@ -396,6 +397,7 @@ internal fun MapScreenOnlineStyleSyncEffect(
 
         val resolvedOnlineSelection = resolveOnlineStyleSelection(
             baseMapStyles = baseMapStyles.orEmpty(),
+            onlineRegion = onlineRegion,
             preferredStyleId = preferredOnlineStyleId,
         )
         onStyleStateChange(
@@ -475,11 +477,16 @@ internal fun MapScreenOnlineRegionOpenEffect(
                         cameraPosition = cameraPosition,
                     )
                 }
-            } else {
+            } else if (region.bounds != null) {
                 setMapToRegion(
                     mapView = mapView,
                     bounds = region.bounds,
                     cameraPosition = cameraPosition,
+                )
+            } else {
+                Log.w(
+                    MAP_SCREEN_TAG,
+                    "Online region missing bounds: id=${region.id} name=${region.name}"
                 )
             }
             mapViewModel.setLastMapOpenKey(nextMapOpenKey)
