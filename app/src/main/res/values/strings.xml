@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Yama</string>
+    <string name="app_name">Yama Maps</string>
     <string name="currently_offline">Currently offline</string>
     <string name="location_outside_region_tracking_disabled">Location outside this region</string>
     <string name="location_unavailable">Unable to get your current location</string>
