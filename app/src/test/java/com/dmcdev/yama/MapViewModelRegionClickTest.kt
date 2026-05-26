@@ -44,13 +44,37 @@ class MapViewModelRegionClickTest {
         )
     }
 
+    @Test
+    fun collapseProviderOnlyHistory_returnsRootOnlyForSyntheticProviderLevel() {
+        val root = navRegion(id = "root", name = "Regions")
+        val provider = navRegion(id = "__provider__yama_maps", name = "Yama Maps")
+
+        assertEquals(
+            listOf("Regions"),
+            collapseProviderOnlyHistory(root.name, listOf(root, provider)),
+        )
+    }
+
+    @Test
+    fun collapseProviderOnlyHistory_keepsRealRegionPath() {
+        val root = navRegion(id = "root", name = "Regions")
+        val provider = navRegion(id = "__provider__yama_maps", name = "Yama Maps")
+        val region = navRegion(id = "countries", name = "Countries")
+
+        assertEquals(
+            listOf("Regions", "Yama Maps", "Countries"),
+            collapseProviderOnlyHistory(root.name, listOf(root, provider, region)),
+        )
+    }
+
     private fun navRegion(
         id: String = "region-1",
+        name: String = "Region",
         available: Boolean = true,
         subRegions: List<NavRegion> = emptyList(),
     ) = NavRegion(
         id = id,
-        name = "Region",
+        name = name,
         bounds = LatLngBounds.from(1.0, 2.0, 0.0, -1.0),
         available = available,
         subRegions = subRegions,

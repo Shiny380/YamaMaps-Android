@@ -14,10 +14,12 @@ import org.junit.Test
 class AvailableRegionsRepositoryTest {
 
     @Test
-    fun loadCachedRegions_returnsParsedRegion_whenSnapshotExists() = runBlocking {
+    fun loadCachedRegions_returnsParsedProviders_whenSnapshotExists() = runBlocking {
         val snapshot = AvailableRegionsCacheSnapshot(
-            rawJson = regionJson(name = "Cached Root"),
-            contentHash = AvailableRegionsStore.hashPayload(regionJson(name = "Cached Root")),
+            rawJson = providersJson(providerName = "Cached Provider"),
+            contentHash = AvailableRegionsStore.hashPayload(
+                providersJson(providerName = "Cached Provider")
+            ),
             updatedAtEpochMs = 123L,
         )
         val repository = AvailableRegionsRepository(
@@ -25,33 +27,18 @@ class AvailableRegionsRepositoryTest {
             fetchAvailableRegionsJson = { error("unused") },
         )
 
-        val cachedRegion = repository.loadCachedRegions()
+        val cachedProviders = repository.loadCachedRegions()
 
-        assertNotNull(cachedRegion)
-        assertEquals("Cached Root", cachedRegion?.name)
-        assertTrue(cachedRegion?.available == true)
-    }
-
-    @Test
-    fun loadCachedRegions_defaultsAvailableToTrue_whenFieldMissing() = runBlocking {
-        val snapshot = AvailableRegionsCacheSnapshot(
-            rawJson = regionJson(name = "Default Available"),
-            contentHash = AvailableRegionsStore.hashPayload(regionJson(name = "Default Available")),
-            updatedAtEpochMs = 123L,
-        )
-        val repository = AvailableRegionsRepository(
-            store = FakeAvailableRegionsStore(snapshot),
-            fetchAvailableRegionsJson = { error("unused") },
-        )
-
-        val cachedRegion = repository.loadCachedRegions()
-
-        assertEquals(true, cachedRegion?.available)
+        assertNotNull(cachedProviders)
+        assertEquals(1, cachedProviders?.size)
+        assertEquals("Cached Provider", cachedProviders?.singleOrNull()?.name)
+        assertEquals("Root", cachedProviders?.singleOrNull()?.navRegions?.singleOrNull()?.name)
     }
 
     @Test
     fun loadCachedRegions_parsesExplicitUnavailableFlag() = runBlocking {
-        val rawJson = regionJson(name = "Coming Soon", available = false)
+        val rawJson =
+            providersJson(regionName = "Coming Soon", available = false, includeBounds = false)
         val snapshot = AvailableRegionsCacheSnapshot(
             rawJson = rawJson,
             contentHash = AvailableRegionsStore.hashPayload(rawJson),
@@ -62,28 +49,11 @@ class AvailableRegionsRepositoryTest {
             fetchAvailableRegionsJson = { error("unused") },
         )
 
-        val cachedRegion = repository.loadCachedRegions()
+        val cachedProviders = repository.loadCachedRegions()
+        val cachedRegion = cachedProviders?.singleOrNull()?.navRegions?.singleOrNull()
 
-        assertEquals(false, cachedRegion?.available)
-    }
-
-    @Test
-    fun loadCachedRegions_allowsUnavailableLeafWithoutBounds() = runBlocking {
-        val rawJson = regionJson(name = "New Zealand", available = false, includeBounds = false)
-        val snapshot = AvailableRegionsCacheSnapshot(
-            rawJson = rawJson,
-            contentHash = AvailableRegionsStore.hashPayload(rawJson),
-            updatedAtEpochMs = 123L,
-        )
-        val repository = AvailableRegionsRepository(
-            store = FakeAvailableRegionsStore(snapshot),
-            fetchAvailableRegionsJson = { error("unused") },
-        )
-
-        val cachedRegion = repository.loadCachedRegions()
-
-        assertNotNull(cachedRegion)
-        assertEquals("New Zealand", cachedRegion?.name)
+        assertNotNull(cachedProviders)
+        assertEquals("Coming Soon", cachedRegion?.name)
         assertEquals(false, cachedRegion?.available)
         assertEquals(null, cachedRegion?.bounds)
     }
@@ -91,7 +61,7 @@ class AvailableRegionsRepositoryTest {
     @Test
     fun refreshRegions_persistsSnapshot_whenPayloadChanged() = runBlocking {
         val store = FakeAvailableRegionsStore()
-        val payload = regionJson(name = "Fresh Root")
+        val payload = providersJson(providerName = "Fresh Provider")
         val repository = AvailableRegionsRepository(
             store = store,
             fetchAvailableRegionsJson = { payload },
@@ -99,7 +69,7 @@ class AvailableRegionsRepositoryTest {
 
         val refreshedRegion = repository.refreshRegions()
 
-        assertEquals("Fresh Root", refreshedRegion.region.name)
+        assertEquals("Fresh Provider", refreshedRegion.providers.single().name)
         assertTrue(refreshedRegion.changed)
         assertEquals(1, store.saveCount)
         assertEquals(payload, store.snapshot?.rawJson)
@@ -107,7 +77,7 @@ class AvailableRegionsRepositoryTest {
 
     @Test
     fun refreshRegions_skipsWrite_whenPayloadUnchanged() = runBlocking {
-        val payload = regionJson(name = "Stable Root")
+        val payload = providersJson(providerName = "Stable Provider")
         val snapshot = AvailableRegionsCacheSnapshot(
             rawJson = payload,
             contentHash = AvailableRegionsStore.hashPayload(payload),
@@ -121,7 +91,7 @@ class AvailableRegionsRepositoryTest {
 
         val refreshedRegion = repository.refreshRegions()
 
-        assertEquals("Stable Root", refreshedRegion.region.name)
+        assertEquals("Stable Provider", refreshedRegion.providers.single().name)
         assertTrue(!refreshedRegion.changed)
         assertEquals(0, store.saveCount)
         assertEquals(456L, store.snapshot?.updatedAtEpochMs)
@@ -142,34 +112,40 @@ class AvailableRegionsRepositoryTest {
         assertEquals(0, store.saveCount)
     }
 
-    private fun regionJson(
-        name: String,
+    private fun providersJson(
+        providerName: String = "Yama Maps",
+        regionName: String = "Root",
         available: Boolean? = null,
         includeBounds: Boolean = true,
     ): String {
         val availableLine = available?.let {
-            """  "available": $it,
+            """                "available": $it,
 """
         }.orEmpty()
         val boundsBlock = if (includeBounds) {
             """
-          "bounds": {
-            "north": 1.0,
-            "east": 2.0,
-            "south": 0.0,
-            "west": -1.0
-          },
+                  "bounds": {
+                    "north": 1.0,
+                    "east": 2.0,
+                    "south": 0.0,
+                    "west": -1.0
+                  },
 """
         } else {
             ""
         }
         return """
         {
-          "tile_id": "region-1",
-          "name": "$name",
-$availableLine
-$boundsBlock
-          "subRegions": []
+          "yama_maps": {
+            "name": "$providerName",
+            "nav_regions": [
+              {
+                "tile_id": "region-1",
+                "name": "$regionName",
+$availableLine$boundsBlock                "subRegions": []
+              }
+            ]
+          }
         }
     """.trimIndent()
     }

@@ -9,7 +9,7 @@ import com.dmcdev.yama.utils.AvailableRegionsStore
 private const val LOG_TAG = "AvailableRegionsRepo"
 
 data class RefreshAvailableRegionsResult(
-    val region: NavRegion,
+    val providers: List<MapRegionProvider>,
     val changed: Boolean,
 )
 
@@ -17,15 +17,15 @@ class AvailableRegionsRepository(
     private val store: AvailableRegionsCacheStore,
     private val fetchAvailableRegionsJson: suspend () -> String,
 ) {
-    suspend fun loadCachedRegions(): NavRegion? {
+    suspend fun loadCachedRegions(): List<MapRegionProvider>? {
         return store.loadSnapshot()?.let { snapshot ->
-            AvailableRegionsStore.parseRegion(snapshot.rawJson)
+            AvailableRegionsStore.parseProviders(snapshot.rawJson)
         }
     }
 
     suspend fun refreshRegions(): RefreshAvailableRegionsResult {
         val rawJson = fetchAvailableRegionsJson()
-        val parsedRegion = AvailableRegionsStore.parseRegion(rawJson)
+        val parsedProviders = AvailableRegionsStore.parseProviders(rawJson)
             ?: throw IllegalStateException("Failed to parse available regions response")
         val nextHash = AvailableRegionsStore.hashPayload(rawJson)
         val currentSnapshot = store.loadSnapshot()
@@ -42,7 +42,7 @@ class AvailableRegionsRepository(
             runCatching { Log.d(LOG_TAG, "Available regions unchanged; skipping cache write") }
         }
         return RefreshAvailableRegionsResult(
-            region = parsedRegion,
+            providers = parsedProviders,
             changed = changed,
         )
     }

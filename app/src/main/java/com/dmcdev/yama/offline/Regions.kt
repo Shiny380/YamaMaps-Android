@@ -32,6 +32,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -195,12 +196,14 @@ fun RegionNavigationList(
     modifier: Modifier = Modifier,
     currentRegion: NavRegion?,
     regionHistoryCount: Int,
+    regionProviders: List<MapRegionProvider> = emptyList(),
     rootNavRegion: NavRegion? = null,
     hasServerConnectionIssue: Boolean = false,
     isLoadingInitial: Boolean = false,
     isRefreshing: Boolean = false,
     onRefreshPulled: suspend () -> Unit = {},
     onRegionClick: (NavRegion) -> Unit = {},
+    onRootProviderRegionClick: (String, NavRegion) -> Unit = { _, _ -> },
     onInfoClick: (NavRegion) -> Unit = {},
     onBackClick: () -> Unit = {},
     showTopBar: Boolean = true,
@@ -213,12 +216,14 @@ fun RegionNavigationList(
                 .fillMaxSize(),
             currentRegion = currentRegion,
             regionHistoryCount = regionHistoryCount,
+            regionProviders = regionProviders,
             rootNavRegion = rootNavRegion,
             hasServerConnectionIssue = hasServerConnectionIssue,
             isLoadingInitial = isLoadingInitial,
             isRefreshing = isRefreshing,
             onRefreshPulled = onRefreshPulled,
             onRegionClick = onRegionClick,
+            onRootProviderRegionClick = onRootProviderRegionClick,
             onInfoClick = onInfoClick,
             onBackClick = onBackClick,
             showInlineHeader = !showTopBar,
@@ -252,18 +257,20 @@ private fun RegionNavigationContent(
     modifier: Modifier = Modifier,
     currentRegion: NavRegion?,
     regionHistoryCount: Int,
+    regionProviders: List<MapRegionProvider> = emptyList(),
     rootNavRegion: NavRegion? = null,
     hasServerConnectionIssue: Boolean = false,
     isLoadingInitial: Boolean = false,
     isRefreshing: Boolean = false,
     onRefreshPulled: suspend () -> Unit = {},
     onRegionClick: (NavRegion) -> Unit = {},
+    onRootProviderRegionClick: (String, NavRegion) -> Unit = { _, _ -> },
     onInfoClick: (NavRegion) -> Unit = {},
     onBackClick: () -> Unit = {},
     showInlineHeader: Boolean = false,
 ) {
     var refreshTrigger by remember { mutableIntStateOf(0) }
-    val displayRegion = currentRegion ?: rootNavRegion
+    val displayRegion = currentRegion
     val visibleRegions = displayRegion?.subRegions ?: emptyList()
 
     LaunchedEffect(refreshTrigger) {
@@ -334,7 +341,7 @@ private fun RegionNavigationContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (showInlineHeader && displayRegion != null) {
                             item {
@@ -353,12 +360,25 @@ private fun RegionNavigationContent(
                                 )
                             }
                         }
-                        items(visibleRegions) { region ->
-                            NavRegionItem(
-                                region = region,
-                                onClick = onRegionClick,
-                                onInfoClick = onInfoClick,
-                            )
+                        if (displayRegion == null) {
+                            items(regionProviders, key = { it.id }) { provider ->
+                                ProviderRegionSection(
+                                    modifier = Modifier.padding(vertical = 12.dp),
+                                    provider = provider,
+                                    onRegionClick = { region ->
+                                        onRootProviderRegionClick(provider.id, region)
+                                    },
+                                    onInfoClick = onInfoClick,
+                                )
+                            }
+                        } else {
+                            items(visibleRegions) { region ->
+                                NavRegionItem(
+                                    region = region,
+                                    onClick = onRegionClick,
+                                    onInfoClick = onInfoClick,
+                                )
+                            }
                         }
                     }
                 }
@@ -388,6 +408,36 @@ private fun RegionNavigationInlineHeader(
             text = title,
             style = MaterialTheme.typography.titleLarge,
         )
+    }
+}
+
+@Composable
+private fun ProviderRegionSection(
+    modifier: Modifier = Modifier,
+    provider: MapRegionProvider,
+    onRegionClick: (NavRegion) -> Unit,
+    onInfoClick: (NavRegion) -> Unit,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = provider.name,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        HorizontalDivider()
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            provider.navRegions.forEach { region ->
+                NavRegionItem(
+                    region = region,
+                    onClick = onRegionClick,
+                    onInfoClick = onInfoClick,
+                )
+            }
+        }
     }
 }
 

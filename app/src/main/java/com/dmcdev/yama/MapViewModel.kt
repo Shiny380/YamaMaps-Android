@@ -12,11 +12,14 @@ import com.dmcdev.yama.map.model.LayerGroupOverride
 import com.dmcdev.yama.map.model.MapActivityState
 import com.dmcdev.yama.map.model.SavedMapCamera
 import com.dmcdev.yama.offline.AvailableRegionsRepository
+import com.dmcdev.yama.offline.MapRegionProvider
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.offline.OfflineRegionsRepository
 import com.dmcdev.yama.offline.RegionSelection
+import com.dmcdev.yama.offline.buildAvailableRegionsRoot
 import com.dmcdev.yama.offline.flattenRegions
+import com.dmcdev.yama.offline.providerRegionId
 import com.dmcdev.yama.record.RouteRecordingRuntime
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.utils.AvailableRegionsStore
@@ -44,6 +47,20 @@ import org.maplibre.android.offline.OfflineRegion
 
 data class SelectedOnlineRegionRef(val regionId: String)
 data class SelectedOfflineRegionRef(val offlineRegionId: Long)
+
+internal fun isProviderRegion(region: NavRegion): Boolean =
+    region.id.startsWith(providerRegionId(""))
+
+internal fun collapseProviderOnlyHistory(
+    rootName: String,
+    resolvedHistory: List<NavRegion>,
+): List<String> = if (
+    resolvedHistory.size == 2 && resolvedHistory.lastOrNull()?.let(::isProviderRegion) == true
+) {
+    listOf(rootName)
+} else {
+    resolvedHistory.map(NavRegion::name)
+}
 
 internal enum class OnlineRegionClickAction {
     Ignore,
@@ -101,6 +118,7 @@ data class MapSessionState(
 
 data class MapUiState(
     val baseMapStyles: List<MapStyle> = emptyList(),
+    val regionProviders: List<MapRegionProvider> = emptyList(),
     val rootNavRegion: NavRegion? = null,
     val selectedMainMenuTab: String = MAIN_MENU_TAB_REGIONS,
     val mapReturnTab: String = MAIN_MENU_TAB_REGIONS,
@@ -299,6 +317,9 @@ class MapViewModel(
     }
 
 
+    private fun resolveProviderNode(root: NavRegion, providerId: String): NavRegion? =
+        root.subRegions.firstOrNull { it.id == providerRegionId(providerId) }
+
     fun loadServerDataIfNeeded() {
         val current = _uiState.value
         if (current.baseMapStyles.isNotEmpty() && current.rootNavRegion != null) return
@@ -340,11 +361,11 @@ class MapViewModel(
                 }
             }
             if (current.rootNavRegion == null) {
-                val cachedRegion = withContext(Dispatchers.IO) {
+                val cachedProviders = withContext(Dispatchers.IO) {
                     availableRegionsRepository.loadCachedRegions()
                 }
-                if (cachedRegion != null) {
-                    applyRootNavRegion(cachedRegion)
+                if (cachedProviders != null) {
+                    applyAvailableRegionProviders(cachedProviders)
                 }
             }
         }
@@ -380,9 +401,9 @@ class MapViewModel(
         if (nextOnlineStyleIdsByRegion != _uiState.value.mapSessionState.onlineStyleIdsByRegion) {
             persistOnlineStyleIdsByRegion(nextOnlineStyleIdsByRegion)
         }
-        refreshedRegionsResult?.region?.let(::applyRootNavRegion)
+        refreshedRegionsResult?.providers?.let(::applyAvailableRegionProviders)
         val hasRegions =
-            refreshedRegionsResult?.region != null || _uiState.value.rootNavRegion != null
+            refreshedRegionsResult?.providers != null || _uiState.value.rootNavRegion != null
         _uiState.update {
             it.copy(
                 baseMapStyles = styles,
@@ -397,9 +418,13 @@ class MapViewModel(
         }
     }
 
-    private fun applyRootNavRegion(root: NavRegion) {
+    private fun applyAvailableRegionProviders(providers: List<MapRegionProvider>) {
+        val root = buildAvailableRegionsRoot(providers)
         val savedHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList<String>()
-        val restoredHistoryNames = resolveRegionPathNames(root, savedHistoryNames)
+        val restoredHistoryNames = collapseProviderOnlyHistory(
+            root.name,
+            resolveRegionHistory(root, resolveRegionPathNames(root, savedHistoryNames))
+        )
         val restoredHistory = resolveRegionHistory(root, restoredHistoryNames)
         val flattened = flattenRegions(root)
         val selectedOnlineRegionId = savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] as String?
@@ -414,6 +439,7 @@ class MapViewModel(
 
         _uiState.update {
             it.copy(
+                regionProviders = providers,
                 rootNavRegion = root,
                 regionHistoryNames = restoredHistoryNames,
                 regionHistory = restoredHistory,
@@ -431,6 +457,52 @@ class MapViewModel(
     fun onMapReturnTabChange(tab: String) {
         savedStateHandle[KEY_MAP_RETURN_TAB] = tab
         _uiState.update { it.copy(mapReturnTab = tab) }
+    }
+
+    fun onRootProviderRegionClicked(
+        providerId: String,
+        region: NavRegion,
+    ): Boolean {
+        val root = _uiState.value.rootNavRegion ?: return false
+        val providerRegion = resolveProviderNode(root, providerId) ?: return false
+        return when (resolveOnlineRegionClickAction(region)) {
+            OnlineRegionClickAction.Ignore -> {
+                if (!region.available) {
+                    Log.d(
+                        TAG,
+                        "Ignoring unavailable region click: id=${region.id}, name=${region.name}",
+                    )
+                } else if (region.id.isBlank()) {
+                    Log.w(TAG, "Ignoring leaf region without tile_id: name=${region.name}")
+                }
+                false
+            }
+
+            OnlineRegionClickAction.NavigateToSubRegion -> {
+                val updated = listOf(root.name, providerRegion.name, region.name)
+                savedStateHandle[KEY_REGION_HISTORY_NAMES] = updated
+                _uiState.update {
+                    it.copy(
+                        regionHistoryNames = updated,
+                        regionHistory = resolveRegionHistory(root, updated),
+                    )
+                }
+                false
+            }
+
+            OnlineRegionClickAction.OpenLeafRegion -> {
+                savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = region.id
+                savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
+                _uiState.update {
+                    it.copy(
+                        selectedOnlineRegionRef = SelectedOnlineRegionRef(region.id),
+                        selectedOfflineRegionRef = null,
+                        regionNavigationNonce = it.regionNavigationNonce + 1,
+                    )
+                }
+                true
+            }
+        }
     }
 
     fun onOnlineRegionClicked(region: NavRegion): Boolean {
@@ -492,8 +564,10 @@ class MapViewModel(
     fun onRegionBackClick() {
         val current = _uiState.value.regionHistoryNames
         if (current.size <= 1) return
-        val updated = current.dropLast(1)
         val root = _uiState.value.rootNavRegion
+        val updated = root?.let {
+            collapseProviderOnlyHistory(it.name, resolveRegionHistory(it, current.dropLast(1)))
+        } ?: current.dropLast(1)
         val resolvedHistory = root?.let { resolveRegionHistory(it, updated) }.orEmpty()
         savedStateHandle[KEY_REGION_HISTORY_NAMES] = updated
         _uiState.update { it.copy(regionHistoryNames = updated, regionHistory = resolvedHistory) }
@@ -502,7 +576,9 @@ class MapViewModel(
     fun resolveCurrentRegion(): NavRegion? {
         val root = _uiState.value.rootNavRegion ?: return null
         val historyNames = _uiState.value.regionHistoryNames
-        return resolveRegionPath(root, historyNames)
+        if (historyNames.size <= 1) return null
+        val resolvedRegion = resolveRegionPath(root, historyNames)
+        return resolvedRegion.takeUnless(::isProviderRegion)
     }
 
     fun resolveSelectedOnlineRegion(): NavRegion? {
@@ -533,13 +609,17 @@ class MapViewModel(
                             currentState.selectedOfflineRegionRef != null
                 val root = currentState.rootNavRegion
                     ?: return RegionOpenByIdResult.Unresolved
-                savedStateHandle[KEY_REGION_HISTORY_NAMES] = target.targetHistoryNames
+                val targetHistoryNames = collapseProviderOnlyHistory(
+                    root.name,
+                    resolveRegionHistory(root, target.targetHistoryNames)
+                )
+                savedStateHandle[KEY_REGION_HISTORY_NAMES] = targetHistoryNames
                 savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = target.region.id
                 savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
                 _uiState.update {
                     it.copy(
-                        regionHistoryNames = target.targetHistoryNames,
-                        regionHistory = resolveRegionHistory(root, target.targetHistoryNames),
+                        regionHistoryNames = targetHistoryNames,
+                        regionHistory = resolveRegionHistory(root, targetHistoryNames),
                         selectedOnlineRegionRef = SelectedOnlineRegionRef(target.region.id),
                         selectedOfflineRegionRef = null,
                         regionNavigationNonce = if (changed) {

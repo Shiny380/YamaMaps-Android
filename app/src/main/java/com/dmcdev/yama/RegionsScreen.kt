@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.dmcdev.yama.offline.MapRegionProvider
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.offline.RegionInfoDialog
@@ -41,6 +42,7 @@ internal fun RegionsScreen(
     onSelectedTabChange: (RegionsTab) -> Unit,
     currentRegion: NavRegion?,
     regionHistoryCount: Int,
+    regionProviders: List<MapRegionProvider>,
     rootNavRegion: NavRegion?,
     offlineRegions: List<OfflineRegionItem>,
     hasServerConnectionIssue: Boolean,
@@ -48,6 +50,7 @@ internal fun RegionsScreen(
     isRefreshingRegions: Boolean,
     onRefreshPulled: suspend () -> Unit,
     onOnlineRegionClicked: (NavRegion) -> Unit,
+    onRootProviderRegionClicked: (String, NavRegion) -> Unit,
     onOfflineRegionClicked: (OfflineRegionItem) -> Unit,
     onRenameOfflineRegion: suspend (OfflineRegionItem, String) -> Unit,
     onDeleteOfflineRegion: (OfflineRegionItem) -> Unit,
@@ -87,9 +90,11 @@ internal fun RegionsScreen(
                     hasServerConnectionIssue = hasServerConnectionIssue,
                     isLoadingInitial = isLoadingInitial,
                     isRefreshing = isRefreshingRegions,
+                    regionProviders = regionProviders,
                     rootNavRegion = rootNavRegion,
                     onRefreshPulled = onRefreshPulled,
                     onRegionClick = onOnlineRegionClicked,
+                    onRootProviderRegionClick = onRootProviderRegionClicked,
                     onInfoClick = { selectedRegionInfo = it },
                     onBackClick = onBackClick,
                     showTopBar = false,

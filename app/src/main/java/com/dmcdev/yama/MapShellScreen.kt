@@ -128,7 +128,7 @@ internal fun MainScreen(
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
 
-    val currentRegion = uiState.regionHistory.lastOrNull() ?: uiState.rootNavRegion
+    val currentRegion = mapViewModel.resolveCurrentRegion()
     val selectedOnlineRegion = mapViewModel.resolveSelectedOnlineRegion()
     val selectedOfflineRegion = mapViewModel.resolveSelectedOfflineRegion()
     var pendingExternalFileOpenState by remember { mutableStateOf(PendingExternalFileOpenState()) }
@@ -323,6 +323,7 @@ internal fun MainScreen(
                         onSelectedTabChange = mapViewModel::onSelectedMainTabChange,
                         currentRegion = currentRegion,
                         regionHistoryCount = uiState.regionHistoryNames.size,
+                        regionProviders = uiState.regionProviders,
                         rootNavRegion = uiState.rootNavRegion,
                         offlineRegions = uiState.offlineRegions,
                         hasServerConnectionIssue = uiState.hasServerConnectionIssue,
@@ -332,6 +333,17 @@ internal fun MainScreen(
                         onOnlineRegionClicked = { region ->
                             selectedRegionsTabKey = RegionsTab.Online.name
                             val openMap = mapViewModel.onOnlineRegionClicked(region)
+                            if (openMap) {
+                                mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
+                                navController.navigate(Destination.MAP.route) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        },
+                        onRootProviderRegionClicked = { providerId, region ->
+                            selectedRegionsTabKey = RegionsTab.Online.name
+                            val openMap =
+                                mapViewModel.onRootProviderRegionClicked(providerId, region)
                             if (openMap) {
                                 mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
                                 navController.navigate(Destination.MAP.route) {
@@ -709,6 +721,7 @@ private fun MainMenuScreen(
     onSelectedTabChange: (String) -> Unit,
     currentRegion: NavRegion?,
     regionHistoryCount: Int,
+    regionProviders: List<com.dmcdev.yama.offline.MapRegionProvider>,
     rootNavRegion: NavRegion?,
     offlineRegions: List<OfflineRegionItem>,
     hasServerConnectionIssue: Boolean,
@@ -716,6 +729,7 @@ private fun MainMenuScreen(
     isRefreshingRegions: Boolean,
     onRefreshPulled: suspend () -> Unit,
     onOnlineRegionClicked: (NavRegion) -> Unit,
+    onRootProviderRegionClicked: (String, NavRegion) -> Unit,
     onOfflineRegionClicked: (OfflineRegionItem) -> Unit,
     selectedRegionsTab: RegionsTab,
     onSelectedRegionsTabChange: (RegionsTab) -> Unit,
@@ -771,6 +785,7 @@ private fun MainMenuScreen(
                     onSelectedTabChange = onSelectedRegionsTabChange,
                     currentRegion = currentRegion,
                     regionHistoryCount = regionHistoryCount,
+                    regionProviders = regionProviders,
                     rootNavRegion = rootNavRegion,
                     offlineRegions = offlineRegions,
                     hasServerConnectionIssue = hasServerConnectionIssue,
@@ -778,6 +793,7 @@ private fun MainMenuScreen(
                     isRefreshingRegions = isRefreshingRegions,
                     onRefreshPulled = onRefreshPulled,
                     onOnlineRegionClicked = onOnlineRegionClicked,
+                    onRootProviderRegionClicked = onRootProviderRegionClicked,
                     onOfflineRegionClicked = onOfflineRegionClicked,
                     onRenameOfflineRegion = onRenameOfflineRegion,
                     onDeleteOfflineRegion = onDeleteOfflineRegion,

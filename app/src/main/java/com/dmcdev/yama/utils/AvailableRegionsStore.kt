@@ -6,8 +6,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.dmcdev.yama.offline.NavRegion
-import com.dmcdev.yama.offline.parseNavRegion
+import com.dmcdev.yama.offline.MapRegionProvider
+import com.dmcdev.yama.offline.parseMapRegionProviders
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
@@ -71,9 +71,9 @@ class AvailableRegionsStore(
         private val availableRegionsUpdatedAtKey =
             longPreferencesKey("available_regions_updated_at_ms")
 
-        internal fun parseRegion(rawJson: String): NavRegion? {
+        internal fun parseProviders(rawJson: String): List<MapRegionProvider>? {
             return runCatching {
-                parseNavRegion(JSONObject(rawJson))
+                parseMapRegionProviders(JSONObject(rawJson)).takeIf { it.isNotEmpty() }
             }.getOrElse {
                 runCatching {
                     Log.w(LOG_TAG, "Failed to decode cached available regions; ignoring data.", it)

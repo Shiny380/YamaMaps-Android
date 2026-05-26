@@ -43,7 +43,9 @@ Project docs live in `docs/`. Local device reverse proxy helper lives in `revers
 
 - Always add `--no-daemon` to `./gradlew` commands in this repo. Agent env can fail when Gradle uses
   daemon/test-executor spawn path.
-- only ever run 1 at a time to avoid racing compiles
+- Agents should use `ctx_execute` or `ctx_batch_execute` for Gradle compile/test/lint runs so large
+  build output stays out of conversation context; return only the derived result or failures.
+- only ever run 1 Gradle compile/test/lint command at a time to avoid racing compiles
 
 Run from repo root:
 
