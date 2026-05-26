@@ -572,6 +572,7 @@ class MapScreenDialogEventBuilderTest {
             showRoute = { _ -> },
         ),
         setShowCanvasPicker = { _ -> },
+        setShowCollabPlanDialog = { _ -> },
         setCanvasInfoTitle = { _ -> },
         setCanvasInfoNotes = { _ -> },
         setRecordingInfoTitle = { _ -> },

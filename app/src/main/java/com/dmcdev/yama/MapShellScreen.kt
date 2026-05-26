@@ -53,6 +53,9 @@ import com.dmcdev.yama.files.clearPendingExternalFileOpenRequest
 import com.dmcdev.yama.files.confirmPendingExternalFileOpenRequest
 import com.dmcdev.yama.files.consumeConfirmedExternalFileOpenRequest
 import com.dmcdev.yama.files.enqueuePendingExternalFileOpenRequest
+import com.dmcdev.yama.intro.IntroSeenStore
+import com.dmcdev.yama.intro.IntroductionDialog
+import com.dmcdev.yama.intro.shouldRenderIntroductionDialog
 import com.dmcdev.yama.library.LibraryCanvasRow
 import com.dmcdev.yama.library.LibraryMapOpenTarget
 import com.dmcdev.yama.library.LibraryRecordingRow
@@ -96,6 +99,7 @@ internal fun MainScreen(
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
 ) {
     val context = LocalContext.current
+    val applicationContext = context.applicationContext
     val coroutineScope = rememberCoroutineScope()
     var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
         mutableStateOf(MapUiPreferences())
@@ -146,9 +150,20 @@ internal fun MainScreen(
     }
     var showLibraryCanvasCloseDialog by remember { mutableStateOf(false) }
     var showLibraryCanvasSaveDialog by remember { mutableStateOf(false) }
+    var showIntroductionDialog by remember { mutableStateOf(false) }
+    var isCompletingIntroduction by remember { mutableStateOf(false) }
     var libraryCanvasSaveName by rememberSaveable { mutableStateOf("") }
     val selectedLibraryTab = resolveLibraryTab(selectedLibraryTabKey)
     val selectedRegionsTab = resolveRegionsTab(selectedRegionsTabKey)
+
+    LaunchedEffect(user?.id) {
+        showIntroductionDialog = false
+        isCompletingIntroduction = false
+        val userId = user?.id ?: return@LaunchedEffect
+        showIntroductionDialog = withContext(Dispatchers.IO) {
+            !IntroSeenStore.hasSeenIntro(applicationContext, userId)
+        }
+    }
 
     LaunchedEffect(pendingExternalFileOpenRequest?.requestToken) {
         pendingExternalFileOpenState = enqueuePendingExternalFileOpenRequest(
@@ -401,6 +416,14 @@ internal fun MainScreen(
                             currentServerBaseUrl = getCurrentServerBaseUrl()
                             mapViewModel.onServerBaseUrlChanged()
                         },
+                        onResetIntroduction = {
+                            val resolvedUserId = checkNotNull(user?.id) { "User not available." }
+                            withContext(Dispatchers.IO) {
+                                IntroSeenStore.resetIntroSeen(applicationContext, resolvedUserId)
+                            }
+                            showIntroductionDialog = true
+                            isCompletingIntroduction = false
+                        },
                         onSignOut = onSignOut,
                         selectedLibraryTab = selectedLibraryTab,
                         onSelectedLibraryTabChange = {
@@ -604,6 +627,44 @@ internal fun MainScreen(
                 },
             )
         }
+        if (
+            shouldRenderIntroductionDialog(
+                showIntroductionDialog = showIntroductionDialog,
+                hasExternalConfirm = pendingExternalFileOpenState.showConfirmDialog,
+                hasCanvasCloseDialog = showLibraryCanvasCloseDialog,
+                hasCanvasSaveDialog = showLibraryCanvasSaveDialog,
+            )
+        ) {
+            IntroductionDialog(
+                isCompleting = isCompletingIntroduction,
+                onDone = {
+                    val resolvedUserId = user?.id ?: return@IntroductionDialog
+                    if (isCompletingIntroduction) return@IntroductionDialog
+                    isCompletingIntroduction = true
+                    coroutineScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                IntroSeenStore.markIntroSeen(applicationContext, resolvedUserId)
+                            }
+                            showIntroductionDialog = false
+                        } catch (exception: Exception) {
+                            Log.e(
+                                MAP_SCREEN_TAG,
+                                "Failed to persist introduction seen state",
+                                exception,
+                            )
+                            Toast.makeText(
+                                context,
+                                "Unable to finish introduction right now.",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } finally {
+                            isCompletingIntroduction = false
+                        }
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -671,6 +732,7 @@ private fun MainMenuScreen(
     currentServerBaseUrl: String,
     onApplyServerBaseUrl: (String) -> Unit,
     onResetServerBaseUrl: () -> Unit,
+    onResetIntroduction: suspend () -> Unit,
     onSignOut: () -> Unit,
     selectedLibraryTab: LibraryTab,
     onSelectedLibraryTabChange: (LibraryTab) -> Unit,
@@ -797,6 +859,7 @@ private fun MainMenuScreen(
                     currentServerBaseUrl = currentServerBaseUrl,
                     onApplyServerBaseUrl = onApplyServerBaseUrl,
                     onResetServerBaseUrl = onResetServerBaseUrl,
+                    onResetIntroduction = onResetIntroduction,
                     onSignOut = onSignOut,
                     modifier = Modifier.padding(innerPadding),
                 )

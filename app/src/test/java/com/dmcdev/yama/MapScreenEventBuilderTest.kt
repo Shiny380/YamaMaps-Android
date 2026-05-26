@@ -235,6 +235,7 @@ class MapScreenEventBuilderTest {
         openDraftCanvasInfoEditor = {},
         openRecordingPicker = {},
         beginDrawingForActiveRegion = {},
+        openCollabPlanDialog = {},
         beginRouteRecordingForActiveRegion = {},
         setDownloadRegionActivity = {},
         setOverlayVisibility = setOverlayVisibility,

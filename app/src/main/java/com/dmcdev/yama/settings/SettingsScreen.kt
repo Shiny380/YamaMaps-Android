@@ -99,6 +99,7 @@ fun SettingsScreen(
     currentServerBaseUrl: String,
     onApplyServerBaseUrl: (String) -> Unit,
     onResetServerBaseUrl: () -> Unit,
+    onResetIntroduction: suspend () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -107,6 +108,7 @@ fun SettingsScreen(
     val dockOnLeft = actionDockPosition == ActionDockPosition.BOTTOM_LEFT
     var isFeedbackDialogOpen by remember { mutableStateOf(false) }
     var activeColorMenuExpanded by remember { mutableStateOf(false) }
+    var isResettingIntroduction by remember { mutableStateOf(false) }
     var isServerUrlFocused by remember { mutableStateOf(false) }
     var serverUrlFieldBounds by remember { mutableStateOf<Rect?>(null) }
     var serverBaseUrlInput by remember(currentServerBaseUrl) {
@@ -262,6 +264,38 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
+                            }
+                        },
+                    )
+                }
+                item { HorizontalDivider() }
+                item {
+                    ListItem(
+                        headlineContent = { Text("Introduction") },
+                        supportingContent = {
+                            Text("Show the intro dialog again for this account on this device.")
+                        },
+                        trailingContent = {
+                            TextButton(
+                                enabled = userId != null && !isResettingIntroduction,
+                                onClick = {
+                                    if (userId == null || isResettingIntroduction) return@TextButton
+                                    coroutineScope.launch {
+                                        isResettingIntroduction = true
+                                        try {
+                                            onResetIntroduction()
+                                            snackbarHostState.showSnackbar("Introduction reset.")
+                                        } catch (_: Exception) {
+                                            snackbarHostState.showSnackbar(
+                                                "Unable to reset introduction.",
+                                            )
+                                        } finally {
+                                            isResettingIntroduction = false
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text(if (isResettingIntroduction) "Resetting..." else "Reset")
                             }
                         },
                     )
