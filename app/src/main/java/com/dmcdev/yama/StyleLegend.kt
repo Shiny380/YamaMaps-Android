@@ -159,7 +159,7 @@ private fun logLegendWarning(message: String, exception: Throwable? = null) {
     }
 }
 
-fun resolveVisibleSourceLegends(
+fun resolveVisibleTileSources(
     tileSources: Map<String, TileSource>,
     layerGroups: Map<String, LayerGroup>,
 ): List<TileSource> {
@@ -174,11 +174,22 @@ fun resolveVisibleSourceLegends(
 
     return tileSources.values
         .asSequence()
-        .filter { source -> source.legend != null }
         .filter { source -> source.layers.any { layer -> visibleLayerIds.contains(layer.id) } }
         .sortedBy { it.label.lowercase() }
         .toList()
 }
+
+fun resolveVisibleSourceLegends(
+    tileSources: Map<String, TileSource>,
+    layerGroups: Map<String, LayerGroup>,
+): List<TileSource> = resolveVisibleTileSources(tileSources, layerGroups)
+    .filter { source -> source.legend != null }
+
+fun shouldShowMapboxLogo(
+    tileSources: Map<String, TileSource>,
+    layerGroups: Map<String, LayerGroup>,
+): Boolean = resolveVisibleTileSources(tileSources, layerGroups)
+    .any { source -> source.provider.equals("mapbox", ignoreCase = true) }
 
 fun selectFirstVisibleLegend(visibleSourceLegends: List<TileSource>): SourceLegend? =
     visibleSourceLegends

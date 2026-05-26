@@ -41,6 +41,10 @@ internal fun parseStyleJson(
                 isRaster = isRaster,
                 layers = mutableListOf(),
                 legend = parseSourceLegend(source),
+                provider = source.optJSONObject("metadata")
+                    ?.optString("provider")
+                    ?.trim()
+                    ?.ifEmpty { null },
             )
         }
 

@@ -4,9 +4,11 @@ import androidx.compose.ui.graphics.Color
 import com.dmcdev.yama.map.layer.buildColorWheelSegments
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StyleLegendTest {
@@ -337,6 +339,61 @@ class StyleLegendTest {
         val visibleLegends = resolveVisibleSourceLegends(mapOf("slope" to source), layerGroups)
 
         assertEquals(listOf(source), visibleLegends)
+    }
+
+    @Test
+    fun shouldShowMapboxLogo_returnsTrueWhenVisibleSourceUsesMapboxProvider() {
+        val tileSources = mapOf(
+            "mapbox-satellite" to TileSource(
+                id = "mapbox-satellite",
+                label = "Mapbox Satellite",
+                layers = mutableListOf(LayerProps("satellite-layer")),
+                provider = "mapbox",
+            ),
+            "roads" to TileSource(
+                id = "roads",
+                label = "Roads",
+                layers = mutableListOf(LayerProps("roads-layer")),
+            ),
+        )
+        val layerGroups = mapOf(
+            "satellite" to LayerGroup(
+                id = "satellite",
+                label = "Satellite",
+                layers = mutableListOf(LayerProps("satellite-layer")),
+                visible = true,
+            ),
+            "roads" to LayerGroup(
+                id = "roads",
+                label = "Roads",
+                layers = mutableListOf(LayerProps("roads-layer")),
+                visible = false,
+            ),
+        )
+
+        assertTrue(shouldShowMapboxLogo(tileSources, layerGroups))
+    }
+
+    @Test
+    fun shouldShowMapboxLogo_returnsFalseWhenMapboxSourceIsHidden() {
+        val tileSources = mapOf(
+            "mapbox-satellite" to TileSource(
+                id = "mapbox-satellite",
+                label = "Mapbox Satellite",
+                layers = mutableListOf(LayerProps("satellite-layer")),
+                provider = "mapbox",
+            )
+        )
+        val layerGroups = mapOf(
+            "satellite" to LayerGroup(
+                id = "satellite",
+                label = "Satellite",
+                layers = mutableListOf(LayerProps("satellite-layer")),
+                visible = false,
+            )
+        )
+
+        assertFalse(shouldShowMapboxLogo(tileSources, layerGroups))
     }
 
     @Test

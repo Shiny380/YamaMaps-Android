@@ -18,6 +18,7 @@ data class TileSource(
     val isRaster: Boolean = false,
     val layers: MutableList<LayerProps>,
     val legend: SourceLegend? = null,
+    val provider: String? = null,
 ) : Parcelable
 
 @Parcelize

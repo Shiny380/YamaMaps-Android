@@ -1,6 +1,7 @@
 package com.dmcdev.yama.map.screen
 
 import android.location.Location
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,10 +34,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.ConnectionStatusBanner
 import com.dmcdev.yama.LayerGroup
 import com.dmcdev.yama.MapStyle
+import com.dmcdev.yama.R
 import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.draw.DrawMode
@@ -116,6 +120,7 @@ internal data class MapScreenSceneState(
     val mapUiPreferences: MapUiPreferences,
     val tileSettings: Map<String, TileSource>,
     val layerGroups: Map<String, LayerGroup>,
+    val showMapboxLogo: Boolean,
 )
 
 internal data class MapScreenActionState(
@@ -304,6 +309,16 @@ internal fun MapScreenContent(
                     sceneState.tileSettings,
                     sceneState.layerGroups,
                 )
+            )
+        }
+        if (sceneState.showMapboxLogo) {
+            Image(
+                painter = painterResource(id = R.drawable.mapbox_logo_white),
+                contentDescription = "Mapbox logo",
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 100.dp, bottom = 2.dp)
+                    .height(18.dp),
             )
         }
         CenterMapTargetIndicator()

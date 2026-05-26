@@ -76,6 +76,7 @@ import com.dmcdev.yama.resolveOfflineMapOpenKey
 import com.dmcdev.yama.resolveOfflineRegionDisplayLabel
 import com.dmcdev.yama.resolveOnlineMapOpenKey
 import com.dmcdev.yama.resolveOnlineStyleSelection
+import com.dmcdev.yama.shouldShowMapboxLogo
 import com.dmcdev.yama.utils.PlayServicesAppLocationClient
 import com.dmcdev.yama.utils.checkLocationPermissions
 import com.dmcdev.yama.withRequestedStyle
@@ -974,6 +975,10 @@ internal fun MapScreenRenderHost(
         mapUiPreferences = mapUiPreferences,
         tileSettings = runtime.tileSettings,
         layerGroups = runtime.layerGroups,
+        showMapboxLogo = shouldShowMapboxLogo(
+            tileSources = runtime.tileSettings,
+            layerGroups = runtime.layerGroups,
+        ),
     )
     val actionState = MapScreenActionState(
         dockOnLeft = runtime.dockOnLeft,

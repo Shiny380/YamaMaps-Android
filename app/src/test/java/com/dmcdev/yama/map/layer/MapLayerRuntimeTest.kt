@@ -119,4 +119,38 @@ class MapLayerRuntimeTest {
         assertTrue(parsedSources.containsKey("terrain-dem"))
         assertNull(parsedSources["unused-vector"])
     }
+
+    @Test
+    fun parseStyleJson_readsSourceProviderMetadata() {
+        val styleJson = """
+            {
+              "version": 8,
+              "sources": {
+                "mapbox-satellite": {
+                  "type": "raster",
+                  "metadata": {
+                    "provider": "mapbox"
+                  }
+                }
+              },
+              "layer-groups": {
+                "satellite": {
+                  "label": "Satellite",
+                  "layers": ["satellite-layer"]
+                }
+              },
+              "layers": [
+                {
+                  "id": "satellite-layer",
+                  "type": "raster",
+                  "source": "mapbox-satellite"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsedSources = parseStyleJson(styleJson).first
+
+        assertEquals("mapbox", parsedSources.getValue("mapbox-satellite").provider)
+    }
 }
