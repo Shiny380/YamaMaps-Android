@@ -1,0 +1,285 @@
+package com.dmcdev.yama.draw
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.dmcdev.yama.library.SavedCanvasList
+import com.dmcdev.yama.ui.DialogStatItem
+import com.dmcdev.yama.ui.DialogStatSummaryRow
+import com.dmcdev.yama.ui.DialogStatsGrid
+import com.dmcdev.yama.ui.DialogStatsSection
+import com.dmcdev.yama.ui.EntityInfoDialog
+import com.dmcdev.yama.ui.EntityInfoDialogStrings
+import com.dmcdev.yama.ui.entityInfoDisplayValue
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CanvasPickerSheet(
+    canvases: List<SavedCanvas>,
+    currentCanvasId: String?,
+    regionName: String?,
+    hasWipCanvas: Boolean,
+    onDismiss: () -> Unit,
+    onNewCanvas: () -> Unit,
+    onOpenWipCanvas: () -> Unit,
+    onCanvasSelected: (SavedCanvas) -> Unit,
+    onCanvasImportRequested: () -> Unit,
+    onCanvasExportRequested: (SavedCanvas) -> Unit,
+    onCanvasInfoRequested: (SavedCanvas) -> Unit,
+    onCanvasDeleteRequested: (SavedCanvas) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = regionName?.let { "Plans for $it" } ?: "Plans",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                if (hasWipCanvas) {
+                    TextButton(onClick = onOpenWipCanvas) {
+                        Text("Open current WIP")
+                    }
+                }
+                TextButton(onClick = onCanvasImportRequested) {
+                    Text("Import")
+                }
+                TextButton(onClick = onNewCanvas) {
+                    Text("New canvas")
+                }
+            }
+            SavedCanvasList(
+                canvases = canvases,
+                currentCanvasId = currentCanvasId,
+                emptyMessage = "No saved canvases for this region yet.",
+                onCanvasSelected = onCanvasSelected,
+                onCanvasExportRequested = onCanvasExportRequested,
+                onCanvasInfoRequested = onCanvasInfoRequested,
+                onCanvasDeleteRequested = onCanvasDeleteRequested,
+            )
+        }
+    }
+}
+
+@Composable
+fun CanvasSaveDialog(
+    canvasName: String,
+    onCanvasNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val trimmedName = canvasName.trim()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Save canvas") },
+        text = {
+            OutlinedTextField(
+                value = canvasName,
+                onValueChange = onCanvasNameChange,
+                singleLine = true,
+                label = { Text("Canvas name") },
+                supportingText = {
+                    Text("A name is required. Saving with a different name creates a new canvas.")
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = trimmedName.isNotEmpty(),
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+fun CanvasExportDialog(
+    exportScope: ExportScope,
+    availableScopes: List<ExportScope>,
+    hasSelectedDrawing: Boolean,
+    showFormatOptions: Boolean,
+    hasActiveStroke: Boolean,
+    exportFormat: DrawingExportFormat,
+    exportFileName: String,
+    onExportScopeChange: (ExportScope) -> Unit,
+    onExportFormatChange: (DrawingExportFormat) -> Unit,
+    onExportFileNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val trimmedFileName = exportFileName.trim()
+    val canConfirm = trimmedFileName.isNotEmpty() &&
+            exportScope in availableScopes &&
+            !hasActiveStroke &&
+            (exportScope != ExportScope.SelectedDrawing || hasSelectedDrawing)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Export drawing") },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Choose what to export and confirm the file name before picking a destination.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                availableScopes.forEach { scope ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onExportScopeChange(scope) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = exportScope == scope,
+                            onClick = { onExportScopeChange(scope) },
+                        )
+                        Text(text = scope.label)
+                    }
+                }
+                if (showFormatOptions) {
+                    DrawingExportFormat.entries.forEach { format ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onExportFormatChange(format) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = exportFormat == format,
+                                onClick = { onExportFormatChange(format) },
+                            )
+                            Text(text = format.label)
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = exportFileName,
+                    onValueChange = onExportFileNameChange,
+                    singleLine = true,
+                    label = { Text("File name") },
+                    supportingText = {
+                        Text("The Android document picker will open after you tap Save.")
+                    },
+                )
+                if (exportScope == ExportScope.SelectedDrawing && !hasSelectedDrawing) {
+                    Text(
+                        text = "Select a drawing first, or switch to Entire canvas.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (hasActiveStroke) {
+                    Text(
+                        text = "Finish or cancel the active stroke before exporting committed drawings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = canConfirm,
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+internal fun CanvasInfoDialog(
+    title: String,
+    notes: String,
+    confirmLabel: String,
+    requireNonBlankTitle: Boolean,
+    stats: CanvasDrawingStats,
+    onTitleChange: (String) -> Unit,
+    onNotesChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    EntityInfoDialog(
+        title = title,
+        notes = notes,
+        confirmLabel = confirmLabel,
+        requireNonBlankTitle = requireNonBlankTitle,
+        strings = EntityInfoDialogStrings(
+            dialogTitle = "Canvas info",
+            titleLabel = "Title",
+            notesLabel = "Notes",
+            emptyTitleLabel = "No title",
+            emptyNotesLabel = "No notes",
+            requiredTitleMessage = "Title is required for saved canvases.",
+            editContentDescription = "Edit canvas info",
+            stopEditingContentDescription = "Stop editing canvas info",
+        ),
+        footerContent = {
+            DialogStatsSection(title = "Stats") {
+                DialogStatSummaryRow(
+                    label = "Total drawings",
+                    value = stats.totalDrawings.toString(),
+                )
+                DialogStatsGrid(
+                    items = stats.typeCounts.map { typeCount ->
+                        DialogStatItem(
+                            label = typeCount.type.label,
+                            value = typeCount.count.toString(),
+                        )
+                    },
+                    columns = 3,
+                )
+            }
+        },
+        onTitleChange = onTitleChange,
+        onNotesChange = onNotesChange,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
+}
+
+internal fun canvasInfoDisplayValue(
+    value: String,
+    emptyLabel: String,
+): String = entityInfoDisplayValue(value, emptyLabel)

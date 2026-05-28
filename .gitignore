@@ -32,3 +32,4 @@ build/
 GEMINI.md
 error.log
 *.pem
+app/release/

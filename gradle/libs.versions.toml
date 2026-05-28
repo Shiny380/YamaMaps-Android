@@ -1,6 +1,6 @@
 [versions]
-agp = "8.13.2"
-kotlin = "2.0.21"
+agp = "9.1.1"
+kotlin = "2.3.21"
 coreKtx = "1.10.1"
 junit = "4.13.2"
 junitVersion = "1.1.5"
@@ -14,10 +14,11 @@ playServicesLocation = "21.3.0"
 material3 = "1.4.0"
 gmsPlugin = "4.4.1"
 playServicesAuth = "21.1.0"
-credentials = "1.3.0-alpha01"
-credentialsPlayServicesAuth = "1.3.0-alpha01"
+credentials = "1.7.0-alpha01"
+credentialsPlayServicesAuth = "1.7.0-alpha01"
 googleid = "1.1.1"
 runtime = "1.10.0"
+vico = "3.0.3"
 
 [libraries]
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
@@ -43,10 +44,11 @@ play-services-location = { group = "com.google.android.gms", name = "play-servic
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3" }
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
 androidx-compose-runtime = { group = "androidx.compose.runtime", name = "runtime", version.ref = "runtime" }
+vico-compose = { group = "com.patrykandpatrick.vico", name = "compose", version.ref = "vico" }
+vico-compose-m3 = { group = "com.patrykandpatrick.vico", name = "compose-m3", version.ref = "vico" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 google-services = { id = "com.google.gms.google-services", version.ref = "gmsPlugin" }
-

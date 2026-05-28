@@ -1,0 +1,1032 @@
+package com.dmcdev.yama
+
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.dmcdev.yama.auth.SuperTokensAuthInterceptor
+import com.dmcdev.yama.auth.SuperTokensRefreshAuthenticator
+import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.map.model.LayerGroupOverride
+import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.model.SavedMapCamera
+import com.dmcdev.yama.offline.AvailableRegionsRepository
+import com.dmcdev.yama.offline.MapRegionProvider
+import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.offline.OfflineRegionsRepository
+import com.dmcdev.yama.offline.RegionSelection
+import com.dmcdev.yama.offline.buildAvailableRegionsRoot
+import com.dmcdev.yama.offline.flattenRegions
+import com.dmcdev.yama.offline.providerRegionId
+import com.dmcdev.yama.record.RouteRecordingRuntime
+import com.dmcdev.yama.record.RouteRecordingSessionState
+import com.dmcdev.yama.utils.AvailableRegionsStore
+import com.dmcdev.yama.utils.BaseMapStylesStore
+import com.dmcdev.yama.utils.MapSessionStore
+import com.dmcdev.yama.utils.ServerConnectionMonitor
+import com.dmcdev.yama.utils.ServerConnectionTrackingInterceptor
+import com.dmcdev.yama.utils.getAvailableRegionsURL
+import com.dmcdev.yama.utils.getBaseStylesURL
+import com.dmcdev.yama.utils.getCurrentServerBaseUrl
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.offline.OfflineRegion
+
+
+data class SelectedOnlineRegionRef(val regionId: String)
+data class SelectedOfflineRegionRef(val offlineRegionId: Long)
+
+internal fun isProviderRegion(region: NavRegion): Boolean =
+    region.id.startsWith(providerRegionId(""))
+
+internal fun collapseProviderOnlyHistory(
+    rootName: String,
+    resolvedHistory: List<NavRegion>,
+): List<String> = if (
+    resolvedHistory.size == 2 && resolvedHistory.lastOrNull()?.let(::isProviderRegion) == true
+) {
+    listOf(rootName)
+} else {
+    resolvedHistory.map(NavRegion::name)
+}
+
+internal enum class OnlineRegionClickAction {
+    Ignore,
+    NavigateToSubRegion,
+    OpenLeafRegion,
+}
+
+internal fun resolveOnlineRegionClickAction(region: NavRegion): OnlineRegionClickAction =
+    when {
+        !region.available -> OnlineRegionClickAction.Ignore
+        region.subRegions.isNotEmpty() -> OnlineRegionClickAction.NavigateToSubRegion
+        region.id.isBlank() -> OnlineRegionClickAction.Ignore
+        else -> OnlineRegionClickAction.OpenLeafRegion
+    }
+
+internal sealed interface RegionOpenByIdResult {
+    data class Online(
+        val region: NavRegion,
+        val changed: Boolean,
+    ) : RegionOpenByIdResult
+
+    data class Offline(
+        val region: OfflineRegionItem,
+        val changed: Boolean,
+    ) : RegionOpenByIdResult
+
+    data object Unresolved : RegionOpenByIdResult
+}
+
+private sealed interface ResolvedRegionOpenTarget {
+    data class Online(
+        val region: NavRegion,
+        val targetHistoryNames: List<String>,
+    ) : ResolvedRegionOpenTarget
+
+    data class Offline(
+        val region: OfflineRegionItem,
+    ) : ResolvedRegionOpenTarget
+}
+
+data class MapSessionState(
+    val cameraLat: Double? = null,
+    val cameraLng: Double? = null,
+    val cameraZoom: Double? = null,
+    val cameraBearing: Double? = null,
+    val cameraTilt: Double? = null,
+    val onlineStyleIdsByRegion: Map<String, String> = emptyMap(),
+    val activityState: MapActivityState = MapActivityState.DEFAULT,
+    val isDrawingCanvasVisible: Boolean = true,
+    val lastMapOpenKey: String? = null,
+    val savedCamerasByMapKey: Map<String, SavedMapCamera> = emptyMap(),
+    val savedLayerOverridesByKey: Map<String, Map<String, LayerGroupOverride>> = emptyMap(),
+    val savedAllowLayeringByKey: Map<String, Boolean> = emptyMap(),
+)
+
+data class MapUiState(
+    val baseMapStyles: List<MapStyle> = emptyList(),
+    val regionProviders: List<MapRegionProvider> = emptyList(),
+    val rootNavRegion: NavRegion? = null,
+    val selectedMainMenuTab: String = MAIN_MENU_TAB_REGIONS,
+    val mapReturnTab: String = MAIN_MENU_TAB_REGIONS,
+    val regionHistoryNames: List<String> = emptyList(),
+    val regionHistory: List<NavRegion> = emptyList(),
+    val selectedOnlineRegionRef: SelectedOnlineRegionRef? = null,
+    val selectedOfflineRegionRef: SelectedOfflineRegionRef? = null,
+    val regionNavigationNonce: Int = 0,
+    val offlineRegions: List<OfflineRegionItem> = emptyList(),
+    val mapSessionState: MapSessionState = MapSessionState(),
+    val hasServerConnectionIssue: Boolean = false,
+    val isLoadingInitial: Boolean = false,
+    val isRefreshingRegions: Boolean = false,
+    val error: String? = null,
+)
+
+class MapViewModel(
+    application: Application,
+    private val savedStateHandle: SavedStateHandle,
+) : AndroidViewModel(application) {
+    val drawingCanvasSession = DrawingCanvasSessionState()
+    val routeRecordingSession: RouteRecordingSessionState = RouteRecordingRuntime.session
+
+    private fun formatRegionPath(pathNames: List<String>): String =
+        pathNames.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
+
+    private fun resolveRegionPathNames(root: NavRegion, historyNames: List<String>): List<String> {
+        val resolved = mutableListOf(root.name)
+        var current = root
+        val segments =
+            if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
+
+        for (segment in segments) {
+            val next = current.subRegions.firstOrNull { it.name == segment }
+            if (next == null) {
+                Log.w(
+                    TAG,
+                    "Could not resolve region path segment=\"$segment\" from current=${current.name}; history=${
+                        formatRegionPath(
+                            historyNames
+                        )
+                    }"
+                )
+                break
+            }
+            resolved += next.name
+            current = next
+        }
+
+        return resolved
+    }
+
+    private fun resolveRegionPath(root: NavRegion, historyNames: List<String>): NavRegion {
+        var current = root
+        val segments =
+            if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
+
+        for (segment in segments) {
+            val next = current.subRegions.firstOrNull { it.name == segment }
+            if (next == null) {
+                Log.w(
+                    TAG,
+                    "Could not resolve current region segment=\"$segment\" from current=${current.name}; history=${
+                        formatRegionPath(
+                            historyNames
+                        )
+                    }"
+                )
+                return current
+            }
+            current = next
+        }
+        return current
+    }
+
+    private fun resolveRegionHistory(root: NavRegion, historyNames: List<String>): List<NavRegion> {
+        val resolved = mutableListOf(root)
+        var current = root
+        val segments =
+            if (historyNames.firstOrNull() == root.name) historyNames.drop(1) else historyNames
+
+        for (segment in segments) {
+            val next = current.subRegions.firstOrNull { it.name == segment }
+            if (next == null) {
+                Log.w(
+                    TAG,
+                    "Could not resolve region history segment=\"$segment\" from current=${current.name}; history=${
+                        formatRegionPath(
+                            historyNames
+                        )
+                    }"
+                )
+                break
+            }
+            resolved += next
+            current = next
+        }
+
+        return resolved
+    }
+
+    private fun findRegionPathById(
+        region: NavRegion,
+        targetRegionId: String,
+        path: List<NavRegion> = listOf(region),
+    ): List<NavRegion>? {
+        if (region.id == targetRegionId) return path
+        for (child in region.subRegions) {
+            val resolved = findRegionPathById(
+                region = child,
+                targetRegionId = targetRegionId,
+                path = path + child,
+            )
+            if (resolved != null) {
+                return resolved
+            }
+        }
+        return null
+    }
+
+    private val serverConnectionMonitor = ServerConnectionMonitor(getCurrentServerBaseUrl())
+    private val httpClient = buildHttpClient()
+    private val offlineRepository = OfflineRegionsRepository(application.applicationContext)
+    private val baseMapStylesRepository = BaseMapStylesRepository(
+        store = BaseMapStylesStore(application.applicationContext),
+        fetchBaseMapStylesJson = {
+            fetchBaseMapStylesJson(httpClient)
+        },
+    )
+    private val availableRegionsRepository = AvailableRegionsRepository(
+        store = AvailableRegionsStore(application.applicationContext),
+        fetchAvailableRegionsJson = {
+            fetchAvailableRegionsJson(httpClient)
+        },
+    )
+    private val mapSessionStore = MapSessionStore(application.applicationContext)
+
+    private val _uiState = MutableStateFlow(
+        MapUiState(
+            selectedMainMenuTab = savedStateHandle[KEY_SELECTED_MAIN_TAB] ?: MAIN_MENU_TAB_REGIONS,
+            mapReturnTab = savedStateHandle[KEY_MAP_RETURN_TAB] ?: MAIN_MENU_TAB_REGIONS,
+            regionHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList(),
+            selectedOnlineRegionRef = (savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] as String?)
+                ?.let { SelectedOnlineRegionRef(it) },
+            selectedOfflineRegionRef = (savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] as? Long)
+                ?.let { SelectedOfflineRegionRef(it) },
+            mapSessionState = MapSessionState(
+                cameraLat = savedStateHandle[KEY_CAMERA_LAT],
+                cameraLng = savedStateHandle[KEY_CAMERA_LNG],
+                cameraZoom = savedStateHandle[KEY_CAMERA_ZOOM],
+                cameraBearing = savedStateHandle[KEY_CAMERA_BEARING],
+                cameraTilt = savedStateHandle[KEY_CAMERA_TILT],
+                onlineStyleIdsByRegion = decodeSelectedOnlineStyleIdsByRegion(
+                    savedStateHandle[KEY_ONLINE_STYLE_IDS_BY_REGION_JSON]
+                ),
+                activityState = savedStateHandle[KEY_ACTIVITY_STATE] ?: MapActivityState.DEFAULT,
+                isDrawingCanvasVisible = savedStateHandle[KEY_IS_DRAWING_CANVAS_VISIBLE] ?: true,
+                lastMapOpenKey = savedStateHandle[KEY_LAST_MAP_OPEN_KEY],
+                savedCamerasByMapKey = decodeSavedCameras(
+                    savedStateHandle[KEY_SAVED_CAMERAS_JSON]
+                ),
+                savedLayerOverridesByKey = decodeLayerOverridesByKey(
+                    savedStateHandle[KEY_LAYER_OVERRIDES_JSON]
+                ),
+                savedAllowLayeringByKey = decodeAllowLayeringByKey(
+                    savedStateHandle[KEY_ALLOW_LAYERING_JSON]
+                ),
+            ),
+            hasServerConnectionIssue = serverConnectionMonitor.hasConnectionIssue.value,
+        )
+    )
+    val uiState: StateFlow<MapUiState> = _uiState.asStateFlow()
+
+    private var bootstrapFetchJob: Job? = null
+
+    init {
+        observeServerConnection()
+        observeOfflineRegions()
+        offlineRepository.initializeIfNeeded()
+    }
+
+    private fun observeServerConnection() {
+        viewModelScope.launch {
+            serverConnectionMonitor.hasConnectionIssue.collect { hasConnectionIssue ->
+                _uiState.update { it.copy(hasServerConnectionIssue = hasConnectionIssue) }
+            }
+        }
+    }
+
+    private fun observeOfflineRegions() {
+        viewModelScope.launch {
+            offlineRepository.offlineRegions.collect { regions ->
+                _uiState.update { it.copy(offlineRegions = regions) }
+            }
+        }
+    }
+
+
+    private fun resolveProviderNode(root: NavRegion, providerId: String): NavRegion? =
+        root.subRegions.firstOrNull { it.id == providerRegionId(providerId) }
+
+    fun loadServerDataIfNeeded() {
+        val current = _uiState.value
+        if (current.baseMapStyles.isNotEmpty() && current.rootNavRegion != null) return
+        if (bootstrapFetchJob?.isActive == true) return
+        bootstrapFetchJob = viewModelScope.launch {
+            fetchServerData(force = false)
+        }
+    }
+
+    fun refreshServerData() {
+        if (bootstrapFetchJob?.isActive == true) {
+            bootstrapFetchJob?.cancel()
+        }
+        bootstrapFetchJob = viewModelScope.launch {
+            fetchServerData(force = true)
+        }
+    }
+
+    private suspend fun fetchServerData(force: Boolean) {
+        val current = _uiState.value
+        if (!force && current.baseMapStyles.isNotEmpty() && current.rootNavRegion != null) {
+            return
+        }
+        if (!force) {
+            if (current.baseMapStyles.isEmpty()) {
+                val cachedStyles = withContext(Dispatchers.IO) {
+                    baseMapStylesRepository.loadCachedStyles()
+                }
+                if (cachedStyles.isNotEmpty()) {
+                    _uiState.update { it.copy(baseMapStyles = cachedStyles) }
+                }
+            }
+            if (current.mapSessionState.onlineStyleIdsByRegion.isEmpty()) {
+                val cachedOnlineStyleIdsByRegion = withContext(Dispatchers.IO) {
+                    mapSessionStore.loadSelectedOnlineStyleIdsByRegion()
+                }
+                if (cachedOnlineStyleIdsByRegion.isNotEmpty()) {
+                    applyOnlineStyleIdsByRegion(cachedOnlineStyleIdsByRegion)
+                }
+            }
+            if (current.rootNavRegion == null) {
+                val cachedProviders = withContext(Dispatchers.IO) {
+                    availableRegionsRepository.loadCachedRegions()
+                }
+                if (cachedProviders != null) {
+                    applyAvailableRegionProviders(cachedProviders)
+                }
+            }
+        }
+        _uiState.update {
+            it.copy(
+                isLoadingInitial = it.rootNavRegion == null,
+                isRefreshingRegions = true,
+                error = null,
+            )
+        }
+        var stylesError: Exception? = null
+        val styles = try {
+            withContext(Dispatchers.IO) {
+                baseMapStylesRepository.refreshStyles()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load base map styles", e)
+            stylesError = e
+            _uiState.value.baseMapStyles
+        }
+        val refreshedRegionsResult = try {
+            withContext(Dispatchers.IO) {
+                availableRegionsRepository.refreshRegions()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load available regions", e)
+            null
+        }
+        val nextOnlineStyleIdsByRegion = resolveOnlineStyleIdsByRegionAfterRegionsRefresh(
+            currentStyleIdsByRegion = _uiState.value.mapSessionState.onlineStyleIdsByRegion,
+            regionsChanged = refreshedRegionsResult?.changed == true,
+        )
+        if (nextOnlineStyleIdsByRegion != _uiState.value.mapSessionState.onlineStyleIdsByRegion) {
+            persistOnlineStyleIdsByRegion(nextOnlineStyleIdsByRegion)
+        }
+        refreshedRegionsResult?.providers?.let(::applyAvailableRegionProviders)
+        val hasRegions =
+            refreshedRegionsResult?.providers != null || _uiState.value.rootNavRegion != null
+        _uiState.update {
+            it.copy(
+                baseMapStyles = styles,
+                isLoadingInitial = false,
+                isRefreshingRegions = false,
+                error = when {
+                    !hasRegions -> "Failed to load available regions"
+                    styles.isEmpty() && stylesError != null -> stylesError.message
+                    else -> null
+                },
+            )
+        }
+    }
+
+    private fun applyAvailableRegionProviders(providers: List<MapRegionProvider>) {
+        val root = buildAvailableRegionsRoot(providers)
+        val savedHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList<String>()
+        val restoredHistoryNames = collapseProviderOnlyHistory(
+            root.name,
+            resolveRegionHistory(root, resolveRegionPathNames(root, savedHistoryNames))
+        )
+        val restoredHistory = resolveRegionHistory(root, restoredHistoryNames)
+        val flattened = flattenRegions(root)
+        val selectedOnlineRegionId = savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] as String?
+        val selectedOnlineRegionRef = selectedOnlineRegionId
+            ?.takeIf { targetId -> flattened.any { region -> region.id == targetId } }
+            ?.let(::SelectedOnlineRegionRef)
+
+        if (selectedOnlineRegionId != null && selectedOnlineRegionRef == null) {
+            savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
+        }
+        savedStateHandle[KEY_REGION_HISTORY_NAMES] = restoredHistoryNames
+
+        _uiState.update {
+            it.copy(
+                regionProviders = providers,
+                rootNavRegion = root,
+                regionHistoryNames = restoredHistoryNames,
+                regionHistory = restoredHistory,
+                selectedOnlineRegionRef = selectedOnlineRegionRef,
+                error = null,
+            )
+        }
+    }
+
+    fun onSelectedMainTabChange(tab: String) {
+        savedStateHandle[KEY_SELECTED_MAIN_TAB] = tab
+        _uiState.update { it.copy(selectedMainMenuTab = tab) }
+    }
+
+    fun onMapReturnTabChange(tab: String) {
+        savedStateHandle[KEY_MAP_RETURN_TAB] = tab
+        _uiState.update { it.copy(mapReturnTab = tab) }
+    }
+
+    fun onRootProviderRegionClicked(
+        providerId: String,
+        region: NavRegion,
+    ): Boolean {
+        val root = _uiState.value.rootNavRegion ?: return false
+        val providerRegion = resolveProviderNode(root, providerId) ?: return false
+        return when (resolveOnlineRegionClickAction(region)) {
+            OnlineRegionClickAction.Ignore -> {
+                if (!region.available) {
+                    Log.d(
+                        TAG,
+                        "Ignoring unavailable region click: id=${region.id}, name=${region.name}",
+                    )
+                } else if (region.id.isBlank()) {
+                    Log.w(TAG, "Ignoring leaf region without tile_id: name=${region.name}")
+                }
+                false
+            }
+
+            OnlineRegionClickAction.NavigateToSubRegion -> {
+                val updated = listOf(root.name, providerRegion.name, region.name)
+                savedStateHandle[KEY_REGION_HISTORY_NAMES] = updated
+                _uiState.update {
+                    it.copy(
+                        regionHistoryNames = updated,
+                        regionHistory = resolveRegionHistory(root, updated),
+                    )
+                }
+                false
+            }
+
+            OnlineRegionClickAction.OpenLeafRegion -> {
+                savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = region.id
+                savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
+                _uiState.update {
+                    it.copy(
+                        selectedOnlineRegionRef = SelectedOnlineRegionRef(region.id),
+                        selectedOfflineRegionRef = null,
+                        regionNavigationNonce = it.regionNavigationNonce + 1,
+                    )
+                }
+                true
+            }
+        }
+    }
+
+    fun onOnlineRegionClicked(region: NavRegion): Boolean {
+        return when (resolveOnlineRegionClickAction(region)) {
+            OnlineRegionClickAction.Ignore -> {
+                if (!region.available) {
+                    Log.d(
+                        TAG,
+                        "Ignoring unavailable region click: id=${region.id}, name=${region.name}",
+                    )
+                } else if (region.id.isBlank()) {
+                    // Leaf regions without tile_id are browseable but not mappable.
+                    Log.w(TAG, "Ignoring leaf region without tile_id: name=${region.name}")
+                }
+                false
+            }
+
+            OnlineRegionClickAction.NavigateToSubRegion -> {
+                onNavigateToSubRegion(region)
+                false
+            }
+
+            OnlineRegionClickAction.OpenLeafRegion -> {
+                savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = region.id
+                savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
+                _uiState.update {
+                    it.copy(
+                        selectedOnlineRegionRef = SelectedOnlineRegionRef(region.id),
+                        selectedOfflineRegionRef = null,
+                        regionNavigationNonce = it.regionNavigationNonce + 1,
+                    )
+                }
+                true
+            }
+        }
+    }
+
+    private fun onNavigateToSubRegion(region: NavRegion) {
+        val updated = _uiState.value.regionHistoryNames + region.name
+        val root = _uiState.value.rootNavRegion
+        val resolvedHistory = root?.let { resolveRegionHistory(it, updated) }.orEmpty()
+        savedStateHandle[KEY_REGION_HISTORY_NAMES] = updated
+        _uiState.update { it.copy(regionHistoryNames = updated, regionHistory = resolvedHistory) }
+    }
+
+    fun onOfflineRegionClicked(region: OfflineRegionItem) {
+        val offlineRegionId = region.offlineRegion.id
+        savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = offlineRegionId
+        savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
+        _uiState.update {
+            it.copy(
+                selectedOnlineRegionRef = null,
+                selectedOfflineRegionRef = SelectedOfflineRegionRef(offlineRegionId),
+                regionNavigationNonce = it.regionNavigationNonce + 1,
+            )
+        }
+    }
+
+    fun onRegionBackClick() {
+        val current = _uiState.value.regionHistoryNames
+        if (current.size <= 1) return
+        val root = _uiState.value.rootNavRegion
+        val updated = root?.let {
+            collapseProviderOnlyHistory(it.name, resolveRegionHistory(it, current.dropLast(1)))
+        } ?: current.dropLast(1)
+        val resolvedHistory = root?.let { resolveRegionHistory(it, updated) }.orEmpty()
+        savedStateHandle[KEY_REGION_HISTORY_NAMES] = updated
+        _uiState.update { it.copy(regionHistoryNames = updated, regionHistory = resolvedHistory) }
+    }
+
+    fun resolveCurrentRegion(): NavRegion? {
+        val root = _uiState.value.rootNavRegion ?: return null
+        val historyNames = _uiState.value.regionHistoryNames
+        if (historyNames.size <= 1) return null
+        val resolvedRegion = resolveRegionPath(root, historyNames)
+        return resolvedRegion.takeUnless(::isProviderRegion)
+    }
+
+    fun resolveSelectedOnlineRegion(): NavRegion? {
+        val root = _uiState.value.rootNavRegion ?: return null
+        val refId = _uiState.value.selectedOnlineRegionRef?.regionId ?: return null
+        return flattenRegions(root).find { it.id == refId }
+    }
+
+    fun resolveSelectedOfflineRegion(): OfflineRegion? {
+        val ref = _uiState.value.selectedOfflineRegionRef ?: return null
+        return _uiState.value.offlineRegions
+            .firstOrNull { region -> region.offlineRegion.id == ref.offlineRegionId }
+            ?.offlineRegion
+    }
+
+    internal fun canOpenRegionById(regionId: String): Boolean {
+        return resolveRegionOpenTarget(regionId, _uiState.value) != null
+    }
+
+    internal fun openRegionById(regionId: String): RegionOpenByIdResult {
+        val currentState = _uiState.value
+        return when (val target = resolveRegionOpenTarget(regionId, currentState)) {
+            null -> RegionOpenByIdResult.Unresolved
+            is ResolvedRegionOpenTarget.Online -> {
+                val changed =
+                    currentState.selectedOnlineRegionRef?.regionId != target.region.id ||
+                            currentState.regionHistoryNames != target.targetHistoryNames ||
+                            currentState.selectedOfflineRegionRef != null
+                val root = currentState.rootNavRegion
+                    ?: return RegionOpenByIdResult.Unresolved
+                val targetHistoryNames = collapseProviderOnlyHistory(
+                    root.name,
+                    resolveRegionHistory(root, target.targetHistoryNames)
+                )
+                savedStateHandle[KEY_REGION_HISTORY_NAMES] = targetHistoryNames
+                savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = target.region.id
+                savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
+                _uiState.update {
+                    it.copy(
+                        regionHistoryNames = targetHistoryNames,
+                        regionHistory = resolveRegionHistory(root, targetHistoryNames),
+                        selectedOnlineRegionRef = SelectedOnlineRegionRef(target.region.id),
+                        selectedOfflineRegionRef = null,
+                        regionNavigationNonce = if (changed) {
+                            it.regionNavigationNonce + 1
+                        } else {
+                            it.regionNavigationNonce
+                        },
+                    )
+                }
+                RegionOpenByIdResult.Online(
+                    region = target.region,
+                    changed = changed,
+                )
+            }
+
+            is ResolvedRegionOpenTarget.Offline -> {
+                val changed =
+                    currentState.selectedOfflineRegionRef?.offlineRegionId !=
+                            target.region.offlineRegion.id ||
+                            currentState.selectedOnlineRegionRef != null
+                savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] =
+                    target.region.offlineRegion.id
+                savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
+                _uiState.update {
+                    it.copy(
+                        selectedOnlineRegionRef = null,
+                        selectedOfflineRegionRef = SelectedOfflineRegionRef(
+                            target.region.offlineRegion.id
+                        ),
+                        regionNavigationNonce = if (changed) {
+                            it.regionNavigationNonce + 1
+                        } else {
+                            it.regionNavigationNonce
+                        },
+                    )
+                }
+                RegionOpenByIdResult.Offline(
+                    region = target.region,
+                    changed = changed,
+                )
+            }
+        }
+    }
+
+    private fun resolveRegionOpenTarget(
+        regionId: String,
+        state: MapUiState,
+    ): ResolvedRegionOpenTarget? {
+        val root = state.rootNavRegion
+        if (root != null) {
+            val onlinePath = findRegionPathById(root, regionId)
+            if (onlinePath != null) {
+                val targetHistoryNames = if (onlinePath.size == 1) {
+                    listOf(root.name)
+                } else {
+                    onlinePath.dropLast(1).map(NavRegion::name)
+                }
+                return ResolvedRegionOpenTarget.Online(
+                    region = onlinePath.last(),
+                    targetHistoryNames = targetHistoryNames,
+                )
+            }
+        }
+
+        return state.offlineRegions
+            .firstOrNull { it.sourceRegionId == regionId }
+            ?.let(ResolvedRegionOpenTarget::Offline)
+    }
+
+    fun createOfflineRegion(
+        region: RegionSelection,
+        regionId: String,
+        sourceRegionName: String,
+        styleUri: String,
+        onlineStyleUri: String,
+        sourceRegionBounds: LatLngBounds,
+        defaultRegionMinZoom: Double,
+        styleId: String?,
+        selectedSourceIds: List<String>,
+        onError: (String) -> Unit = {},
+    ) {
+        offlineRepository.createRegion(
+            region = region,
+            regionId = regionId,
+            sourceRegionName = sourceRegionName,
+            styleUri = styleUri,
+            onlineStyleUri = onlineStyleUri,
+            sourceRegionBounds = sourceRegionBounds,
+            defaultRegionMinZoom = defaultRegionMinZoom,
+            styleId = styleId,
+            selectedSourceIds = selectedSourceIds,
+            onError = onError,
+        )
+    }
+
+    fun deleteOfflineRegion(region: OfflineRegionItem) {
+        offlineRepository.deleteRegion(region)
+    }
+
+    suspend fun renameOfflineRegion(region: OfflineRegionItem, requestedName: String) {
+        offlineRepository.renameRegion(region, requestedName)
+    }
+
+    fun updateMapSession(transform: (MapSessionState) -> MapSessionState) {
+        _uiState.update { state ->
+            val updatedSession = transform(state.mapSessionState)
+            persistMapSession(updatedSession)
+            state.copy(mapSessionState = updatedSession)
+        }
+    }
+
+    fun setLastMapOpenKey(mapOpenKey: String?) {
+        updateMapSession { session ->
+            session.copy(lastMapOpenKey = mapOpenKey)
+        }
+    }
+
+    fun getSavedCameraForMap(mapOpenKey: String?): SavedMapCamera? =
+        mapOpenKey?.let { _uiState.value.mapSessionState.savedCamerasByMapKey[it] }
+
+    fun updateCameraForMap(
+        mapOpenKey: String,
+        camera: SavedMapCamera,
+    ) {
+        updateMapSession { session ->
+            session.copy(
+                cameraLat = camera.latitude,
+                cameraLng = camera.longitude,
+                cameraZoom = camera.zoom,
+                cameraBearing = camera.bearing,
+                cameraTilt = camera.tilt,
+                lastMapOpenKey = mapOpenKey,
+                savedCamerasByMapKey = session.savedCamerasByMapKey + (mapOpenKey to camera),
+            )
+        }
+    }
+
+    fun getLayerOverridesForKey(layerOverrideKey: String?): Map<String, LayerGroupOverride> =
+        layerOverrideKey?.let { _uiState.value.mapSessionState.savedLayerOverridesByKey[it] }
+            .orEmpty()
+
+    fun getAllowLayeringForKey(layerOverrideKey: String?): Boolean =
+        layerOverrideKey?.let { _uiState.value.mapSessionState.savedAllowLayeringByKey[it] }
+            ?: false
+
+    fun updateLayerGroupOverride(
+        layerOverrideKey: String,
+        groupId: String,
+        visible: Boolean? = null,
+        opacity: Float? = null,
+    ) {
+        updateMapSession { session ->
+            val existingOverrides = session.savedLayerOverridesByKey[layerOverrideKey].orEmpty()
+            val currentOverride = existingOverrides[groupId] ?: LayerGroupOverride()
+            val updatedOverride = currentOverride.copy(
+                visible = visible ?: currentOverride.visible,
+                opacity = opacity ?: currentOverride.opacity,
+            )
+            session.copy(
+                savedLayerOverridesByKey = session.savedLayerOverridesByKey + (
+                        layerOverrideKey to (existingOverrides + (groupId to updatedOverride))
+                        )
+            )
+        }
+    }
+
+    fun updateAllowLayering(
+        layerOverrideKey: String,
+        allowLayering: Boolean,
+    ) {
+        updateMapSession { session ->
+            session.copy(
+                savedAllowLayeringByKey = session.savedAllowLayeringByKey + (
+                        layerOverrideKey to allowLayering
+                        )
+            )
+        }
+    }
+
+    fun getOnlineStyleIdForRegion(regionId: String?): String? =
+        regionId?.let { _uiState.value.mapSessionState.onlineStyleIdsByRegion[it] }
+
+    fun setOnlineStyleId(regionId: String?, styleId: String?) {
+        if (regionId.isNullOrBlank()) return
+        applyOnlineStyleId(regionId, styleId)
+        persistOnlineStyleIdsByRegion(_uiState.value.mapSessionState.onlineStyleIdsByRegion)
+    }
+
+    private fun persistOnlineStyleIdsByRegion(styleIdsByRegion: Map<String, String>) {
+        applyOnlineStyleIdsByRegion(styleIdsByRegion)
+        viewModelScope.launch(Dispatchers.IO) {
+            mapSessionStore.saveSelectedOnlineStyleIdsByRegion(styleIdsByRegion)
+        }
+    }
+
+    private fun applyOnlineStyleId(regionId: String, styleId: String?) {
+        val currentStyleIdsByRegion = _uiState.value.mapSessionState.onlineStyleIdsByRegion
+        val nextStyleIdsByRegion = if (styleId.isNullOrBlank()) {
+            currentStyleIdsByRegion - regionId
+        } else {
+            currentStyleIdsByRegion + (regionId to styleId)
+        }
+        applyOnlineStyleIdsByRegion(nextStyleIdsByRegion)
+    }
+
+    private fun applyOnlineStyleIdsByRegion(styleIdsByRegion: Map<String, String>) {
+        savedStateHandle[KEY_ONLINE_STYLE_IDS_BY_REGION_JSON] =
+            encodeSelectedOnlineStyleIdsByRegion(styleIdsByRegion)
+        _uiState.update {
+            it.copy(
+                mapSessionState = it.mapSessionState.copy(
+                    onlineStyleIdsByRegion = styleIdsByRegion
+                )
+            )
+        }
+    }
+
+    private fun persistMapSession(session: MapSessionState) {
+        savedStateHandle[KEY_CAMERA_LAT] = session.cameraLat
+        savedStateHandle[KEY_CAMERA_LNG] = session.cameraLng
+        savedStateHandle[KEY_CAMERA_ZOOM] = session.cameraZoom
+        savedStateHandle[KEY_CAMERA_BEARING] = session.cameraBearing
+        savedStateHandle[KEY_CAMERA_TILT] = session.cameraTilt
+        savedStateHandle[KEY_ACTIVITY_STATE] = session.activityState
+        savedStateHandle[KEY_IS_DRAWING_CANVAS_VISIBLE] = session.isDrawingCanvasVisible
+        savedStateHandle[KEY_LAST_MAP_OPEN_KEY] = session.lastMapOpenKey
+        savedStateHandle[KEY_SAVED_CAMERAS_JSON] =
+            encodeSavedCameras(session.savedCamerasByMapKey)
+        savedStateHandle[KEY_LAYER_OVERRIDES_JSON] =
+            encodeLayerOverridesByKey(session.savedLayerOverridesByKey)
+        savedStateHandle[KEY_ALLOW_LAYERING_JSON] =
+            encodeAllowLayeringByKey(session.savedAllowLayeringByKey)
+    }
+
+    fun getHttpClient(): OkHttpClient = httpClient
+
+    fun onServerBaseUrlChanged() {
+        serverConnectionMonitor.updateTrackedServerBaseUrl(getCurrentServerBaseUrl())
+    }
+
+    private fun buildHttpClient(): OkHttpClient {
+        return OkHttpClient.Builder()
+            .addInterceptor(SuperTokensAuthInterceptor())
+            .addInterceptor(ServerConnectionTrackingInterceptor(serverConnectionMonitor))
+            .authenticator(SuperTokensRefreshAuthenticator())
+            .build()
+    }
+
+    companion object {
+        private const val TAG = "MapViewModel"
+        private const val KEY_SELECTED_MAIN_TAB = "selected_main_tab"
+        private const val KEY_MAP_RETURN_TAB = "map_return_tab"
+        private const val KEY_REGION_HISTORY_NAMES = "region_history_names"
+        private const val KEY_SELECTED_ONLINE_REGION_ID = "selected_online_region_id"
+        private const val KEY_SELECTED_OFFLINE_REGION_ID = "selected_offline_region_id"
+        private const val KEY_ONLINE_STYLE_IDS_BY_REGION_JSON = "online_style_ids_by_region_json"
+        private const val KEY_CAMERA_LAT = "camera_lat"
+        private const val KEY_CAMERA_LNG = "camera_lng"
+        private const val KEY_CAMERA_ZOOM = "camera_zoom"
+        private const val KEY_CAMERA_BEARING = "camera_bearing"
+        private const val KEY_CAMERA_TILT = "camera_tilt"
+        private const val KEY_ACTIVITY_STATE = "activity_state"
+        private const val KEY_IS_DRAWING_CANVAS_VISIBLE = "is_drawing_canvas_visible"
+        private const val KEY_LAST_MAP_OPEN_KEY = "last_map_open_key"
+        private const val KEY_SAVED_CAMERAS_JSON = "saved_cameras_json"
+        private const val KEY_LAYER_OVERRIDES_JSON = "layer_overrides_json"
+        private const val KEY_ALLOW_LAYERING_JSON = "allow_layering_json"
+        internal fun encodeSavedCameras(savedCamerasByMapKey: Map<String, SavedMapCamera>): String {
+            val jsonObject = JSONObject()
+            savedCamerasByMapKey.forEach { (mapKey, camera) ->
+                jsonObject.put(
+                    mapKey,
+                    JSONObject().apply {
+                        put("latitude", camera.latitude)
+                        put("longitude", camera.longitude)
+                        put("zoom", camera.zoom)
+                        put("bearing", camera.bearing)
+                        put("tilt", camera.tilt)
+                    }
+                )
+            }
+            return jsonObject.toString()
+        }
+
+        internal fun decodeSavedCameras(savedCamerasJson: String?): Map<String, SavedMapCamera> {
+            if (savedCamerasJson.isNullOrBlank()) return emptyMap()
+
+            val decoded = mutableMapOf<String, SavedMapCamera>()
+            val jsonObject =
+                runCatching { JSONObject(savedCamerasJson) }.getOrNull() ?: return emptyMap()
+            jsonObject.keys().forEach { mapKey ->
+                val cameraJson = jsonObject.optJSONObject(mapKey) ?: return@forEach
+                decoded[mapKey] = SavedMapCamera(
+                    latitude = cameraJson.optDouble("latitude"),
+                    longitude = cameraJson.optDouble("longitude"),
+                    zoom = cameraJson.optDouble("zoom"),
+                    bearing = cameraJson.optDouble("bearing"),
+                    tilt = cameraJson.optDouble("tilt"),
+                )
+            }
+            return decoded
+        }
+
+        internal fun encodeSelectedOnlineStyleIdsByRegion(styleIdsByRegion: Map<String, String>): String =
+            MapSessionStore.encodeSelectedOnlineStyleIdsByRegion(styleIdsByRegion)
+
+        internal fun decodeSelectedOnlineStyleIdsByRegion(rawJson: String?): Map<String, String> =
+            MapSessionStore.decodeSelectedOnlineStyleIdsByRegion(rawJson)
+
+        internal fun resolveOnlineStyleIdsByRegionAfterRegionsRefresh(
+            currentStyleIdsByRegion: Map<String, String>,
+            regionsChanged: Boolean,
+        ): Map<String, String> = if (regionsChanged) {
+            emptyMap()
+        } else {
+            currentStyleIdsByRegion
+        }
+
+        internal fun encodeLayerOverridesByKey(
+            layerOverridesByKey: Map<String, Map<String, LayerGroupOverride>>,
+        ): String {
+            val rootJson = JSONObject()
+            layerOverridesByKey.forEach { (overrideKey, overrides) ->
+                val overridesJson = JSONObject()
+                overrides.forEach { (groupId, override) ->
+                    overridesJson.put(
+                        groupId,
+                        JSONObject().apply {
+                            if (override.visible != null) put("visible", override.visible)
+                            if (override.opacity != null) put(
+                                "opacity",
+                                override.opacity.toDouble()
+                            )
+                        }
+                    )
+                }
+                rootJson.put(overrideKey, overridesJson)
+            }
+            return rootJson.toString()
+        }
+
+        internal fun decodeLayerOverridesByKey(
+            layerOverridesJson: String?,
+        ): Map<String, Map<String, LayerGroupOverride>> {
+            if (layerOverridesJson.isNullOrBlank()) return emptyMap()
+
+            val decoded = mutableMapOf<String, Map<String, LayerGroupOverride>>()
+            val rootJson =
+                runCatching { JSONObject(layerOverridesJson) }.getOrNull() ?: return emptyMap()
+            rootJson.keys().forEach { overrideKey ->
+                val overridesJson = rootJson.optJSONObject(overrideKey) ?: return@forEach
+                val groupOverrides = mutableMapOf<String, LayerGroupOverride>()
+                overridesJson.keys().forEach { groupId ->
+                    val overrideJson = overridesJson.optJSONObject(groupId) ?: return@forEach
+                    groupOverrides[groupId] = LayerGroupOverride(
+                        visible = if (overrideJson.has("visible")) overrideJson.optBoolean("visible") else null,
+                        opacity = if (overrideJson.has("opacity")) overrideJson.optDouble("opacity")
+                            .toFloat() else null,
+                    )
+                }
+                decoded[overrideKey] = groupOverrides
+            }
+            return decoded
+        }
+
+        internal fun encodeAllowLayeringByKey(
+            allowLayeringByKey: Map<String, Boolean>,
+        ): String {
+            val rootJson = JSONObject()
+            allowLayeringByKey.forEach { (overrideKey, allowLayering) ->
+                rootJson.put(overrideKey, allowLayering)
+            }
+            return rootJson.toString()
+        }
+
+        internal fun decodeAllowLayeringByKey(
+            allowLayeringJson: String?,
+        ): Map<String, Boolean> {
+            if (allowLayeringJson.isNullOrBlank()) return emptyMap()
+
+            val decoded = mutableMapOf<String, Boolean>()
+            val rootJson =
+                runCatching { JSONObject(allowLayeringJson) }.getOrNull() ?: return emptyMap()
+            rootJson.keys().forEach { overrideKey ->
+                decoded[overrideKey] = rootJson.optBoolean(overrideKey)
+            }
+            return decoded
+        }
+
+        private suspend fun fetchBaseMapStylesJson(httpClient: OkHttpClient): String {
+            val stylesRequest = Request.Builder().url(getBaseStylesURL("")).build()
+            return httpClient.newCall(stylesRequest).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw Exception("Failed to fetch base map styles: ${response.code}")
+                }
+                response.body.string()
+            }
+        }
+
+        private suspend fun fetchAvailableRegionsJson(httpClient: OkHttpClient): String {
+            val regionsRequest = Request.Builder().url(getAvailableRegionsURL()).build()
+            return httpClient.newCall(regionsRequest).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw Exception("Failed to fetch available_regions: ${response.code}")
+                }
+                response.body.string()
+            }
+        }
+    }
+}

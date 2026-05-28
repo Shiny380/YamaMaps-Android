@@ -1,0 +1,318 @@
+package com.dmcdev.yama.map.screen
+
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import com.dmcdev.yama.draw.CanvasDrawingStats
+import com.dmcdev.yama.draw.CanvasExportDialog
+import com.dmcdev.yama.draw.CanvasInfoDialog
+import com.dmcdev.yama.draw.CanvasPickerSheet
+import com.dmcdev.yama.draw.CanvasSaveDialog
+import com.dmcdev.yama.draw.DrawingExportFormat
+import com.dmcdev.yama.draw.DrawingStatsSheet
+import com.dmcdev.yama.draw.ExportScope
+import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.record.RecordingCancelDialog
+import com.dmcdev.yama.record.RecordingPickerSheet
+import com.dmcdev.yama.record.RecordingSaveDialog
+import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.ui.EntityInfoDialog
+import com.dmcdev.yama.ui.EntityInfoDialogStrings
+
+internal data class MapScreenDialogState(
+    val showCanvasPicker: Boolean,
+    val savedCanvases: List<SavedCanvas>,
+    val currentCanvasId: String?,
+    val canvasRegionName: String?,
+    val hasWipCanvas: Boolean,
+    val canvasInfoEditor: CanvasInfoEditorSession?,
+    val canvasInfoStats: CanvasDrawingStats?,
+    val canvasInfoTitle: String,
+    val canvasInfoNotes: String,
+    val showRecordingPicker: Boolean,
+    val savedRecordings: List<SavedRouteRecording>,
+    val recordingRegionName: String?,
+    val recordingInfoEditor: RecordingInfoEditorSession?,
+    val recordingInfoStatsState: RecordingInfoStatsState,
+    val recordingInfoTitle: String,
+    val recordingInfoNotes: String,
+    val showCollabPlanDialog: Boolean,
+    val pendingInfoDismissTarget: PendingInfoDismissTarget?,
+    val canConfirmPendingInfoDismissSave: Boolean,
+    val showUnsavedCanvasChangesDialog: Boolean,
+    val showSaveCanvasDialog: Boolean,
+    val saveCanvasName: String,
+    val showSaveRouteDialog: Boolean,
+    val routeFileName: String,
+    val showRecordingCancelDialog: Boolean,
+    val drawingStatsSheetState: DrawingStatsSheetState?,
+    val exportDialogContext: ExportDialogContext?,
+    val exportScope: ExportScope,
+    val exportFormat: DrawingExportFormat,
+    val exportFileName: String,
+)
+
+internal data class MapScreenDialogEvents(
+    val onDismissCanvasPicker: () -> Unit,
+    val onNewCanvas: () -> Unit,
+    val onOpenWipCanvas: () -> Unit,
+    val onCanvasImportRequested: () -> Unit,
+    val onCanvasSelected: (SavedCanvas) -> Unit,
+    val onCanvasExportRequested: (SavedCanvas) -> Unit,
+    val onCanvasInfoRequested: (SavedCanvas) -> Unit,
+    val onCanvasDeleteRequested: (SavedCanvas) -> Unit,
+    val onDismissRecordingPicker: () -> Unit,
+    val onRecordingImportRequested: () -> Unit,
+    val onRecordingSelected: (SavedRouteRecording) -> Unit,
+    val onRecordingTrackRequested: (SavedRouteRecording) -> Unit,
+    val onRecordingExportRequested: (SavedRouteRecording) -> Unit,
+    val onRecordingInfoRequested: (SavedRouteRecording) -> Unit,
+    val onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
+    val onCanvasInfoTitleChange: (String) -> Unit,
+    val onCanvasInfoNotesChange: (String) -> Unit,
+    val onDismissCanvasInfo: () -> Unit,
+    val onConfirmCanvasInfo: () -> Unit,
+    val onRecordingInfoTitleChange: (String) -> Unit,
+    val onRecordingInfoNotesChange: (String) -> Unit,
+    val onLoadRecordingInfoStats: () -> Unit,
+    val onDismissRecordingInfo: () -> Unit,
+    val onConfirmRecordingInfo: () -> Unit,
+    val onDismissCollabPlanDialog: () -> Unit,
+    val onDismissInfoChanges: () -> Unit,
+    val onConfirmInfoChangesSave: () -> Unit,
+    val onConfirmInfoChangesDiscard: () -> Unit,
+    val onDismissUnsavedCanvasChanges: () -> Unit,
+    val onConfirmUnsavedCanvasSave: () -> Unit,
+    val onConfirmUnsavedCanvasDiscard: () -> Unit,
+    val onSaveCanvasNameChange: (String) -> Unit,
+    val onDismissSaveCanvas: () -> Unit,
+    val onConfirmSaveCanvas: () -> Unit,
+    val onRouteFileNameChange: (String) -> Unit,
+    val onDismissSaveRoute: () -> Unit,
+    val onConfirmSaveRoute: () -> Unit,
+    val onDismissRecordingCancel: () -> Unit,
+    val onConfirmRecordingCancel: () -> Unit,
+    val onDismissDrawingStatsSheet: () -> Unit,
+    val onDrawingInfoTitleChange: (String) -> Unit,
+    val onDrawingInfoNotesChange: (String) -> Unit,
+    val onExportScopeChange: (ExportScope) -> Unit,
+    val onExportFormatChange: (DrawingExportFormat) -> Unit,
+    val onExportFileNameChange: (String) -> Unit,
+    val onDismissExportDialog: () -> Unit,
+    val onConfirmExportDialog: () -> Unit,
+)
+
+@Composable
+internal fun MapScreenDialogs(
+    state: MapScreenDialogState,
+    events: MapScreenDialogEvents,
+) {
+    if (state.showCanvasPicker) {
+        CanvasPickerSheet(
+            canvases = state.savedCanvases,
+            currentCanvasId = state.currentCanvasId,
+            regionName = state.canvasRegionName,
+            hasWipCanvas = state.hasWipCanvas,
+            onDismiss = events.onDismissCanvasPicker,
+            onNewCanvas = events.onNewCanvas,
+            onOpenWipCanvas = events.onOpenWipCanvas,
+            onCanvasImportRequested = events.onCanvasImportRequested,
+            onCanvasSelected = events.onCanvasSelected,
+            onCanvasExportRequested = events.onCanvasExportRequested,
+            onCanvasInfoRequested = events.onCanvasInfoRequested,
+            onCanvasDeleteRequested = events.onCanvasDeleteRequested,
+        )
+    }
+    if (state.showRecordingPicker) {
+        RecordingPickerSheet(
+            recordings = state.savedRecordings,
+            regionName = state.recordingRegionName,
+            onDismiss = events.onDismissRecordingPicker,
+            onRecordingImportRequested = events.onRecordingImportRequested,
+            onRecordingSelected = events.onRecordingSelected,
+            onRecordingTrackRequested = events.onRecordingTrackRequested,
+            onRecordingExportRequested = events.onRecordingExportRequested,
+            onRecordingInfoRequested = events.onRecordingInfoRequested,
+            onRecordingDeleteRequested = events.onRecordingDeleteRequested,
+        )
+    }
+    state.canvasInfoEditor?.let { canvasInfoEditor ->
+        CanvasInfoDialog(
+            title = state.canvasInfoTitle,
+            notes = state.canvasInfoNotes,
+            confirmLabel = canvasInfoConfirmLabel(
+                editor = canvasInfoEditor,
+                title = state.canvasInfoTitle,
+                notes = state.canvasInfoNotes,
+            ),
+            requireNonBlankTitle = canvasInfoEditor.editorConfig.requiresNonBlankTitle,
+            stats = requireNotNull(state.canvasInfoStats),
+            onTitleChange = events.onCanvasInfoTitleChange,
+            onNotesChange = events.onCanvasInfoNotesChange,
+            onDismiss = events.onDismissCanvasInfo,
+            onConfirm = events.onConfirmCanvasInfo,
+        )
+    }
+    state.recordingInfoEditor?.let { recordingInfoEditor ->
+        EntityInfoDialog(
+            title = state.recordingInfoTitle,
+            notes = state.recordingInfoNotes,
+            confirmLabel = recordingInfoConfirmLabel(
+                editor = recordingInfoEditor,
+                title = state.recordingInfoTitle,
+                notes = state.recordingInfoNotes,
+            ),
+            requireNonBlankTitle = recordingInfoEditor.editorConfig.requiresNonBlankTitle,
+            strings = EntityInfoDialogStrings(
+                dialogTitle = "Activity info",
+                titleLabel = "Title",
+                notesLabel = "Notes",
+                emptyTitleLabel = "No title",
+                emptyNotesLabel = "No notes",
+                requiredTitleMessage = "Title is required for saved activities.",
+                editContentDescription = "Edit activity info",
+                stopEditingContentDescription = "Stop editing activity info",
+            ),
+            footerContent = {
+                RecordingInfoStatsFooter(
+                    state = state.recordingInfoStatsState,
+                    onLoad = events.onLoadRecordingInfoStats,
+                )
+            },
+            onTitleChange = events.onRecordingInfoTitleChange,
+            onNotesChange = events.onRecordingInfoNotesChange,
+            onDismiss = events.onDismissRecordingInfo,
+            onConfirm = events.onConfirmRecordingInfo,
+        )
+    }
+    if (state.showCollabPlanDialog) {
+        AlertDialog(
+            onDismissRequest = events.onDismissCollabPlanDialog,
+            title = { Text("Collab Planning") },
+            text = {
+                Text(
+                    "This feature is coming soon!\n\n" +
+                            "Plan together with real-time collaborative editing.\n\n" +
+                            "If you're excited to try this, send some feedback in the settings page."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = events.onDismissCollabPlanDialog) {
+                    Text("Close")
+                }
+            },
+        )
+    }
+    state.pendingInfoDismissTarget?.let { dismissTarget ->
+        SaveChangesDialog(
+            body = when (dismissTarget) {
+                PendingInfoDismissTarget.Canvas ->
+                    "Canvas info has unsaved changes. Save before closing?"
+
+                PendingInfoDismissTarget.Recording ->
+                    "Activity info has unsaved changes. Save before closing?"
+            },
+            onDismiss = events.onDismissInfoChanges,
+            onSave = events.onConfirmInfoChangesSave,
+            onDiscard = events.onConfirmInfoChangesDiscard,
+            saveEnabled = state.canConfirmPendingInfoDismissSave,
+        )
+    }
+    if (state.showUnsavedCanvasChangesDialog) {
+        SaveChangesDialog(
+            title = "Save canvas changes?",
+            body = "Current draft has unsaved changes. Save before closing it?",
+            onDismiss = events.onDismissUnsavedCanvasChanges,
+            onSave = events.onConfirmUnsavedCanvasSave,
+            onDiscard = events.onConfirmUnsavedCanvasDiscard,
+        )
+    }
+    if (state.showSaveCanvasDialog) {
+        CanvasSaveDialog(
+            canvasName = state.saveCanvasName,
+            onCanvasNameChange = events.onSaveCanvasNameChange,
+            onDismiss = events.onDismissSaveCanvas,
+            onConfirm = events.onConfirmSaveCanvas,
+        )
+    }
+    if (state.showSaveRouteDialog) {
+        RecordingSaveDialog(
+            routeFileName = state.routeFileName,
+            onRouteFileNameChange = events.onRouteFileNameChange,
+            onDismiss = events.onDismissSaveRoute,
+            onConfirm = events.onConfirmSaveRoute,
+        )
+    }
+    if (state.showRecordingCancelDialog) {
+        RecordingCancelDialog(
+            onDismiss = events.onDismissRecordingCancel,
+            onConfirm = events.onConfirmRecordingCancel,
+        )
+    }
+    state.drawingStatsSheetState?.let { sheetState ->
+        DrawingStatsSheet(
+            drawing = sheetState.drawing,
+            title = sheetState.title,
+            notes = sheetState.notes,
+            requireNonBlankTitle = sheetState.editor.editorConfig.requiresNonBlankTitle,
+            lineElevationState = sheetState.lineElevationState,
+            onTitleChange = events.onDrawingInfoTitleChange,
+            onNotesChange = events.onDrawingInfoNotesChange,
+            onDismiss = events.onDismissDrawingStatsSheet,
+        )
+    }
+    state.exportDialogContext?.let { exportDialogContext ->
+        val canExportSelectedDrawingAsGpx =
+            exportDialogContext.selectedDrawingSupportsGpx &&
+                    state.exportScope == ExportScope.SelectedDrawing
+        CanvasExportDialog(
+            exportScope = state.exportScope,
+            availableScopes = exportDialogContext.availableScopes,
+            hasSelectedDrawing = exportDialogContext.hasSelectedDrawing,
+            showFormatOptions = canExportSelectedDrawingAsGpx,
+            hasActiveStroke = exportDialogContext.hasActiveStroke,
+            exportFormat = state.exportFormat,
+            exportFileName = state.exportFileName,
+            onExportScopeChange = events.onExportScopeChange,
+            onExportFormatChange = events.onExportFormatChange,
+            onExportFileNameChange = events.onExportFileNameChange,
+            onDismiss = events.onDismissExportDialog,
+            onConfirm = events.onConfirmExportDialog,
+        )
+    }
+}
+
+@Composable
+private fun SaveChangesDialog(
+    body: String,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
+    saveEnabled: Boolean = true,
+    title: String = "Save changes?",
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = {
+            TextButton(
+                onClick = onSave,
+                enabled = saveEnabled,
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            androidx.compose.foundation.layout.Row {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+                TextButton(onClick = onDiscard) {
+                    Text("Discard")
+                }
+            }
+        },
+    )
+}

@@ -1,0 +1,658 @@
+package com.dmcdev.yama.settings
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Arrangement.spacedBy
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.dmcdev.yama.BuildConfig
+import com.dmcdev.yama.R
+import com.dmcdev.yama.map.model.ActionDockPosition
+import com.dmcdev.yama.ui.theme.ActiveColorPreset
+import com.dmcdev.yama.utils.isValidServerBaseUrl
+import com.dmcdev.yama.utils.validateEmailAddress
+import kotlinx.coroutines.launch
+
+private const val BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/dmcdev"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    userId: String?,
+    userEmail: String?,
+    onSubmitFeedback: suspend (userId: String, name: String?, email: String?, feedback: String) -> Unit,
+    actionDockPosition: ActionDockPosition,
+    onActionDockPositionChange: (ActionDockPosition) -> Unit,
+    activeColorPreset: ActiveColorPreset,
+    onActiveColorPresetChange: (ActiveColorPreset) -> Unit,
+    currentServerBaseUrl: String,
+    onApplyServerBaseUrl: (String) -> Unit,
+    onResetServerBaseUrl: () -> Unit,
+    onResetIntroduction: suspend () -> Unit,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val dockOnLeft = actionDockPosition == ActionDockPosition.BOTTOM_LEFT
+    var isFeedbackDialogOpen by remember { mutableStateOf(false) }
+    var activeColorMenuExpanded by remember { mutableStateOf(false) }
+    var isResettingIntroduction by remember { mutableStateOf(false) }
+    var isServerUrlFocused by remember { mutableStateOf(false) }
+    var serverUrlFieldBounds by remember { mutableStateOf<Rect?>(null) }
+    var serverBaseUrlInput by remember(currentServerBaseUrl) {
+        mutableStateOf(TextFieldValue(currentServerBaseUrl))
+    }
+    var serverBaseUrlError by remember { mutableStateOf<String?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(currentServerBaseUrl) {
+        serverBaseUrlInput = TextFieldValue(currentServerBaseUrl)
+        serverBaseUrlError = null
+    }
+
+    LaunchedEffect(isServerUrlFocused) {
+        if (!isServerUrlFocused) return@LaunchedEffect
+        val selection = hostSelectionRange(serverBaseUrlInput.text) ?: return@LaunchedEffect
+        serverBaseUrlInput = serverBaseUrlInput.copy(selection = selection)
+    }
+
+    Scaffold(
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = {
+            TopAppBar(title = { Text("Settings") })
+        },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 8.dp),
+            ) {
+                val buttonModifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                BuyMeCoffeeButton(
+                    modifier = buttonModifier,
+                    backgroundColor = activeColorPreset.color,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(BUY_ME_A_COFFEE_URL))
+                            )
+                        }
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { isFeedbackDialogOpen = true },
+                    modifier = buttonModifier,
+                ) {
+                    Text("Send feedback")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = onSignOut,
+                    modifier = buttonModifier,
+                ) {
+                    Text("Logout")
+                }
+            }
+        }) { padding ->
+        Box(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = {
+                        if (serverUrlFieldBounds?.contains(it) != true) {
+                            focusManager.clearFocus(force = true)
+                        }
+                    })
+                }
+        ) {
+            LazyColumn {
+                item {
+                    ListItem(
+                        headlineContent = { Text("Main action button position") },
+                        trailingContent = {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                FabPositionOption(
+                                    label = "Left",
+                                    selected = actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
+                                    onClick = {
+                                        onActionDockPositionChange(ActionDockPosition.BOTTOM_LEFT)
+                                    },
+                                )
+                                FabPositionOption(
+                                    label = "Right",
+                                    selected = actionDockPosition == ActionDockPosition.BOTTOM_RIGHT,
+                                    onClick = {
+                                        onActionDockPositionChange(ActionDockPosition.BOTTOM_RIGHT)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+                item { HorizontalDivider() }
+                item {
+                    ListItem(
+                        headlineContent = { Text("Active Colour") },
+                        supportingContent = {
+                            Column(
+                                verticalArrangement = spacedBy(12.dp),
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                Text("Also used as the app primary colour")
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = if (dockOnLeft) {
+                                        Alignment.CenterStart
+                                    } else {
+                                        Alignment.CenterEnd
+                                    },
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { activeColorMenuExpanded = true },
+                                    ) {
+                                        ColorPresetSwatch(
+                                            color = activeColorPreset.color,
+                                            label = activeColorPreset.label,
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(activeColorPreset.label)
+                                        Icon(
+                                            imageVector = Icons.Default.ArrowDropDown,
+                                            contentDescription = null,
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = activeColorMenuExpanded,
+                                        onDismissRequest = { activeColorMenuExpanded = false },
+                                    ) {
+                                        ActiveColorPreset.entries.forEach { preset ->
+                                            DropdownMenuItem(
+                                                text = { Text(preset.label) },
+                                                leadingIcon = {
+                                                    ColorPresetSwatch(
+                                                        color = preset.color,
+                                                        label = preset.label,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    activeColorMenuExpanded = false
+                                                    onActiveColorPresetChange(preset)
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                item { HorizontalDivider() }
+                item {
+                    ListItem(
+                        headlineContent = { Text("Introduction") },
+                        supportingContent = {
+                            Text("Show the intro dialog again for this account on this device.")
+                        },
+                        trailingContent = {
+                            TextButton(
+                                enabled = userId != null && !isResettingIntroduction,
+                                onClick = {
+                                    if (userId == null || isResettingIntroduction) return@TextButton
+                                    coroutineScope.launch {
+                                        isResettingIntroduction = true
+                                        try {
+                                            onResetIntroduction()
+                                            snackbarHostState.showSnackbar("Introduction reset.")
+                                        } catch (_: Exception) {
+                                            snackbarHostState.showSnackbar(
+                                                "Unable to reset introduction.",
+                                            )
+                                        } finally {
+                                            isResettingIntroduction = false
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text(if (isResettingIntroduction) "Resetting..." else "Reset")
+                            }
+                        },
+                    )
+                }
+                item { HorizontalDivider() }
+                if (BuildConfig.DEBUG) {
+                    item {
+                        ListItem(
+                            headlineContent = { Text("Debug") },
+                            supportingContent = {
+                                Column(
+                                    verticalArrangement = spacedBy(12.dp),
+                                    modifier = Modifier.padding(top = 8.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = serverBaseUrlInput,
+                                        onValueChange = {
+                                            serverBaseUrlInput = it
+                                            serverBaseUrlError = null
+                                        },
+                                        label = { Text("Server URL") },
+                                        supportingText = {
+                                            serverBaseUrlError?.let { message ->
+                                                Text(message)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .onGloballyPositioned { coordinates ->
+                                                serverUrlFieldBounds = coordinates.boundsInRoot()
+                                            }
+                                            .onFocusChanged { focusState ->
+                                                isServerUrlFocused = focusState.isFocused
+                                            },
+                                        isError = serverBaseUrlError != null,
+                                        singleLine = true,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = if (dockOnLeft) {
+                                            Arrangement.Start
+                                        } else {
+                                            Arrangement.End
+                                        },
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                val trimmedBaseUrl = serverBaseUrlInput.text.trim()
+                                                if (!isValidServerBaseUrl(trimmedBaseUrl)) {
+                                                    serverBaseUrlError = "Enter valid base URL."
+                                                    return@Button
+                                                }
+                                                onApplyServerBaseUrl(trimmedBaseUrl)
+                                                focusManager.clearFocus(force = true)
+                                            },
+                                        ) {
+                                            Text("Apply")
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        TextButton(
+                                            onClick = {
+                                                onResetServerBaseUrl()
+                                                serverBaseUrlError = null
+                                                focusManager.clearFocus(force = true)
+                                            }
+                                        ) {
+                                            Text("Reset")
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    item { HorizontalDivider() }
+                }
+                item {
+                    Box(modifier = Modifier.padding(bottom = 16.dp))
+                }
+            }
+        }
+
+        if (isFeedbackDialogOpen) {
+            FeedbackDialog(
+                userId = userId,
+                userEmail = userEmail,
+                onSubmitFeedback = onSubmitFeedback,
+                onDismiss = { isFeedbackDialogOpen = false },
+                onFeedbackSubmitted = {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Feedback sent. Thank you!")
+                    }
+                },
+            )
+        }
+    }
+}
+
+private fun hostSelectionRange(url: String): TextRange? {
+    val trimmedUrl = url.trim()
+    if (trimmedUrl.isEmpty()) return null
+
+    val schemeMatch = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").find(trimmedUrl)
+    val hostStart = schemeMatch?.range?.last?.plus(1) ?: 0
+    if (hostStart >= trimmedUrl.length) return null
+
+    val hostEnd = when {
+        trimmedUrl[hostStart] == '[' -> {
+            val closingBracketIndex = trimmedUrl.indexOf(']', startIndex = hostStart + 1)
+            if (closingBracketIndex == -1) trimmedUrl.length else closingBracketIndex + 1
+        }
+
+        else -> {
+            val delimiterIndex = trimmedUrl.indexOfAny(
+                chars = charArrayOf(':', '/', '?', '#'),
+                startIndex = hostStart,
+            )
+            if (delimiterIndex == -1) trimmedUrl.length else delimiterIndex
+        }
+    }
+
+    if (hostEnd <= hostStart) return null
+    return TextRange(hostStart, hostEnd)
+}
+
+@Composable
+private fun BuyMeCoffeeButton(
+    backgroundColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        colors = ButtonDefaults.buttonColors(containerColor = backgroundColor),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.bmc_button),
+                contentDescription = "Buy Me A Coffee",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColorPresetSwatch(
+    color: Color,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (color == Color.White) {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+    } else {
+        Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .size(18.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(width = 2.dp, color = borderColor, shape = CircleShape)
+            .semantics { contentDescription = label },
+    )
+}
+
+@Composable
+private fun FeedbackDialog(
+    userId: String?,
+    userEmail: String?,
+    onSubmitFeedback: suspend (userId: String, name: String?, email: String?, feedback: String) -> Unit,
+    onDismiss: () -> Unit,
+    onFeedbackSubmitted: () -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(userEmail?.trim().orEmpty()) }
+    var feedbackText by remember { mutableStateOf("") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
+
+    fun resetStatus() {
+        errorText = null
+    }
+
+    fun validateInput(): Boolean {
+        val trimmedEmail = email.trim()
+        val trimmedFeedback = feedbackText.trim()
+
+        if (userId.isNullOrBlank()) {
+            errorText = "Unable to submit feedback: user not available."
+            return false
+        }
+        if (trimmedEmail.isNotBlank() && !validateEmailAddress(trimmedEmail)) {
+            errorText = "Enter a valid email or leave it blank."
+            return false
+        }
+        if (trimmedFeedback.length <= 50) {
+            errorText = "Feedback must be more than 50 characters."
+            return false
+        }
+        return true
+    }
+
+    Dialog(
+        onDismissRequest = {
+            if (!isSubmitting) onDismiss()
+        },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp)
+                .imePadding(),
+            contentAlignment = Alignment.Center,
+        ) {
+            val maxDialogHeight = maxHeight * 0.9f
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .heightIn(max = maxDialogHeight),
+                shape = RoundedCornerShape(28.dp),
+                tonalElevation = 6.dp,
+            ) {
+                Column(modifier = Modifier.padding(vertical = 24.dp)) {
+                    Text(
+                        text = "Feedback",
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(modifier = Modifier.heightIn(min = 16.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("This feedback will go directly to the developers inbox. Please share anything! Pros, cons, issues, feature request, tweaks")
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = {
+                                name = it
+                                resetStatus()
+                            },
+                            label = { Text("Name (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = {
+                                email = it
+                                resetStatus()
+                            },
+                            label = { Text("Email (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = feedbackText,
+                            onValueChange = {
+                                feedbackText = it
+                                resetStatus()
+                            },
+                            label = { Text("Feedback") },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 5,
+                        )
+                        errorText?.let {
+                            Text(
+                                text = it,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(top = 16.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            onClick = onDismiss,
+                            enabled = !isSubmitting,
+                        ) {
+                            Text("Cancel")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                if (!validateInput()) return@Button
+                                isSubmitting = true
+                                coroutineScope.launch {
+                                    try {
+                                        onSubmitFeedback(
+                                            userId.orEmpty(),
+                                            name.trim().ifBlank { null },
+                                            email.trim().ifBlank { null },
+                                            feedbackText.trim(),
+                                        )
+                                        name = ""
+                                        email = ""
+                                        feedbackText = ""
+                                        errorText = null
+                                        onDismiss()
+                                        onFeedbackSubmitted()
+                                    } catch (e: Exception) {
+                                        errorText = e.message ?: "Unable to submit feedback."
+                                    } finally {
+                                        isSubmitting = false
+                                    }
+                                }
+                            },
+                            enabled = !isSubmitting,
+                        ) {
+                            Text(if (isSubmitting) "Sending..." else "Send")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FabPositionOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .widthIn(min = 84.dp)
+            .heightIn(min = 40.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onClick,
+        )
+        Text(text = label)
+    }
+}

@@ -1,0 +1,746 @@
+package com.dmcdev.yama.map.screen
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import android.widget.Toast
+import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.R
+import com.dmcdev.yama.draw.CanvasDraft
+import com.dmcdev.yama.draw.CanvasRepository
+import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.draw.DrawingCanvasState
+import com.dmcdev.yama.draw.DrawingExportFormat
+import com.dmcdev.yama.draw.ExportScope
+import com.dmcdev.yama.draw.ExportableCanvasMetadata
+import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.buildDrawingExportFileName
+import com.dmcdev.yama.draw.normalizeDrawingExportFileName
+import com.dmcdev.yama.draw.resolveCanvasIdForSave
+import com.dmcdev.yama.draw.savedCanvasExportScopes
+import com.dmcdev.yama.draw.stripDrawingExportFileExtension
+import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
+import com.dmcdev.yama.map.screen.route.PendingRouteDisplayRequest
+import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
+import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionCallbacks
+import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionState
+import com.dmcdev.yama.map.screen.route.applyUpdatedRecordingInfoToDisplayedSavedRoute
+import com.dmcdev.yama.map.screen.route.openSavedRecordingFromPicker
+import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.record.RouteGpxRepository
+import com.dmcdev.yama.record.RouteRecordingExitTrigger
+import com.dmcdev.yama.record.RouteRecordingSessionState
+import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.canConfirmSaveRecordedRoute
+import com.dmcdev.yama.utils.stripOptionalFileExtension
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapView
+import org.ramani.compose.CameraPositionState
+import java.time.OffsetDateTime
+
+internal data class MapScreenDialogEventBuilderState(
+    val context: Context,
+    val coroutineScope: CoroutineScope,
+    val canvasRepository: CanvasRepository,
+    val routeGpxRepository: RouteGpxRepository,
+    val activityLaunchers: MapScreenActivityLaunchers,
+    val drawingCanvasSession: DrawingCanvasSessionState,
+    val drawingCanvasState: DrawingCanvasState,
+    val routeRecordingSession: RouteRecordingSessionState,
+    val mapView: MapView,
+    val cameraPosition: CameraPositionState,
+    val currentUserId: String?,
+    val activeCanvasRegionId: String?,
+    val currentCanvasSourceId: String?,
+    val currentCanvasName: String?,
+    val currentCanvasNotes: String,
+    val canvasInfoEditor: CanvasInfoEditorSession?,
+    val canvasInfoTitle: String,
+    val canvasInfoNotes: String,
+    val drawingStatsSheetState: DrawingStatsSheetState?,
+    val recordingInfoEditor: RecordingInfoEditorSession?,
+    val recordingInfoStatsState: RecordingInfoStatsState,
+    val recordingInfoTitle: String,
+    val recordingInfoNotes: String,
+    val pendingInfoDismissTarget: PendingInfoDismissTarget?,
+    val saveCanvasName: String,
+    val routeFileName: String,
+    val exportDialogContext: ExportDialogContext?,
+    val exportScope: ExportScope,
+    val exportFormat: DrawingExportFormat,
+    val exportFileName: String,
+    val displayedSavedRoute: DisplayedSavedRoute?,
+    val savedRouteSelectionState: SavedRouteDisplaySelectionState,
+    val currentOfflineRegionId: Long?,
+    val currentOfflineRegionBounds: LatLngBounds?,
+    val currentOfflineSourceRegionId: String?,
+    val offlineRegions: List<OfflineRegionItem>,
+    val savedCanvases: List<SavedCanvas>,
+)
+
+internal data class MapScreenDialogEventBuilderCallbacks(
+    val enterDrawSession: () -> Unit,
+    val loadDraftForRegion: (String) -> Unit,
+    val requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
+    val continuePendingCanvasClose: () -> Unit,
+    val cancelPendingCanvasClose: () -> Unit,
+    val clearTrackedLine: () -> Unit,
+    val openExportDialog: (
+        drawings: List<com.dmcdev.yama.draw.MapDrawing>,
+        metadata: ExportableCanvasMetadata,
+        selectedDrawingId: Long?,
+        availableScopes: List<ExportScope>,
+        hasSelectedDrawing: Boolean,
+        hasActiveStroke: Boolean,
+        initialScope: ExportScope,
+    ) -> Unit,
+    val detachDeletedCanvasFromDrafts: (String, String) -> Unit,
+    val dismissRecordingPicker: () -> Unit,
+    val resolveCurrentRecordingRegionId: () -> String?,
+    val refreshSavedCanvases: suspend (String?) -> Unit,
+    val refreshSavedRecordings: suspend (String?) -> Unit,
+    val onOfflineRegionSelected: (OfflineRegionItem) -> Unit,
+    val syncSavedCanvasToDrafts: (String, SavedCanvas) -> Unit,
+    val snapshotCurrentDraft: (String?, String?) -> CanvasDraft,
+    val openSavedCanvasInfoEditor: (SavedCanvas) -> Unit,
+    val dismissCanvasInfoEditor: () -> Unit,
+    val openSavedRecordingInfoEditor: (SavedRouteRecording) -> Unit,
+    val dismissRecordingInfoEditor: () -> Unit,
+    val applyRouteRecordingExit: (RouteRecordingExitTrigger) -> Unit,
+    val savedRouteSelectionCallbacks: SavedRouteDisplaySelectionCallbacks,
+    val setShowCanvasPicker: (Boolean) -> Unit,
+    val setShowCollabPlanDialog: (Boolean) -> Unit,
+    val setCanvasInfoTitle: (String) -> Unit,
+    val setCanvasInfoNotes: (String) -> Unit,
+    val setRecordingInfoTitle: (String) -> Unit,
+    val setRecordingInfoNotes: (String) -> Unit,
+    val setRecordingInfoStatsState: (RecordingInfoStatsState) -> Unit,
+    val setPendingInfoDismissTarget: (PendingInfoDismissTarget?) -> Unit,
+    val setShowUnsavedCanvasChangesDialog: (Boolean) -> Unit,
+    val setShowSaveCanvasDialog: (Boolean) -> Unit,
+    val setSaveCanvasName: (String) -> Unit,
+    val setDisplayedSavedRoute: (DisplayedSavedRoute?) -> Unit,
+    val showRoute: (RouteDisplayPayload) -> Unit,
+    val setPendingRouteDisplayRequest: (PendingRouteDisplayRequest?) -> Unit,
+    val setShowSaveRouteDialog: (Boolean) -> Unit,
+    val setRouteFileName: (String) -> Unit,
+    val setShowRecordingCancelDialog: (Boolean) -> Unit,
+    val setDrawingStatsSheetState: (DrawingStatsSheetState?) -> Unit,
+    val setExportScope: (ExportScope) -> Unit,
+    val setExportFormat: (DrawingExportFormat) -> Unit,
+    val setExportFileName: (String) -> Unit,
+    val setExportDialogContext: (ExportDialogContext?) -> Unit,
+    val setPendingExportRequest: (PendingDrawingExportRequest?) -> Unit,
+    val setPendingRecordingExportRequest: (PendingRecordingExportRequest?) -> Unit,
+)
+
+internal fun buildMapScreenDialogEvents(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+): MapScreenDialogEvents = MapScreenDialogEvents(
+    onDismissCanvasPicker = { callbacks.setShowCanvasPicker(false) },
+    onDismissCollabPlanDialog = { callbacks.setShowCollabPlanDialog(false) },
+    onNewCanvas = {
+        requestNewCanvasWithCloseCheck(
+            regionId = state.activeCanvasRegionId,
+            requestCanvasCloseIfDirty = callbacks.requestCanvasCloseIfDirty,
+            clearTrackedLine = callbacks.clearTrackedLine,
+            clearActiveCanvas = {
+                state.drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+            },
+            setRegionDraft = { regionId, draft ->
+                state.drawingCanvasSession.wipCanvasesByRegion[regionId] = draft
+            },
+            dismissPicker = { callbacks.setShowCanvasPicker(false) },
+            enterDrawSession = callbacks.enterDrawSession,
+        )
+    },
+    onOpenWipCanvas = {
+        val regionId = state.activeCanvasRegionId
+        if (regionId != null) {
+            callbacks.clearTrackedLine()
+            callbacks.loadDraftForRegion(regionId)
+            callbacks.setShowCanvasPicker(false)
+            callbacks.enterDrawSession()
+        }
+    },
+    onCanvasImportRequested = {
+        callbacks.setShowCanvasPicker(false)
+        state.activityLaunchers.importCanvasDocument()
+    },
+    onCanvasSelected = { savedCanvas ->
+        requestSavedCanvasOpenWithCloseCheck(
+            regionId = state.activeCanvasRegionId,
+            currentCanvasSourceId = state.currentCanvasSourceId,
+            savedCanvas = savedCanvas,
+            requestCanvasCloseIfDirty = callbacks.requestCanvasCloseIfDirty,
+            clearTrackedLine = callbacks.clearTrackedLine,
+            loadCanvas = { selectedCanvas ->
+                val regionId = requireNotNull(state.activeCanvasRegionId)
+                loadSavedCanvasIntoSession(
+                    regionId = regionId,
+                    savedCanvas = selectedCanvas,
+                    drawingCanvasSession = state.drawingCanvasSession,
+                )
+            },
+            dismissPicker = { callbacks.setShowCanvasPicker(false) },
+            enterDrawSession = callbacks.enterDrawSession,
+        )
+    },
+    onCanvasExportRequested = { savedCanvas ->
+        callbacks.setShowCanvasPicker(false)
+        callbacks.openExportDialog(
+            savedCanvas.drawings,
+            ExportableCanvasMetadata(
+                regionId = state.activeCanvasRegionId,
+                canvasName = savedCanvas.name,
+                canvasNotes = savedCanvas.notes,
+                canvasId = savedCanvas.id,
+                exportedAt = OffsetDateTime.now().toString(),
+            ),
+            null,
+            savedCanvasExportScopes(),
+            false,
+            false,
+            ExportScope.EntireCanvas,
+        )
+    },
+    onCanvasInfoRequested = callbacks.openSavedCanvasInfoEditor,
+    onCanvasDeleteRequested = { savedCanvas ->
+        val regionId = state.activeCanvasRegionId
+        val userId = state.currentUserId
+        if (regionId != null && userId != null) {
+            state.coroutineScope.launch {
+                state.canvasRepository.deleteCanvas(
+                    userId = userId,
+                    regionId = regionId,
+                    canvasId = savedCanvas.id,
+                )
+                callbacks.detachDeletedCanvasFromDrafts(
+                    regionId,
+                    savedCanvas.id,
+                )
+                callbacks.refreshSavedCanvases(regionId)
+            }
+        }
+    },
+    onDismissRecordingPicker = callbacks.dismissRecordingPicker,
+    onRecordingImportRequested = {
+        state.activityLaunchers.importRecordingDocument()
+    },
+    onRecordingSelected = { savedRecording ->
+        openSavedRecordingFromPicker(
+            context = state.context,
+            coroutineScope = state.coroutineScope,
+            routeGpxRepository = state.routeGpxRepository,
+            savedRecording = savedRecording,
+            startTrackingOnDisplay = false,
+            state = state.savedRouteSelectionState,
+            callbacks = callbacks.savedRouteSelectionCallbacks,
+        )
+    },
+    onRecordingTrackRequested = { savedRecording ->
+        openSavedRecordingFromPicker(
+            context = state.context,
+            coroutineScope = state.coroutineScope,
+            routeGpxRepository = state.routeGpxRepository,
+            savedRecording = savedRecording,
+            startTrackingOnDisplay = true,
+            state = state.savedRouteSelectionState,
+            callbacks = callbacks.savedRouteSelectionCallbacks,
+        )
+    },
+    onRecordingExportRequested = { savedRecording ->
+        val suggestedFileName = savedRecording.backingFile.name
+            .takeIf { it.isNotBlank() }
+            ?: "${savedRecording.name}.gpx"
+        callbacks.setPendingRecordingExportRequest(
+            PendingRecordingExportRequest(
+                recording = savedRecording,
+                fileName = suggestedFileName,
+            ),
+        )
+        state.activityLaunchers.exportRecordingDocument(suggestedFileName)
+    },
+    onRecordingInfoRequested = callbacks.openSavedRecordingInfoEditor,
+    onRecordingDeleteRequested = { savedRecording ->
+        val regionId = callbacks.resolveCurrentRecordingRegionId()
+        val userId = state.currentUserId
+        if (regionId != null && userId != null) {
+            state.coroutineScope.launch {
+                withContext(Dispatchers.IO) {
+                    state.routeGpxRepository.deleteSavedRecording(userId, savedRecording)
+                }
+                callbacks.refreshSavedRecordings(regionId)
+            }
+        }
+    },
+    onCanvasInfoTitleChange = callbacks.setCanvasInfoTitle,
+    onCanvasInfoNotesChange = callbacks.setCanvasInfoNotes,
+    onDismissCanvasInfo = { requestCanvasInfoDismiss(state, callbacks) },
+    onConfirmCanvasInfo = {
+        confirmCanvasInfo(
+            state = state,
+            callbacks = callbacks,
+        )
+    },
+    onRecordingInfoTitleChange = callbacks.setRecordingInfoTitle,
+    onRecordingInfoNotesChange = callbacks.setRecordingInfoNotes,
+    onLoadRecordingInfoStats = {
+        val editor = state.recordingInfoEditor ?: return@MapScreenDialogEvents
+        if (state.recordingInfoStatsState == RecordingInfoStatsState.Loading) {
+            return@MapScreenDialogEvents
+        }
+
+        loadedRecordingInfoStatsFromDisplayedRoute(
+            savedRecordingId = editor.savedRecording.id,
+            displayedSavedRoute = state.displayedSavedRoute,
+        )?.let { loadedStats ->
+            callbacks.setRecordingInfoStatsState(loadedStats)
+            return@MapScreenDialogEvents
+        }
+
+        callbacks.setRecordingInfoStatsState(RecordingInfoStatsState.Loading)
+        state.coroutineScope.launch {
+            val loadedState = withContext(Dispatchers.IO) {
+                loadRecordingInfoStatsFromRepository(
+                    savedRecording = editor.savedRecording,
+                    routeGpxRepository = state.routeGpxRepository,
+                )
+            }
+            callbacks.setRecordingInfoStatsState(loadedState)
+        }
+    },
+    onDismissRecordingInfo = { requestRecordingInfoDismiss(state, callbacks) },
+    onConfirmRecordingInfo = {
+        confirmRecordingInfo(
+            state = state,
+            callbacks = callbacks,
+        )
+    },
+    onDismissInfoChanges = { callbacks.setPendingInfoDismissTarget(null) },
+    onConfirmInfoChangesSave = { confirmPendingInfoDismissSave(state, callbacks) },
+    onConfirmInfoChangesDiscard = { discardPendingInfoDismiss(state, callbacks) },
+    onDismissUnsavedCanvasChanges = callbacks.cancelPendingCanvasClose,
+    onConfirmUnsavedCanvasSave = {
+        val regionId = state.activeCanvasRegionId
+        val userId = state.currentUserId
+        val saveDecision = resolveCanvasCloseSaveDecision(
+            currentCanvasId = state.currentCanvasSourceId,
+            currentCanvasName = state.currentCanvasName,
+            savedCanvases = state.savedCanvases,
+        )
+        if (regionId != null && userId != null && saveDecision.shouldOverwriteCurrent) {
+            val drawingsToSave = state.drawingCanvasState.snapshotDrawings()
+            callbacks.setShowUnsavedCanvasChangesDialog(false)
+            state.coroutineScope.launch {
+                val savedCanvas = state.canvasRepository.saveCanvas(
+                    userId = userId,
+                    regionId = regionId,
+                    canvasId = state.currentCanvasSourceId,
+                    name = saveDecision.requestedName,
+                    notes = state.currentCanvasNotes,
+                    drawings = drawingsToSave,
+                )
+                state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
+                state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+                state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
+                    callbacks.snapshotCurrentDraft(
+                        savedCanvas.id,
+                        savedCanvas.name,
+                    )
+                callbacks.refreshSavedCanvases(regionId)
+                callbacks.continuePendingCanvasClose()
+            }
+        } else {
+            openSaveCanvasDialog(
+                currentCanvasName = resolveCanvasCloseDialogPrefillName(
+                    currentCanvasId = state.currentCanvasSourceId,
+                    currentCanvasName = state.currentCanvasName,
+                    savedCanvases = state.savedCanvases,
+                ),
+                setSaveCanvasName = callbacks.setSaveCanvasName,
+                setShowSaveCanvasDialog = callbacks.setShowSaveCanvasDialog,
+            )
+            callbacks.setShowUnsavedCanvasChangesDialog(false)
+        }
+    },
+    onConfirmUnsavedCanvasDiscard = callbacks.continuePendingCanvasClose,
+    onSaveCanvasNameChange = callbacks.setSaveCanvasName,
+    onDismissSaveCanvas = {
+        callbacks.setShowSaveCanvasDialog(false)
+        callbacks.cancelPendingCanvasClose()
+    },
+    onConfirmSaveCanvas = {
+        val regionId = state.activeCanvasRegionId
+        val userId = state.currentUserId
+        val requestedName = state.saveCanvasName.trim()
+        if (regionId != null && userId != null && requestedName.isNotEmpty()) {
+            val drawingsToSave = state.drawingCanvasState.snapshotDrawings()
+            state.coroutineScope.launch {
+                val savedCanvas = state.canvasRepository.saveCanvas(
+                    userId = userId,
+                    regionId = regionId,
+                    canvasId = resolveCanvasIdForSave(
+                        currentCanvasId = state.currentCanvasSourceId,
+                        currentCanvasName = state.currentCanvasName,
+                        requestedName = requestedName,
+                    ),
+                    name = requestedName,
+                    notes = state.currentCanvasNotes,
+                    drawings = drawingsToSave,
+                )
+                state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
+                state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+                state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
+                    callbacks.snapshotCurrentDraft(
+                        savedCanvas.id,
+                        savedCanvas.name,
+                    )
+                callbacks.refreshSavedCanvases(regionId)
+                callbacks.setShowSaveCanvasDialog(false)
+                callbacks.continuePendingCanvasClose()
+            }
+        }
+    },
+    onRouteFileNameChange = callbacks.setRouteFileName,
+    onDismissSaveRoute = { callbacks.setShowSaveRouteDialog(false) },
+    onConfirmSaveRoute = {
+        val requestedFileName = state.routeFileName.trim()
+        val currentSnapshot = state.routeRecordingSession.currentState()
+        if (!canConfirmSaveRecordedRoute(currentSnapshot, requestedFileName)) {
+            Toast.makeText(
+                state.context,
+                state.context.getString(R.string.route_recording_pause_before_saving),
+                Toast.LENGTH_SHORT,
+            ).show()
+        } else {
+            state.coroutineScope.launch {
+                val sanitizedFileName =
+                    state.routeGpxRepository.sanitizeRouteFileName(requestedFileName)
+                val userId = state.currentUserId
+                if (userId == null) {
+                    Toast.makeText(
+                        state.context,
+                        state.context.getString(R.string.route_recording_save_failed),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@launch
+                }
+                val saveResult = runCatching {
+                    withContext(Dispatchers.IO) {
+                        state.routeGpxRepository.saveRoute(
+                            userId = userId,
+                            route = state.routeRecordingSession.snapshotRoute(
+                                name = stripOptionalFileExtension(sanitizedFileName, ".gpx"),
+                                exportedAtEpochMillis = System.currentTimeMillis(),
+                                nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
+                            ),
+                            requestedFileName = requestedFileName,
+                        )
+                    }
+                }
+                val savedFile = saveResult.getOrNull()
+                if (savedFile != null) {
+                    callbacks.refreshSavedRecordings(callbacks.resolveCurrentRecordingRegionId())
+                    Toast.makeText(
+                        state.context,
+                        state.context.getString(
+                            R.string.route_recording_save_success,
+                            savedFile.name
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    callbacks.applyRouteRecordingExit(RouteRecordingExitTrigger.SAVE_SUCCESS)
+                } else {
+                    val error = saveResult.exceptionOrNull()
+                    Log.e(MAP_SCREEN_TAG, "Failed to export GPX.", error)
+                    Toast.makeText(
+                        state.context,
+                        state.context.getString(R.string.route_recording_save_failed),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+    },
+    onDismissRecordingCancel = { callbacks.setShowRecordingCancelDialog(false) },
+    onConfirmRecordingCancel = {
+        callbacks.applyRouteRecordingExit(RouteRecordingExitTrigger.DISCARD)
+    },
+    onDismissDrawingStatsSheet = {
+        dismissDrawingInfoSheet(
+            sheetState = state.drawingStatsSheetState,
+            drawingCanvasState = state.drawingCanvasState,
+            callbacks = callbacks,
+        )
+    },
+    onDrawingInfoTitleChange = { title ->
+        state.drawingStatsSheetState?.let { sheetState ->
+            callbacks.setDrawingStatsSheetState(sheetState.copy(title = title))
+        }
+    },
+    onDrawingInfoNotesChange = { notes ->
+        state.drawingStatsSheetState?.let { sheetState ->
+            callbacks.setDrawingStatsSheetState(sheetState.copy(notes = notes))
+        }
+    },
+    onExportScopeChange = { nextScope ->
+        val dialogContext = state.exportDialogContext
+        if (dialogContext != null && nextScope in dialogContext.availableScopes) {
+            callbacks.setExportScope(nextScope)
+            if (nextScope != ExportScope.SelectedDrawing) {
+                callbacks.setExportFormat(DrawingExportFormat.GeoJson)
+            }
+            callbacks.setExportFileName(
+                stripDrawingExportFileExtension(
+                    buildDrawingExportFileName(
+                        regionId = dialogContext.metadata.regionId,
+                        canvasName = dialogContext.metadata.canvasName,
+                        selectedDrawingId = dialogContext.selectedDrawingId,
+                        scope = nextScope,
+                        format = state.exportFormat,
+                    ),
+                ),
+            )
+        }
+    },
+    onExportFormatChange = callbacks.setExportFormat,
+    onExportFileNameChange = { callbacks.setExportFileName(stripDrawingExportFileExtension(it)) },
+    onDismissExportDialog = { callbacks.setExportDialogContext(null) },
+    onConfirmExportDialog = {
+        val dialogContext = state.exportDialogContext
+        val requestFileName = state.exportFileName.trim()
+        if (dialogContext != null && requestFileName.isNotEmpty()) {
+            val resolvedFileName = normalizeDrawingExportFileName(
+                fileName = requestFileName,
+                format = state.exportFormat,
+            )
+            callbacks.setPendingExportRequest(
+                PendingDrawingExportRequest(
+                    drawings = dialogContext.drawings,
+                    metadata = dialogContext.metadata.copy(
+                        exportedAt = OffsetDateTime.now().toString(),
+                    ),
+                    format = state.exportFormat,
+                    scope = state.exportScope,
+                    selectedDrawingId = dialogContext.selectedDrawingId,
+                    fileName = resolvedFileName,
+                ),
+            )
+            callbacks.setExportDialogContext(null)
+            when (state.exportFormat) {
+                DrawingExportFormat.GeoJson ->
+                    state.activityLaunchers.exportGeoJsonDocument(resolvedFileName)
+
+                DrawingExportFormat.Gpx ->
+                    state.activityLaunchers.exportDrawingGpxDocument(resolvedFileName)
+            }
+        }
+    },
+)
+
+private fun requestCanvasInfoDismiss(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    if (
+        hasCanvasInfoChanges(
+            editor = state.canvasInfoEditor,
+            currentCanvasName = state.currentCanvasName,
+            currentCanvasNotes = state.currentCanvasNotes,
+            title = state.canvasInfoTitle,
+            notes = state.canvasInfoNotes,
+        )
+    ) {
+        callbacks.setPendingInfoDismissTarget(PendingInfoDismissTarget.Canvas)
+    } else {
+        callbacks.dismissCanvasInfoEditor()
+    }
+}
+
+internal fun dismissDrawingInfoSheet(
+    sheetState: DrawingStatsSheetState?,
+    drawingCanvasState: DrawingCanvasState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    applyDrawingInfoChanges(
+        sheetState = sheetState,
+        drawingCanvasState = drawingCanvasState,
+    )
+    callbacks.setDrawingStatsSheetState(null)
+}
+
+private fun requestRecordingInfoDismiss(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    if (
+        hasRecordingInfoChanges(
+            editor = state.recordingInfoEditor,
+            title = state.recordingInfoTitle,
+            notes = state.recordingInfoNotes,
+        )
+    ) {
+        callbacks.setPendingInfoDismissTarget(PendingInfoDismissTarget.Recording)
+    } else {
+        callbacks.dismissRecordingInfoEditor()
+    }
+}
+
+private fun confirmPendingInfoDismissSave(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    callbacks.setPendingInfoDismissTarget(null)
+    when (state.pendingInfoDismissTarget) {
+        PendingInfoDismissTarget.Canvas -> confirmCanvasInfo(state, callbacks)
+        PendingInfoDismissTarget.Recording -> confirmRecordingInfo(state, callbacks)
+        null -> Unit
+    }
+}
+
+private fun discardPendingInfoDismiss(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    callbacks.setPendingInfoDismissTarget(null)
+    when (state.pendingInfoDismissTarget) {
+        PendingInfoDismissTarget.Canvas -> callbacks.dismissCanvasInfoEditor()
+        PendingInfoDismissTarget.Recording -> callbacks.dismissRecordingInfoEditor()
+        null -> Unit
+    }
+}
+
+internal fun applyDrawingInfoChanges(
+    sheetState: DrawingStatsSheetState?,
+    drawingCanvasState: DrawingCanvasState,
+) {
+    sheetState ?: return
+    if (!canConfirmDrawingInfo(sheetState.editor, sheetState.title)) {
+        return
+    }
+
+    if (!hasDrawingInfoChanges(
+            editor = sheetState.editor,
+            title = sheetState.title,
+            notes = sheetState.notes,
+        )
+    ) {
+        return
+    }
+
+    drawingCanvasState.updateDrawingInfo(
+        drawingId = sheetState.drawing.id,
+        title = sheetState.title,
+        notes = sheetState.notes,
+    )
+}
+
+private fun confirmCanvasInfo(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    val editor = state.canvasInfoEditor
+    if (!canConfirmCanvasInfo(editor, state.canvasInfoTitle)) {
+        return
+    }
+    when (editor) {
+        null -> Unit
+        else -> when (editor.target) {
+            CanvasInfoEditorTarget.Draft -> {
+                applyDraftCanvasInfoToSession(
+                    drawingCanvasSession = state.drawingCanvasSession,
+                    regionId = state.activeCanvasRegionId,
+                    sourceCanvasId = state.currentCanvasSourceId,
+                    title = state.canvasInfoTitle,
+                    notes = state.canvasInfoNotes,
+                )
+                callbacks.dismissCanvasInfoEditor()
+            }
+
+            CanvasInfoEditorTarget.SavedCanvas -> {
+                val regionId = state.activeCanvasRegionId
+                val userId = state.currentUserId
+                val requestedTitle = state.canvasInfoTitle.trim()
+                val savedCanvas = requireNotNull(editor.savedCanvas)
+                val hasChanges = hasCanvasInfoChanges(
+                    editor = editor,
+                    currentCanvasName = state.currentCanvasName,
+                    currentCanvasNotes = state.currentCanvasNotes,
+                    title = state.canvasInfoTitle,
+                    notes = state.canvasInfoNotes,
+                )
+                if (!hasChanges) {
+                    callbacks.dismissCanvasInfoEditor()
+                } else if (regionId != null &&
+                    userId != null &&
+                    requestedTitle.isNotEmpty()
+                ) {
+                    state.coroutineScope.launch {
+                        val updatedCanvas = state.canvasRepository.saveCanvas(
+                            userId = userId,
+                            regionId = regionId,
+                            canvasId = savedCanvas.id,
+                            name = requestedTitle,
+                            notes = state.canvasInfoNotes,
+                            drawings = savedCanvas.drawings,
+                        )
+                        callbacks.syncSavedCanvasToDrafts(regionId, updatedCanvas)
+                        callbacks.refreshSavedCanvases(regionId)
+                        callbacks.dismissCanvasInfoEditor()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun confirmRecordingInfo(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+) {
+    val editor = state.recordingInfoEditor
+    val savedRecording = editor?.savedRecording
+    val regionId = callbacks.resolveCurrentRecordingRegionId()
+    val userId = state.currentUserId
+    val requestedTitle = state.recordingInfoTitle.trim()
+    if (savedRecording != null &&
+        regionId != null &&
+        userId != null &&
+        canConfirmRecordingInfo(editor, state.recordingInfoTitle)
+    ) {
+        val hasChanges = hasRecordingInfoChanges(
+            editor = editor,
+            title = state.recordingInfoTitle,
+            notes = state.recordingInfoNotes,
+        )
+        if (!hasChanges) {
+            callbacks.dismissRecordingInfoEditor()
+        } else {
+            state.coroutineScope.launch {
+                val updatedRecording = withContext(Dispatchers.IO) {
+                    state.routeGpxRepository.updateSavedRecordingInfo(
+                        userId = userId,
+                        recording = savedRecording,
+                        requestedName = requestedTitle,
+                        requestedNotes = state.recordingInfoNotes,
+                    )
+                }
+                callbacks.setDisplayedSavedRoute(
+                    applyUpdatedRecordingInfoToDisplayedSavedRoute(
+                        displayedSavedRoute = state.displayedSavedRoute,
+                        originalRecordingId = savedRecording.id,
+                        updatedRecording = updatedRecording,
+                    ),
+                )
+                callbacks.refreshSavedRecordings(regionId)
+                callbacks.dismissRecordingInfoEditor()
+            }
+        }
+    }
+}

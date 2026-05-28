@@ -1,6 +1,6 @@
 # MapApp Map Integration
 
-- App map surface: `app/src/main/java/com/example/mapapp/Map.kt`
+- App map surface: `app/src/main/java/com/dmcdev/yama/Map.kt`
 - Offline and region flows: `Offline.kt`, `Regions.kt`
 - Utility support: `utils/MapMath.kt`, `utils/LocationHelper.kt`, `utils/Server.kt`
 - Packaged style: `app/src/main/assets/defaultstyle.json`
