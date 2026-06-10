@@ -301,7 +301,7 @@ fun SettingsScreen(
                     )
                 }
                 item { HorizontalDivider() }
-                if (BuildConfig.DEBUG) {
+                if (BuildConfig.DEBUG_BUILD) {
                     item {
                         ListItem(
                             headlineContent = { Text("Debug") },
