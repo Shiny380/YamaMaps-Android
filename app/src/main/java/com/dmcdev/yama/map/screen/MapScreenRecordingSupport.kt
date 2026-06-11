@@ -11,7 +11,7 @@ import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.RouteRecordingExitTrigger
 import com.dmcdev.yama.record.RouteRecordingInterruptionReason
-import com.dmcdev.yama.record.RouteRecordingRuntime
+import com.dmcdev.yama.record.RouteRecordingServiceController
 import com.dmcdev.yama.record.RouteRecordingSessionSnapshot
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.record.RouteRecordingStatus
@@ -78,10 +78,9 @@ internal fun continuePendingRouteRecordingAction(
 ) {
     val pendingAction = getPendingRouteRecordingPrimaryAction() ?: return
     routeRecordingSession.ensureDraft(resolveCurrentRecordingRegionMetadata())
-    val recorder = RouteRecordingRuntime.recorder(context)
     when (pendingAction) {
-        PendingRecordingActionResume -> recorder.resume()
-        else -> recorder.start()
+        PendingRecordingActionResume -> RouteRecordingServiceController.resume(context)
+        else -> RouteRecordingServiceController.start(context)
     }
     setPendingRouteRecordingPrimaryAction(null)
 }
@@ -221,7 +220,7 @@ private fun performRouteRecordingStartOrResume(
 }
 
 internal fun pauseRouteRecording(context: Context) {
-    RouteRecordingRuntime.recorder(context).pause()
+    RouteRecordingServiceController.pause(context)
 }
 
 internal fun applyRouteRecordingExit(
@@ -238,7 +237,7 @@ internal fun applyRouteRecordingExit(
     setShowRecordingCancelDialog(false)
     setShowSaveRouteDialog(false)
     if (resolution.shouldStopBackgroundCapture) {
-        RouteRecordingRuntime.recorder(context).stop()
+        RouteRecordingServiceController.stop(context)
     }
     if (resolution.shouldClearDraft) {
         routeRecordingSession.clearDraft()
