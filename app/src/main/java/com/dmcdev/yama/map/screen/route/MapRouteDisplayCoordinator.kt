@@ -8,8 +8,8 @@ import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.RegionOpenByIdResult
 import com.dmcdev.yama.files.ExternalGpxImportAction
 import com.dmcdev.yama.files.resolveExternalGpxImportAction
+import com.dmcdev.yama.map.featureTypel.MapMode
 import com.dmcdev.yama.map.location.centerMapOnRecordedRoute
-import com.dmcdev.yama.map.model.MapMode
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RecordedRoute
 import com.dmcdev.yama.record.RecordedRouteStats

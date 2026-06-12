@@ -1,7 +1,7 @@
 package com.dmcdev.yama.map.screen
 
-import com.dmcdev.yama.draw.DrawMode
 import com.dmcdev.yama.draw.DrawingCanvasState
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.record.RecordedRouteStats
@@ -122,7 +122,7 @@ class MapScreenEventBuilderTest {
 
     @Test
     fun startLineTracking_callsCallbackForSelectedDrawing() {
-        val drawing = lineDrawing(id = 42L)
+        val drawing = lineDrawing(id = "42")
         var trackedDrawing: MapDrawing? = null
         val events = buildMapScreenEvents(
             onStyleLoaded = {},
@@ -138,7 +138,7 @@ class MapScreenEventBuilderTest {
 
     @Test
     fun showSelectedDrawingStats_callsCallbackForSelectedDrawing() {
-        val drawing = lineDrawing(id = 7L)
+        val drawing = lineDrawing(id = "7")
         var openedDrawing: MapDrawing? = null
         val events = buildMapScreenEvents(
             onStyleLoaded = {},
@@ -266,9 +266,9 @@ class MapScreenEventBuilderTest {
         startSavedRouteTracking = {},
     )
 
-    private fun lineDrawing(id: Long) = MapDrawing(
+    private fun lineDrawing(id: String) = MapDrawing(
         id = id,
-        mode = DrawMode.LINE,
+        featureType = DrawingFeatureType.LINE,
         points = listOf(
             GeoPoint(latitude = 0.0, longitude = 0.0),
             GeoPoint(latitude = 0.0, longitude = 1.0),

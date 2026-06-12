@@ -55,7 +55,7 @@ internal data class MapScreenEventBuilderCallbacks(
     val openExportDialog: (
         drawings: List<MapDrawing>,
         metadata: ExportableCanvasMetadata,
-        selectedDrawingId: Long?,
+        selectedDrawingId: String?,
         availableScopes: List<ExportScope>,
         hasSelectedDrawing: Boolean,
         hasActiveStroke: Boolean,
@@ -118,7 +118,7 @@ internal fun buildMapScreenEvents(
     onCloseRecording = callbacks.exitRouteRecordingMode,
     onCloseSavedRoute = callbacks.clearDisplayedSavedRoute,
     onSavedRouteInfoClick = callbacks.openDisplayedSavedRouteInfoEditor,
-    onDrawingModeSelected = state.drawingCanvasState::setMode,
+    onDrawingModeSelected = state.drawingCanvasState::setTool,
     onDrawingColorSelected = state.drawingCanvasState::setColor,
     onSaveDrawing = callbacks.showSaveDrawingDialog,
     onExportDrawing = buildExportDrawingClick(state, callbacks.openExportDialog),
@@ -194,7 +194,7 @@ private fun buildExportDrawingClick(
     openExportDialog: (
         drawings: List<MapDrawing>,
         metadata: ExportableCanvasMetadata,
-        selectedDrawingId: Long?,
+        selectedDrawingId: String?,
         availableScopes: List<ExportScope>,
         hasSelectedDrawing: Boolean,
         hasActiveStroke: Boolean,

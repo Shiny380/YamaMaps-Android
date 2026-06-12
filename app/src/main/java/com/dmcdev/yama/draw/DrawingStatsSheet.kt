@@ -68,7 +68,7 @@ internal fun DrawingInfoStatsFooter(
 
     Column(modifier = modifier) {
         DrawingBasicStatsSection(stats = basicStats)
-        if (drawing.mode == DrawMode.LINE) {
+        if (drawing.featureType == DrawingFeatureType.LINE) {
             DrawingLineElevationSection(lineElevationState = lineElevationState)
         }
     }

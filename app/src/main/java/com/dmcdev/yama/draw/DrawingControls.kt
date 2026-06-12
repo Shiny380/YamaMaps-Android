@@ -51,7 +51,7 @@ import com.dmcdev.yama.ui.paletteCardElevation
 
 @Composable
 fun DrawingPalette(
-    selectedMode: DrawMode,
+    selectedTool: DrawingToolMode,
     selectedColor: DrawingColor,
     selectedDrawing: MapDrawing?,
     selectedPoiDistanceDisplay: String?,
@@ -64,7 +64,7 @@ fun DrawingPalette(
     canCompleteActiveShape: Boolean,
     canCancelActiveShape: Boolean,
     isPathSnapEnabled: Boolean,
-    onModeSelected: (DrawMode) -> Unit,
+    onToolSelected: (DrawingToolMode) -> Unit,
     onColorSelected: (DrawingColor) -> Unit,
     onOpenCanvasPicker: () -> Unit,
     onOpenCanvasInfo: () -> Unit,
@@ -93,12 +93,12 @@ fun DrawingPalette(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val showPathSnapToggle = shouldShowPathSnapToggle(
-                selectedMode = selectedMode,
+                selectedTool = selectedTool,
                 canCancelActiveShape = canCancelActiveShape,
                 canCompleteActiveShape = canCompleteActiveShape,
             )
             val pathSnapToggleEnabled = isPathSnapToggleEnabled(
-                selectedMode = selectedMode,
+                selectedTool = selectedTool,
             )
             if (showPathSnapToggle) {
                 Row(
@@ -143,7 +143,7 @@ fun DrawingPalette(
                 }
             }
             if (selectedDrawing != null ||
-                (selectedMode != DrawMode.HAND && selectedMode != DrawMode.ERASER)
+                (selectedTool != DrawingToolMode.HAND && selectedTool != DrawingToolMode.ERASER)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     DrawingColor.options.forEach { colorOption ->
@@ -172,8 +172,8 @@ fun DrawingPalette(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PaletteIconButton(
-                        onClick = { onModeSelected(DrawMode.HAND) },
-                        selected = selectedMode == DrawMode.HAND,
+                        onClick = { onToolSelected(DrawingToolMode.HAND) },
+                        selected = selectedTool == DrawingToolMode.HAND,
                     ) {
                         Icon(
                             imageVector = Icons.Default.PanTool,
@@ -183,45 +183,45 @@ fun DrawingPalette(
                     ToolIconButton(
                         iconResId = R.drawable.iconlocationpin,
                         contentDescription = "POI tool",
-                        selected = selectedMode == DrawMode.POI,
+                        selected = selectedTool == DrawingToolMode.POI,
                     ) {
-                        onModeSelected(DrawMode.POI)
+                        onToolSelected(DrawingToolMode.POI)
                     }
                     ToolIconButton(
                         iconResId = R.drawable.icontoolline,
                         contentDescription = "Line tool",
-                        selected = selectedMode == DrawMode.LINE,
+                        selected = selectedTool == DrawingToolMode.LINE,
                     ) {
-                        onModeSelected(DrawMode.LINE)
+                        onToolSelected(DrawingToolMode.LINE)
                     }
                     ToolIconButton(
                         iconResId = R.drawable.icontoolpolygon,
                         contentDescription = "Polygon tool",
-                        selected = selectedMode == DrawMode.POLYGON,
+                        selected = selectedTool == DrawingToolMode.POLYGON,
                     ) {
-                        onModeSelected(DrawMode.POLYGON)
+                        onToolSelected(DrawingToolMode.POLYGON)
                     }
                     ToolIconButton(
                         iconResId = R.drawable.icontoolrectangle,
                         contentDescription = "Rectangle tool",
-                        selected = selectedMode == DrawMode.RECTANGLE,
+                        selected = selectedTool == DrawingToolMode.RECTANGLE,
                     ) {
-                        onModeSelected(DrawMode.RECTANGLE)
+                        onToolSelected(DrawingToolMode.RECTANGLE)
                     }
                     ToolIconButton(
                         iconResId = R.drawable.icontoolellipse,
                         contentDescription = "Ellipse tool",
-                        selected = selectedMode == DrawMode.ELLIPSE,
+                        selected = selectedTool == DrawingToolMode.ELLIPSE,
                     ) {
-                        onModeSelected(DrawMode.ELLIPSE)
+                        onToolSelected(DrawingToolMode.ELLIPSE)
                     }
                     ToolIconButton(
                         iconResId = R.drawable.icontooleraser,
                         contentDescription = "Eraser tool",
                         onClick = {
-                            onModeSelected(DrawMode.ERASER)
+                            onToolSelected(DrawingToolMode.ERASER)
                         },
-                        selected = selectedMode == DrawMode.ERASER,
+                        selected = selectedTool == DrawingToolMode.ERASER,
                     )
                 }
             }
@@ -398,7 +398,7 @@ private fun buildSelectedDrawingPreviewStats(
     selectedPoiDistanceDisplay: String?,
 ): List<DrawingStatItem> = buildList {
     addAll(buildDrawingBasicStats(drawing))
-    if (drawing.mode == DrawMode.POI) {
+    if (drawing.featureType == DrawingFeatureType.POI) {
         add(
             index = 1,
             element = DrawingStatItem(
@@ -466,7 +466,7 @@ private fun ColorSwatch(
             .clip(CircleShape)
             .background(color.swatchColor)
             .border(width = 2.dp, color = borderColor, shape = CircleShape)
-            .semantics { contentDescription = color.label }
+            .semantics { contentDescription = color.displayName }
             .clickable(onClick = onClick),
     )
 }

@@ -1,6 +1,6 @@
 package com.dmcdev.yama.map.screen
 
-import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import org.junit.Assert.assertEquals
@@ -80,10 +80,11 @@ class MapScreenSelectedPoiDistanceTest {
     @Test
     fun selectedPoiPointOrNull_returnsPointOnlyForPoiDrawings() {
         val poiPoint = GeoPoint(latitude = -36.0, longitude = 148.0)
-        val poiDrawing = MapDrawing(id = 1L, mode = DrawMode.POI, points = listOf(poiPoint))
+        val poiDrawing =
+            MapDrawing(id = "1", featureType = DrawingFeatureType.POI, points = listOf(poiPoint))
         val lineDrawing = MapDrawing(
-            id = 2L,
-            mode = DrawMode.LINE,
+            id = "2",
+            featureType = DrawingFeatureType.LINE,
             points = listOf(poiPoint, GeoPoint(latitude = -36.1, longitude = 148.1)),
         )
 

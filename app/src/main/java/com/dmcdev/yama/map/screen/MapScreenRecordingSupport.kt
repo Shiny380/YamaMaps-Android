@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.SystemClock
 import com.dmcdev.yama.OfflineRegionMetadata
 import com.dmcdev.yama.R
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.map.location.MapScreenLocationController
-import com.dmcdev.yama.map.model.MapActivityState
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.RouteGpxRepository

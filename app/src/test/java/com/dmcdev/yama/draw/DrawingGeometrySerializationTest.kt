@@ -10,15 +10,15 @@ class DrawingGeometrySerializationTest {
     fun drawingCanvasGson_roundTripsParametricShapes() {
         val drawings = listOf(
             MapDrawing(
-                id = 1L,
-                mode = DrawMode.POI,
+                id = "1",
+                featureType = DrawingFeatureType.POI,
                 geometry = SinglePointGeometry(
                     point = GeoPoint(latitude = -35.7, longitude = 148.3),
                 ),
             ),
             MapDrawing(
-                id = 2L,
-                mode = DrawMode.RECTANGLE,
+                id = "2",
+                featureType = DrawingFeatureType.RECTANGLE,
                 geometry = RectangleGeometry(
                     center = GeoPoint(latitude = -35.75, longitude = 148.25),
                     halfWidthMeters = 250.0,
@@ -27,8 +27,8 @@ class DrawingGeometrySerializationTest {
                 ),
             ),
             MapDrawing(
-                id = 3L,
-                mode = DrawMode.ELLIPSE,
+                id = "3",
+                featureType = DrawingFeatureType.ELLIPSE,
                 geometry = EllipseGeometry(
                     center = GeoPoint(latitude = -35.75, longitude = 148.25),
                     radiusXMeters = 400.0,

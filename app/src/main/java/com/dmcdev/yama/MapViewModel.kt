@@ -8,9 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.dmcdev.yama.auth.SuperTokensAuthInterceptor
 import com.dmcdev.yama.auth.SuperTokensRefreshAuthenticator
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
-import com.dmcdev.yama.map.model.LayerGroupOverride
-import com.dmcdev.yama.map.model.MapActivityState
-import com.dmcdev.yama.map.model.SavedMapCamera
+import com.dmcdev.yama.map.featureTypel.LayerGroupOverride
+import com.dmcdev.yama.map.featureTypel.MapActivityState
+import com.dmcdev.yama.map.featureTypel.SavedMapCamera
 import com.dmcdev.yama.offline.AvailableRegionsRepository
 import com.dmcdev.yama.offline.MapRegionProvider
 import com.dmcdev.yama.offline.NavRegion

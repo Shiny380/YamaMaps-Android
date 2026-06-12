@@ -6,12 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.LineTrackingResult
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.formatMeasurementDistance
-import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.record.SavedRouteRecording
@@ -77,7 +77,7 @@ internal sealed interface PendingRouteDisplayRequest {
 }
 
 internal sealed interface TrackedLineTarget {
-    data class Drawing(val drawingId: Long) : TrackedLineTarget
+    data class Drawing(val drawingId: String) : TrackedLineTarget
 
     data class SavedRoute(
         val recordingId: String,
@@ -113,7 +113,7 @@ internal fun rememberMapRouteDisplayState(): MapRouteDisplayState {
 }
 
 internal fun MapDrawing.isTrackableLineDrawing(): Boolean =
-    mode == DrawMode.LINE && points.size >= 2
+    featureType == DrawingFeatureType.LINE && points.size >= 2
 
 internal fun saveTrackedLineTarget(target: TrackedLineTarget?): Any = when (target) {
     null -> listOf(TRACKED_LINE_TARGET_KIND_NONE)
@@ -138,7 +138,7 @@ internal fun restoreTrackedLineTarget(saved: Any): TrackedLineTarget? {
     return when (values.firstOrNull()) {
         TRACKED_LINE_TARGET_KIND_NONE -> null
         TRACKED_LINE_TARGET_KIND_DRAWING -> {
-            val drawingId = values.getOrNull(1) as? Long ?: return null
+            val drawingId = values.getOrNull(1) as? String ?: return null
             TrackedLineTarget.Drawing(drawingId)
         }
 
@@ -177,7 +177,7 @@ internal val TrackedLineTargetStateSaver: Saver<MutableState<TrackedLineTarget?>
 
 internal fun resolveTrackedLineDrawingId(
     trackedLineTarget: TrackedLineTarget?,
-): Long? = (trackedLineTarget as? TrackedLineTarget.Drawing)?.drawingId
+): String? = (trackedLineTarget as? TrackedLineTarget.Drawing)?.drawingId
 
 internal fun resolveTrackedSavedRouteRecordingId(
     trackedLineTarget: TrackedLineTarget?,

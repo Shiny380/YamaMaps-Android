@@ -11,7 +11,7 @@ import com.dmcdev.yama.ActiveRegionLocationValidationResult
 import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.R
 import com.dmcdev.yama.RouteRecordingEntryGuardResult
-import com.dmcdev.yama.map.model.CameraModeCustom
+import com.dmcdev.yama.map.featureTypel.CameraModeCustom
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.resolveActiveRegionLocationValidationResult
 import com.dmcdev.yama.resolveRouteRecordingEntryGuard

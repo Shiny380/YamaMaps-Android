@@ -56,50 +56,33 @@ class CanvasPersistenceTest {
     }
 
     @Test
-    fun decodeSavedCanvases_readsLegacyDrawingsWithoutInfo() {
-        val decoded = decodeSavedCanvases(
-            rawJson = """
-                [
-                  {
-                    "id": "canvas-3",
-                    "userId": "user-1",
-                    "regionId": "region-1",
-                    "info": {
-                      "title": "Legacy drawing canvas",
-                      "notes": ""
-                    },
-                    "createdAtEpochMs": 10,
-                    "updatedAtEpochMs": 20,
-                    "drawings": [
-                      {
-                        "id": 4,
-                        "mode": "LINE",
-                        "geometry": {
-                          "type": "point_list",
-                          "points": [
-                            {
-                              "latitude": -35.0,
-                              "longitude": 149.0
-                            },
-                            {
-                              "latitude": -35.001,
-                              "longitude": 149.001
-                            }
-                          ]
-                        },
-                        "color": {
-                          "label": "Red",
-                          "hex": "#FF3B30"
-                        },
-                        "measurements": {
-                          "lineDistanceMeters": 100.0
-                        }
-                      }
-                    ]
-                  }
-                ]
-            """.trimIndent(),
+    fun decodeSavedCanvases_readsDrawingsWithoutInfo() {
+        val encoded = encodeSavedCanvases(
+            canvases = listOf(
+                SavedCanvas(
+                    id = "canvas-3",
+                    userId = "user-1",
+                    regionId = "region-1",
+                    info = CanvasInfo(title = "Drawing canvas"),
+                    createdAtEpochMs = 10,
+                    updatedAtEpochMs = 20,
+                    drawings = listOf(
+                        MapDrawing(
+                            id = "4",
+                            featureType = DrawingFeatureType.LINE,
+                            geometry = PointListGeometry(
+                                points = listOf(
+                                    GeoPoint(latitude = -35.0, longitude = 149.0),
+                                    GeoPoint(latitude = -35.001, longitude = 149.001),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
         )
+
+        val decoded = decodeSavedCanvases(encoded)
 
         assertEquals(CanvasInfo(), decoded.single().drawings.single().info)
     }
@@ -117,8 +100,8 @@ class CanvasPersistenceTest {
                     updatedAtEpochMs = 200,
                     drawings = listOf(
                         MapDrawing(
-                            id = 8L,
-                            mode = DrawMode.POI,
+                            id = "8",
+                            featureType = DrawingFeatureType.POI,
                             geometry = SinglePointGeometry(
                                 GeoPoint(latitude = -35.0, longitude = 149.0),
                             ),

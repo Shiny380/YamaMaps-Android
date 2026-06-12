@@ -1,7 +1,0 @@
-interface:
-  display_name: "MapApp Architect"
-  short_description: "Delegate feature placement and structure"
-  default_prompt: "Use $mapapp-project-architect to decide where new code should live and how changes should fit this repository."
-
-policy:
-  allow_implicit_invocation: true

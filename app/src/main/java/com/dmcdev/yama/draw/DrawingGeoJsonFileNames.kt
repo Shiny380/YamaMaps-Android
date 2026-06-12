@@ -7,7 +7,7 @@ import java.time.LocalDate
 fun buildDrawingExportFileName(
     regionId: String?,
     canvasName: String?,
-    selectedDrawingId: Long?,
+    selectedDrawingId: String?,
     scope: ExportScope,
     format: DrawingExportFormat,
     exportDate: LocalDate = LocalDate.now(),
@@ -27,7 +27,7 @@ fun buildDrawingExportFileName(
 fun buildGeoJsonExportFileName(
     regionId: String?,
     canvasName: String?,
-    selectedDrawingId: Long?,
+    selectedDrawingId: String?,
     scope: ExportScope,
     exportDate: LocalDate = LocalDate.now(),
 ): String = buildDrawingExportFileName(

@@ -5,8 +5,8 @@ import android.util.Log
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import com.dmcdev.yama.MAP_SCREEN_TAG
-import com.dmcdev.yama.map.model.CameraModeCustom
-import com.dmcdev.yama.map.model.SavedMapCamera
+import com.dmcdev.yama.map.featureTypel.CameraModeCustom
+import com.dmcdev.yama.map.featureTypel.SavedMapCamera
 import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.utils.verticesToBounds
 import kotlinx.coroutines.suspendCancellableCoroutine

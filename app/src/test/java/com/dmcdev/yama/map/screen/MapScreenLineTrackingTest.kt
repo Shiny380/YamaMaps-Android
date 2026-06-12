@@ -1,11 +1,11 @@
 package com.dmcdev.yama.map.screen
 
 import androidx.compose.runtime.mutableStateOf
-import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.LineTrackingResult
 import com.dmcdev.yama.draw.MapDrawing
-import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.map.screen.route.LineTrackingEffectUpdate
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayState
 import com.dmcdev.yama.map.screen.route.TrackedLineTarget
@@ -29,7 +29,7 @@ import org.junit.Test
 class MapScreenLineTrackingTest {
     @Test
     fun startLineTracking_tracksCommittedLineAndExitsDrawActivity() {
-        val drawing = lineDrawing(id = 7L)
+        val drawing = lineDrawing(id = "7")
         val routeDisplayState = routeDisplayState(
             trackedLineDistances = LineTrackingResult(origin, 1.0, 2.0),
         )
@@ -52,12 +52,12 @@ class MapScreenLineTrackingTest {
     @Test
     fun startLineTracking_ignoresNonTrackableDrawing() {
         val drawing = MapDrawing(
-            id = 9L,
-            mode = DrawMode.POI,
+            id = "9",
+            featureType = DrawingFeatureType.POI,
             points = listOf(origin),
         )
         val routeDisplayState = routeDisplayState(
-            trackedLineTarget = TrackedLineTarget.Drawing(3L),
+            trackedLineTarget = TrackedLineTarget.Drawing("3"),
             trackedLineDistances = LineTrackingResult(origin, 1.0, 2.0),
         )
         var activityState: MapActivityState? = null
@@ -68,7 +68,7 @@ class MapScreenLineTrackingTest {
             setActivityState = { activityState = it },
         )
 
-        assertEquals(TrackedLineTarget.Drawing(3L), routeDisplayState.trackedLineTarget.value)
+        assertEquals(TrackedLineTarget.Drawing("3"), routeDisplayState.trackedLineTarget.value)
         assertEquals(
             LineTrackingResult(origin, 1.0, 2.0),
             routeDisplayState.trackedLineDistances.value
@@ -78,11 +78,11 @@ class MapScreenLineTrackingTest {
 
     @Test
     fun resolveTrackedLineDrawing_returnsNullWhenCanvasChangedOrLineInvalid() {
-        val trackedId = 11L
+        val trackedId = "11"
         val validLine = lineDrawing(id = trackedId)
         val invalidReplacement = MapDrawing(
             id = trackedId,
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             points = listOf(origin),
         )
         val trackedTarget = TrackedLineTarget.Drawing(trackedId)
@@ -90,7 +90,7 @@ class MapScreenLineTrackingTest {
         assertEquals(validLine, resolveTrackedLineDrawing(listOf(validLine), trackedTarget))
         assertNull(resolveTrackedLineDrawing(emptyList(), trackedTarget))
         assertNull(resolveTrackedLineDrawing(listOf(invalidReplacement), trackedTarget))
-        assertNull(resolveTrackedLineDrawing(listOf(lineDrawing(id = 99L)), trackedTarget))
+        assertNull(resolveTrackedLineDrawing(listOf(lineDrawing(id = "99")), trackedTarget))
     }
 
     @Test
@@ -150,7 +150,7 @@ class MapScreenLineTrackingTest {
     @Test
     fun resolveLineTrackingEffectUpdate_clearsTrackingWhenTrackedLineDisappears() {
         val update = resolveLineTrackingEffectUpdate(
-            trackedLineTarget = TrackedLineTarget.Drawing(5L),
+            trackedLineTarget = TrackedLineTarget.Drawing("5"),
             trackedLineDrawing = null,
             hasUserLocationFix = true,
         )
@@ -161,8 +161,8 @@ class MapScreenLineTrackingTest {
     @Test
     fun resolveLineTrackingEffectUpdate_clearsDistancesWhenLocationUnavailable() {
         val update = resolveLineTrackingEffectUpdate(
-            trackedLineTarget = TrackedLineTarget.Drawing(5L),
-            trackedLineDrawing = lineDrawing(id = 5L),
+            trackedLineTarget = TrackedLineTarget.Drawing("5"),
+            trackedLineDrawing = lineDrawing(id = "5"),
             hasUserLocationFix = false,
         )
 
@@ -172,8 +172,8 @@ class MapScreenLineTrackingTest {
     @Test
     fun resolveLineTrackingEffectUpdate_recalculatesForValidTrackedLine() {
         val update = resolveLineTrackingEffectUpdate(
-            trackedLineTarget = TrackedLineTarget.Drawing(5L),
-            trackedLineDrawing = lineDrawing(id = 5L),
+            trackedLineTarget = TrackedLineTarget.Drawing("5"),
+            trackedLineDrawing = lineDrawing(id = "5"),
             hasUserLocationFix = true,
         )
 
@@ -210,14 +210,14 @@ class MapScreenLineTrackingTest {
 
     @Test
     fun trackedLineResolvers_reportExpectedIdsForDrawingAndSavedRoute() {
-        val drawingTarget = TrackedLineTarget.Drawing(44L)
+        val drawingTarget = TrackedLineTarget.Drawing("44")
         val savedRouteTarget = savedRouteToTrackedLineTarget(
             recordingId = "route-44",
             routeRegionId = "region-44",
             points = listOf(recordedPoint(0.0, 0.0), recordedPoint(0.0, 1.0)),
         ) ?: error("expected trackable route")
 
-        assertEquals(44L, resolveTrackedLineDrawingId(drawingTarget))
+        assertEquals("44", resolveTrackedLineDrawingId(drawingTarget))
         assertNull(resolveTrackedLineDrawingId(savedRouteTarget))
         assertEquals("route-44", resolveTrackedSavedRouteRecordingId(savedRouteTarget))
         assertNull(resolveTrackedSavedRouteRecordingId(drawingTarget))
@@ -225,7 +225,7 @@ class MapScreenLineTrackingTest {
 
     @Test
     fun trackedLineTargetSaver_restoresDrawingAndSavedRouteTargets() {
-        val drawingTarget = TrackedLineTarget.Drawing(44L)
+        val drawingTarget = TrackedLineTarget.Drawing("44")
         val savedRouteTarget = savedRouteToTrackedLineTarget(
             recordingId = "route-44",
             routeRegionId = "region-44",
@@ -259,7 +259,7 @@ class MapScreenLineTrackingTest {
     @Test
     fun startSavedRouteLineTracking_ignoresInvalidRoute() {
         val routeDisplayState = routeDisplayState(
-            trackedLineTarget = TrackedLineTarget.Drawing(3L),
+            trackedLineTarget = TrackedLineTarget.Drawing("3"),
             trackedLineDistances = LineTrackingResult(origin, 1.0, 2.0),
         )
 
@@ -270,7 +270,7 @@ class MapScreenLineTrackingTest {
         )
 
         assertFalse(started)
-        assertEquals(TrackedLineTarget.Drawing(3L), routeDisplayState.trackedLineTarget.value)
+        assertEquals(TrackedLineTarget.Drawing("3"), routeDisplayState.trackedLineTarget.value)
         assertEquals(
             LineTrackingResult(origin, 1.0, 2.0),
             routeDisplayState.trackedLineDistances.value
@@ -280,7 +280,7 @@ class MapScreenLineTrackingTest {
     @Test
     fun stopLineTracking_clearsTargetAndDistances() {
         val routeDisplayState = routeDisplayState(
-            trackedLineTarget = TrackedLineTarget.Drawing(3L),
+            trackedLineTarget = TrackedLineTarget.Drawing("3"),
             trackedLineDistances = LineTrackingResult(origin, 1.0, 2.0),
         )
 
@@ -302,9 +302,9 @@ class MapScreenLineTrackingTest {
         trackedLineDistances = mutableStateOf(trackedLineDistances),
     )
 
-    private fun lineDrawing(id: Long) = MapDrawing(
+    private fun lineDrawing(id: String) = MapDrawing(
         id = id,
-        mode = DrawMode.LINE,
+        featureType = DrawingFeatureType.LINE,
         points = listOf(origin, GeoPoint(latitude = 0.0, longitude = 1.0)),
     )
 

@@ -378,15 +378,15 @@ data class DrawingEditHandle(
     val point: GeoPoint,
 )
 
-fun drawingGeometryForMode(
-    mode: DrawMode,
+fun drawingGeometryForFeatureType(
+    featureType: DrawingFeatureType,
     points: List<GeoPoint>,
-): DrawingGeometry = when (mode) {
-    DrawMode.POI -> SinglePointGeometry(points.first())
-    DrawMode.RECTANGLE -> RectangleGeometry.fromRenderPoints(points)
-    DrawMode.ELLIPSE -> EllipseGeometry.fromRenderPoints(points)
-    DrawMode.HAND, DrawMode.LINE, DrawMode.POLYGON, DrawMode.ERASER ->
-        PointListGeometry(points.toList())
+): DrawingGeometry = when (featureType) {
+    DrawingFeatureType.POI -> SinglePointGeometry(points.first())
+    DrawingFeatureType.RECTANGLE -> RectangleGeometry.fromRenderPoints(points)
+    DrawingFeatureType.ELLIPSE -> EllipseGeometry.fromRenderPoints(points)
+    DrawingFeatureType.LINE,
+    DrawingFeatureType.POLYGON -> PointListGeometry(points.toList())
 }
 
 fun MapDrawing.deepCopy(): MapDrawing = copy(

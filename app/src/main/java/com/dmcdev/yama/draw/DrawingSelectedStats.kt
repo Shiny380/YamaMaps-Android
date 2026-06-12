@@ -46,7 +46,7 @@ internal data class LineElevationSamplePoint(
 )
 
 internal fun buildDrawingBasicStats(drawing: MapDrawing): List<DrawingStatItem> = buildList {
-    add(DrawingStatItem(label = "Type", value = drawing.mode.statsLabel))
+    add(DrawingStatItem(label = "Type", value = drawing.featureType.statsLabel))
     drawing.pointCountStat()?.let(::add)
     drawing.measurementStat()?.let(::add)
     drawing.poiElevationStat()?.let(::add)
@@ -62,7 +62,7 @@ internal fun sampleLineElevationPoints(
         "minimumSpacingMeters must be greater than 0."
     }
 
-    if (drawing.mode != DrawMode.LINE) {
+    if (drawing.featureType != DrawingFeatureType.LINE) {
         return emptyList()
     }
 
@@ -202,56 +202,49 @@ internal fun buildDrawingLineElevationProfile(
     )
 }
 
-internal val DrawMode.statsLabel: String
+internal val DrawingFeatureType.statsLabel: String
     get() = when (this) {
-        DrawMode.HAND -> "Hand"
-        DrawMode.POI -> "POI"
-        DrawMode.LINE -> "Line"
-        DrawMode.POLYGON -> "Polygon"
-        DrawMode.RECTANGLE -> "Rectangle"
-        DrawMode.ELLIPSE -> "Ellipse"
-        DrawMode.ERASER -> "Eraser"
+        DrawingFeatureType.POI -> "POI"
+        DrawingFeatureType.LINE -> "Line"
+        DrawingFeatureType.POLYGON -> "Polygon"
+        DrawingFeatureType.RECTANGLE -> "Rectangle"
+        DrawingFeatureType.ELLIPSE -> "Ellipse"
     }
 
 internal fun MapDrawing.pointCountStat(): DrawingStatItem? =
-    when (mode) {
-        DrawMode.LINE,
-        DrawMode.POLYGON -> DrawingStatItem(
+    when (featureType) {
+        DrawingFeatureType.LINE,
+        DrawingFeatureType.POLYGON -> DrawingStatItem(
             label = "Points",
             value = points.size.toString(),
         )
 
-        DrawMode.HAND,
-        DrawMode.POI,
-        DrawMode.RECTANGLE,
-        DrawMode.ELLIPSE,
-        DrawMode.ERASER -> null
+        DrawingFeatureType.POI,
+        DrawingFeatureType.RECTANGLE,
+        DrawingFeatureType.ELLIPSE -> null
     }
 
-internal fun MapDrawing.measurementStat(): DrawingStatItem? = when (mode) {
-    DrawMode.POI -> null
-    DrawMode.LINE -> measurements.lineDistanceMeters?.let { meters ->
+internal fun MapDrawing.measurementStat(): DrawingStatItem? = when (featureType) {
+    DrawingFeatureType.POI -> null
+    DrawingFeatureType.LINE -> measurements.lineDistanceMeters?.let { meters ->
         DrawingStatItem(
             label = "Distance",
             value = formatMeasurementDistance(meters),
         )
     }
 
-    DrawMode.POLYGON,
-    DrawMode.RECTANGLE,
-    DrawMode.ELLIPSE -> measurements.perimeterMeters?.let { meters ->
+    DrawingFeatureType.POLYGON,
+    DrawingFeatureType.RECTANGLE,
+    DrawingFeatureType.ELLIPSE -> measurements.perimeterMeters?.let { meters ->
         DrawingStatItem(
             label = "Perimeter",
             value = formatMeasurementDistance(meters),
         )
     }
-
-    DrawMode.HAND,
-    DrawMode.ERASER -> null
 }
 
 internal fun MapDrawing.poiCoordinatesStat(): DrawingStatItem? {
-    if (mode != DrawMode.POI) {
+    if (featureType != DrawingFeatureType.POI) {
         return null
     }
 
@@ -265,7 +258,7 @@ internal fun MapDrawing.poiCoordinatesStat(): DrawingStatItem? {
 }
 
 internal fun MapDrawing.poiElevationStat(): DrawingStatItem? {
-    if (mode != DrawMode.POI) {
+    if (featureType != DrawingFeatureType.POI) {
         return null
     }
 

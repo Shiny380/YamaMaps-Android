@@ -17,8 +17,8 @@ class DrawingMeasurementsTest {
         )
 
         val drawing = MapDrawing(
-            id = 1L,
-            mode = DrawMode.LINE,
+            id = "1",
+            featureType = DrawingFeatureType.LINE,
             points = points,
         )
 
@@ -44,8 +44,8 @@ class DrawingMeasurementsTest {
         )
 
         val drawing = MapDrawing(
-            id = 2L,
-            mode = DrawMode.POLYGON,
+            id = "2",
+            featureType = DrawingFeatureType.POLYGON,
             points = points,
         )
 
@@ -64,8 +64,8 @@ class DrawingMeasurementsTest {
     @Test
     fun rectangleMeasurement_usesStoredHalfDimensions() {
         val drawing = MapDrawing(
-            id = 3L,
-            mode = DrawMode.RECTANGLE,
+            id = "3",
+            featureType = DrawingFeatureType.RECTANGLE,
             geometry = RectangleGeometry(
                 center = GeoPoint(latitude = -35.75, longitude = 148.25),
                 halfWidthMeters = 250.0,
@@ -81,8 +81,8 @@ class DrawingMeasurementsTest {
     fun ellipseMeasurement_matchesCircleCircumferenceWhenRadiiMatch() {
         val radiusMeters = 250.0
         val drawing = MapDrawing(
-            id = 4L,
-            mode = DrawMode.ELLIPSE,
+            id = "4",
+            featureType = DrawingFeatureType.ELLIPSE,
             geometry = EllipseGeometry(
                 center = GeoPoint(latitude = -35.75, longitude = 148.25),
                 radiusXMeters = radiusMeters,
@@ -101,8 +101,8 @@ class DrawingMeasurementsTest {
     @Test
     fun poiMeasurement_isEmpty() {
         val drawing = MapDrawing(
-            id = 5L,
-            mode = DrawMode.POI,
+            id = "5",
+            featureType = DrawingFeatureType.POI,
             geometry = SinglePointGeometry(
                 point = GeoPoint(latitude = -35.75, longitude = 148.25),
             ),

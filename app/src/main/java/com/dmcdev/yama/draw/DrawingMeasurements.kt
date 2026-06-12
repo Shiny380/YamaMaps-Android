@@ -12,46 +12,44 @@ data class DrawingMeasurements(
     val poiElevationMeters: Double? = null,
 ) {
     companion object {
-        fun from(mode: DrawMode, geometry: DrawingGeometry): DrawingMeasurements = when (mode) {
-            DrawMode.POI -> DrawingMeasurements()
-            DrawMode.LINE -> DrawingMeasurements(
-                lineDistanceMeters = lineDistanceMeters(geometry.renderPoints()),
-            )
+        fun from(featureType: DrawingFeatureType, geometry: DrawingGeometry): DrawingMeasurements =
+            when (featureType) {
+                DrawingFeatureType.POI -> DrawingMeasurements()
+                DrawingFeatureType.LINE -> DrawingMeasurements(
+                    lineDistanceMeters = lineDistanceMeters(geometry.renderPoints()),
+                )
 
-            DrawMode.POLYGON -> DrawingMeasurements(
-                perimeterMeters = closedPerimeterMeters(geometry.renderPoints()),
-            )
+                DrawingFeatureType.POLYGON -> DrawingMeasurements(
+                    perimeterMeters = closedPerimeterMeters(geometry.renderPoints()),
+                )
 
-            DrawMode.RECTANGLE -> DrawingMeasurements(
-                perimeterMeters = (geometry as? RectangleGeometry)?.let { rectangle ->
-                    4.0 * (rectangle.halfWidthMeters + rectangle.halfHeightMeters)
-                },
-            )
+                DrawingFeatureType.RECTANGLE -> DrawingMeasurements(
+                    perimeterMeters = (geometry as? RectangleGeometry)?.let { rectangle ->
+                        4.0 * (rectangle.halfWidthMeters + rectangle.halfHeightMeters)
+                    },
+                )
 
-            DrawMode.ELLIPSE -> DrawingMeasurements(
-                perimeterMeters = (geometry as? EllipseGeometry)?.let(::ellipsePerimeterMeters),
-            )
-
-            DrawMode.HAND,
-            DrawMode.ERASER -> DrawingMeasurements()
-        }
+                DrawingFeatureType.ELLIPSE -> DrawingMeasurements(
+                    perimeterMeters = (geometry as? EllipseGeometry)?.let(::ellipsePerimeterMeters),
+                )
+            }
     }
 }
 
 fun MapDrawing.recalculateMeasurements(): MapDrawing =
-    copy(measurements = DrawingMeasurements.from(mode = mode, geometry = geometry))
+    copy(measurements = DrawingMeasurements.from(featureType = featureType, geometry = geometry))
 
 fun MapDrawing.withPoiElevationMeters(elevationMeters: Double?): MapDrawing =
     copy(measurements = measurements.copy(poiElevationMeters = elevationMeters))
 
 fun MapDrawing.withUpdatedShape(
-    mode: DrawMode = this.mode,
+    featureType: DrawingFeatureType = this.featureType,
     geometry: DrawingGeometry = this.geometry,
     color: DrawingColor = this.color,
     refreshMeasurements: Boolean = true,
 ): MapDrawing {
     val updated = copy(
-        mode = mode,
+        featureType = featureType,
         geometry = geometry,
         color = color,
     )

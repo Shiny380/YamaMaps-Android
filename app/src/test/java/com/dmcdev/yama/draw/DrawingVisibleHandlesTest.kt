@@ -59,7 +59,7 @@ class DrawingVisibleHandlesTest {
     @Test
     fun deriveVisibleHandles_keepsAllSparseHandles() {
         val handles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(0f, 40f, 80f, 120f),
             context = VisibleHandleContext.ACTIVE_STROKE,
             viewport = viewport(maxX = 160f),
@@ -75,7 +75,7 @@ class DrawingVisibleHandlesTest {
     @Test
     fun deriveVisibleHandles_reducesDenseIntermediateHandles() {
         val handles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(0f, 5f, 10f, 15f, 20f, 25f, 30f, 35f, 40f, 45f),
             context = VisibleHandleContext.ACTIVE_STROKE,
             viewport = viewport(maxX = 80f),
@@ -89,7 +89,7 @@ class DrawingVisibleHandlesTest {
     @Test
     fun deriveVisibleHandles_alwaysPreservesLineEndpoints() {
         val handles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(0f, 5f, 10f, 15f, 20f, 25f, 30f, 35f),
             context = VisibleHandleContext.SELECTED_DRAWING,
             viewport = viewport(maxX = 60f),
@@ -106,7 +106,7 @@ class DrawingVisibleHandlesTest {
     @Test
     fun deriveVisibleHandles_respectsMaximumVisibleHandleCap() {
         val handles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(
                 0f,
                 50f,
@@ -135,7 +135,7 @@ class DrawingVisibleHandlesTest {
     @Test
     fun deriveVisibleHandles_shrinksIntermediateRadiusWhenNeighborsAreDense() {
         val sparseHandles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(0f, 20f, 40f),
             context = VisibleHandleContext.ACTIVE_STROKE,
             viewport = viewport(maxX = 60f),
@@ -143,7 +143,7 @@ class DrawingVisibleHandlesTest {
             maxVisibleHandles = 10,
         )
         val denseHandles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(0f, 5f, 20f, 25f, 40f),
             context = VisibleHandleContext.ACTIVE_STROKE,
             viewport = viewport(maxX = 60f),
@@ -160,7 +160,7 @@ class DrawingVisibleHandlesTest {
     @Test
     fun deriveVisibleHandles_ignoresOffscreenPointsWhenApplyingCap() {
         val handles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(
                 -300f,
                 -250f,
@@ -186,7 +186,7 @@ class DrawingVisibleHandlesTest {
     @Test
     fun deriveVisibleHandles_keepsNearEdgePointsInsideViewportMargin() {
         val handles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(-10f, 50f, 110f, 140f),
             context = VisibleHandleContext.ACTIVE_STROKE,
             viewport = viewport(maxX = 100f, marginPx = 24f),
@@ -201,7 +201,7 @@ class DrawingVisibleHandlesTest {
     @Test
     fun deriveVisibleHandles_onlyPreservesLineEndpointWhenItIsInViewport() {
         val handles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(-20f, 20f, 40f, 60f),
             context = VisibleHandleContext.SELECTED_DRAWING,
             viewport = viewport(maxX = 100f, marginPx = 0f),
@@ -217,7 +217,7 @@ class DrawingVisibleHandlesTest {
     @Test
     fun deriveVisibleHandles_offscreenNeighborsDoNotShrinkVisibleRadius() {
         val sparseHandles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(10f, 50f, 90f, 130f),
             context = VisibleHandleContext.ACTIVE_STROKE,
             viewport = viewport(maxX = 100f, marginPx = 0f),
@@ -225,7 +225,7 @@ class DrawingVisibleHandlesTest {
             maxVisibleHandles = 10,
         )
         val offscreenDenseHandles = deriveVisibleHandles(
-            mode = DrawMode.LINE,
+            featureType = DrawingFeatureType.LINE,
             projectedPoints = projectedHandles(-15f, -10f, -5f, 10f, 50f, 90f, 130f, 135f, 140f),
             context = VisibleHandleContext.ACTIVE_STROKE,
             viewport = viewport(maxX = 100f, marginPx = 0f),
@@ -249,7 +249,7 @@ class DrawingVisibleHandlesTest {
         }
 
     private fun lineCanvasState(): DrawingCanvasState = DrawingCanvasState().apply {
-        setMode(DrawMode.LINE)
+        setTool(DrawMode.LINE)
         startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
         appendPoint(GeoPoint(latitude = -35.999, longitude = 148.001))
     }

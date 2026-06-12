@@ -13,8 +13,8 @@ import com.dmcdev.yama.draw.ExportableCanvasMetadata
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.library.PendingLibraryMapOpenRequest
+import com.dmcdev.yama.map.featureTypel.MapUiPreferences
 import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
-import com.dmcdev.yama.map.model.MapUiPreferences
 import com.dmcdev.yama.map.screen.route.OfflineSavedRouteCandidate
 import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
 import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionCallbacks
@@ -34,7 +34,7 @@ internal data class PendingDrawingExportRequest(
     val metadata: ExportableCanvasMetadata,
     val format: DrawingExportFormat,
     val scope: ExportScope,
-    val selectedDrawingId: Long?,
+    val selectedDrawingId: String?,
     val fileName: String,
 )
 
@@ -51,7 +51,7 @@ internal enum class PendingInfoDismissTarget {
 internal data class ExportDialogContext(
     val drawings: List<MapDrawing>,
     val metadata: ExportableCanvasMetadata,
-    val selectedDrawingId: Long?,
+    val selectedDrawingId: String?,
     val availableScopes: List<ExportScope>,
     val hasSelectedDrawing: Boolean,
     val selectedDrawingSupportsGpx: Boolean,

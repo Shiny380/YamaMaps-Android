@@ -92,7 +92,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val openExportDialog: (
         drawings: List<com.dmcdev.yama.draw.MapDrawing>,
         metadata: ExportableCanvasMetadata,
-        selectedDrawingId: Long?,
+        selectedDrawingId: String?,
         availableScopes: List<ExportScope>,
         hasSelectedDrawing: Boolean,
         hasActiveStroke: Boolean,

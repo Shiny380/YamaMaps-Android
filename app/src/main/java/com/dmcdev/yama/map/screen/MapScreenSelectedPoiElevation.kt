@@ -2,7 +2,7 @@ package com.dmcdev.yama.map.screen
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.MapDrawing
 import org.maplibre.android.maps.MapLibreMap
 
@@ -11,11 +11,11 @@ internal fun MapScreenSelectedPoiElevationEffect(
     selectedDrawing: MapDrawing?,
     mapLibreMap: MapLibreMap?,
     rasterDemSourceId: String?,
-    onPoiElevationResolved: (Long, Double?) -> Unit,
+    onPoiElevationResolved: (String, Double?) -> Unit,
 ) {
     val drawingId = selectedDrawing?.id
     val selectedPoiPoint = selectedDrawing
-        ?.takeIf { it.mode == DrawMode.POI }
+        ?.takeIf { it.featureType == DrawingFeatureType.POI }
         ?.points
         ?.firstOrNull()
     LaunchedEffect(

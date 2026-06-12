@@ -38,7 +38,7 @@ class DrawingGeoJsonExporterTest {
         assertEquals("Point", geometry.getString("type"))
         assertEquals(145.4321, geometry.getJSONArray("coordinates").getDouble(0), 0.0)
         assertEquals(-37.6543, geometry.getJSONArray("coordinates").getDouble(1), 0.0)
-        assertEquals(DrawMode.POI.name, properties.getString("mode"))
+        assertEquals(DrawingFeatureType.POI.name, properties.getString("mode"))
         assertEquals("#34C759", properties.getString("colorHex"))
     }
 
@@ -66,13 +66,12 @@ class DrawingGeoJsonExporterTest {
 
         val feature = singleFeature(geoJson)
         val geometry = feature.getJSONObject("geometry")
-        val properties = feature.getJSONObject("properties")
+        val shapeParams = feature.getJSONObject("properties").getJSONObject("shapeParams")
 
         assertEquals("Polygon", geometry.getString("type"))
-        assertTrue(properties.has("center"))
-        assertEquals(120.0, properties.getDouble("halfWidthMeters"), 0.0)
-        assertEquals(60.0, properties.getDouble("halfHeightMeters"), 0.0)
-        assertEquals(18.0, properties.getDouble("rotationDegrees"), 0.0)
+        assertEquals(120.0, shapeParams.getDouble("halfWidthMeters"), 0.0)
+        assertEquals(60.0, shapeParams.getDouble("halfHeightMeters"), 0.0)
+        assertEquals(18.0, shapeParams.getDouble("rotationDegrees"), 0.0)
     }
 
     @Test
@@ -85,13 +84,12 @@ class DrawingGeoJsonExporterTest {
 
         val feature = singleFeature(geoJson)
         val geometry = feature.getJSONObject("geometry")
-        val properties = feature.getJSONObject("properties")
+        val shapeParams = feature.getJSONObject("properties").getJSONObject("shapeParams")
 
         assertEquals("Polygon", geometry.getString("type"))
-        assertTrue(properties.has("center"))
-        assertEquals(180.0, properties.getDouble("radiusXMeters"), 0.0)
-        assertEquals(90.0, properties.getDouble("radiusYMeters"), 0.0)
-        assertEquals(32.0, properties.getDouble("rotationDegrees"), 0.0)
+        assertEquals(180.0, shapeParams.getDouble("radiusXMeters"), 0.0)
+        assertEquals(90.0, shapeParams.getDouble("radiusYMeters"), 0.0)
+        assertEquals(32.0, shapeParams.getDouble("rotationDegrees"), 0.0)
     }
 
     @Test
@@ -100,17 +98,17 @@ class DrawingGeoJsonExporterTest {
             drawings = listOf(lineDrawing(), polygonDrawingWithInfo()),
             metadata = metadata(),
             scope = ExportScope.SelectedDrawing,
-            selectedDrawingId = 2L,
+            selectedDrawingId = "2",
         )
 
         val featureCollection = JSONObject(geoJson)
-        val properties = featureCollection
+        val feature = featureCollection
             .getJSONArray("features")
             .getJSONObject(0)
-            .getJSONObject("properties")
+        val properties = feature.getJSONObject("properties")
 
         assertEquals(1, featureCollection.getJSONArray("features").length())
-        assertEquals(2L, properties.getLong("drawingId"))
+        assertEquals("2", feature.getString("id"))
         assertEquals("Lookout loop", properties.getString("name"))
         assertEquals("Steep drop on east side", properties.getString("notes"))
     }
@@ -150,7 +148,7 @@ class DrawingGeoJsonExporterTest {
     }
 
     @Test
-    fun buildGeoJson_includesColorMeasurementsAndCanvasLinkageProperties() {
+    fun buildGeoJson_includesColorMeasurementsAndTopLevelCanvasMetadata() {
         val geoJson = DrawingGeoJsonExporter.buildGeoJson(
             drawings = listOf(lineDrawingWithInfo()),
             metadata = metadata(),
@@ -161,15 +159,20 @@ class DrawingGeoJsonExporterTest {
         val properties = singleFeature(geoJson).getJSONObject("properties")
         val measurements = properties.getJSONObject("measurements")
 
-        assertEquals("Red", properties.getString("colorLabel"))
         assertEquals("#FF3B30", properties.getString("colorHex"))
         assertEquals("Fence line", properties.getString("name"))
         assertEquals("Follow creek edge", properties.getString("notes"))
         assertTrue(measurements.has("lineDistanceMeters"))
-        assertEquals("canvas-7", properties.getString("canvasId"))
-        assertEquals("Survey notes", properties.getString("canvasName"))
+        assertFalse(properties.has("colorLabel"))
+        assertFalse(properties.has("canvasId"))
+        assertFalse(properties.has("canvasName"))
         assertFalse(properties.has("regionId"))
         assertEquals("region-42", featureCollection.getJSONObject("metadata").getString("regionId"))
+        assertEquals(
+            "Survey notes",
+            featureCollection.getJSONObject("metadata").getString("canvasName")
+        )
+        assertEquals("canvas-7", featureCollection.getJSONObject("metadata").getString("canvasId"))
         assertEquals(
             "creek by fence",
             featureCollection.getJSONObject("metadata").getString("notes")
@@ -182,17 +185,13 @@ class DrawingGeoJsonExporterTest {
             drawings = listOf(lineDrawingWithInfo(), polygonDrawingWithInfo()),
             metadata = metadata(),
             scope = ExportScope.SelectedDrawing,
-            selectedDrawingId = 1L,
+            selectedDrawingId = "1",
         )
 
         val features = JSONObject(geoJson).getJSONArray("features")
 
         assertEquals(1, features.length())
-        assertFalse(
-            features.getJSONObject(0)
-                .getJSONObject("properties")
-                .getLong("drawingId") == 2L,
-        )
+        assertEquals("1", features.getJSONObject(0).getString("id"))
     }
 
     @Test
@@ -203,8 +202,10 @@ class DrawingGeoJsonExporterTest {
             scope = ExportScope.EntireCanvas,
         )
 
-        val properties = singleFeature(geoJson).getJSONObject("properties")
+        val feature = singleFeature(geoJson)
+        val properties = feature.getJSONObject("properties")
 
+        assertEquals("1", feature.getString("id"))
         assertFalse(properties.has("name"))
         assertFalse(properties.has("notes"))
     }
@@ -214,7 +215,7 @@ class DrawingGeoJsonExporterTest {
         val fileName = buildGeoJsonExportFileName(
             regionId = "region 42",
             canvasName = "Survey notes",
-            selectedDrawingId = 12L,
+            selectedDrawingId = "12",
             scope = ExportScope.SelectedDrawing,
             exportDate = LocalDate.of(2026, 4, 22),
         )
@@ -250,8 +251,8 @@ class DrawingGeoJsonExporterTest {
     )
 
     private fun lineDrawing() = MapDrawing(
-        id = 1L,
-        mode = DrawMode.LINE,
+        id = "1",
+        featureType = DrawingFeatureType.LINE,
         geometry = PointListGeometry(
             points = listOf(
                 GeoPoint(latitude = -37.1234, longitude = 144.9876),
@@ -267,8 +268,8 @@ class DrawingGeoJsonExporterTest {
     )
 
     private fun poiDrawing() = MapDrawing(
-        id = 5L,
-        mode = DrawMode.POI,
+        id = "5",
+        featureType = DrawingFeatureType.POI,
         geometry = SinglePointGeometry(
             point = GeoPoint(latitude = -37.6543, longitude = 145.4321),
         ),
@@ -276,8 +277,8 @@ class DrawingGeoJsonExporterTest {
     )
 
     private fun polygonDrawing() = MapDrawing(
-        id = 2L,
-        mode = DrawMode.POLYGON,
+        id = "2",
+        featureType = DrawingFeatureType.POLYGON,
         geometry = PointListGeometry(
             points = listOf(
                 GeoPoint(latitude = -37.0, longitude = 145.0),
@@ -294,8 +295,8 @@ class DrawingGeoJsonExporterTest {
     )
 
     private fun rectangleDrawing() = MapDrawing(
-        id = 3L,
-        mode = DrawMode.RECTANGLE,
+        id = "3",
+        featureType = DrawingFeatureType.RECTANGLE,
         geometry = RectangleGeometry(
             center = GeoPoint(latitude = -37.8, longitude = 145.3),
             halfWidthMeters = 120.0,
@@ -306,8 +307,8 @@ class DrawingGeoJsonExporterTest {
     )
 
     private fun ellipseDrawing() = MapDrawing(
-        id = 4L,
-        mode = DrawMode.ELLIPSE,
+        id = "4",
+        featureType = DrawingFeatureType.ELLIPSE,
         geometry = EllipseGeometry(
             center = GeoPoint(latitude = -37.9, longitude = 145.4),
             radiusXMeters = 180.0,

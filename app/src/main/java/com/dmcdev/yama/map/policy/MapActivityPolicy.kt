@@ -1,6 +1,6 @@
 package com.dmcdev.yama.map.policy
 
-import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 
 fun persistedMapActivityState(activityState: MapActivityState): MapActivityState =
     if (activityState == MapActivityState.RECORD) {

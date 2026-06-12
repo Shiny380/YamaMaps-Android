@@ -33,7 +33,7 @@ import com.dmcdev.yama.auth.getGoogleIdToken
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.files.isUnsupportedExternalFileOpenIntent
 import com.dmcdev.yama.files.parseExternalFileOpenRequest
-import com.dmcdev.yama.map.model.MapUiPreferences
+import com.dmcdev.yama.map.featureTypel.MapUiPreferences
 import com.dmcdev.yama.ui.theme.MaplibreComposeTheme
 import com.dmcdev.yama.utils.MapUiPreferencesStore
 import com.dmcdev.yama.utils.validateEmailAddress

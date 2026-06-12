@@ -22,8 +22,8 @@ class DrawingGeoJsonImporterTest {
 
         val drawing = payload.drawings.single()
 
-        assertEquals(0L, drawing.id)
-        assertEquals(DrawMode.LINE, drawing.mode)
+        assertEquals("1", drawing.id)
+        assertEquals(DrawingFeatureType.LINE, drawing.featureType)
         assertEquals(lineDrawingWithInfo().points, drawing.points)
         assertEquals(lineDrawingWithInfo().info, drawing.info)
     }
@@ -41,7 +41,7 @@ class DrawingGeoJsonImporterTest {
 
         val drawing = payload.drawings.single()
 
-        assertEquals(DrawMode.POI, drawing.mode)
+        assertEquals(DrawingFeatureType.POI, drawing.featureType)
         assertEquals(poiDrawingWithInfo().geometry, drawing.geometry)
         assertEquals(poiDrawingWithInfo().color, drawing.color)
         assertEquals(poiDrawingWithInfo().info, drawing.info)
@@ -60,7 +60,7 @@ class DrawingGeoJsonImporterTest {
 
         val drawing = payload.drawings.single()
 
-        assertEquals(DrawMode.POLYGON, drawing.mode)
+        assertEquals(DrawingFeatureType.POLYGON, drawing.featureType)
         assertEquals(polygonDrawingWithInfo().points, drawing.points)
         assertEquals(polygonDrawingWithInfo().info, drawing.info)
     }
@@ -79,7 +79,7 @@ class DrawingGeoJsonImporterTest {
         val drawing = payload.drawings.single()
         val geometry = drawing.geometry as RectangleGeometry
 
-        assertEquals(DrawMode.RECTANGLE, drawing.mode)
+        assertEquals(DrawingFeatureType.RECTANGLE, drawing.featureType)
         assertEquals(rectangleDrawingWithInfo().geometry, geometry)
         assertEquals(rectangleDrawingWithInfo().info, drawing.info)
     }
@@ -98,7 +98,7 @@ class DrawingGeoJsonImporterTest {
         val drawing = payload.drawings.single()
         val geometry = drawing.geometry as EllipseGeometry
 
-        assertEquals(DrawMode.ELLIPSE, drawing.mode)
+        assertEquals(DrawingFeatureType.ELLIPSE, drawing.featureType)
         assertEquals(ellipseDrawingWithInfo().geometry, geometry)
         assertEquals(ellipseDrawingWithInfo().info, drawing.info)
     }
@@ -115,6 +115,7 @@ class DrawingGeoJsonImporterTest {
                   "features": [
                     {
                       "type": "Feature",
+                      "id": "feature-id",
                       "geometry": {
                         "type": "LineString",
                         "coordinates": [[144.9876, -37.1234], [145.0876, -37.2234]]
@@ -143,6 +144,7 @@ class DrawingGeoJsonImporterTest {
                 put(
                     JSONObject().apply {
                         put("type", "Feature")
+                        put("id", "feature-id")
                         put(
                             "geometry",
                             JSONObject().apply {
@@ -173,6 +175,7 @@ class DrawingGeoJsonImporterTest {
                 put(
                     JSONObject().apply {
                         put("type", "Feature")
+                        put("id", "feature-id")
                         put(
                             "geometry",
                             JSONObject().apply {
@@ -203,6 +206,7 @@ class DrawingGeoJsonImporterTest {
                 put(
                     JSONObject().apply {
                         put("type", "Feature")
+                        put("id", "feature-id")
                         put(
                             "geometry",
                             JSONObject().apply {
@@ -232,6 +236,26 @@ class DrawingGeoJsonImporterTest {
     }
 
     @Test
+    fun parseGeoJson_skipsHandAndEraserToolModesInLineStrings() {
+        val featureCollection = featureCollection(
+            features = JSONArray().apply {
+                put(lineStringFeature(id = "hand-tool", mode = DrawingToolMode.HAND.name))
+                put(lineStringFeature(id = "eraser-tool", mode = DrawingToolMode.ERASER.name))
+                put(exportedLineFeature())
+            },
+        )
+
+        val payload = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = featureCollection.toString(),
+            fileDisplayName = "tool-modes.geojson",
+        )
+
+        assertEquals(1, payload.drawings.size)
+        assertEquals(DrawingFeatureType.LINE, payload.drawings.single().featureType)
+        assertEquals(2, payload.skippedFeatureCount)
+    }
+
+    @Test
     fun parseGeoJson_importsCustomColorHexAndLabel() {
         val payload = DrawingGeoJsonImporter.parseGeoJson(
             geoJson = """
@@ -243,13 +267,14 @@ class DrawingGeoJsonImporterTest {
                   "features": [
                     {
                       "type": "Feature",
+                      "id": "feature-id",
                       "geometry": {
                         "type": "LineString",
                         "coordinates": [[145.0, -37.0], [145.1, -37.1]]
                       },
                       "properties": {
-                        "colorHex": "#AA00CC",
-                        "colorLabel": "Magenta marker"
+                        "mode": "LINE",
+                        "colorHex": "#AA00CC"
                       }
                     }
                   ]
@@ -260,7 +285,7 @@ class DrawingGeoJsonImporterTest {
 
         val color = payload.drawings.single().color
 
-        assertEquals("Magenta marker", color.label)
+        assertEquals("#AA00CC", color.displayName)
         assertEquals("#AA00CC", color.hex)
         assertEquals(Color(0xFFAA00CC), color.swatchColor)
     }
@@ -277,6 +302,7 @@ class DrawingGeoJsonImporterTest {
                   "features": [
                     {
                       "type": "Feature",
+                      "id": "feature-id",
                       "geometry": {
                         "type": "LineString",
                         "coordinates": [[145.0, -37.0], [145.1, -37.1]]
@@ -311,6 +337,7 @@ class DrawingGeoJsonImporterTest {
                   "features": [
                     {
                       "type": "Feature",
+                      "id": "feature-id",
                       "geometry": {
                         "type": "LineString",
                         "coordinates": [[145.0, -37.0], [145.1, -37.1]]
@@ -340,6 +367,7 @@ class DrawingGeoJsonImporterTest {
                   "features": [
                     {
                       "type": "Feature",
+                      "id": "feature-id",
                       "geometry": {
                         "type": "LineString",
                         "coordinates": [[145.0, -37.0], [145.1, -37.1]]
@@ -371,6 +399,7 @@ class DrawingGeoJsonImporterTest {
                   "features": [
                     {
                       "type": "Feature",
+                      "id": "feature-id",
                       "geometry": {
                         "type": "LineString",
                         "coordinates": [[145.0, -37.0], [145.1, -37.1]]
@@ -398,6 +427,7 @@ class DrawingGeoJsonImporterTest {
                   "features": [
                     {
                       "type": "Feature",
+                      "id": "feature-id",
                       "geometry": {
                         "type": "LineString",
                         "coordinates": [[145.0, -37.0], [145.1, -37.1]]
@@ -445,6 +475,7 @@ class DrawingGeoJsonImporterTest {
                   "features": [
                     {
                       "type": "Feature",
+                      "id": "feature-id",
                       "geometry": {
                         "type": "Point",
                         "coordinates": [145.0, -37.0]
@@ -548,6 +579,30 @@ class DrawingGeoJsonImporterTest {
         ),
     ).getJSONArray("features").getJSONObject(0)
 
+    private fun lineStringFeature(
+        id: String,
+        mode: String? = null,
+    ): JSONObject = JSONObject().apply {
+        put("type", "Feature")
+        put("id", id)
+        put(
+            "geometry",
+            JSONObject().apply {
+                put("type", "LineString")
+                put("coordinates",
+                    JSONArray().put(JSONArray().put(145.0).put(-37.0))
+                        .put(JSONArray().put(145.1).put(-37.1))
+                )
+            },
+        )
+        put(
+            "properties",
+            JSONObject().apply {
+                mode?.let { put("mode", it) }
+            },
+        )
+    }
+
     private fun featureCollection(
         metadata: JSONObject = JSONObject().put("regionId", "region-42"),
         features: JSONArray,
@@ -580,8 +635,8 @@ class DrawingGeoJsonImporterTest {
     )
 
     private fun lineDrawing() = MapDrawing(
-        id = 1L,
-        mode = DrawMode.LINE,
+        id = "1",
+        featureType = DrawingFeatureType.LINE,
         geometry = PointListGeometry(
             points = listOf(
                 GeoPoint(latitude = -37.1234, longitude = 144.9876),
@@ -597,8 +652,8 @@ class DrawingGeoJsonImporterTest {
     )
 
     private fun poiDrawing() = MapDrawing(
-        id = 5L,
-        mode = DrawMode.POI,
+        id = "5",
+        featureType = DrawingFeatureType.POI,
         geometry = SinglePointGeometry(
             point = GeoPoint(latitude = -37.6543, longitude = 145.4321),
         ),
@@ -611,8 +666,8 @@ class DrawingGeoJsonImporterTest {
     )
 
     private fun polygonDrawing() = MapDrawing(
-        id = 2L,
-        mode = DrawMode.POLYGON,
+        id = "2",
+        featureType = DrawingFeatureType.POLYGON,
         geometry = PointListGeometry(
             points = listOf(
                 GeoPoint(latitude = -37.0, longitude = 145.0),
@@ -629,8 +684,8 @@ class DrawingGeoJsonImporterTest {
     )
 
     private fun rectangleDrawing() = MapDrawing(
-        id = 3L,
-        mode = DrawMode.RECTANGLE,
+        id = "3",
+        featureType = DrawingFeatureType.RECTANGLE,
         geometry = RectangleGeometry(
             center = GeoPoint(latitude = -37.8, longitude = 145.3),
             halfWidthMeters = 120.0,
@@ -646,8 +701,8 @@ class DrawingGeoJsonImporterTest {
     )
 
     private fun ellipseDrawing() = MapDrawing(
-        id = 4L,
-        mode = DrawMode.ELLIPSE,
+        id = "4",
+        featureType = DrawingFeatureType.ELLIPSE,
         geometry = EllipseGeometry(
             center = GeoPoint(latitude = -37.9, longitude = 145.4),
             radiusXMeters = 180.0,

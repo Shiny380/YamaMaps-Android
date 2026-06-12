@@ -40,13 +40,13 @@ internal data class VisibleHandle(
 
 internal data class DrawingVisibleHandleSnapshot(
     val activeStrokeHandles: List<VisibleHandle> = emptyList(),
-    val selectedDrawingHandles: Map<Long, List<VisibleHandle>> = emptyMap(),
+    val selectedDrawingHandles: Map<String, List<VisibleHandle>> = emptyMap(),
 )
 
 internal data class DrawingVisibleHandleSnapshotInputs(
     val drawings: List<MapDrawing> = emptyList(),
-    val selectedDrawingId: Long? = null,
-    val selectedMode: DrawMode = DrawMode.HAND,
+    val selectedDrawingId: String? = null,
+    val selectedTool: DrawingToolMode = DrawingToolMode.HAND,
     val activeStroke: List<GeoPoint> = emptyList(),
 ) {
     val hasActiveStroke: Boolean
@@ -108,7 +108,7 @@ internal fun buildDrawingVisibleHandleSnapshotInputs(
 ): DrawingVisibleHandleSnapshotInputs = DrawingVisibleHandleSnapshotInputs(
     drawings = canvasState.drawings,
     selectedDrawingId = canvasState.selectedDrawingId,
-    selectedMode = canvasState.selectedMode,
+    selectedTool = canvasState.selectedTool,
     activeStroke = canvasState.activeStroke,
 )
 
@@ -129,10 +129,11 @@ internal fun buildDrawingVisibleHandleSnapshot(
 
     val activeStrokeHandles = if (
         inputs.hasActiveStroke &&
-        (inputs.selectedMode == DrawMode.LINE || inputs.selectedMode == DrawMode.POLYGON)
+        (inputs.selectedTool == DrawingToolMode.LINE || inputs.selectedTool == DrawingToolMode.POLYGON)
     ) {
         deriveVisibleHandles(
-            mode = inputs.selectedMode,
+            featureType = inputs.selectedTool.toFeatureTypeOrNull()
+                ?: error("Active stroke handles require a feature-creating tool."),
             points = inputs.activeStroke,
             context = VisibleHandleContext.ACTIVE_STROKE,
             viewport = viewport,
@@ -151,12 +152,12 @@ internal fun buildDrawingVisibleHandleSnapshot(
         }
         ?.takeIf { drawing ->
             !drawing.isParametricShape() &&
-                    (drawing.mode == DrawMode.LINE || drawing.mode == DrawMode.POLYGON)
+                    (drawing.featureType == DrawingFeatureType.LINE || drawing.featureType == DrawingFeatureType.POLYGON)
         }
         ?.let { drawing ->
             mapOf(
                 drawing.id to deriveVisibleHandles(
-                    mode = drawing.mode,
+                    featureType = drawing.featureType,
                     points = drawing.points,
                     context = VisibleHandleContext.SELECTED_DRAWING,
                     viewport = viewport,
@@ -188,7 +189,7 @@ internal fun projectVertexHandles(
 }
 
 internal fun deriveVisibleHandles(
-    mode: DrawMode,
+    featureType: DrawingFeatureType,
     points: List<GeoPoint>,
     context: VisibleHandleContext,
     viewport: HandleViewport? = null,
@@ -197,7 +198,7 @@ internal fun deriveVisibleHandles(
     val projectedPoints = projectVertexHandles(points = points, projector = projector)
     if (projectedPoints.isEmpty()) return emptyList()
     return deriveVisibleHandles(
-        mode = mode,
+        featureType = featureType,
         projectedPoints = projectedPoints,
         context = context,
         viewport = viewport,
@@ -205,7 +206,7 @@ internal fun deriveVisibleHandles(
 }
 
 internal fun deriveVisibleHandles(
-    mode: DrawMode,
+    featureType: DrawingFeatureType,
     projectedPoints: List<ProjectedVertexHandle>,
     context: VisibleHandleContext,
     viewport: HandleViewport? = null,
@@ -216,7 +217,7 @@ internal fun deriveVisibleHandles(
     val viewportProjectedPoints = projectedPoints.filterToViewport(viewport)
     if (viewportProjectedPoints.isEmpty()) return emptyList()
 
-    val keepTailEndpoint = shouldKeepTailEndpoint(mode = mode, context = context)
+    val keepTailEndpoint = shouldKeepTailEndpoint(featureType = featureType, context = context)
     val viewportIndices = viewportProjectedPoints.mapTo(mutableSetOf()) { it.pointIndex }
     val requiredIndices = buildSet {
         val firstIndex = projectedPoints.first().pointIndex
@@ -279,11 +280,13 @@ private fun List<ProjectedVertexHandle>.filterToViewport(
 }
 
 private fun shouldKeepTailEndpoint(
-    mode: DrawMode,
+    featureType: DrawingFeatureType,
     context: VisibleHandleContext,
 ): Boolean = when (context) {
-    VisibleHandleContext.ACTIVE_STROKE -> mode == DrawMode.LINE || mode == DrawMode.POLYGON
-    VisibleHandleContext.SELECTED_DRAWING -> mode == DrawMode.LINE
+    VisibleHandleContext.ACTIVE_STROKE ->
+        featureType == DrawingFeatureType.LINE || featureType == DrawingFeatureType.POLYGON
+
+    VisibleHandleContext.SELECTED_DRAWING -> featureType == DrawingFeatureType.LINE
 }
 
 private fun keepDeclutteredHandles(

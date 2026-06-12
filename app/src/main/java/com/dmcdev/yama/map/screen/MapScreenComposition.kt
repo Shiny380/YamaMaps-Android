@@ -35,17 +35,17 @@ import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.emptyOnlineStyleBucket
 import com.dmcdev.yama.map.chrome.rememberCompassBearing
+import com.dmcdev.yama.map.featureTypel.ActionDockPosition
+import com.dmcdev.yama.map.featureTypel.CameraModeCustom
+import com.dmcdev.yama.map.featureTypel.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapMode
+import com.dmcdev.yama.map.featureTypel.MapUiPreferences
+import com.dmcdev.yama.map.featureTypel.resolveLayerOverrideKey
 import com.dmcdev.yama.map.layer.createMapScreenLayerController
 import com.dmcdev.yama.map.location.MapScreenLocationController
 import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
 import com.dmcdev.yama.map.location.resolveActiveRegionBounds
 import com.dmcdev.yama.map.location.toRamaniCameraPosition
-import com.dmcdev.yama.map.model.ActionDockPosition
-import com.dmcdev.yama.map.model.CameraModeCustom
-import com.dmcdev.yama.map.model.MapActivityState
-import com.dmcdev.yama.map.model.MapMode
-import com.dmcdev.yama.map.model.MapUiPreferences
-import com.dmcdev.yama.map.model.resolveLayerOverrideKey
 import com.dmcdev.yama.map.policy.persistedMapActivityState
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayLineTrackingEffect
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayPendingOpenEffect
@@ -217,7 +217,7 @@ internal data class MapScreenDrawingCallbacks(
     val openExportDialog: (
         drawings: List<com.dmcdev.yama.draw.MapDrawing>,
         metadata: com.dmcdev.yama.draw.ExportableCanvasMetadata,
-        selectedDrawingId: Long?,
+        selectedDrawingId: String?,
         availableScopes: List<com.dmcdev.yama.draw.ExportScope>,
         hasSelectedDrawing: Boolean,
         hasActiveStroke: Boolean,
@@ -593,7 +593,7 @@ internal fun MapScreenEffectsHost(
         runtime.drawingHandleViewportVersion.intValue,
         env.drawingCanvasState.drawings,
         env.drawingCanvasState.selectedDrawingId,
-        env.drawingCanvasState.selectedMode,
+        env.drawingCanvasState.selectedTool,
         env.drawingCanvasState.activeStroke,
     ) {
         buildDrawingVisibleHandleSnapshotRebuildRequest(

@@ -16,7 +16,7 @@ import com.dmcdev.yama.draw.canExportCommittedDrawings
 import com.dmcdev.yama.draw.drawingSessionExportScopes
 import com.dmcdev.yama.draw.resolveInitialExportScope
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
-import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 
 internal fun openDraftCanvasInfoEditor(
     drawingCanvasSession: DrawingCanvasSessionState,
@@ -195,7 +195,7 @@ internal fun openDrawingExportDialog(
     setExportFormat: (DrawingExportFormat) -> Unit,
     setExportScope: (ExportScope) -> Unit,
     setExportFileName: (String) -> Unit,
-    selectedDrawingId: Long? = null,
+    selectedDrawingId: String? = null,
     availableScopes: List<ExportScope> = drawingSessionExportScopes(),
     hasSelectedDrawing: Boolean = false,
     hasActiveStroke: Boolean = false,

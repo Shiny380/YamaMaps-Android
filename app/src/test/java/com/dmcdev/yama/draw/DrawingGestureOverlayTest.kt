@@ -61,7 +61,7 @@ class DrawingGestureOverlayTest {
         assertTrue(
             isLineEndpointContinuationTarget(
                 GestureHandleTarget.DrawingHandle(
-                    DrawingHitTarget.Endpoint(drawingId = 7L, endpointIndex = 2),
+                    DrawingHitTarget.Endpoint(drawingId = "7", endpointIndex = 2),
                 )
             )
         )
@@ -73,7 +73,7 @@ class DrawingGestureOverlayTest {
         assertFalse(
             isLineEndpointContinuationTarget(
                 GestureHandleTarget.DrawingHandle(
-                    DrawingHitTarget.Vertex(drawingId = 7L, vertexIndex = 1),
+                    DrawingHitTarget.Vertex(drawingId = "7", vertexIndex = 1),
                 )
             )
         )
@@ -83,28 +83,28 @@ class DrawingGestureOverlayTest {
     fun canLongPressStartFreehandLine_onlyAllowsEmptyLineCanvasWithoutHandleTarget() {
         assertTrue(
             canLongPressStartFreehandLine(
-                mode = DrawMode.LINE,
+                mode = DrawingToolMode.LINE,
                 hasActiveStroke = false,
                 draggableHandleTarget = null,
             )
         )
         assertFalse(
             canLongPressStartFreehandLine(
-                mode = DrawMode.LINE,
+                mode = DrawingToolMode.LINE,
                 hasActiveStroke = true,
                 draggableHandleTarget = null,
             )
         )
         assertFalse(
             canLongPressStartFreehandLine(
-                mode = DrawMode.POLYGON,
+                mode = DrawingToolMode.POLYGON,
                 hasActiveStroke = false,
                 draggableHandleTarget = null,
             )
         )
         assertFalse(
             canLongPressStartFreehandLine(
-                mode = DrawMode.LINE,
+                mode = DrawingToolMode.LINE,
                 hasActiveStroke = false,
                 draggableHandleTarget = GestureHandleTarget.ActiveStrokeEndpoint(
                     ActiveStrokeEndpointHandle.START,
@@ -117,16 +117,16 @@ class DrawingGestureOverlayTest {
     fun shouldPassTouchThroughToHitTarget_rejectsVertexAndEndpointHandles() {
         assertFalse(
             shouldPassTouchThroughToHitTarget(
-                selectedDrawingId = 5L,
-                selectedDrawingMode = DrawMode.RECTANGLE,
-                hitTarget = DrawingHitTarget.Vertex(drawingId = 5L, vertexIndex = 1),
+                selectedDrawingId = "5",
+                selectedDrawingFeatureType = DrawingFeatureType.RECTANGLE,
+                hitTarget = DrawingHitTarget.Vertex(drawingId = "5", vertexIndex = 1),
             )
         )
         assertFalse(
             shouldPassTouchThroughToHitTarget(
-                selectedDrawingId = 6L,
-                selectedDrawingMode = DrawMode.LINE,
-                hitTarget = DrawingHitTarget.Endpoint(drawingId = 6L, endpointIndex = 0),
+                selectedDrawingId = "6",
+                selectedDrawingFeatureType = DrawingFeatureType.LINE,
+                hitTarget = DrawingHitTarget.Endpoint(drawingId = "6", endpointIndex = 0),
             )
         )
     }
@@ -135,23 +135,23 @@ class DrawingGestureOverlayTest {
     fun shouldPassTouchThroughToHitTarget_rejectsBodyHitsForOverlayManagedDragging() {
         assertFalse(
             shouldPassTouchThroughToHitTarget(
-                selectedDrawingId = 7L,
-                selectedDrawingMode = DrawMode.POLYGON,
-                hitTarget = DrawingHitTarget.DrawingBody(drawingId = 7L),
+                selectedDrawingId = "7",
+                selectedDrawingFeatureType = DrawingFeatureType.POLYGON,
+                hitTarget = DrawingHitTarget.DrawingBody(drawingId = "7"),
             )
         )
         assertFalse(
             shouldPassTouchThroughToHitTarget(
-                selectedDrawingId = 7L,
-                selectedDrawingMode = DrawMode.RECTANGLE,
-                hitTarget = DrawingHitTarget.DrawingBody(drawingId = 7L),
+                selectedDrawingId = "7",
+                selectedDrawingFeatureType = DrawingFeatureType.RECTANGLE,
+                hitTarget = DrawingHitTarget.DrawingBody(drawingId = "7"),
             )
         )
         assertFalse(
             shouldPassTouchThroughToHitTarget(
-                selectedDrawingId = 7L,
-                selectedDrawingMode = DrawMode.LINE,
-                hitTarget = DrawingHitTarget.DrawingBody(drawingId = 7L),
+                selectedDrawingId = "7",
+                selectedDrawingFeatureType = DrawingFeatureType.LINE,
+                hitTarget = DrawingHitTarget.DrawingBody(drawingId = "7"),
             )
         )
     }
@@ -160,16 +160,16 @@ class DrawingGestureOverlayTest {
     fun shouldPassTouchThroughToHitTarget_rejectsSegmentAndOtherDrawings() {
         assertFalse(
             shouldPassTouchThroughToHitTarget(
-                selectedDrawingId = 9L,
-                selectedDrawingMode = DrawMode.POLYGON,
-                hitTarget = DrawingHitTarget.Segment(drawingId = 9L, segmentIndex = 0),
+                selectedDrawingId = "9",
+                selectedDrawingFeatureType = DrawingFeatureType.POLYGON,
+                hitTarget = DrawingHitTarget.Segment(drawingId = "9", segmentIndex = 0),
             )
         )
         assertFalse(
             shouldPassTouchThroughToHitTarget(
-                selectedDrawingId = 9L,
-                selectedDrawingMode = DrawMode.POLYGON,
-                hitTarget = DrawingHitTarget.Vertex(drawingId = 3L, vertexIndex = 0),
+                selectedDrawingId = "9",
+                selectedDrawingFeatureType = DrawingFeatureType.POLYGON,
+                hitTarget = DrawingHitTarget.Vertex(drawingId = "3", vertexIndex = 0),
             )
         )
     }
@@ -208,12 +208,12 @@ class DrawingGestureOverlayTest {
         assertNull(staleResolution.completedDrawingHit)
         assertEquals(
             GestureHandleTarget.DrawingHandle(
-                DrawingHitTarget.Vertex(drawingId = 7L, vertexIndex = 1),
+                DrawingHitTarget.Vertex(drawingId = "7", vertexIndex = 1),
             ),
             currentResolution.selectedDrawingDraggableTarget,
         )
         assertEquals(
-            DrawingHitTarget.Vertex(drawingId = 7L, vertexIndex = 1),
+            DrawingHitTarget.Vertex(drawingId = "7", vertexIndex = 1),
             currentResolution.completedDrawingHit?.target,
         )
     }
@@ -255,7 +255,7 @@ class DrawingGestureOverlayTest {
 
         assertEquals(
             GestureHandleTarget.DrawingHandle(
-                DrawingHitTarget.Vertex(drawingId = 7L, vertexIndex = 1),
+                DrawingHitTarget.Vertex(drawingId = "7", vertexIndex = 1),
             ),
             resolution.draggableHandleTarget,
         )
@@ -307,12 +307,12 @@ class DrawingGestureOverlayTest {
 
         assertEquals(
             GestureHandleTarget.DrawingHandle(
-                DrawingHitTarget.DrawingBody(drawingId = 11L),
+                DrawingHitTarget.DrawingBody(drawingId = "11"),
             ),
             resolution.selectedDrawingDraggableTarget,
         )
         assertEquals(
-            DrawingHitTarget.DrawingBody(11L),
+            DrawingHitTarget.DrawingBody("11"),
             resolution.completedDrawingHit?.target,
         )
         assertTrue(resolution.shouldHandleInOverlay)
@@ -341,8 +341,8 @@ class DrawingGestureOverlayTest {
         loadCanvas(
             savedDrawings = listOf(
                 MapDrawing(
-                    id = 7L,
-                    mode = DrawMode.LINE,
+                    id = "7",
+                    featureType = DrawingFeatureType.LINE,
                     points = listOf(
                         GeoPoint(latitude = 0.0, longitude = 0.0),
                         GeoPoint(latitude = 0.0, longitude = 1.0),
@@ -351,11 +351,11 @@ class DrawingGestureOverlayTest {
                 )
             )
         )
-        selectDrawing(7L)
+        selectDrawing("7")
     }
 
     private fun activeStrokeCanvasState(): DrawingCanvasState = DrawingCanvasState().apply {
-        setMode(DrawMode.LINE)
+        setTool(DrawMode.LINE)
         startStroke(GeoPoint(latitude = 0.0, longitude = 0.0))
         appendPoint(GeoPoint(latitude = 0.0, longitude = 1.0))
         appendPoint(GeoPoint(latitude = 0.0, longitude = 2.0))
@@ -365,15 +365,15 @@ class DrawingGestureOverlayTest {
         loadCanvas(
             savedDrawings = listOf(
                 MapDrawing(
-                    id = 11L,
-                    mode = DrawMode.POI,
+                    id = "11",
+                    featureType = DrawingFeatureType.POI,
                     geometry = SinglePointGeometry(
                         point = GeoPoint(latitude = 0.0, longitude = 0.0),
                     ),
                 )
             )
         )
-        selectDrawing(11L)
+        selectDrawing("11")
     }
 
     private fun viewport(maxX: Float): HandleViewport = HandleViewport(

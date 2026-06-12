@@ -1,7 +1,0 @@
-interface:
-  display_name: "Android Compose UI"
-  short_description: "Delegate Compose UI and UX work"
-  default_prompt: "Use $android-compose-ui-expert to handle Android Jetpack Compose, UI/UX, theming, and user-facing frontend work."
-
-policy:
-  allow_implicit_invocation: true

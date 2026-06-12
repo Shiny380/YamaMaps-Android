@@ -63,10 +63,10 @@ import com.dmcdev.yama.library.LibraryRoute
 import com.dmcdev.yama.library.LibraryTab
 import com.dmcdev.yama.library.PendingLibraryMapOpenRequest
 import com.dmcdev.yama.library.resolveLibraryTab
-import com.dmcdev.yama.map.model.ActionDockPosition
-import com.dmcdev.yama.map.model.Destination
-import com.dmcdev.yama.map.model.MapUiPreferences
-import com.dmcdev.yama.map.model.MapUiPreferencesSaver
+import com.dmcdev.yama.map.featureTypel.ActionDockPosition
+import com.dmcdev.yama.map.featureTypel.Destination
+import com.dmcdev.yama.map.featureTypel.MapUiPreferences
+import com.dmcdev.yama.map.featureTypel.MapUiPreferencesSaver
 import com.dmcdev.yama.map.screen.MapScreen
 import com.dmcdev.yama.map.screen.hasUnsavedCanvasChanges
 import com.dmcdev.yama.map.screen.resolveCanvasCloseDialogPrefillName

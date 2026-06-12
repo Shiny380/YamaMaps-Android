@@ -82,10 +82,7 @@ object DrawingGeoJsonImporter {
                 continue
             }
 
-            val drawing = importFeature(
-                feature = feature,
-                drawingId = drawings.size.toLong(),
-            )
+            val drawing = importFeature(feature = feature)
             if (drawing == null) {
                 skippedFeatureCount += 1
                 continue
@@ -108,12 +105,12 @@ object DrawingGeoJsonImporter {
 
     private fun importFeature(
         feature: JSONObject,
-        drawingId: Long,
     ): MapDrawing? {
         if (feature.optString("type") != "Feature") {
             return null
         }
 
+        val drawingId = feature.optTrimmedStringOrNull("id") ?: return null
         val geometry = feature.optJSONObject("geometry") ?: return null
         val properties = feature.optJSONObject("properties")
 
@@ -141,12 +138,12 @@ object DrawingGeoJsonImporter {
     }
 
     private fun importPoint(
-        drawingId: Long,
+        drawingId: String,
         geometry: JSONObject,
         properties: JSONObject?,
     ): MapDrawing? {
         val mode = properties.optTrimmedStringOrNull("mode")
-        if (mode != DrawMode.POI.name) {
+        if (mode != DrawingFeatureType.POI.name) {
             return null
         }
 
@@ -154,7 +151,7 @@ object DrawingGeoJsonImporter {
 
         return MapDrawing(
             id = drawingId,
-            mode = DrawMode.POI,
+            featureType = DrawingFeatureType.POI,
             geometry = SinglePointGeometry(point),
             color = resolveDrawingColor(properties),
             info = resolveDrawingInfo(properties),
@@ -162,7 +159,7 @@ object DrawingGeoJsonImporter {
     }
 
     private fun importLineString(
-        drawingId: Long,
+        drawingId: String,
         geometry: JSONObject,
         properties: JSONObject?,
     ): MapDrawing? {
@@ -171,15 +168,14 @@ object DrawingGeoJsonImporter {
             return null
         }
 
-        val mode = when (properties.optTrimmedStringOrNull("mode")) {
-            DrawMode.HAND.name -> DrawMode.HAND
-            DrawMode.ERASER.name -> DrawMode.ERASER
-            else -> DrawMode.LINE
+        when (properties.optTrimmedStringOrNull("mode")) {
+            DrawingToolMode.HAND.name,
+            DrawingToolMode.ERASER.name -> return null
         }
 
         return MapDrawing(
             id = drawingId,
-            mode = mode,
+            featureType = DrawingFeatureType.LINE,
             geometry = PointListGeometry(points),
             color = resolveDrawingColor(properties),
             info = resolveDrawingInfo(properties),
@@ -187,7 +183,7 @@ object DrawingGeoJsonImporter {
     }
 
     private fun importPolygon(
-        drawingId: Long,
+        drawingId: String,
         geometry: JSONObject,
         properties: JSONObject?,
     ): MapDrawing? {
@@ -200,29 +196,29 @@ object DrawingGeoJsonImporter {
 
         val requestedMode = properties.optTrimmedStringOrNull("mode")
         val resolvedMode = when (requestedMode) {
-            DrawMode.RECTANGLE.name -> DrawMode.RECTANGLE
-            DrawMode.ELLIPSE.name -> DrawMode.ELLIPSE
-            else -> DrawMode.POLYGON
+            DrawingFeatureType.RECTANGLE.name -> DrawingFeatureType.RECTANGLE
+            DrawingFeatureType.ELLIPSE.name -> DrawingFeatureType.ELLIPSE
+            else -> DrawingFeatureType.POLYGON
         }
         val resolvedGeometry = when (resolvedMode) {
-            DrawMode.RECTANGLE -> parseRectangleGeometry(properties)
+            DrawingFeatureType.RECTANGLE -> parseRectangleGeometry(properties)
                 ?: PointListGeometry(ringPoints)
 
-            DrawMode.ELLIPSE -> parseEllipseGeometry(properties)
+            DrawingFeatureType.ELLIPSE -> parseEllipseGeometry(properties)
                 ?: PointListGeometry(ringPoints)
 
             else -> PointListGeometry(ringPoints)
         }
         val finalMode = when (resolvedGeometry) {
-            is RectangleGeometry -> DrawMode.RECTANGLE
-            is EllipseGeometry -> DrawMode.ELLIPSE
-            is SinglePointGeometry -> DrawMode.POI
-            is PointListGeometry -> DrawMode.POLYGON
+            is RectangleGeometry -> DrawingFeatureType.RECTANGLE
+            is EllipseGeometry -> DrawingFeatureType.ELLIPSE
+            is SinglePointGeometry -> DrawingFeatureType.POI
+            is PointListGeometry -> DrawingFeatureType.POLYGON
         }
 
         return MapDrawing(
             id = drawingId,
-            mode = finalMode,
+            featureType = finalMode,
             geometry = resolvedGeometry,
             color = resolveDrawingColor(properties),
             info = resolveDrawingInfo(properties),
@@ -230,10 +226,11 @@ object DrawingGeoJsonImporter {
     }
 
     private fun parseRectangleGeometry(properties: JSONObject?): RectangleGeometry? {
-        val center = properties?.optGeoPoint("center") ?: return null
-        val halfWidthMeters = properties.optFiniteDouble("halfWidthMeters") ?: return null
-        val halfHeightMeters = properties.optFiniteDouble("halfHeightMeters") ?: return null
-        val rotationDegrees = properties.optFiniteDouble("rotationDegrees") ?: return null
+        val shapeParams = properties?.optJSONObject("shapeParams") ?: return null
+        val center = shapeParams.optGeoPoint("center") ?: return null
+        val halfWidthMeters = shapeParams.optFiniteDouble("halfWidthMeters") ?: return null
+        val halfHeightMeters = shapeParams.optFiniteDouble("halfHeightMeters") ?: return null
+        val rotationDegrees = shapeParams.optFiniteDouble("rotationDegrees") ?: return null
         if (halfWidthMeters <= 0.0 || halfHeightMeters <= 0.0) {
             return null
         }
@@ -246,10 +243,11 @@ object DrawingGeoJsonImporter {
     }
 
     private fun parseEllipseGeometry(properties: JSONObject?): EllipseGeometry? {
-        val center = properties?.optGeoPoint("center") ?: return null
-        val radiusXMeters = properties.optFiniteDouble("radiusXMeters") ?: return null
-        val radiusYMeters = properties.optFiniteDouble("radiusYMeters") ?: return null
-        val rotationDegrees = properties.optFiniteDouble("rotationDegrees") ?: return null
+        val shapeParams = properties?.optJSONObject("shapeParams") ?: return null
+        val center = shapeParams.optGeoPoint("center") ?: return null
+        val radiusXMeters = shapeParams.optFiniteDouble("radiusXMeters") ?: return null
+        val radiusYMeters = shapeParams.optFiniteDouble("radiusYMeters") ?: return null
+        val rotationDegrees = shapeParams.optFiniteDouble("rotationDegrees") ?: return null
         if (radiusXMeters <= 0.0 || radiusYMeters <= 0.0) {
             return null
         }
@@ -263,20 +261,12 @@ object DrawingGeoJsonImporter {
 
     private fun resolveDrawingColor(properties: JSONObject?): DrawingColor {
         val importedHex = properties.optTrimmedStringOrNull("colorHex")
-        val importedLabel = properties.optTrimmedStringOrNull("colorLabel")
         val normalizedHex = importedHex?.normalizeHexColor()
 
         normalizedHex?.let { colorHex ->
-            DrawingColor.options.firstOrNull { preset ->
-                preset.hex.equals(colorHex, ignoreCase = true)
-            }?.let { preset ->
-                return preset
-            }
-
             val swatchColor = parseHexColor(colorHex)
             if (swatchColor != null) {
-                return DrawingColor(
-                    label = importedLabel ?: colorHex,
+                return DrawingColor.fromHex(
                     hex = colorHex,
                     swatchColor = swatchColor,
                 )

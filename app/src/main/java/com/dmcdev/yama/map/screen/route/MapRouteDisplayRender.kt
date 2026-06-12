@@ -1,17 +1,17 @@
 package com.dmcdev.yama.map.screen.route
 
-import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.record.SavedRouteRecording
 
-private const val TRACKED_SAVED_ROUTE_DRAWING_ID = Long.MIN_VALUE
+private const val TRACKED_SAVED_ROUTE_DRAWING_ID = "__tracked_saved_route__"
 
 internal data class MapRouteDisplayRenderState(
     val displayedSavedRoute: DisplayedSavedRoute?,
     val trackedLineTarget: TrackedLineTarget?,
     val trackedLineDrawing: MapDrawing?,
-    val trackedLineDrawingId: Long?,
+    val trackedLineDrawingId: String?,
     val trackedSavedRouteRecordingId: String?,
     val isLineTrackingActive: Boolean,
     val canTrackDisplayedSavedRoute: Boolean,
@@ -89,6 +89,6 @@ private fun savedRouteTrackingLine(
     points: List<GeoPoint>,
 ): MapDrawing = MapDrawing(
     id = TRACKED_SAVED_ROUTE_DRAWING_ID,
-    mode = DrawMode.LINE,
+    featureType = DrawingFeatureType.LINE,
     points = points,
 )

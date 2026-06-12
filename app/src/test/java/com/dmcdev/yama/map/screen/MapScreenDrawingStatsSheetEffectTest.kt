@@ -1,6 +1,6 @@
 package com.dmcdev.yama.map.screen
 
-import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import org.junit.Assert.assertFalse
@@ -23,8 +23,8 @@ class MapScreenDrawingStatsSheetEffectTest {
             shouldLoadDrawingStatsLineElevation(
                 openDrawingStatsSheet(
                     MapDrawing(
-                        id = 2L,
-                        mode = DrawMode.POI,
+                        id = "2",
+                        featureType = DrawingFeatureType.POI,
                         points = listOf(GeoPoint(0.0, 0.0)),
                     )
                 )
@@ -42,8 +42,8 @@ class MapScreenDrawingStatsSheetEffectTest {
     }
 
     private fun lineDrawing() = MapDrawing(
-        id = 1L,
-        mode = DrawMode.LINE,
+        id = "1",
+        featureType = DrawingFeatureType.LINE,
         points = listOf(
             GeoPoint(0.0, 0.0),
             GeoPoint(0.0, 0.001),

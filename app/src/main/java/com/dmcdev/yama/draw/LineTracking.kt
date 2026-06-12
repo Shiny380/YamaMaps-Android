@@ -25,7 +25,7 @@ internal fun calculateLineTrackingResult(
     drawing: MapDrawing,
     location: GeoPoint,
 ): LineTrackingResult? {
-    if (drawing.mode != DrawMode.LINE) {
+    if (drawing.featureType != DrawingFeatureType.LINE) {
         return null
     }
 
