@@ -2,15 +2,20 @@ package com.dmcdev.yama.map.screen
 
 import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.dmcdev.yama.MapStyle
 import com.dmcdev.yama.MapViewModel
 import com.dmcdev.yama.auth.User
+import com.dmcdev.yama.community.PendingCommunityMapOpenRequest
 import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
 import com.dmcdev.yama.draw.MapDrawing
+import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.library.PendingLibraryMapOpenRequest
 import com.dmcdev.yama.map.featureTypel.MapUiPreferences
@@ -62,6 +67,8 @@ internal data class ExportDialogContext(
 @Composable
 internal fun MapScreen(
     mapViewModel: MapViewModel,
+    geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+    canvasPublishController: CanvasPublishController,
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
@@ -74,9 +81,11 @@ internal fun MapScreen(
     mapUiPreferences: MapUiPreferences = MapUiPreferences(),
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
     pendingLibraryMapOpenRequest: PendingLibraryMapOpenRequest? = null,
+    pendingCommunityMapOpenRequest: PendingCommunityMapOpenRequest? = null,
     onPendingExternalFileOpenRequestSucceeded: () -> Unit = {},
     onPendingExternalFileOpenRequestConsumed: (String) -> Unit = {},
     onPendingLibraryMapOpenRequestConsumed: (Int) -> Unit = {},
+    onPendingCommunityMapOpenRequestConsumed: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     MapScreenUnauthorizedEffect(onSignOut)
@@ -97,6 +106,7 @@ internal fun MapScreen(
         mapUiPreferences = mapUiPreferences,
     )
     val ui = rememberMapScreenUiState(env, routeDisplay)
+    val syncChangeToken by geoJsonSyncCoordinator.changeToken.collectAsState()
     val resolveCurrentRecordingRegionId = {
         resolveCurrentRecordingRegionId(
             onlineRegion = onlineRegion,
@@ -672,10 +682,15 @@ internal fun MapScreen(
         regionNavigationNonce = regionNavigationNonce,
         baseMapStyles = baseMapStyles,
         pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
+        pendingCommunityMapOpenRequest = pendingCommunityMapOpenRequest,
         onPendingLibraryMapOpenRequestConsumed = onPendingLibraryMapOpenRequestConsumed,
+        onPendingCommunityMapOpenRequestConsumed = onPendingCommunityMapOpenRequestConsumed,
+        cloudSyncChangeToken = syncChangeToken,
     )
     MapScreenRenderHost(
         mapViewModel = mapViewModel,
+        geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+        canvasPublishController = canvasPublishController,
         env = env,
         runtime = runtime,
         ui = ui,

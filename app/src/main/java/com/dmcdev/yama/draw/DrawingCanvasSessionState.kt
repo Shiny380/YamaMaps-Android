@@ -71,6 +71,22 @@ class DrawingCanvasSessionState {
         currentCanvasInfo = null
     }
 
+    fun replaceCanvasSourceId(
+        oldCanvasId: String,
+        newCanvasId: String,
+    ) {
+        if (oldCanvasId == newCanvasId) return
+        if (currentCanvasSourceId == oldCanvasId) {
+            currentCanvasSourceId = newCanvasId
+        }
+        wipCanvasesByRegion.keys.toList().forEach { regionId ->
+            val draft = wipCanvasesByRegion[regionId] ?: return@forEach
+            if (draft.sourceCanvasId == oldCanvasId) {
+                wipCanvasesByRegion[regionId] = draft.copy(sourceCanvasId = newCanvasId)
+            }
+        }
+    }
+
     private fun normalizeCanvasInfo(
         title: String?,
         notes: String,

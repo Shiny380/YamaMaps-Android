@@ -1,0 +1,154 @@
+package com.dmcdev.yama.draw.cloud
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+
+private const val JSON_MEDIA_TYPE = "application/json; charset=utf-8"
+private const val GEOJSON_MEDIA_TYPE = "application/geo+json; charset=utf-8"
+
+class GeoJsonCloudApi(
+    private val httpClient: OkHttpClient,
+) : GeoJsonPrivateCloudDataSource, GeoJsonPublishCloudDataSource {
+    override suspend fun listPrivateDocuments(): GeoJsonPrivateDocumentListResponse {
+        val response = executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonPrivateListURL())
+                .get()
+                .build(),
+        )
+        return parseGeoJsonPrivateDocumentListResponse(response.body)
+    }
+
+    override suspend fun downloadPrivateDocument(documentId: String): String {
+        return executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonPrivateDocumentURL(documentId))
+                .get()
+                .build(),
+        ).body
+    }
+
+    override suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse {
+        val response = executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonPrivateCreateURL())
+                .post(geoJson.toRequestBody(GEOJSON_MEDIA_TYPE.toMediaType()))
+                .build(),
+        )
+        return parseGeoJsonPrivateDocumentUpsertResponse(response.body)
+    }
+
+    override suspend fun updateOrRestorePrivateDocument(
+        documentId: String,
+        geoJson: String,
+    ): GeoJsonPrivateDocumentUpsertResponse {
+        val response = executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonPrivateDocumentURL(documentId))
+                .put(geoJson.toRequestBody(GEOJSON_MEDIA_TYPE.toMediaType()))
+                .build(),
+        )
+        return parseGeoJsonPrivateDocumentUpsertResponse(response.body)
+    }
+
+    override suspend fun deletePrivateDocument(documentId: String) {
+        executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonPrivateDocumentURL(documentId))
+                .delete()
+                .build(),
+        )
+    }
+
+    override suspend fun getPublishMetadata(documentId: String): GeoJsonPublishMetadata {
+        val response = executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonPublishURL(documentId))
+                .get()
+                .build(),
+        )
+        return parseGeoJsonPublishMetadata(response.body)
+    }
+
+    override suspend fun publishOrRebuildDocument(
+        documentId: String,
+        requestBody: GeoJsonPublishUpsertRequest?,
+    ): GeoJsonPublishUpsertResponse {
+        val request = Request.Builder()
+            .url(com.dmcdev.yama.utils.getGeoJsonPublishURL(documentId))
+            .put(
+                requestBody
+                    ?.toJson()
+                    ?.toString()
+                    ?.toRequestBody(JSON_MEDIA_TYPE.toMediaType())
+                    ?: ByteArray(0).toRequestBody(JSON_MEDIA_TYPE.toMediaType()),
+            )
+            .build()
+        val response = executeGeoJsonRequest(httpClient = httpClient, request = request)
+        return parseGeoJsonPublishUpsertResponse(response.body)
+    }
+
+    override suspend fun patchPublishMetadata(
+        documentId: String,
+        requestBody: GeoJsonPublishMetadataPatchRequest,
+    ) {
+        executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonPublishURL(documentId))
+                .patch(requestBody.toJson().toString().toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
+                .build(),
+        )
+    }
+
+    override suspend fun unpublishDocument(documentId: String) {
+        executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonPublishURL(documentId))
+                .delete()
+                .build(),
+        )
+    }
+}
+
+internal data class GeoJsonHttpResponse(
+    val code: Int,
+    val body: String,
+)
+
+internal suspend fun executeGeoJsonRequest(
+    httpClient: OkHttpClient,
+    request: Request,
+): GeoJsonHttpResponse = withContext(Dispatchers.IO) {
+    try {
+        httpClient.newCall(request).execute().use { response ->
+            val body = response.body.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw mapGeoJsonCloudException(
+                    statusCode = response.code,
+                    responseBody = body,
+                )
+            }
+            GeoJsonHttpResponse(
+                code = response.code,
+                body = body,
+            )
+        }
+    } catch (error: GeoJsonCloudException) {
+        throw error
+    } catch (error: IOException) {
+        throw GeoJsonCloudException.NetworkFailure(error)
+    }
+}

@@ -103,4 +103,22 @@ class DrawingCanvasSessionStateTest {
         assertNull(session.currentCanvasName)
         assertEquals("draft notes", session.currentCanvasNotes)
     }
+
+    @Test
+    fun replaceCanvasSourceId_updatesActiveCanvasAndDraftReferences() {
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "local-1"
+            wipCanvasesByRegion["region-a"] = CanvasDraft(sourceCanvasId = "local-1")
+            wipCanvasesByRegion["region-b"] = CanvasDraft(sourceCanvasId = "other")
+        }
+
+        session.replaceCanvasSourceId(
+            oldCanvasId = "local-1",
+            newCanvasId = "server-1",
+        )
+
+        assertEquals("server-1", session.currentCanvasSourceId)
+        assertEquals("server-1", session.wipCanvasesByRegion["region-a"]?.sourceCanvasId)
+        assertEquals("other", session.wipCanvasesByRegion["region-b"]?.sourceCanvasId)
+    }
 }

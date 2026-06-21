@@ -2,6 +2,11 @@ package com.dmcdev.yama.library
 
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudDeleteState
+import com.dmcdev.yama.draw.SavedCanvasCloudErrorCode
+import com.dmcdev.yama.draw.SavedCanvasCloudState
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
+import com.dmcdev.yama.draw.SavedCanvasPublishState
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.SavedRouteRecording
@@ -81,6 +86,102 @@ class LibraryModelsTest {
     }
 
     @Test
+    fun buildLibraryCanvasSyncUiState_exposesRetryAndConflictPrompt() {
+        val dirtyState = buildLibraryCanvasSyncUiState(
+            savedCanvas(
+                id = "dirty-1",
+                regionId = "alpha",
+                updatedAtEpochMs = 100,
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "dirty-1",
+                    cloudVersion = 1,
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+                ),
+            ),
+        )
+        val conflictState = buildLibraryCanvasSyncUiState(
+            savedCanvas(
+                id = "conflict-1",
+                regionId = "alpha",
+                updatedAtEpochMs = 100,
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "conflict-1",
+                    cloudVersion = 1,
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.CONFLICT,
+                ),
+            ),
+        )
+
+        assertEquals(LibraryCanvasSyncBadge.DIRTY, dirtyState.badge)
+        assertEquals("Sync pending", dirtyState.label)
+        assertEquals(true, dirtyState.retryAvailable)
+        assertEquals(LibraryCanvasSyncBadge.CONFLICT, conflictState.badge)
+        assertEquals("Sync conflict", conflictState.conflictPrompt?.title)
+        assertEquals(3, conflictState.conflictPrompt?.actions?.size)
+    }
+
+    @Test
+    fun buildLibraryCanvasSyncDetailMessage_handlesRemoteMissingAndTooLarge() {
+        val remoteMissing = buildLibraryCanvasSyncDetailMessage(
+            savedCanvas(
+                id = "missing-1",
+                regionId = "alpha",
+                updatedAtEpochMs = 100,
+                cloud = SavedCanvasCloudState(
+                    deleteState = SavedCanvasCloudDeleteState.REMOTE_MISSING,
+                    syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
+                    syncErrorMessage = "Cloud copy disappeared. Kept this plan locally only.",
+                ),
+            ),
+        )
+        val tooLarge = buildLibraryCanvasSyncDetailMessage(
+            savedCanvas(
+                id = "large-1",
+                regionId = "alpha",
+                updatedAtEpochMs = 100,
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "large-1",
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.ERROR,
+                    syncErrorCode = SavedCanvasCloudErrorCode.TOO_LARGE,
+                ),
+            ),
+        )
+
+        assertEquals("Cloud copy disappeared. Kept this plan locally only.", remoteMissing)
+        assertEquals("This plan is too large for cloud sync. Reduce it, then retry.", tooLarge)
+    }
+
+    @Test
+    fun buildLibraryDeleteCanvasDialogCopy_warnsWhenPublishedCopyMayRemain() {
+        val dialogCopy = buildLibraryDeleteCanvasDialogCopy(
+            savedCanvas(
+                id = "published-1",
+                regionId = "alpha",
+                updatedAtEpochMs = 100,
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "published-1",
+                    cloudVersion = 3,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+                publish = SavedCanvasPublishState(
+                    publishedDocumentId = "pub-1",
+                ),
+            ),
+        )
+
+        assertEquals("Delete synced plan?", dialogCopy.title)
+        assertEquals(true, dialogCopy.message.contains("published copy may still stay live"))
+        assertEquals("Delete plan", dialogCopy.confirmLabel)
+    }
+
+    @Test
     fun buildRecordingLibraryGroups_usesRecordingRegionMetadataForGrouping() {
         val newest = savedRecording(
             id = "recording-1",
@@ -110,6 +211,8 @@ class LibraryModelsTest {
         id: String,
         regionId: String,
         updatedAtEpochMs: Long,
+        cloud: SavedCanvasCloudState = SavedCanvasCloudState(),
+        publish: SavedCanvasPublishState = SavedCanvasPublishState(),
     ): SavedCanvas = SavedCanvas(
         id = id,
         userId = "user-1",
@@ -118,6 +221,8 @@ class LibraryModelsTest {
         createdAtEpochMs = updatedAtEpochMs - 10,
         updatedAtEpochMs = updatedAtEpochMs,
         drawings = emptyList(),
+        cloud = cloud,
+        publish = publish,
     )
 
     private fun savedRecording(

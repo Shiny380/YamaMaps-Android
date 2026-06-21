@@ -61,6 +61,7 @@ fun LibraryCanvasGroupList(
             ) { row ->
                 SavedCanvasCard(
                     canvas = row.canvas,
+                    sync = row.sync,
                     isCurrent = false,
                     onClick = { onCanvasSelected(row) },
                     onExportClick = { onCanvasExportRequested(row) },
@@ -97,6 +98,7 @@ fun SavedCanvasList(
             items(canvases, key = SavedCanvas::id) { canvas ->
                 SavedCanvasCard(
                     canvas = canvas,
+                    sync = buildLibraryCanvasSyncUiState(canvas),
                     isCurrent = canvas.id == currentCanvasId,
                     onClick = { onCanvasSelected(canvas) },
                     onExportClick = { onCanvasExportRequested(canvas) },
@@ -111,6 +113,7 @@ fun SavedCanvasList(
 @Composable
 fun SavedCanvasCard(
     canvas: SavedCanvas,
+    sync: LibraryCanvasSyncUiState,
     isCurrent: Boolean,
     onClick: () -> Unit,
     onExportClick: () -> Unit,
@@ -149,6 +152,7 @@ fun SavedCanvasCard(
                     }",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                LibraryCanvasSyncBadge(sync = sync)
             }
             if (isCurrent) {
                 Icon(

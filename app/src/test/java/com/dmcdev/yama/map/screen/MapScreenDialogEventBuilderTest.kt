@@ -575,6 +575,7 @@ class MapScreenDialogEventBuilderTest {
         setShowCollabPlanDialog = { _ -> },
         setCanvasInfoTitle = { _ -> },
         setCanvasInfoNotes = { _ -> },
+        updateCanvasInfoSavedCanvas = { _ -> },
         setRecordingInfoTitle = { _ -> },
         setRecordingInfoNotes = { _ -> },
         setRecordingInfoStatsState = { _ -> },

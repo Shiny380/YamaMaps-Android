@@ -4,6 +4,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.dmcdev.yama.draw.CanvasDrawingStats
 import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
@@ -13,6 +17,13 @@ import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingStatsSheet
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
+import com.dmcdev.yama.library.GeoJsonSyncConflictDialog
+import com.dmcdev.yama.library.LibraryCanvasActionConfirmationDialog
+import com.dmcdev.yama.library.buildLibraryCanvasSyncUiState
+import com.dmcdev.yama.library.buildLibraryDeleteCanvasDialogCopy
+import com.dmcdev.yama.library.buildLibraryDisableSyncDialogCopy
 import com.dmcdev.yama.record.RecordingCancelDialog
 import com.dmcdev.yama.record.RecordingPickerSheet
 import com.dmcdev.yama.record.RecordingSaveDialog
@@ -30,6 +41,7 @@ internal data class MapScreenDialogState(
     val canvasInfoStats: CanvasDrawingStats?,
     val canvasInfoTitle: String,
     val canvasInfoNotes: String,
+    val canvasPublishController: CanvasPublishController,
     val showRecordingPicker: Boolean,
     val savedRecordings: List<SavedRouteRecording>,
     val recordingRegionName: String?,
@@ -62,6 +74,10 @@ internal data class MapScreenDialogEvents(
     val onCanvasExportRequested: (SavedCanvas) -> Unit,
     val onCanvasInfoRequested: (SavedCanvas) -> Unit,
     val onCanvasDeleteRequested: (SavedCanvas) -> Unit,
+    val onCanvasSyncEnableRequested: (SavedCanvas) -> Unit,
+    val onCanvasSyncDisableRequested: (SavedCanvas) -> Unit,
+    val onCanvasSyncRetryRequested: (SavedCanvas) -> Unit,
+    val onCanvasSyncConflictActionRequested: (SavedCanvas, GeoJsonSyncConflictAction) -> Unit,
     val onDismissRecordingPicker: () -> Unit,
     val onRecordingImportRequested: () -> Unit,
     val onRecordingSelected: (SavedRouteRecording) -> Unit,
@@ -71,6 +87,7 @@ internal data class MapScreenDialogEvents(
     val onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
     val onCanvasInfoTitleChange: (String) -> Unit,
     val onCanvasInfoNotesChange: (String) -> Unit,
+    val onCanvasInfoSavedCanvasUpdated: (SavedCanvas) -> Unit,
     val onDismissCanvasInfo: () -> Unit,
     val onConfirmCanvasInfo: () -> Unit,
     val onRecordingInfoTitleChange: (String) -> Unit,
@@ -108,6 +125,9 @@ internal fun MapScreenDialogs(
     state: MapScreenDialogState,
     events: MapScreenDialogEvents,
 ) {
+    var pendingCanvasDelete by remember { mutableStateOf<SavedCanvas?>(null) }
+    var pendingCanvasDisableSync by remember { mutableStateOf<SavedCanvas?>(null) }
+    var pendingCanvasConflict by remember { mutableStateOf<SavedCanvas?>(null) }
     if (state.showCanvasPicker) {
         CanvasPickerSheet(
             canvases = state.savedCanvases,
@@ -121,7 +141,7 @@ internal fun MapScreenDialogs(
             onCanvasSelected = events.onCanvasSelected,
             onCanvasExportRequested = events.onCanvasExportRequested,
             onCanvasInfoRequested = events.onCanvasInfoRequested,
-            onCanvasDeleteRequested = events.onCanvasDeleteRequested,
+            onCanvasDeleteRequested = { canvas -> pendingCanvasDelete = canvas },
         )
     }
     if (state.showRecordingPicker) {
@@ -148,6 +168,21 @@ internal fun MapScreenDialogs(
             ),
             requireNonBlankTitle = canvasInfoEditor.editorConfig.requiresNonBlankTitle,
             stats = requireNotNull(state.canvasInfoStats),
+            savedCanvas = canvasInfoEditor.savedCanvas,
+            publishController = state.canvasPublishController,
+            onSavedCanvasUpdated = events.onCanvasInfoSavedCanvasUpdated,
+            onEnableSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
+                { events.onCanvasSyncEnableRequested(savedCanvas) }
+            },
+            onDisableSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
+                { pendingCanvasDisableSync = savedCanvas }
+            },
+            onRetrySyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
+                { events.onCanvasSyncRetryRequested(savedCanvas) }
+            },
+            onResolveSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
+                { pendingCanvasConflict = savedCanvas }
+            },
             onTitleChange = events.onCanvasInfoTitleChange,
             onNotesChange = events.onCanvasInfoNotesChange,
             onDismiss = events.onDismissCanvasInfo,
@@ -185,6 +220,38 @@ internal fun MapScreenDialogs(
             onDismiss = events.onDismissRecordingInfo,
             onConfirm = events.onConfirmRecordingInfo,
         )
+    }
+    pendingCanvasDelete?.let { savedCanvas ->
+        LibraryCanvasActionConfirmationDialog(
+            copy = buildLibraryDeleteCanvasDialogCopy(savedCanvas),
+            onDismiss = { pendingCanvasDelete = null },
+            onConfirm = {
+                events.onCanvasDeleteRequested(savedCanvas)
+                pendingCanvasDelete = null
+            },
+        )
+    }
+    pendingCanvasDisableSync?.let { savedCanvas ->
+        LibraryCanvasActionConfirmationDialog(
+            copy = buildLibraryDisableSyncDialogCopy(savedCanvas),
+            onDismiss = { pendingCanvasDisableSync = null },
+            onConfirm = {
+                events.onCanvasSyncDisableRequested(savedCanvas)
+                pendingCanvasDisableSync = null
+            },
+        )
+    }
+    pendingCanvasConflict?.let { savedCanvas ->
+        buildLibraryCanvasSyncUiState(savedCanvas).conflictPrompt?.let { prompt ->
+            GeoJsonSyncConflictDialog(
+                prompt = prompt,
+                onDismiss = { pendingCanvasConflict = null },
+                onActionSelected = { action ->
+                    events.onCanvasSyncConflictActionRequested(savedCanvas, action)
+                    pendingCanvasConflict = null
+                },
+            )
+        }
     }
     if (state.showCollabPlanDialog) {
         AlertDialog(

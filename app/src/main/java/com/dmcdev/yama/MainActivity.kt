@@ -25,7 +25,8 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.dmcdev.yama.auth.GoogleCredentialSignInException
 import com.dmcdev.yama.auth.OtpChallenge
 import com.dmcdev.yama.auth.SignInProvider
-import com.dmcdev.yama.auth.SuperTokensSignInProvider
+import com.dmcdev.yama.auth.SupabaseClientProvider
+import com.dmcdev.yama.auth.SupabaseSignInProvider
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.auth.UserManager
 import com.dmcdev.yama.auth.clearGoogleCredentialState
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         UserManager.init(this)
+        SupabaseClientProvider.init(this)
         queueExternalFileOpenRequest(intent)
 
         setContent {
@@ -62,11 +64,12 @@ class MainActivity : ComponentActivity() {
             }
 
             MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
-                var user by remember { mutableStateOf(UserManager.loadUser()) }
+                var user by remember { mutableStateOf<User?>(null) }
+                var isAuthInitializing by remember { mutableStateOf(true) }
                 var isLoggingOut by remember { mutableStateOf(false) }
                 val coroutineScope = rememberCoroutineScope()
                 val credentialManager = remember { CredentialManager.create(this@MainActivity) }
-                val signInProvider: SignInProvider = remember { SuperTokensSignInProvider() }
+                val signInProvider: SignInProvider = remember { SupabaseSignInProvider() }
 
                 var email by remember { mutableStateOf("") }
                 var otpCode by remember { mutableStateOf("") }
@@ -75,6 +78,20 @@ class MainActivity : ComponentActivity() {
                 var authLoading by remember { mutableStateOf(false) }
                 val trimmedEmail = email.trim()
                 val isEmailValid = validateEmailAddress(trimmedEmail)
+
+                LaunchedEffect(signInProvider) {
+                    authError = null
+                    user = signInProvider.restoreSession()
+                    isAuthInitializing = false
+                }
+
+                fun resetAuthUiState() {
+                    email = ""
+                    otpCode = ""
+                    otpChallenge = null
+                    authError = null
+                    authLoading = false
+                }
 
                 val signOut: () -> Unit = {
                     isLoggingOut = true
@@ -85,11 +102,7 @@ class MainActivity : ComponentActivity() {
                         } finally {
                             user = null
                             isLoggingOut = false
-                            email = ""
-                            otpCode = ""
-                            otpChallenge = null
-                            authError = null
-                            authLoading = false
+                            resetAuthUiState()
                         }
                     }
                 }
@@ -106,7 +119,7 @@ class MainActivity : ComponentActivity() {
                             )
                             Log.d(
                                 authLogTag,
-                                "Google ID token acquired. length=${googleIdToken.length}"
+                                "Google ID token acquired. length=${googleIdToken.idToken.length}"
                             )
                             val signedInUser = signInProvider.signInWithGoogle(googleIdToken)
                             Log.d(
@@ -188,10 +201,8 @@ class MainActivity : ComponentActivity() {
                     )
                     UserManager.saveUser(fakeUser)
                     user = fakeUser
-                    authError = null
-                    authLoading = false
-                    otpChallenge = null
-                    otpCode = ""
+                    isAuthInitializing = false
+                    resetAuthUiState()
                 }
 
                 Surface(
@@ -199,7 +210,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     when {
-                        isLoggingOut -> {
+                        isAuthInitializing || isLoggingOut -> {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center
@@ -209,8 +220,9 @@ class MainActivity : ComponentActivity() {
                         }
 
                         user != null -> {
+                            val signedInUser = requireNotNull(user)
                             MainScreen(
-                                user = user,
+                                user = signedInUser,
                                 onSignOut = signOut,
                                 pendingExternalFileOpenRequest = pendingExternalFileOpenRequestState.value,
                             )

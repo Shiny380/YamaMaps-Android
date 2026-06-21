@@ -1,0 +1,84 @@
+package com.dmcdev.yama.community
+
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedVisibility
+import com.dmcdev.yama.offline.NavRegion
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.maplibre.android.geometry.LatLngBounds
+
+class CommunityModelsTest {
+    @Test
+    fun resolveCommunityRegionFilter_prefersOnlineRegionBounds() {
+        val filter = resolveCommunityRegionFilter(
+            onlineRegion = NavRegion(
+                id = "region-1",
+                name = "Region 1",
+                bounds = LatLngBounds.from(10.0, 20.0, 0.0, -20.0),
+            ),
+            offlineRegion = null,
+        )
+
+        requireNotNull(filter)
+        assertEquals("region-1", filter.regionId)
+        assertEquals("Region 1", filter.label)
+        assertEquals("-20.0,0.0,20.0,10.0", filter.bbox.toQueryValue())
+    }
+
+    @Test
+    fun resolveCommunityRegionFilter_returnsNullWhenNoBoundsAvailable() {
+        val filter = resolveCommunityRegionFilter(
+            onlineRegion = null,
+            offlineRegion = null,
+        )
+
+        assertNull(filter)
+    }
+
+    @Test
+    fun parsePublishedCanvasPayload_prefersPublishedMetadataForLocalCopy() {
+        val payload = parsePublishedCanvasPayload(
+            detail = GeoJsonPublishedDocumentDetail(
+                slug = "ridge-plan",
+                title = "Published Ridge Plan",
+                description = "Public description",
+                bbox = null,
+                centroid = null,
+                visibility = GeoJsonPublishedVisibility.PUBLIC,
+                moderationStatus = null,
+                reportCount = null,
+                createdAt = null,
+                updatedAt = null,
+                geoJson = """
+                    {
+                      "type": "FeatureCollection",
+                      "metadata": {
+                        "regionId": "region-1",
+                        "canvasName": "Source Canvas",
+                        "notes": "Source notes"
+                      },
+                      "features": [
+                        {
+                          "type": "Feature",
+                          "id": "poi-1",
+                          "geometry": {
+                            "type": "Point",
+                            "coordinates": [148.0, -36.0]
+                          },
+                          "properties": {
+                            "mode": "POI"
+                          }
+                        }
+                      ]
+                    }
+                """.trimIndent(),
+            ),
+        )
+
+        assertEquals("region-1", payload.regionId)
+        assertEquals("Published Ridge Plan", payload.canvasName)
+        assertEquals("Public description", payload.canvasNotes)
+        assertEquals(1, payload.drawings.size)
+    }
+}

@@ -1,0 +1,324 @@
+package com.dmcdev.yama.draw.cloud
+
+import com.dmcdev.yama.draw.CanvasInfo
+import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudDeleteState
+import com.dmcdev.yama.draw.SavedCanvasCloudState
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
+import com.dmcdev.yama.draw.SavedCanvasStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GeoJsonSyncCoordinatorTest {
+    @Test
+    fun retrySync_firstCreateReplacesLocalIdAndSessionReferences() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "local-1"
+            wipCanvasesByRegion["region-1"] = snapshotCurrentDraft(sourceCanvasId = "local-1")
+        }
+        store.saveCanvas(
+            sampleCanvas(
+                id = "local-1",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            createResponse = GeoJsonPrivateDocumentUpsertResponse(
+                documentId = "server-1",
+                version = 0,
+                created = true,
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = session,
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val updated = coordinator.retrySync("user-1", "region-1", "local-1")
+
+        assertEquals("server-1", updated?.id)
+        assertNull(store.loadCanvas("user-1", "region-1", "local-1"))
+        val saved = store.loadCanvas("user-1", "region-1", "server-1")
+        assertNotNull(saved)
+        assertEquals("server-1", saved?.cloud?.cloudDocumentId)
+        assertEquals(0, saved?.cloud?.cloudVersion)
+        assertFalse(saved?.cloud?.cloudSyncDirty ?: true)
+        assertEquals(SavedCanvasCloudSyncStatus.CLEAN, saved?.cloud?.syncStatus)
+        assertEquals("server-1", session.currentCanvasSourceId)
+        assertEquals("server-1", session.wipCanvasesByRegion["region-1"]?.sourceCanvasId)
+    }
+
+    @Test
+    fun reconcileLibraryCanvases_downloadsRemoteDocsAndKeepsMissingDocsLocalOnly() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "doc-missing",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "doc-missing",
+                    cloudVersion = 3,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(
+                documents = listOf(
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "doc-remote",
+                        name = "Remote ridge",
+                        version = 4,
+                    ),
+                ),
+            ),
+            downloads = mutableMapOf(
+                "doc-remote" to sampleGeoJson(
+                    regionId = "region-9",
+                    canvasName = "Remote ridge",
+                    featureId = "poi-9",
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val result = coordinator.reconcileLibraryCanvases("user-1")
+
+        assertEquals(1, result.downloadedDocumentCount)
+        assertEquals(1, result.remoteMissingCount)
+        val missing = store.loadCanvas("user-1", "region-1", "doc-missing")
+        assertEquals(SavedCanvasCloudDeleteState.REMOTE_MISSING, missing?.cloud?.deleteState)
+        assertEquals(SavedCanvasCloudSyncStatus.LOCAL_ONLY, missing?.cloud?.syncStatus)
+        assertFalse(missing?.cloud?.syncEnabled ?: true)
+        val downloaded = store.loadCanvas("user-1", "region-9", "doc-remote")
+        assertNotNull(downloaded)
+        assertEquals(SavedCanvasCloudSyncStatus.CLEAN, downloaded?.cloud?.syncStatus)
+        assertEquals(4, downloaded?.cloud?.cloudVersion)
+    }
+
+    @Test
+    fun reconcileLibraryCanvases_marksOutOfDateAndConflictStates() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "doc-clean",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "doc-clean",
+                    cloudVersion = 1,
+                    cloudSyncDirty = false,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+        )
+        store.saveCanvas(
+            sampleCanvas(
+                id = "doc-dirty",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "doc-dirty",
+                    cloudVersion = 1,
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(
+                documents = listOf(
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "doc-clean",
+                        name = "Clean",
+                        version = 2,
+                    ),
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "doc-dirty",
+                        name = "Dirty",
+                        version = 2,
+                    ),
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val result = coordinator.reconcileLibraryCanvases("user-1")
+
+        assertEquals(1, result.outOfDateCount)
+        assertEquals(1, result.conflictCount)
+        assertEquals(
+            SavedCanvasCloudSyncStatus.OUT_OF_DATE,
+            store.loadCanvas("user-1", "region-1", "doc-clean")?.cloud?.syncStatus,
+        )
+        assertEquals(
+            SavedCanvasCloudSyncStatus.CONFLICT,
+            store.loadCanvas("user-1", "region-1", "doc-dirty")?.cloud?.syncStatus,
+        )
+    }
+
+    @Test
+    fun disableSync_forPublishedDocKeepsRestorableDocumentId() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "doc-7",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "doc-7",
+                    cloudVersion = 5,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+                publish = com.dmcdev.yama.draw.SavedCanvasPublishState(
+                    publishedDocumentId = "pub-7",
+                    publishedSlug = "doc-7",
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource()
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val updated = coordinator.disableSync("user-1", "region-1", "doc-7")
+
+        assertTrue(api.deletedDocumentIds.contains("doc-7"))
+        assertEquals(
+            SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
+            updated?.cloud?.deleteState
+        )
+        assertEquals("doc-7", updated?.cloud?.restorableCloudDocumentId)
+        assertFalse(updated?.cloud?.syncEnabled ?: true)
+        assertTrue(updated?.publish?.isPublished ?: false)
+    }
+
+    private fun sampleCanvas(
+        id: String,
+        cloud: SavedCanvasCloudState,
+        publish: com.dmcdev.yama.draw.SavedCanvasPublishState = com.dmcdev.yama.draw.SavedCanvasPublishState(),
+    ): SavedCanvas = SavedCanvas(
+        id = id,
+        userId = "user-1",
+        regionId = "region-1",
+        info = CanvasInfo(title = id, notes = "notes"),
+        createdAtEpochMs = 10,
+        updatedAtEpochMs = 20,
+        drawings = emptyList(),
+        cloud = cloud,
+        publish = publish,
+    )
+
+    private fun sampleGeoJson(
+        regionId: String,
+        canvasName: String,
+        featureId: String,
+    ): String = """
+        {
+          "type": "FeatureCollection",
+          "metadata": {
+            "regionId": "$regionId",
+            "canvasName": "$canvasName"
+          },
+          "features": [
+            {
+              "type": "Feature",
+              "id": "$featureId",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [139.7, 35.6]
+              },
+              "properties": {
+                "mode": "POI",
+                "colorHex": "#FF0000"
+              }
+            }
+          ]
+        }
+    """.trimIndent()
+}
+
+private class FakeSavedCanvasStore : SavedCanvasStore {
+    private val canvases = linkedMapOf<String, SavedCanvas>()
+
+    override suspend fun loadAllCanvases(userId: String): List<SavedCanvas> = canvases.values
+        .filter { it.userId == userId }
+        .sortedByDescending(SavedCanvas::updatedAtEpochMs)
+
+    override suspend fun loadCanvas(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ): SavedCanvas? = canvases[canvasId]
+        ?.takeIf { it.userId == userId && it.regionId == regionId }
+
+    override suspend fun saveCanvas(
+        canvas: SavedCanvas,
+        previousCanvasId: String?,
+    ): SavedCanvas {
+        previousCanvasId?.let { canvases.remove(it) }
+        canvases.remove(canvas.id)
+        canvases[canvas.id] = canvas
+        return canvas
+    }
+}
+
+private class FakeGeoJsonPrivateCloudDataSource(
+    var listResponse: GeoJsonPrivateDocumentListResponse = GeoJsonPrivateDocumentListResponse(
+        emptyList()
+    ),
+    var createResponse: GeoJsonPrivateDocumentUpsertResponse = GeoJsonPrivateDocumentUpsertResponse(
+        documentId = "created-doc",
+        version = 0,
+        created = true,
+    ),
+    val downloads: MutableMap<String, String> = mutableMapOf(),
+) : GeoJsonPrivateCloudDataSource {
+    val deletedDocumentIds = mutableListOf<String>()
+
+    override suspend fun listPrivateDocuments(): GeoJsonPrivateDocumentListResponse = listResponse
+
+    override suspend fun downloadPrivateDocument(documentId: String): String =
+        requireNotNull(downloads[documentId]) { "No download payload for $documentId" }
+
+    override suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse =
+        createResponse
+
+    override suspend fun updateOrRestorePrivateDocument(
+        documentId: String,
+        geoJson: String,
+    ): GeoJsonPrivateDocumentUpsertResponse = GeoJsonPrivateDocumentUpsertResponse(
+        documentId = documentId,
+        version = 9,
+        created = false,
+    )
+
+    override suspend fun deletePrivateDocument(documentId: String) {
+        deletedDocumentIds += documentId
+    }
+}

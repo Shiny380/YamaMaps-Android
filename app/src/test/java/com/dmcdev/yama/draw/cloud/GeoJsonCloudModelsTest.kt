@@ -1,0 +1,109 @@
+package com.dmcdev.yama.draw.cloud
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GeoJsonCloudModelsTest {
+    @Test
+    fun parseGeoJsonPrivateDocumentListResponse_readsDocuments() {
+        val response = parseGeoJsonPrivateDocumentListResponse(
+            """
+                {
+                  "documents": [
+                    {
+                      "documentId": "doc-1",
+                      "name": "Ridge survey",
+                      "version": 3
+                    }
+                  ]
+                }
+            """.trimIndent(),
+        )
+
+        assertEquals(1, response.documents.size)
+        assertEquals("doc-1", response.documents.single().documentId)
+        assertEquals("Ridge survey", response.documents.single().name)
+        assertEquals(3, response.documents.single().version)
+    }
+
+    @Test
+    fun parseGeoJsonPublishMetadata_readsTypedFields() {
+        val metadata = parseGeoJsonPublishMetadata(
+            """
+                {
+                  "id": "pub-1",
+                  "sourceDocumentId": "doc-1",
+                  "sourceVersion": 4,
+                  "userId": "user-1",
+                  "title": "Published ridge survey",
+                  "description": "Contours and water points",
+                  "slug": "published-ridge-survey-a1",
+                  "sizeBytes": 2048,
+                  "bbox": [139.7, 35.6, 139.9, 35.8],
+                  "centroid": [139.8, 35.7],
+                  "visibility": "public",
+                  "moderationStatus": "active",
+                  "reportCount": 0,
+                  "createdAt": "2026-06-15T00:00:00Z",
+                  "updatedAt": "2026-06-15T01:00:00Z"
+                }
+            """.trimIndent(),
+        )
+
+        assertEquals("pub-1", metadata.id)
+        assertEquals("doc-1", metadata.sourceDocumentId)
+        assertEquals(GeoJsonPublishedVisibility.PUBLIC, metadata.visibility)
+        assertEquals(listOf(139.7, 35.6, 139.9, 35.8), metadata.bbox?.toList())
+        assertEquals(listOf(139.8, 35.7), metadata.centroid?.toList())
+    }
+
+    @Test
+    fun parseGeoJsonPublishedDocumentDetail_acceptsNestedGeoJsonPayload() {
+        val detail = parseGeoJsonPublishedDocumentDetail(
+            """
+                {
+                  "slug": "ridge-survey-a1",
+                  "title": "Ridge survey",
+                  "description": "Contours and water points",
+                  "bbox": [139.7, 35.6, 139.9, 35.8],
+                  "centroid": [139.8, 35.7],
+                  "visibility": "public",
+                  "moderationStatus": "active",
+                  "reportCount": 2,
+                  "createdAt": "2026-06-15T00:00:00Z",
+                  "updatedAt": "2026-06-15T01:00:00Z",
+                  "geoJson": {
+                    "type": "FeatureCollection",
+                    "metadata": {"canvasName": "Ridge survey"},
+                    "features": []
+                  }
+                }
+            """.trimIndent(),
+        )
+
+        assertEquals("ridge-survey-a1", detail.slug)
+        assertEquals(GeoJsonPublishedVisibility.PUBLIC, detail.visibility)
+        assertTrue(detail.geoJson.contains("\"FeatureCollection\""))
+    }
+
+    @Test
+    fun mapGeoJsonCloudException_maps413Explicitly() {
+        val exception = mapGeoJsonCloudException(413, "too big")
+
+        assertTrue(exception is GeoJsonCloudException.DocumentTooLarge)
+        assertEquals(413, exception.statusCode)
+        assertEquals("too big", exception.responseBody)
+    }
+
+    @Test
+    fun resolveGeoJsonPrivateDeleteResolution_marksPublishedDeleteAsSoftDelete() {
+        val resolution = resolveGeoJsonPrivateDeleteResolution(
+            documentId = "doc-9",
+            hasPublishedSnapshot = true,
+        )
+
+        assertEquals(GeoJsonPrivateDeleteMode.SOFT_DELETE_PUBLISHED, resolution.mode)
+        assertEquals("doc-9", resolution.documentId)
+    }
+}
