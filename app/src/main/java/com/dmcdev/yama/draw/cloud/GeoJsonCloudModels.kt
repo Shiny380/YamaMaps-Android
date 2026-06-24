@@ -240,19 +240,19 @@ sealed class GeoJsonCloudException(
     )
 
     class ServerFailure(statusCode: Int, responseBody: String?) : GeoJsonCloudException(
-        message = "GeoJSON server request failed with status $statusCode",
+        message = "Request failed with status $statusCode",
         statusCode = statusCode,
         responseBody = responseBody,
     )
 
     class UnexpectedResponse(statusCode: Int, responseBody: String?) : GeoJsonCloudException(
-        message = "GeoJSON request failed with unexpected status $statusCode",
+        message = "Request failed with unexpected status $statusCode",
         statusCode = statusCode,
         responseBody = responseBody,
     )
 
     class NetworkFailure(cause: IOException) : GeoJsonCloudException(
-        message = "GeoJSON network request failed",
+        message = "Currently offline",
         cause = cause,
     )
 
@@ -297,7 +297,7 @@ internal fun parseGeoJsonPublishMetadata(body: String): GeoJsonPublishMetadata =
             sourceVersion = json.requireInt("sourceVersion"),
             userId = json.requireString("userId"),
             title = json.requireString("title"),
-            description = json.optString("description"),
+            description = json.optStringOrBlank("description"),
             slug = json.requireString("slug"),
             sizeBytes = json.requireLong("sizeBytes"),
             bbox = GeoJsonBoundingBox.fromJsonArray(json.optJSONArray("bbox")),
@@ -329,7 +329,7 @@ internal fun parseGeoJsonPublishedDocumentListResponse(body: String): GeoJsonPub
                 GeoJsonPublishedDocumentListItem(
                     slug = item.requireString("slug"),
                     title = item.requireString("title"),
-                    description = item.optString("description"),
+                    description = item.optStringOrBlank("description"),
                     bbox = GeoJsonBoundingBox.fromJsonArray(item.optJSONArray("bbox")),
                     centroid = GeoJsonCoordinate.fromJsonArray(item.optJSONArray("centroid")),
                     createdAt = item.requireString("createdAt"),
@@ -346,7 +346,7 @@ internal fun parseGeoJsonPublishedDocumentDetail(body: String): GeoJsonPublished
         GeoJsonPublishedDocumentDetail(
             slug = json.requireString("slug"),
             title = json.requireString("title"),
-            description = json.optString("description"),
+            description = json.optStringOrBlank("description"),
             bbox = GeoJsonBoundingBox.fromJsonArray(json.optJSONArray("bbox")),
             centroid = GeoJsonCoordinate.fromJsonArray(json.optJSONArray("centroid")),
             visibility = json.optStringOrNull("visibility")
@@ -422,7 +422,10 @@ private fun JSONObject.requireString(key: String): String =
         ?: throw IllegalArgumentException("Missing required string field: $key")
 
 private fun JSONObject.optStringOrNull(key: String): String? =
-    optString(key).takeIf { it.isNotBlank() }
+    optStringOrBlank(key).takeIf { it.isNotBlank() }
+
+private fun JSONObject.optStringOrBlank(key: String): String =
+    if (!has(key) || isNull(key)) "" else optString(key)
 
 private fun JSONObject.requireInt(key: String): Int {
     if (!has(key) || isNull(key)) {

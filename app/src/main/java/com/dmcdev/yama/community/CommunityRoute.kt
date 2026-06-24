@@ -1,11 +1,13 @@
 package com.dmcdev.yama.community
 
-import android.util.Log
 import android.widget.Toast
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,9 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -34,238 +38,214 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import com.dmcdev.yama.MAP_SCREEN_TAG
-import com.dmcdev.yama.draw.CanvasRepository
-import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
-import com.dmcdev.yama.draw.cloud.GeoJsonPublishedListQuery
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedReportReason
-import com.dmcdev.yama.draw.cloud.GeoJsonPublishedReportRequest
-import com.dmcdev.yama.draw.cloud.PublishedGeoJsonApi
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Date
 
-private data class CommunityListState(
-    val items: List<CommunityListItem> = emptyList(),
-    val isLoading: Boolean = false,
-    val errorMessage: String? = null,
-)
+private const val COMMUNITY_FILTERS_SETTLE_THRESHOLD = 0.5f
+private const val COMMUNITY_CHIPS_REVEAL_START_FRACTION = 0.35f
+private val COMMUNITY_FILTERS_HEIGHT_BUFFER = 4.dp
 
-private data class CommunityInfoSheetState(
-    val slug: String,
-    val isLoading: Boolean = true,
-    val detail: GeoJsonPublishedDocumentDetail? = null,
-    val errorMessage: String? = null,
-)
-
-private data class CommunityReportDialogState(
-    val slug: String,
-    val title: String,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun CommunityRoute(
     userId: String?,
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegionItem?,
-    publishedGeoJsonApi: PublishedGeoJsonApi,
-    canvasRepository: CanvasRepository,
+    communityViewModel: CommunityViewModel,
     onOpenPublishedDocumentRequested: (PendingCommunityMapOpenRequest) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val currentRegionFilter = remember(onlineRegion, offlineRegion) {
         resolveCommunityRegionFilter(onlineRegion, offlineRegion)
     }
-
-    var listState by remember { mutableStateOf(CommunityListState(isLoading = true)) }
-    var titleQuery by rememberSaveable { mutableStateOf("") }
-    var useRegionFilter by rememberSaveable { mutableStateOf(true) }
-    var pagination by rememberSaveable {
-        mutableStateOf(CommunityPaginationState())
-    }
-    var refreshNonce by remember { mutableIntStateOf(0) }
-    var nextOpenRequestToken by remember { mutableIntStateOf(1) }
-    var infoSheetState by remember { mutableStateOf<CommunityInfoSheetState?>(null) }
-    var reportDialogState by remember { mutableStateOf<CommunityReportDialogState?>(null) }
-    var selectedReportReason by rememberSaveable {
-        mutableStateOf(GeoJsonPublishedReportReason.SPAM)
-    }
-    var reportDetails by rememberSaveable { mutableStateOf("") }
-    var isSubmittingReport by remember { mutableStateOf(false) }
-    var activeActionSlug by remember { mutableStateOf<String?>(null) }
-
+    val titleQuery by communityViewModel.titleQuery.collectAsState()
+    val useRegionFilter by communityViewModel.useRegionFilter.collectAsState()
+    val infoSheetState by communityViewModel.infoSheetState.collectAsState()
+    val reportDialogState by communityViewModel.reportDialogState.collectAsState()
+    val activeActionSlug by communityViewModel.activeActionSlug.collectAsState()
+    val isSearchFiltersExpanded by communityViewModel.isSearchFiltersExpanded.collectAsState()
+    val focusManager = LocalFocusManager.current
     val effectiveRegionFilter = currentRegionFilter.takeIf { useRegionFilter }
+    val communityPlans = communityViewModel.communityPlans.collectAsLazyPagingItems()
+    val communityListState = rememberLazyListState()
+    var filtersCollapsePx by remember { mutableFloatStateOf(0f) }
+    var filtersExpandedHeightPx by remember { mutableFloatStateOf(0f) }
+    val filtersCollapseFraction = calculateCollapseFraction(
+        collapsedPx = filtersCollapsePx,
+        expandedHeightPx = filtersExpandedHeightPx,
+    )
+    val communityScrollConnection =
+        remember(
+            communityViewModel,
+            focusManager,
+            isSearchFiltersExpanded,
+            filtersCollapsePx,
+            filtersExpandedHeightPx
+        ) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
+                    val maxCollapsePx = filtersExpandedHeightPx
+                    if (maxCollapsePx <= 0f) return Offset.Zero
 
-    LaunchedEffect(currentRegionFilter?.regionId) {
-        if (useRegionFilter) {
-            pagination = pagination.copy(offset = 0)
-        }
-    }
+                    return when {
+                        available.y < 0f && isSearchFiltersExpanded -> {
+                            val remainingCollapsePx = maxCollapsePx - filtersCollapsePx
+                            val consumedCollapsePx =
+                                (-available.y).coerceAtMost(remainingCollapsePx)
+                            if (consumedCollapsePx > 0f) {
+                                if (filtersCollapsePx == 0f) {
+                                    focusManager.clearFocus(force = true)
+                                }
+                                filtersCollapsePx += consumedCollapsePx
+                                Offset(x = 0f, y = -consumedCollapsePx)
+                            } else {
+                                Offset.Zero
+                            }
+                        }
 
-    LaunchedEffect(userId, titleQuery, effectiveRegionFilter, pagination, refreshNonce) {
-        if (userId.isNullOrBlank()) {
-            listState = CommunityListState()
-            return@LaunchedEffect
-        }
-        val previousItems = listState.items
-        listState = listState.copy(
-            isLoading = true,
-            errorMessage = null,
-        )
-        val loadResult = runCatching {
-            withContext(Dispatchers.IO) {
-                publishedGeoJsonApi.listPublishedDocuments(
-                    GeoJsonPublishedListQuery(
-                        title = titleQuery.trim().ifBlank { null },
-                        bbox = effectiveRegionFilter?.bbox,
-                        limit = pagination.limit,
-                        offset = pagination.offset,
-                    ),
-                )
-            }
-        }
-        loadResult.onSuccess { response ->
-            listState = CommunityListState(
-                items = response.documents.map { it.toCommunityListItem() },
-                isLoading = false,
-                errorMessage = null,
-            )
-        }.onFailure { error ->
-            Log.e(MAP_SCREEN_TAG, "Failed to load community documents.", error)
-            listState = CommunityListState(
-                items = previousItems,
-                isLoading = false,
-                errorMessage = "Couldn't load community plans right now.",
-            )
-        }
-    }
+                        available.y > 0f && filtersCollapsePx > 0f -> {
+                            val consumedExpandPx = available.y.coerceAtMost(filtersCollapsePx)
+                            filtersCollapsePx -= consumedExpandPx
+                            Offset(x = 0f, y = consumedExpandPx)
+                        }
 
-    fun refreshCommunity() {
-        refreshNonce += 1
-    }
+                        else -> Offset.Zero
+                    }
+                }
 
-    fun showToast(message: String) {
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-    }
-
-    fun resetReportDialog(state: CommunityReportDialogState? = null) {
-        reportDialogState = state
-        selectedReportReason = GeoJsonPublishedReportReason.SPAM
-        reportDetails = ""
-        isSubmittingReport = false
-    }
-
-    suspend fun loadDetail(slug: String): GeoJsonPublishedDocumentDetail =
-        withContext(Dispatchers.IO) {
-            publishedGeoJsonApi.getPublishedDocument(slug)
-        }
-
-    fun openInfoSheet(slug: String) {
-        infoSheetState = CommunityInfoSheetState(slug = slug)
-        coroutineScope.launch {
-            val result = runCatching { loadDetail(slug) }
-            result.onSuccess { detail ->
-                infoSheetState = CommunityInfoSheetState(
-                    slug = slug,
-                    isLoading = false,
-                    detail = detail,
-                )
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to load community detail.", error)
-                infoSheetState = CommunityInfoSheetState(
-                    slug = slug,
-                    isLoading = false,
-                    errorMessage = error.message ?: "Couldn't load this plan right now.",
-                )
-            }
-        }
-    }
-
-    fun savePublishedDocumentToLocal(slug: String) {
-        val resolvedUserId = userId ?: return
-        activeActionSlug = slug
-        coroutineScope.launch {
-            val result = runCatching {
-                val detail = loadDetail(slug)
-                val payload = parsePublishedCanvasPayload(detail)
-                withContext(Dispatchers.IO) {
-                    canvasRepository.saveCanvas(
-                        userId = resolvedUserId,
-                        regionId = payload.regionId,
-                        canvasId = null,
-                        name = payload.canvasName,
-                        notes = payload.canvasNotes,
-                        drawings = payload.drawings,
-                    )
+                override suspend fun onPostFling(
+                    consumed: Velocity,
+                    available: Velocity
+                ): Velocity {
+                    val maxCollapsePx = filtersExpandedHeightPx
+                    if (maxCollapsePx <= 0f || filtersCollapsePx <= 0f || !isSearchFiltersExpanded) {
+                        return Velocity.Zero
+                    }
+                    val targetCollapsePx =
+                        if (filtersCollapsePx >= maxCollapsePx * COMMUNITY_FILTERS_SETTLE_THRESHOLD) {
+                            maxCollapsePx
+                        } else {
+                            0f
+                        }
+                    animate(
+                        initialValue = filtersCollapsePx,
+                        targetValue = targetCollapsePx,
+                    ) { value, _ ->
+                        filtersCollapsePx = value
+                    }
+                    if (targetCollapsePx >= maxCollapsePx) {
+                        communityViewModel.collapseSearchFilters()
+                        filtersCollapsePx = 0f
+                    }
+                    return Velocity.Zero
                 }
             }
-            activeActionSlug = null
-            result.onSuccess {
-                showToast("Saved local copy.")
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to save published plan locally.", error)
-                showToast(error.message ?: "Couldn't save this plan right now.")
+        }
+
+    var hasCompletedInitialLoad by rememberSaveable { mutableStateOf(false) }
+    var previousQueryKey by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val refreshLoadState = communityPlans.loadState.refresh
+    val appendLoadState = communityPlans.loadState.append
+    val queryResetKey = remember(userId, titleQuery, useRegionFilter, effectiveRegionFilter) {
+        listOf(
+            userId.orEmpty(),
+            titleQuery,
+            useRegionFilter.toString(),
+            effectiveRegionFilter?.regionId.orEmpty(),
+            effectiveRegionFilter?.bbox?.toQueryValue().orEmpty(),
+        ).joinToString("|")
+    }
+
+    LaunchedEffect(userId, currentRegionFilter) {
+        communityViewModel.updateUserId(userId)
+        communityViewModel.updateCurrentRegionFilter(currentRegionFilter)
+    }
+
+    LaunchedEffect(queryResetKey) {
+        when {
+            previousQueryKey == null -> previousQueryKey = queryResetKey
+            previousQueryKey != queryResetKey -> {
+                previousQueryKey = queryResetKey
+                hasCompletedInitialLoad = false
+                communityListState.scrollToItem(0)
             }
         }
     }
 
-    fun openPublishedDocumentOnMap(slug: String) {
-        activeActionSlug = slug
-        coroutineScope.launch {
-            val result = runCatching {
-                val detail = loadDetail(slug)
-                val payload = parsePublishedCanvasPayload(detail)
-                PendingCommunityMapOpenRequest(
-                    requestToken = nextOpenRequestToken,
-                    regionId = payload.regionId,
-                    title = payload.canvasName,
-                    notes = payload.canvasNotes,
-                    drawings = payload.drawings,
-                )
-            }
-            activeActionSlug = null
-            result.onSuccess { request ->
-                nextOpenRequestToken += 1
-                onOpenPublishedDocumentRequested(request)
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to open published plan on map.", error)
-                showToast(error.message ?: "Couldn't open this plan right now.")
+    LaunchedEffect(userId, refreshLoadState) {
+        if (userId.isNullOrBlank()) {
+            hasCompletedInitialLoad = false
+        } else if (refreshLoadState !is LoadState.Loading) {
+            hasCompletedInitialLoad = true
+        }
+    }
+
+    LaunchedEffect(isSearchFiltersExpanded) {
+        if (!isSearchFiltersExpanded) {
+            filtersCollapsePx = 0f
+        }
+    }
+
+    LaunchedEffect(communityViewModel) {
+        communityViewModel.events.collect { event ->
+            when (event) {
+                is CommunityUiEvent.OpenPublishedDocument -> {
+                    onOpenPublishedDocumentRequested(event.request)
+                }
+
+                is CommunityUiEvent.ShowToast -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
+
+    val pullRefreshState = rememberPullToRefreshState()
 
     Scaffold(
         modifier = modifier,
         topBar = {
             TopAppBar(
                 title = { Text("Community") },
-                actions = {
-                    TextButton(onClick = ::refreshCommunity, enabled = !listState.isLoading) {
-                        Text("Refresh")
-                    }
-                },
             )
         },
     ) { innerPadding ->
@@ -276,22 +256,32 @@ internal fun CommunityRoute(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(
-                value = titleQuery,
-                onValueChange = {
-                    titleQuery = it
-                    pagination = pagination.copy(offset = 0)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("Title search") },
-            )
-            CommunityRegionFilterRow(
+            CommunitySearchHeader(
+                titleQuery = titleQuery,
+                isExpanded = isSearchFiltersExpanded,
+                collapseFraction = filtersCollapseFraction,
                 currentRegionFilter = currentRegionFilter,
                 useRegionFilter = useRegionFilter,
-                onUseRegionFilterChange = {
-                    useRegionFilter = it
-                    pagination = pagination.copy(offset = 0)
+                onTitleQueryChange = communityViewModel::onTitleQueryChange,
+                onTitleSearchFocusChanged = { isFocused ->
+                    if (isFocused) {
+                        filtersCollapsePx = 0f
+                        communityViewModel.expandSearchFilters()
+                    }
+                },
+                onToggleExpanded = {
+                    filtersCollapsePx = 0f
+                    if (isSearchFiltersExpanded) {
+                        focusManager.clearFocus(force = true)
+                        communityViewModel.collapseSearchFilters()
+                    } else {
+                        communityViewModel.expandSearchFilters()
+                    }
+                },
+                onUseRegionFilterChange = communityViewModel::onUseRegionFilterChange,
+                filtersContentHeightPx = filtersExpandedHeightPx,
+                onFiltersContentMeasured = { measuredHeightPx ->
+                    filtersExpandedHeightPx = maxOf(filtersExpandedHeightPx, measuredHeightPx)
                 },
             )
             when {
@@ -302,7 +292,7 @@ internal fun CommunityRoute(
                     )
                 }
 
-                listState.isLoading && listState.items.isEmpty() -> {
+                !hasCompletedInitialLoad && refreshLoadState is LoadState.Loading && communityPlans.itemCount == 0 -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -313,64 +303,93 @@ internal fun CommunityRoute(
                     }
                 }
 
-                listState.errorMessage != null && listState.items.isEmpty() -> {
-                    CommunityErrorState(
-                        message = requireNotNull(listState.errorMessage),
-                        onRetry = ::refreshCommunity,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                listState.items.isEmpty() -> {
-                    CommunityEmptyState(
-                        message = buildCommunityEmptyMessage(effectiveRegionFilter != null),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
                 else -> {
-                    Box(modifier = Modifier.weight(1f)) {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(
-                                items = listState.items,
-                                key = CommunityListItem::slug,
-                            ) { item ->
-                                CommunityPlanCard(
-                                    item = item,
-                                    isActionInProgress = activeActionSlug == item.slug,
-                                    onOpen = { openPublishedDocumentOnMap(item.slug) },
-                                    onInfo = { openInfoSheet(item.slug) },
-                                    onSaveToLocal = { savePublishedDocumentToLocal(item.slug) },
-                                    onReport = {
-                                        resetReportDialog(
-                                            CommunityReportDialogState(
-                                                slug = item.slug,
-                                                title = item.title,
-                                            ),
-                                        )
-                                    },
+                    PullToRefreshBox(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        state = pullRefreshState,
+                        isRefreshing = hasCompletedInitialLoad && refreshLoadState is LoadState.Loading,
+                        onRefresh = communityPlans::refresh,
+                    ) {
+                        when {
+                            refreshLoadState is LoadState.Error && communityPlans.itemCount == 0 -> {
+                                CommunityErrorState(
+                                    message = refreshLoadState.toCommunityMessage(
+                                        fallback = "Couldn't load community plans right now.",
+                                    ),
                                 )
                             }
-                            item("community-pagination") {
-                                CommunityPaginationRow(
-                                    pagination = pagination,
-                                    canLoadNext = listState.items.size >= pagination.limit,
-                                    isLoading = listState.isLoading,
-                                    onPrevious = { pagination = pagination.previous() },
-                                    onNext = { pagination = pagination.next() },
+
+                            refreshLoadState !is LoadState.Loading && communityPlans.itemCount == 0 -> {
+                                CommunityEmptyState(
+                                    message = buildCommunityEmptyMessage(effectiveRegionFilter != null),
                                 )
                             }
-                        }
-                        if (listState.isLoading && listState.items.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                CircularProgressIndicator()
+
+                            else -> {
+                                LazyColumn(
+                                    modifier = Modifier.nestedScroll(communityScrollConnection),
+                                    state = communityListState,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    if (refreshLoadState is LoadState.Error && communityPlans.itemCount > 0) {
+                                        item("community-refresh-error") {
+                                            CommunityPagingMessageRow(
+                                                message = refreshLoadState.toCommunityMessage(
+                                                    fallback = "Couldn't refresh community plans. Pull to retry.",
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    items(
+                                        count = communityPlans.itemCount,
+                                        key = communityPlans.itemKey { it.slug },
+                                    ) { index ->
+                                        communityPlans[index]?.let { item ->
+                                            CommunityPlanCard(
+                                                item = item,
+                                                isActionInProgress = activeActionSlug == item.slug,
+                                                onOpen = {
+                                                    communityViewModel.onOpenPublishedDocumentOnMap(
+                                                        item.slug
+                                                    )
+                                                },
+                                                onInfo = { communityViewModel.openInfoSheet(item.slug) },
+                                                onSaveToLocal = {
+                                                    communityViewModel.onSavePublishedDocumentToLocal(
+                                                        item.slug
+                                                    )
+                                                },
+                                                onReport = {
+                                                    communityViewModel.showReportDialog(
+                                                        slug = item.slug,
+                                                        title = item.title,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                    when (appendLoadState) {
+                                        is LoadState.Loading -> {
+                                            item("community-append-loading") {
+                                                CommunityAppendLoadingRow()
+                                            }
+                                        }
+
+                                        is LoadState.Error -> {
+                                            item("community-append-error") {
+                                                CommunityPagingMessageRow(
+                                                    message = appendLoadState.toCommunityMessage(
+                                                        fallback = "Couldn't load more community plans. Pull to retry.",
+                                                    ),
+                                                )
+                                            }
+                                        }
+
+                                        else -> Unit
+                                    }
+                                }
                             }
                         }
                     }
@@ -382,47 +401,181 @@ internal fun CommunityRoute(
     infoSheetState?.let { state ->
         CommunityInfoSheet(
             state = state,
-            onDismiss = { infoSheetState = null },
-            onRetry = { openInfoSheet(state.slug) },
+            onDismiss = communityViewModel::dismissInfoSheet,
+            onRetry = { communityViewModel.openInfoSheet(state.slug) },
         )
     }
 
     reportDialogState?.let { state ->
         CommunityReportDialog(
             title = state.title,
-            selectedReason = selectedReportReason,
-            details = reportDetails,
-            isSubmitting = isSubmittingReport,
-            onReasonSelected = { selectedReportReason = it },
-            onDetailsChange = { reportDetails = it },
-            onDismiss = { resetReportDialog() },
-            onSubmit = {
-                if (isSubmittingReport) return@CommunityReportDialog
-                isSubmittingReport = true
-                coroutineScope.launch {
-                    val result = runCatching {
-                        withContext(Dispatchers.IO) {
-                            publishedGeoJsonApi.reportPublishedDocument(
-                                slug = state.slug,
-                                requestBody = GeoJsonPublishedReportRequest(
-                                    reason = selectedReportReason,
-                                    details = reportDetails,
-                                ),
-                            )
-                        }
-                    }
-                    isSubmittingReport = false
-                    result.onSuccess {
-                        resetReportDialog()
-                        showToast("Report submitted.")
-                    }.onFailure { error ->
-                        Log.e(MAP_SCREEN_TAG, "Failed to submit published plan report.", error)
-                        showToast(error.message ?: "Couldn't submit this report right now.")
-                    }
-                }
-            },
+            selectedReason = state.selectedReason,
+            details = state.details,
+            isSubmitting = state.isSubmitting,
+            onReasonSelected = communityViewModel::onReportReasonSelected,
+            onDetailsChange = communityViewModel::onReportDetailsChange,
+            onDismiss = communityViewModel::dismissReportDialog,
+            onSubmit = communityViewModel::submitReport,
         )
     }
+}
+
+@Composable
+private fun CommunitySearchHeader(
+    titleQuery: String,
+    isExpanded: Boolean,
+    collapseFraction: Float,
+    currentRegionFilter: CommunityRegionFilter?,
+    useRegionFilter: Boolean,
+    onTitleQueryChange: (String) -> Unit,
+    onTitleSearchFocusChanged: (Boolean) -> Unit,
+    onToggleExpanded: () -> Unit,
+    onUseRegionFilterChange: (Boolean) -> Unit,
+    filtersContentHeightPx: Float,
+    onFiltersContentMeasured: (Float) -> Unit,
+) {
+    val density = LocalDensity.current
+    var chipsContentHeightPx by remember { mutableFloatStateOf(0f) }
+    val chipsRevealFraction = calculateChipsRevealFraction(collapseFraction)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CommunityTitleSearchField(
+                value = titleQuery,
+                modifier = Modifier.weight(1f),
+                onValueChange = onTitleQueryChange,
+                onFocusChanged = onTitleSearchFocusChanged,
+            )
+            IconButton(onClick = onToggleExpanded) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = if (isExpanded) {
+                        "Hide community filters"
+                    } else {
+                        "Show community filters"
+                    },
+                )
+            }
+        }
+
+        CommunityActiveFilterSummary(
+            titleQuery = titleQuery,
+            currentRegionFilter = currentRegionFilter,
+            useRegionFilter = useRegionFilter,
+            revealFraction = if (isExpanded) chipsRevealFraction else 1f,
+            onMeasured = { measuredHeightPx ->
+                chipsContentHeightPx = maxOf(chipsContentHeightPx, measuredHeightPx)
+            },
+            modifier = if (isExpanded) {
+                val visibleHeightDp = with(density) {
+                    (chipsContentHeightPx * chipsRevealFraction).coerceAtLeast(0f).toDp()
+                }
+                Modifier
+                    .fillMaxWidth()
+                    .height(visibleHeightDp)
+                    .clipToBounds()
+            } else {
+                Modifier.fillMaxWidth()
+            },
+        )
+
+        if (isExpanded) {
+            val filtersSectionModifier =
+                if (filtersContentHeightPx > 0f) {
+                    val visibleHeightDp = with(density) {
+                        (filtersContentHeightPx * (1f - collapseFraction)).coerceAtLeast(0f).toDp()
+                    }
+                    Modifier.height(visibleHeightDp + COMMUNITY_FILTERS_HEIGHT_BUFFER)
+                } else {
+                    Modifier
+                }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(filtersSectionModifier)
+                    .clipToBounds()
+                    .graphicsLayer {
+                        alpha = 1f - collapseFraction
+                    },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 8.dp)
+                        .onSizeChanged { size ->
+                            onFiltersContentMeasured(size.height.toFloat())
+                        },
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Filters",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    CommunityRegionFilterRow(
+                        currentRegionFilter = currentRegionFilter,
+                        useRegionFilter = useRegionFilter,
+                        onUseRegionFilterChange = onUseRegionFilterChange,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun calculateCollapseFraction(
+    collapsedPx: Float,
+    expandedHeightPx: Float,
+): Float = if (expandedHeightPx > 0f) {
+    (collapsedPx / expandedHeightPx).coerceIn(0f, 1f)
+} else {
+    0f
+}
+
+private fun calculateChipsRevealFraction(collapseFraction: Float): Float =
+    ((collapseFraction - COMMUNITY_CHIPS_REVEAL_START_FRACTION) /
+            (1f - COMMUNITY_CHIPS_REVEAL_START_FRACTION)).coerceIn(0f, 1f)
+
+@Composable
+private fun CommunityTitleSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onFocusChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(
+            color = MaterialTheme.colorScheme.onSurface,
+        ),
+        modifier = modifier
+            .onFocusChanged { state ->
+                onFocusChanged(state.isFocused)
+            }
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        decorationBox = { innerTextField ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (value.isBlank()) {
+                        Text(
+                            text = "Search",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        },
+    )
 }
 
 @Composable
@@ -452,6 +605,72 @@ private fun CommunityRegionFilterRow(
             onCheckedChange = onUseRegionFilterChange,
             enabled = currentRegionFilter != null,
         )
+    }
+}
+
+@Composable
+private fun CommunityActiveFilterSummary(
+    titleQuery: String,
+    currentRegionFilter: CommunityRegionFilter?,
+    useRegionFilter: Boolean,
+    revealFraction: Float,
+    onMeasured: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val chips = remember(titleQuery, currentRegionFilter, useRegionFilter) {
+        buildList {
+            titleQuery.trim().takeIf(String::isNotEmpty)?.let { query ->
+                add("Search: $query")
+            }
+            if (useRegionFilter && currentRegionFilter != null) {
+                add("Region: ${currentRegionFilter.label}")
+            }
+        }
+    }
+    if (chips.isEmpty()) return
+
+    SubcomposeLayout(
+        modifier = modifier.graphicsLayer {
+            alpha = revealFraction
+        },
+    ) { constraints ->
+        val contentConstraints = androidx.compose.ui.unit.Constraints(
+            minWidth = 0,
+            maxWidth = constraints.maxWidth,
+            minHeight = 0,
+        )
+        val placeables = subcompose("chips") {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                chips.forEach { label ->
+                    Card {
+                        Text(
+                            text = label,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }.map { it.measure(contentConstraints) }
+
+        val measuredWidth = placeables.maxOfOrNull { it.width } ?: constraints.minWidth
+        val measuredHeight = placeables.maxOfOrNull { it.height } ?: 0
+        onMeasured(measuredHeight.toFloat())
+
+        val layoutWidth = measuredWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val layoutHeight = measuredHeight.coerceIn(
+            minimumValue = constraints.minHeight,
+            maximumValue = constraints.maxHeight,
+        )
+
+        layout(layoutWidth, layoutHeight) {
+            placeables.forEach { it.place(0, 0) }
+        }
     }
 }
 
@@ -486,30 +705,32 @@ private fun CommunityPlanCard(
                     text = item.title,
                     style = MaterialTheme.typography.titleMedium,
                 )
-                if (item.description.isNotBlank()) {
-                    Text(
-                        text = item.description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
                 Text(
-                    text = "Updated ${item.updatedAt.toDisplayDateTime()}",
+                    text = item.description.ifBlank { "No description" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (item.description.isBlank()) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+                Text(
+                    text = "Updated ${item.updatedAt.toDisplayDate()}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (isActionInProgress) {
-                CircularProgressIndicator(modifier = Modifier.padding(top = 8.dp))
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onInfo) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = "Published plan info",
-                    )
-                }
+            Row(
+                modifier = Modifier.align(Alignment.CenterVertically),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 IconButton(onClick = { isMenuExpanded = true }) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
@@ -548,38 +769,29 @@ private fun CommunityPlanCard(
 }
 
 @Composable
-private fun CommunityPaginationRow(
-    pagination: CommunityPaginationState,
-    canLoadNext: Boolean,
-    isLoading: Boolean,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-) {
-    Row(
+private fun CommunityAppendLoadingRow() {
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        TextButton(
-            onClick = onPrevious,
-            enabled = pagination.canLoadPrevious && !isLoading,
-        ) {
-            Text("Previous")
-        }
-        Text(
-            text = "Page ${pagination.offset / pagination.limit + 1}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TextButton(
-            onClick = onNext,
-            enabled = canLoadNext && !isLoading,
-        ) {
-            Text("Next")
-        }
+        CircularProgressIndicator()
     }
+}
+
+@Composable
+private fun CommunityPagingMessageRow(
+    message: String,
+) {
+    Text(
+        text = message,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -588,7 +800,9 @@ private fun CommunityEmptyState(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -602,26 +816,19 @@ private fun CommunityEmptyState(
 @Composable
 private fun CommunityErrorState(
     message: String,
-    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onClick = onRetry) {
-                Text("Retry")
-            }
-        }
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -640,7 +847,7 @@ private fun CommunityInfoSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Published plan info",
+                text = state.detail?.title ?: "Published plan info",
                 style = MaterialTheme.typography.titleMedium,
             )
             when {
@@ -668,25 +875,16 @@ private fun CommunityInfoSheet(
 
                 state.detail != null -> {
                     val detail = state.detail
-                    CommunityInfoField("Title", detail.title)
-                    HorizontalDivider()
-                    CommunityInfoField(
-                        "Description",
-                        detail.description.ifBlank { "No description" },
+                    Text(
+                        text = detail.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    HorizontalDivider()
-                    CommunityInfoField(
-                        "Visibility",
-                        detail.visibility?.wireValue ?: "public",
-                    )
-                    HorizontalDivider()
-                    CommunityInfoField("Slug", detail.slug)
                     detail.updatedAt?.let {
                         HorizontalDivider()
                         CommunityInfoField("Updated", it.toDisplayDateTime())
                     }
                     detail.createdAt?.let {
-                        HorizontalDivider()
                         CommunityInfoField("Published", it.toDisplayDateTime())
                     }
                 }
@@ -771,6 +969,16 @@ private fun buildCommunityEmptyMessage(isRegionFiltered: Boolean): String = if (
 } else {
     "No published plans match the current filters."
 }
+
+private fun LoadState.Error.toCommunityMessage(fallback: String): String =
+    error.message?.takeIf { it.isNotBlank() } ?: fallback
+
+private val CommunityCardDateFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMMM yyyy")
+
+private fun String.toDisplayDate(): String = runCatching {
+    OffsetDateTime.parse(this).format(CommunityCardDateFormatter)
+}.getOrElse { this }
 
 private fun String.toDisplayDateTime(): String = runCatching {
     DateFormat.getDateTimeInstance().format(Date.from(OffsetDateTime.parse(this).toInstant()))

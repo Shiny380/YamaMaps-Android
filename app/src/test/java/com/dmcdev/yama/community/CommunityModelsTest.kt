@@ -1,6 +1,7 @@
 package com.dmcdev.yama.community
 
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedVisibility
 import com.dmcdev.yama.offline.NavRegion
 import org.junit.Assert.assertEquals
@@ -34,6 +35,24 @@ class CommunityModelsTest {
         )
 
         assertNull(filter)
+    }
+
+    @Test
+    fun toCommunityListItem_preservesPublishedFields() {
+        val item = GeoJsonPublishedDocumentListItem(
+            slug = "ridge-plan",
+            title = "Ridge Plan",
+            description = "Contours and water points",
+            bbox = null,
+            centroid = null,
+            createdAt = "2026-06-15T00:00:00Z",
+            updatedAt = "2026-06-15T01:00:00Z",
+        ).toCommunityListItem()
+
+        assertEquals("ridge-plan", item.slug)
+        assertEquals("Ridge Plan", item.title)
+        assertEquals("Contours and water points", item.description)
+        assertEquals("2026-06-15T01:00:00Z", item.updatedAt)
     }
 
     @Test

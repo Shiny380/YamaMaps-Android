@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
@@ -13,6 +14,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,11 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictPrompt
-import java.text.DateFormat
-import java.util.Date
 
 @Composable
 fun LibraryCanvasSyncBadge(
@@ -46,17 +47,19 @@ fun LibraryCanvasSyncBadge(
         shape = MaterialTheme.shapes.small,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = sync.badge.icon(),
                 contentDescription = null,
+                modifier = Modifier.size(14.dp),
             )
             Text(
                 text = sync.label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 11.sp,
             )
         }
     }
@@ -74,11 +77,17 @@ fun LibraryCanvasSyncSection(
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = "Cloud sync",
-            style = MaterialTheme.typography.titleMedium,
-        )
-        LibraryCanvasSyncBadge(sync = sync)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Cloud sync",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            LibraryCanvasSyncBadge(sync = sync)
+        }
         Text(
             text = buildLibraryCanvasSyncDetailMessage(canvas),
             style = MaterialTheme.typography.bodyMedium,
@@ -102,6 +111,7 @@ fun LibraryCanvasSyncSection(
             onEnableSyncRequested?.let { callback ->
                 LibraryCanvasSyncActionButton(
                     label = enableSyncActionLabel(canvas),
+                    emphasized = true,
                     onClick = callback,
                 )
             }
@@ -194,11 +204,20 @@ fun GeoJsonSyncConflictDialog(
 @Composable
 private fun LibraryCanvasSyncActionButton(
     label: String,
+    emphasized: Boolean = false,
     onClick: () -> Unit,
 ) {
     OutlinedButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
+        colors = if (emphasized) {
+            ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
+        } else {
+            ButtonDefaults.outlinedButtonColors()
+        },
     ) {
         Text(label)
     }
@@ -226,18 +245,21 @@ private fun buildLibraryCanvasSyncMetaLine(canvas: SavedCanvas): String? {
             add("Cloud v$version")
         }
         canvas.cloud.lastSyncSucceededAtEpochMs?.let { syncedAt ->
-            add("Last synced ${DateFormat.getDateTimeInstance().format(Date(syncedAt))}")
+            add("Last synced ${formatLibraryDateTime(syncedAt)}")
         } ?: canvas.cloud.lastSyncAttemptAtEpochMs?.let { attemptedAt ->
-            add("Last tried ${DateFormat.getDateTimeInstance().format(Date(attemptedAt))}")
+            add("Last tried ${formatLibraryDateTime(attemptedAt)}")
         }
     }
     return metaParts.takeIf { it.isNotEmpty() }?.joinToString(" • ")
 }
 
+private val LibrarySyncedBadgeContainerColor = Color(0xFF0B57D0)
+private val LibrarySyncedBadgeContentColor = Color.White
+
 @Composable
 private fun LibraryCanvasSyncBadge.containerColor(): Color = when (this) {
     LibraryCanvasSyncBadge.LOCAL_ONLY -> MaterialTheme.colorScheme.surfaceVariant
-    LibraryCanvasSyncBadge.CLEAN -> MaterialTheme.colorScheme.primaryContainer
+    LibraryCanvasSyncBadge.CLEAN -> LibrarySyncedBadgeContainerColor
     LibraryCanvasSyncBadge.DIRTY -> MaterialTheme.colorScheme.secondaryContainer
     LibraryCanvasSyncBadge.SYNCING -> MaterialTheme.colorScheme.tertiaryContainer
     LibraryCanvasSyncBadge.OUT_OF_DATE,
@@ -249,7 +271,7 @@ private fun LibraryCanvasSyncBadge.containerColor(): Color = when (this) {
 @Composable
 private fun LibraryCanvasSyncBadge.contentColor(): Color = when (this) {
     LibraryCanvasSyncBadge.LOCAL_ONLY -> MaterialTheme.colorScheme.onSurfaceVariant
-    LibraryCanvasSyncBadge.CLEAN -> MaterialTheme.colorScheme.onPrimaryContainer
+    LibraryCanvasSyncBadge.CLEAN -> LibrarySyncedBadgeContentColor
     LibraryCanvasSyncBadge.DIRTY -> MaterialTheme.colorScheme.onSecondaryContainer
     LibraryCanvasSyncBadge.SYNCING -> MaterialTheme.colorScheme.onTertiaryContainer
     LibraryCanvasSyncBadge.OUT_OF_DATE,

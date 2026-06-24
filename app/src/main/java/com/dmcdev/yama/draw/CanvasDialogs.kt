@@ -25,11 +25,11 @@ import com.dmcdev.yama.library.LibraryCanvasSyncSection
 import com.dmcdev.yama.library.SavedCanvasList
 import com.dmcdev.yama.library.buildLibraryCanvasSyncUiState
 import com.dmcdev.yama.ui.DialogStatItem
-import com.dmcdev.yama.ui.DialogStatSummaryRow
 import com.dmcdev.yama.ui.DialogStatsGrid
 import com.dmcdev.yama.ui.DialogStatsSection
 import com.dmcdev.yama.ui.EntityInfoDialog
 import com.dmcdev.yama.ui.EntityInfoDialogStrings
+import com.dmcdev.yama.ui.EntityInfoSectionDivider
 import com.dmcdev.yama.ui.entityInfoDisplayValue
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -268,21 +268,28 @@ internal fun CanvasInfoDialog(
         ),
         footerContent = {
             DialogStatsSection(title = "Stats") {
-                DialogStatSummaryRow(
-                    label = "Total drawings",
-                    value = stats.totalDrawings.toString(),
-                )
                 DialogStatsGrid(
-                    items = stats.typeCounts.map { typeCount ->
-                        DialogStatItem(
-                            label = typeCount.type.label,
-                            value = typeCount.count.toString(),
+                    items = buildList {
+                        addAll(
+                            stats.typeCounts.map { typeCount ->
+                                DialogStatItem(
+                                    label = typeCount.type.label,
+                                    value = typeCount.count.toString(),
+                                )
+                            },
+                        )
+                        add(
+                            DialogStatItem(
+                                label = "Total drawings",
+                                value = stats.totalDrawings.toString(),
+                            ),
                         )
                     },
                     columns = 3,
                 )
             }
             savedCanvas?.let { persistedCanvas ->
+                EntityInfoSectionDivider()
                 LibraryCanvasSyncSection(
                     canvas = persistedCanvas,
                     sync = buildLibraryCanvasSyncUiState(persistedCanvas),

@@ -41,6 +41,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.community.CommunityRoute
+import com.dmcdev.yama.community.CommunityViewModel
 import com.dmcdev.yama.community.PendingCommunityMapOpenRequest
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.CanvasSaveDialog
@@ -68,6 +69,7 @@ import com.dmcdev.yama.library.LibraryMapOpenTarget
 import com.dmcdev.yama.library.LibraryRecordingRow
 import com.dmcdev.yama.library.LibraryRoute
 import com.dmcdev.yama.library.LibraryTab
+import com.dmcdev.yama.library.LibraryViewModel
 import com.dmcdev.yama.library.PendingLibraryMapOpenRequest
 import com.dmcdev.yama.library.resolveLibraryTab
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
@@ -131,12 +133,25 @@ internal fun MainScreen(
     val publishedGeoJsonApi = remember(mapViewModel) {
         PublishedGeoJsonApi(mapViewModel.getHttpClient())
     }
+    val communityViewModel: CommunityViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+        factory = CommunityViewModel.factory(
+            publishedGeoJsonApi = publishedGeoJsonApi,
+            canvasRepository = canvasRepository,
+        ),
+    )
     val canvasPublishController = remember(applicationContext, mapViewModel) {
         CanvasPublishController(
             canvasStore = canvasRepository,
             publishApi = geoJsonCloudApi,
         )
     }
+    val libraryViewModel: LibraryViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+        factory = LibraryViewModel.factory(
+            appContext = applicationContext,
+            canvasRepository = canvasRepository,
+            geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+        ),
+    )
     val uiState by mapViewModel.uiState.collectAsState()
     val navController = rememberNavController()
     val startDestination = Destination.MAIN_MENU
@@ -643,6 +658,8 @@ internal fun MainScreen(
                         },
                         canvasRepository = canvasRepository,
                         publishedGeoJsonApi = publishedGeoJsonApi,
+                        communityViewModel = communityViewModel,
+                        libraryViewModel = libraryViewModel,
                         geoJsonSyncCoordinator = geoJsonSyncCoordinator,
                         canvasPublishController = canvasPublishController,
                     )
@@ -881,6 +898,8 @@ private fun MainMenuScreen(
     onCommunityCanvasOpenRequested: (PendingCommunityMapOpenRequest) -> Unit,
     canvasRepository: CanvasRepository,
     publishedGeoJsonApi: PublishedGeoJsonApi,
+    communityViewModel: CommunityViewModel,
+    libraryViewModel: LibraryViewModel,
     geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
     canvasPublishController: CanvasPublishController,
 ) {
@@ -942,8 +961,8 @@ private fun MainMenuScreen(
                     onRecordingOpenRequested = onLibraryRecordingOpenRequested,
                     onRecordingTrackRequested = onLibraryRecordingTrackRequested,
                     canvasRepository = canvasRepository,
-                    geoJsonSyncCoordinator = geoJsonSyncCoordinator,
                     canvasPublishController = canvasPublishController,
+                    libraryViewModel = libraryViewModel,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -953,8 +972,7 @@ private fun MainMenuScreen(
                     userId = userId,
                     onlineRegion = selectedOnlineRegion,
                     offlineRegion = selectedOfflineRegion,
-                    publishedGeoJsonApi = publishedGeoJsonApi,
-                    canvasRepository = canvasRepository,
+                    communityViewModel = communityViewModel,
                     onOpenPublishedDocumentRequested = onCommunityCanvasOpenRequested,
                     modifier = Modifier.padding(innerPadding),
                 )

@@ -88,6 +88,53 @@ class GeoJsonCloudModelsTest {
     }
 
     @Test
+    fun parseGeoJsonPublishedDocumentResponses_normalizeNullDescriptionToBlank() {
+        val listResponse = parseGeoJsonPublishedDocumentListResponse(
+            """
+                {
+                  "documents": [
+                    {
+                      "slug": "ridge-survey-a1",
+                      "title": "Ridge survey",
+                      "description": null,
+                      "bbox": null,
+                      "centroid": null,
+                      "createdAt": "2026-06-15T00:00:00Z",
+                      "updatedAt": "2026-06-15T01:00:00Z"
+                    }
+                  ],
+                  "limit": 20,
+                  "offset": 0
+                }
+            """.trimIndent(),
+        )
+        val detail = parseGeoJsonPublishedDocumentDetail(
+            """
+                {
+                  "slug": "ridge-survey-a1",
+                  "title": "Ridge survey",
+                  "description": null,
+                  "bbox": null,
+                  "centroid": null,
+                  "visibility": "public",
+                  "moderationStatus": "active",
+                  "reportCount": 2,
+                  "createdAt": "2026-06-15T00:00:00Z",
+                  "updatedAt": "2026-06-15T01:00:00Z",
+                  "geoJson": {
+                    "type": "FeatureCollection",
+                    "metadata": {"canvasName": "Ridge survey"},
+                    "features": []
+                  }
+                }
+            """.trimIndent(),
+        )
+
+        assertEquals("", listResponse.documents.single().description)
+        assertEquals("", detail.description)
+    }
+
+    @Test
     fun mapGeoJsonCloudException_maps413Explicitly() {
         val exception = mapGeoJsonCloudException(413, "too big")
 

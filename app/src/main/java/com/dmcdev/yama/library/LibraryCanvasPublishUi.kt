@@ -5,9 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,10 +35,8 @@ import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishMetadataPatchRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishUpsertRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedVisibility
+import com.dmcdev.yama.ui.EntityInfoSectionDivider
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.time.Instant
-import java.util.Date
 
 private enum class PublishAction {
     LOAD,
@@ -54,7 +56,7 @@ private enum class PublishSectionState {
 private const val DEFAULT_PUBLISH_LOAD_ERROR = "Couldn't load publish status right now."
 private const val DEFAULT_PUBLISH_UPDATE_ERROR = "Couldn't update published metadata right now."
 private const val DEFAULT_PUBLISH_REBUILD_ERROR =
-    "Couldn't rebuild the published snapshot right now."
+    "Couldn't republish the new version right now."
 private const val DEFAULT_PUBLISH_UNPUBLISH_ERROR = "Couldn't unpublish this plan right now."
 private const val DEFAULT_PUBLISH_CREATE_ERROR = "Couldn't publish this plan right now."
 
@@ -68,7 +70,7 @@ fun LibraryCanvasPublishSection(
     val canManagePublish = canvas.syncEnabled ||
             canvas.cloud.canRestoreDeletedCloudDocument ||
             canvas.publish.isPublished
-    var sectionState by remember(canvas.id, canvas.publish, publishController) {
+    var sectionState by remember(canvas.id, publishController) {
         mutableStateOf(
             when {
                 publishController == null -> PublishSectionState.UNAVAILABLE
@@ -137,6 +139,17 @@ fun LibraryCanvasPublishSection(
     }
 
     val publishState = canvas.publish
+    val publishMetadataKey = remember(publishState) {
+        listOf(
+            publishState.publishedTitle.orEmpty(),
+            publishState.publishedDescription.orEmpty(),
+            publishState.publishedVisibility.orEmpty(),
+            publishState.publishedUpdatedAt.orEmpty(),
+            publishState.publishedSourceVersion?.toString().orEmpty(),
+            publishState.publishedModerationStatus.orEmpty(),
+        ).joinToString("|")
+    }
+    var isEditingPublishedMetadata by rememberSaveable(publishMetadataKey) { mutableStateOf(false) }
     val sectionMessage = buildPublishSectionMessage(
         sectionState = sectionState,
         canvas = canvas,
@@ -146,15 +159,13 @@ fun LibraryCanvasPublishSection(
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        HorizontalDivider()
-        Text(
-            text = "Published copy",
-            style = MaterialTheme.typography.titleMedium,
-        )
-        PublishSectionStatus(
-            message = sectionMessage,
-            isLoading = activeAction == PublishAction.LOAD,
-        )
+        EntityInfoSectionDivider()
+        sectionMessage?.let { message ->
+            PublishSectionStatus(
+                message = message,
+                isLoading = activeAction == PublishAction.LOAD,
+            )
+        }
         when {
             sectionState == PublishSectionState.UNAVAILABLE -> Unit
             sectionState == PublishSectionState.ERROR -> {
@@ -185,6 +196,7 @@ fun LibraryCanvasPublishSection(
                     publishState = publishState,
                     localCloudVersion = canvas.cloud.cloudVersion,
                     actionsEnabled = activeAction == null,
+                    isEditing = isEditingPublishedMetadata,
                     onApplyMetadata = { patchRequest ->
                         launchPublishAction(
                             action = PublishAction.APPLY_METADATA,
@@ -193,10 +205,11 @@ fun LibraryCanvasPublishSection(
                             controller.patchPublishMetadata(canvas, patchRequest)
                         }
                     },
+                    onEditingChange = { isEditingPublishedMetadata = it },
                 )
                 PublishActionButton(
-                    label = rebuildActionLabel(canvas),
-                    enabled = activeAction == null,
+                    label = "Republish new version",
+                    enabled = activeAction == null && canRebuildPublishedSnapshot(canvas),
                     onClick = {
                         launchPublishAction(
                             action = PublishAction.REBUILD,
@@ -209,6 +222,7 @@ fun LibraryCanvasPublishSection(
                 PublishActionButton(
                     label = "Unpublish",
                     enabled = activeAction == null,
+                    destructive = true,
                     onClick = {
                         launchPublishAction(
                             action = PublishAction.UNPUBLISH,
@@ -290,18 +304,13 @@ private fun buildPublishSectionMessage(
     sectionState: PublishSectionState,
     canvas: SavedCanvas,
     errorMessage: String?,
-): String = when (sectionState) {
+): String? = when (sectionState) {
     PublishSectionState.UNAVAILABLE -> "Enable private sync before publishing this plan."
     PublishSectionState.LOADING -> "Loading publish status..."
     PublishSectionState.READY -> when {
-        !canvas.publish.isPublished ->
-            "This plan is not published yet. Publishing creates a public or unlisted snapshot from the current private plan."
-
-        canvas.syncEnabled ->
-            "Published metadata is editable here. Apply updates metadata only, or rebuild the published snapshot from the current private plan."
-
-        else ->
-            "Private sync is off, but this published copy can still be managed here while the server keeps it available."
+        !canvas.publish.isPublished -> null
+        canvas.syncEnabled -> null
+        else -> null
     }
 
     PublishSectionState.ERROR -> errorMessage ?: DEFAULT_PUBLISH_LOAD_ERROR
@@ -312,16 +321,18 @@ private fun EditablePublishMetadataSection(
     publishState: SavedCanvasPublishState,
     localCloudVersion: Int?,
     actionsEnabled: Boolean,
+    isEditing: Boolean,
     onApplyMetadata: (GeoJsonPublishMetadataPatchRequest) -> Unit,
+    onEditingChange: (Boolean) -> Unit,
 ) {
     val metadataKey = remember(publishState) {
         listOf(
             publishState.publishedTitle.orEmpty(),
             publishState.publishedDescription.orEmpty(),
             publishState.publishedVisibility.orEmpty(),
-            publishState.publishedSlug.orEmpty(),
             publishState.publishedUpdatedAt.orEmpty(),
             publishState.publishedSourceVersion?.toString().orEmpty(),
+            publishState.publishedModerationStatus.orEmpty(),
         ).joinToString("|")
     }
     var title by rememberSaveable(metadataKey) {
@@ -337,21 +348,64 @@ private fun EditablePublishMetadataSection(
     val metadataChanged = trimmedTitle != publishState.publishedTitle.orEmpty() ||
             description != publishState.publishedDescription.orEmpty() ||
             visibility.wireValue != publishState.publishedVisibility.orEmpty()
+    val canApplyMetadata =
+        isEditing && actionsEnabled && metadataChanged && trimmedTitle.isNotEmpty()
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PublishSummaryLine(
-            label = "Slug",
-            value = publishState.publishedSlug,
+        PublishedSectionHeader(
+            title = "Published copy",
+            isEditing = isEditing,
+            canApply = canApplyMetadata,
+            actionsEnabled = actionsEnabled,
+            onApply = {
+                onApplyMetadata(
+                    GeoJsonPublishMetadataPatchRequest(
+                        title = trimmedTitle,
+                        description = description,
+                        visibility = visibility,
+                    ),
+                )
+            },
+            onToggleEditing = { onEditingChange(!isEditing) },
         )
-        PublishSummaryLine(
-            label = "Moderation",
-            value = publishState.publishedModerationStatus,
-        )
-        PublishSummaryLine(
-            label = "Visibility",
-            value = publishState.publishedVisibility,
+        if (isEditing) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = actionsEnabled,
+                singleLine = true,
+                label = { Text("Published title") },
+            )
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = actionsEnabled,
+                minLines = 3,
+                label = { Text("Published description") },
+            )
+        } else {
+            PublishSummaryDisplay(
+                label = "Title",
+                value = publishState.publishedTitle,
+                emptyLabel = "No title",
+            )
+            PublishSummaryDisplay(
+                label = "Description",
+                value = publishState.publishedDescription,
+                emptyLabel = "No description",
+            )
+        }
+        PublishModerationVisibilityRow(
+            moderation = publishState.publishedModerationStatus,
+            visibilityValue = publishState.publishedVisibility,
+            selectedVisibility = visibility,
+            isEditing = isEditing,
+            actionsEnabled = actionsEnabled,
+            onVisibilitySelected = { visibility = it },
         )
         buildPublishedVersionSummary(
             sourceVersion = publishState.publishedSourceVersion,
@@ -365,49 +419,6 @@ private fun EditablePublishMetadataSection(
         PublishSummaryLine(
             label = "Updated",
             value = publishState.publishedUpdatedAt?.toDialogDateTime(),
-        )
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = actionsEnabled,
-            singleLine = true,
-            label = { Text("Published title") },
-        )
-        OutlinedTextField(
-            value = description,
-            onValueChange = { description = it },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = actionsEnabled,
-            minLines = 3,
-            label = { Text("Published description") },
-        )
-        Text(
-            text = "Visibility",
-            style = MaterialTheme.typography.labelLarge,
-        )
-        PublishVisibilitySelector(
-            selectedVisibility = visibility,
-            enabled = actionsEnabled,
-            onVisibilitySelected = { visibility = it },
-        )
-        Text(
-            text = "Apply updates metadata only. It does not rebuild the published GeoJSON snapshot.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        PublishActionButton(
-            label = "Apply metadata",
-            enabled = actionsEnabled && metadataChanged && trimmedTitle.isNotEmpty(),
-            onClick = {
-                onApplyMetadata(
-                    GeoJsonPublishMetadataPatchRequest(
-                        title = trimmedTitle,
-                        description = description,
-                        visibility = visibility,
-                    ),
-                )
-            },
         )
     }
 }
@@ -519,12 +530,23 @@ private fun PublishVisibilitySelector(
 private fun PublishActionButton(
     label: String,
     enabled: Boolean,
+    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
+        colors = if (destructive) {
+            ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                disabledContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
+                disabledContentColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.6f),
+            )
+        } else {
+            ButtonDefaults.outlinedButtonColors()
+        },
     ) {
         Text(label)
     }
@@ -534,9 +556,11 @@ private fun PublishActionButton(
 private fun PublishSummaryLine(
     label: String,
     value: String?,
+    modifier: Modifier = Modifier,
 ) {
     value?.takeIf(String::isNotBlank)?.let { resolvedValue ->
         Column(
+            modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
@@ -552,21 +576,132 @@ private fun PublishSummaryLine(
     }
 }
 
-private fun rebuildActionLabel(canvas: SavedCanvas): String = if (
-    canvas.publish.publishedSourceVersion != null &&
-    canvas.cloud.cloudVersion != null &&
-    canvas.publish.publishedSourceVersion != canvas.cloud.cloudVersion
+@Composable
+private fun PublishSummaryDisplay(
+    label: String,
+    value: String?,
+    emptyLabel: String,
+    modifier: Modifier = Modifier,
 ) {
-    "Republish current snapshot"
-} else {
-    "Rebuild published snapshot"
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+        )
+        Text(
+            text = value?.takeIf(String::isNotBlank) ?: emptyLabel,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
+
+@Composable
+private fun PublishedSectionHeader(
+    title: String,
+    isEditing: Boolean,
+    canApply: Boolean,
+    actionsEnabled: Boolean,
+    onApply: () -> Unit,
+    onToggleEditing: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isEditing) {
+                TextButton(
+                    onClick = onApply,
+                    enabled = canApply,
+                ) {
+                    Text("Apply")
+                }
+            }
+            IconButton(
+                onClick = onToggleEditing,
+                enabled = actionsEnabled,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = if (isEditing) {
+                        "Stop editing published metadata"
+                    } else {
+                        "Edit published metadata"
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PublishModerationVisibilityRow(
+    moderation: String?,
+    visibilityValue: String?,
+    selectedVisibility: GeoJsonPublishedVisibility,
+    isEditing: Boolean,
+    actionsEnabled: Boolean,
+    onVisibilitySelected: (GeoJsonPublishedVisibility) -> Unit,
+) {
+    if (moderation.isNullOrBlank() && visibilityValue.isNullOrBlank() && !isEditing) return
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        PublishSummaryDisplay(
+            label = "Moderation",
+            value = moderation,
+            emptyLabel = "Unknown",
+            modifier = Modifier.weight(1f),
+        )
+        if (isEditing) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "Visibility",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                PublishVisibilitySelector(
+                    selectedVisibility = selectedVisibility,
+                    enabled = actionsEnabled,
+                    onVisibilitySelected = onVisibilitySelected,
+                )
+            }
+        } else {
+            PublishSummaryDisplay(
+                label = "Visibility",
+                value = visibilityValue,
+                emptyLabel = "Unknown",
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+private fun canRebuildPublishedSnapshot(canvas: SavedCanvas): Boolean =
+    canvas.publish.publishedSourceVersion != null &&
+            canvas.cloud.cloudVersion != null &&
+            canvas.publish.publishedSourceVersion != canvas.cloud.cloudVersion
 
 private fun actionProgressMessage(action: PublishAction): String = when (action) {
     PublishAction.LOAD -> "Loading publish status..."
     PublishAction.PUBLISH -> "Publishing this plan..."
     PublishAction.APPLY_METADATA -> "Applying published metadata..."
-    PublishAction.REBUILD -> "Rebuilding the published snapshot..."
+    PublishAction.REBUILD -> "Republishing new version..."
     PublishAction.UNPUBLISH -> "Removing the published copy..."
 }
 
@@ -575,17 +710,13 @@ private fun buildPublishedVersionSummary(
     localCloudVersion: Int?,
 ): String? = when {
     sourceVersion != null && localCloudVersion != null ->
-        "Published from cloud v$sourceVersion • local cloud v$localCloudVersion"
+        "Published v$sourceVersion • local v$localCloudVersion"
 
-    sourceVersion != null -> "Published from cloud v$sourceVersion"
+    sourceVersion != null -> "Published v$sourceVersion"
     else -> null
 }
 
-private fun String?.toDialogDateTime(): String? = this?.let { value ->
-    runCatching {
-        DateFormat.getDateTimeInstance().format(Date(Instant.parse(value).toEpochMilli()))
-    }.getOrElse { value }
-}
+private fun String?.toDialogDateTime(): String? = this?.toLibraryDateTime()
 
 private fun String?.toPublishVisibilityOrDefault(): GeoJsonPublishedVisibility = when (this) {
     GeoJsonPublishedVisibility.UNLISTED.wireValue -> GeoJsonPublishedVisibility.UNLISTED

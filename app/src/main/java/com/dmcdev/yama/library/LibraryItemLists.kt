@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
@@ -134,10 +133,6 @@ fun SavedCanvasCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Default.Brush,
-                contentDescription = null,
-            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -147,9 +142,7 @@ fun SavedCanvasCard(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    text = "Updated ${
-                        DateFormat.getDateTimeInstance().format(Date(canvas.updatedAtEpochMs))
-                    }",
+                    text = "Updated ${formatLibraryDateTime(canvas.updatedAtEpochMs)}",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 LibraryCanvasSyncBadge(sync = sync)

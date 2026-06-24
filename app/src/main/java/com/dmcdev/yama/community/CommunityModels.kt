@@ -22,20 +22,6 @@ internal data class CommunityListItem(
     val bbox: GeoJsonBoundingBox?,
 )
 
-internal data class CommunityPaginationState(
-    val limit: Int = COMMUNITY_PAGE_SIZE,
-    val offset: Int = 0,
-) {
-    val canLoadPrevious: Boolean
-        get() = offset > 0
-
-    fun next(): CommunityPaginationState = copy(offset = offset + limit)
-
-    fun previous(): CommunityPaginationState = copy(offset = (offset - limit).coerceAtLeast(0))
-}
-
-internal const val COMMUNITY_PAGE_SIZE = 20
-
 internal fun resolveCommunityRegionFilter(
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegionItem?,

@@ -246,9 +246,9 @@ fun buildLibraryCanvasSyncDetailMessage(canvas: SavedCanvas): String =
             else -> "This plan only exists on this device until you enable sync."
         }
 
-        SavedCanvasCloudSyncStatus.CLEAN -> "Private cloud copy is up to date."
-        SavedCanvasCloudSyncStatus.DIRTY -> "Local changes are waiting to upload to the cloud."
-        SavedCanvasCloudSyncStatus.SYNCING -> "Syncing this plan to the private cloud now."
+        SavedCanvasCloudSyncStatus.CLEAN -> "Cloud is up to date."
+        SavedCanvasCloudSyncStatus.DIRTY -> "Local changes are waiting to sync."
+        SavedCanvasCloudSyncStatus.SYNCING -> "Syncing..."
         SavedCanvasCloudSyncStatus.OUT_OF_DATE ->
             "A newer private cloud version is available. Review sync options before editing further."
 
