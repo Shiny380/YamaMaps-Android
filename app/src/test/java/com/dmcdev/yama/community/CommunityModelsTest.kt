@@ -1,5 +1,8 @@
 package com.dmcdev.yama.community
 
+import com.dmcdev.yama.draw.CanvasInfo
+import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasPublishState
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedVisibility
@@ -43,6 +46,7 @@ class CommunityModelsTest {
             slug = "ridge-plan",
             title = "Ridge Plan",
             description = "Contours and water points",
+            sizeBytes = 2048,
             bbox = null,
             centroid = null,
             createdAt = "2026-06-15T00:00:00Z",
@@ -62,6 +66,7 @@ class CommunityModelsTest {
                 slug = "ridge-plan",
                 title = "Published Ridge Plan",
                 description = "Public description",
+                sizeBytes = 4096,
                 bbox = null,
                 centroid = null,
                 visibility = GeoJsonPublishedVisibility.PUBLIC,
@@ -100,4 +105,51 @@ class CommunityModelsTest {
         assertEquals("Public description", payload.canvasNotes)
         assertEquals(1, payload.drawings.size)
     }
+
+    @Test
+    fun findOwnedPublishedSlugs_returnsUniqueNonBlankPublishedSlugs() {
+        val slugs = findOwnedPublishedSlugs(
+            listOf(
+                savedCanvasWithPublishedSlug("ridge-plan"),
+                savedCanvasWithPublishedSlug(" ridge-plan "),
+                savedCanvasWithPublishedSlug(""),
+                savedCanvasWithPublishedSlug(null),
+                savedCanvasWithPublishedSlug("lake-plan"),
+            ),
+        )
+
+        assertEquals(setOf("ridge-plan", "lake-plan"), slugs)
+    }
+
+    @Test
+    fun canSavePublishedDocumentToLocal_returnsFalseWhenSlugAlreadyOwned() {
+        assertEquals(
+            false,
+            canSavePublishedDocumentToLocal(
+                slug = "ridge-plan",
+                ownedPublishedSlugs = setOf("ridge-plan"),
+            ),
+        )
+        assertEquals(
+            true,
+            canSavePublishedDocumentToLocal(
+                slug = "lake-plan",
+                ownedPublishedSlugs = setOf("ridge-plan"),
+            ),
+        )
+    }
 }
+
+private fun savedCanvasWithPublishedSlug(slug: String?): SavedCanvas = SavedCanvas(
+    id = slug ?: "local-only",
+    userId = "user-1",
+    regionId = "region-1",
+    info = CanvasInfo(title = "Plan", notes = ""),
+    createdAtEpochMs = 1L,
+    updatedAtEpochMs = 1L,
+    drawings = emptyList(),
+    publish = SavedCanvasPublishState(
+        publishedDocumentId = slug?.ifBlank { null }?.let { "doc-$it" },
+        publishedSlug = slug,
+    ),
+)

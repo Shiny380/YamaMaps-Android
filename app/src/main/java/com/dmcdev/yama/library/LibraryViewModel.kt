@@ -79,7 +79,7 @@ internal class LibraryViewModel(
 
     init {
         viewModelScope.launch {
-            geoJsonSyncCoordinator.changeToken.drop(1).collect {
+            canvasRepository.changeToken.drop(1).collect {
                 refreshLibrary()
             }
         }

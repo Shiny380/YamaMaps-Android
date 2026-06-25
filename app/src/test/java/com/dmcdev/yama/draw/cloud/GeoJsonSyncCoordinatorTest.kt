@@ -84,6 +84,7 @@ class GeoJsonSyncCoordinatorTest {
                         documentId = "doc-remote",
                         name = "Remote ridge",
                         version = 4,
+                        sizeBytes = 4096,
                     ),
                 ),
             ),
@@ -114,6 +115,7 @@ class GeoJsonSyncCoordinatorTest {
         assertNotNull(downloaded)
         assertEquals(SavedCanvasCloudSyncStatus.CLEAN, downloaded?.cloud?.syncStatus)
         assertEquals(4, downloaded?.cloud?.cloudVersion)
+        assertEquals(4096L, downloaded?.cloud?.cloudSizeBytes)
     }
 
     @Test
@@ -150,11 +152,13 @@ class GeoJsonSyncCoordinatorTest {
                         documentId = "doc-clean",
                         name = "Clean",
                         version = 2,
+                        sizeBytes = 2048,
                     ),
                     GeoJsonPrivateDocumentListItem(
                         documentId = "doc-dirty",
                         name = "Dirty",
                         version = 2,
+                        sizeBytes = 3072,
                     ),
                 ),
             ),
@@ -174,9 +178,19 @@ class GeoJsonSyncCoordinatorTest {
             SavedCanvasCloudSyncStatus.OUT_OF_DATE,
             store.loadCanvas("user-1", "region-1", "doc-clean")?.cloud?.syncStatus,
         )
+        assertEquals(1, store.loadCanvas("user-1", "region-1", "doc-clean")?.cloud?.cloudVersion)
+        assertEquals(
+            2048L,
+            store.loadCanvas("user-1", "region-1", "doc-clean")?.cloud?.cloudSizeBytes
+        )
         assertEquals(
             SavedCanvasCloudSyncStatus.CONFLICT,
             store.loadCanvas("user-1", "region-1", "doc-dirty")?.cloud?.syncStatus,
+        )
+        assertEquals(1, store.loadCanvas("user-1", "region-1", "doc-dirty")?.cloud?.cloudVersion)
+        assertEquals(
+            3072L,
+            store.loadCanvas("user-1", "region-1", "doc-dirty")?.cloud?.cloudSizeBytes
         )
     }
 

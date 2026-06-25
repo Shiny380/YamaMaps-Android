@@ -75,6 +75,7 @@ class CanvasPersistenceTest {
                         syncEnabled = false,
                         cloudDocumentId = null,
                         cloudVersion = 7,
+                        cloudSizeBytes = 8192,
                         cloudSyncDirty = true,
                         syncStatus = SavedCanvasCloudSyncStatus.ERROR,
                         syncErrorCode = SavedCanvasCloudErrorCode.TOO_LARGE,
@@ -108,6 +109,7 @@ class CanvasPersistenceTest {
 
         assertEquals(false, decoded.syncEnabled)
         assertEquals(7, decoded.cloudVersion)
+        assertEquals(8192L, decoded.cloud.cloudSizeBytes)
         assertTrue(decoded.cloud.cloudSyncDirty)
         assertEquals(SavedCanvasCloudSyncStatus.ERROR, decoded.cloud.syncStatus)
         assertEquals(

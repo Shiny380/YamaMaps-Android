@@ -36,6 +36,7 @@ import com.dmcdev.yama.draw.cloud.GeoJsonPublishMetadataPatchRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishUpsertRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedVisibility
 import com.dmcdev.yama.ui.EntityInfoSectionDivider
+import com.dmcdev.yama.utils.formatDocumentSize
 import kotlinx.coroutines.launch
 
 private enum class PublishAction {
@@ -416,6 +417,10 @@ private fun EditablePublishMetadataSection(
                 value = summary,
             )
         }
+        PublishSummaryLine(
+            label = "Size",
+            value = formatDocumentSize(publishState.publishedSizeBytes),
+        )
         PublishSummaryLine(
             label = "Updated",
             value = publishState.publishedUpdatedAt?.toDialogDateTime(),

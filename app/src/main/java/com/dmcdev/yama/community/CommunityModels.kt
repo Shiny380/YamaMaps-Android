@@ -2,6 +2,7 @@ package com.dmcdev.yama.community
 
 import com.dmcdev.yama.draw.DrawingGeoJsonImporter
 import com.dmcdev.yama.draw.ImportedCanvasPayload
+import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonBoundingBox
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentListItem
@@ -62,6 +63,19 @@ internal fun parsePublishedCanvasPayload(
         canvasNotes = detail.description.ifBlank { payload.canvasNotes },
     )
 }
+
+internal fun findOwnedPublishedSlugs(canvases: List<SavedCanvas>): Set<String> = canvases
+    .mapNotNull { canvas ->
+        canvas.publish.publishedSlug
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
+    }
+    .toSet()
+
+internal fun canSavePublishedDocumentToLocal(
+    slug: String,
+    ownedPublishedSlugs: Set<String>,
+): Boolean = slug !in ownedPublishedSlugs
 
 private fun org.maplibre.android.geometry.LatLngBounds.toGeoJsonBoundingBox(): GeoJsonBoundingBox =
     GeoJsonBoundingBox(

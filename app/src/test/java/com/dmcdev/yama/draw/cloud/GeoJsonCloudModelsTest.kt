@@ -14,7 +14,8 @@ class GeoJsonCloudModelsTest {
                     {
                       "documentId": "doc-1",
                       "name": "Ridge survey",
-                      "version": 3
+                      "version": 3,
+                      "sizeBytes": 12345
                     }
                   ]
                 }
@@ -25,6 +26,7 @@ class GeoJsonCloudModelsTest {
         assertEquals("doc-1", response.documents.single().documentId)
         assertEquals("Ridge survey", response.documents.single().name)
         assertEquals(3, response.documents.single().version)
+        assertEquals(12345L, response.documents.single().sizeBytes)
     }
 
     @Test
@@ -66,6 +68,7 @@ class GeoJsonCloudModelsTest {
                   "slug": "ridge-survey-a1",
                   "title": "Ridge survey",
                   "description": "Contours and water points",
+                  "sizeBytes": 54321,
                   "bbox": [139.7, 35.6, 139.9, 35.8],
                   "centroid": [139.8, 35.7],
                   "visibility": "public",
@@ -84,6 +87,7 @@ class GeoJsonCloudModelsTest {
 
         assertEquals("ridge-survey-a1", detail.slug)
         assertEquals(GeoJsonPublishedVisibility.PUBLIC, detail.visibility)
+        assertEquals(54321L, detail.sizeBytes)
         assertTrue(detail.geoJson.contains("\"FeatureCollection\""))
     }
 
@@ -97,6 +101,7 @@ class GeoJsonCloudModelsTest {
                       "slug": "ridge-survey-a1",
                       "title": "Ridge survey",
                       "description": null,
+                      "sizeBytes": 2048,
                       "bbox": null,
                       "centroid": null,
                       "createdAt": "2026-06-15T00:00:00Z",
@@ -114,6 +119,7 @@ class GeoJsonCloudModelsTest {
                   "slug": "ridge-survey-a1",
                   "title": "Ridge survey",
                   "description": null,
+                  "sizeBytes": 4096,
                   "bbox": null,
                   "centroid": null,
                   "visibility": "public",
@@ -131,7 +137,9 @@ class GeoJsonCloudModelsTest {
         )
 
         assertEquals("", listResponse.documents.single().description)
+        assertEquals(2048L, listResponse.documents.single().sizeBytes)
         assertEquals("", detail.description)
+        assertEquals(4096L, detail.sizeBytes)
     }
 
     @Test

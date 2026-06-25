@@ -30,6 +30,7 @@ data class SavedCanvasCloudState(
     val syncEnabled: Boolean = false,
     val cloudDocumentId: String? = null,
     val cloudVersion: Int? = null,
+    val cloudSizeBytes: Long? = null,
     val cloudSyncDirty: Boolean = false,
     val syncStatus: SavedCanvasCloudSyncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
     val syncErrorCode: SavedCanvasCloudErrorCode? = null,

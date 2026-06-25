@@ -84,6 +84,7 @@ internal class CommunityViewModel(
     private val _infoSheetState = MutableStateFlow<CommunityInfoSheetState?>(null)
     private val _reportDialogState = MutableStateFlow<CommunityReportDialogState?>(null)
     private val _activeActionSlug = MutableStateFlow<String?>(null)
+    private val _ownedPublishedSlugs = MutableStateFlow<Set<String>>(emptySet())
     private val _events = MutableSharedFlow<CommunityUiEvent>()
 
     val titleQuery: StateFlow<String> = savedStateHandle.getStateFlow(COMMUNITY_TITLE_QUERY_KEY, "")
@@ -94,6 +95,7 @@ internal class CommunityViewModel(
     val infoSheetState: StateFlow<CommunityInfoSheetState?> = _infoSheetState.asStateFlow()
     val reportDialogState: StateFlow<CommunityReportDialogState?> = _reportDialogState.asStateFlow()
     val activeActionSlug: StateFlow<String?> = _activeActionSlug.asStateFlow()
+    val ownedPublishedSlugs: StateFlow<Set<String>> = _ownedPublishedSlugs.asStateFlow()
     val events: SharedFlow<CommunityUiEvent> = _events.asSharedFlow()
 
     val communityPlans: Flow<PagingData<CommunityListItem>> = combine(
@@ -135,6 +137,22 @@ internal class CommunityViewModel(
             }
         }
         .cachedIn(viewModelScope)
+
+    init {
+        viewModelScope.launch {
+            combine(currentUserId, canvasRepository.changeToken) { userId, _ ->
+                userId?.takeIf(String::isNotBlank)
+            }.collect { userId ->
+                _ownedPublishedSlugs.value = if (userId == null) {
+                    emptySet()
+                } else {
+                    withContext(Dispatchers.IO) {
+                        findOwnedPublishedSlugs(canvasRepository.loadAllCanvases(userId))
+                    }
+                }
+            }
+        }
+    }
 
     fun updateUserId(userId: String?) {
         currentUserId.value = userId
@@ -249,6 +267,15 @@ internal class CommunityViewModel(
         val slug = _activeActionSlug.value ?: return
         val resolvedUserId = currentUserId.value ?: return
         viewModelScope.launch {
+            if (!canSavePublishedDocumentToLocal(slug, ownedPublishedSlugs.value)) {
+                _activeActionSlug.value = null
+                _events.emit(
+                    CommunityUiEvent.ShowToast(
+                        "Can't save your own published plan to local.",
+                    ),
+                )
+                return@launch
+            }
             val result = runCatching {
                 val detail = loadDetail(slug)
                 val payload = parsePublishedCanvasPayload(detail)
@@ -279,6 +306,16 @@ internal class CommunityViewModel(
 
     fun onSavePublishedDocumentToLocal(slug: String) {
         if (_activeActionSlug.value != null) return
+        if (!canSavePublishedDocumentToLocal(slug, ownedPublishedSlugs.value)) {
+            viewModelScope.launch {
+                _events.emit(
+                    CommunityUiEvent.ShowToast(
+                        "Can't save your own published plan to local.",
+                    ),
+                )
+            }
+            return
+        }
         _activeActionSlug.value = slug
         savePublishedDocumentToLocal()
     }

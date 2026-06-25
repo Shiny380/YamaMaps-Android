@@ -43,18 +43,26 @@ class CanvasPublishController(
     ): SavedCanvas {
         val latest = requireLatestCanvas(savedCanvas)
         val documentId = requirePublishDocumentId(latest)
-        publishApi.publishOrRebuildDocument(
+        val response = publishApi.publishOrRebuildDocument(
             documentId = documentId,
             requestBody = request,
         )
-        return refreshPublishState(latest)
+        val partiallyUpdated = persistPublishState(
+            latest,
+            latest.publish.mergePublishUpsertResponse(response),
+        )
+        return refreshPublishStateAfterPublish(partiallyUpdated)
     }
 
     suspend fun rebuildPublishedSnapshot(savedCanvas: SavedCanvas): SavedCanvas {
         val latest = requireLatestCanvas(savedCanvas)
         val documentId = requirePublishDocumentId(latest)
-        publishApi.publishOrRebuildDocument(documentId)
-        return refreshPublishState(latest)
+        val response = publishApi.publishOrRebuildDocument(documentId)
+        val partiallyUpdated = persistPublishState(
+            latest,
+            latest.publish.mergePublishUpsertResponse(response),
+        )
+        return refreshPublishStateAfterPublish(partiallyUpdated)
     }
 
     suspend fun patchPublishMetadata(
@@ -96,6 +104,10 @@ class CanvasPublishController(
             canvas = savedCanvas.copy(publish = SavedCanvasPublishState()),
         )
 
+    private suspend fun refreshPublishStateAfterPublish(savedCanvas: SavedCanvas): SavedCanvas =
+        runCatching { refreshPublishState(savedCanvas) }
+            .getOrElse { savedCanvas }
+
     private suspend fun <T> withLatestPublishDocumentId(
         savedCanvas: SavedCanvas,
         block: suspend (SavedCanvas, String) -> T,
@@ -130,3 +142,12 @@ private fun GeoJsonPublishMetadata.toSavedCanvasPublishState(): SavedCanvasPubli
         publishedCreatedAt = createdAt,
         publishedUpdatedAt = updatedAt,
     )
+
+private fun SavedCanvasPublishState.mergePublishUpsertResponse(
+    response: GeoJsonPublishUpsertResponse,
+): SavedCanvasPublishState = copy(
+    publishedDocumentId = response.publishedDocumentId,
+    publishedSlug = response.slug,
+    publishedVisibility = response.visibility.wireValue,
+    publishedSourceVersion = response.sourceVersion,
+)

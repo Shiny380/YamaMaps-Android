@@ -9,6 +9,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import java.security.MessageDigest
 import java.util.UUID
@@ -79,6 +82,7 @@ private data class StoredCanvasCloudState(
     val syncEnabled: Boolean? = null,
     val cloudDocumentId: String? = null,
     val cloudVersion: Int? = null,
+    val cloudSizeBytes: Long? = null,
     val cloudSyncDirty: Boolean? = null,
     val syncStatus: SavedCanvasCloudSyncStatus? = null,
     val syncErrorCode: SavedCanvasCloudErrorCode? = null,
@@ -93,6 +97,7 @@ private data class StoredCanvasCloudState(
         syncEnabled = syncEnabled ?: false,
         cloudDocumentId = cloudDocumentId,
         cloudVersion = cloudVersion,
+        cloudSizeBytes = cloudSizeBytes,
         cloudSyncDirty = cloudSyncDirty ?: false,
         syncStatus = syncStatus ?: SavedCanvasCloudSyncStatus.LOCAL_ONLY,
         syncErrorCode = syncErrorCode,
@@ -154,6 +159,7 @@ internal fun encodeSavedCanvases(
                 syncEnabled = canvas.cloud.syncEnabled,
                 cloudDocumentId = canvas.cloud.cloudDocumentId,
                 cloudVersion = canvas.cloud.cloudVersion,
+                cloudSizeBytes = canvas.cloud.cloudSizeBytes,
                 cloudSyncDirty = canvas.cloud.cloudSyncDirty,
                 syncStatus = canvas.cloud.syncStatus,
                 syncErrorCode = canvas.cloud.syncErrorCode,
@@ -253,6 +259,9 @@ class CanvasRepository(
     private val context: Context,
     private val gson: Gson = drawingCanvasGson(),
 ) : SavedCanvasStore {
+    private val _changeToken = MutableStateFlow(0L)
+    val changeToken: StateFlow<Long> = _changeToken.asStateFlow()
+
     suspend fun loadCanvases(
         userId: String,
         regionId: String,
@@ -293,6 +302,7 @@ class CanvasRepository(
                 previousCanvasId = previousCanvasId,
             ),
         )
+        bumpChangeToken()
         return canvas.deepCopy()
     }
 
@@ -339,6 +349,7 @@ class CanvasRepository(
             regionId = regionId,
             canvases = mergeSavedCanvas(currentCanvases, savedCanvas),
         )
+        bumpChangeToken()
         return savedCanvas
     }
 
@@ -350,6 +361,7 @@ class CanvasRepository(
         val remainingCanvases = loadCanvases(userId, regionId)
             .filterNot { it.id == canvasId }
         writeCanvases(userId, regionId, remainingCanvases)
+        bumpChangeToken()
     }
 
     private suspend fun writeCanvases(
@@ -384,6 +396,10 @@ class CanvasRepository(
     private fun stableKeyPart(value: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
         return digest.joinToString(separator = "") { byte -> "%02x".format(byte) }
+    }
+
+    private fun bumpChangeToken() {
+        _changeToken.value += 1L
     }
 }
 

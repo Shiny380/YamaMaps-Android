@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class CanvasPublishControllerTest {
     @Test
@@ -36,6 +37,7 @@ class CanvasPublishControllerTest {
         assertEquals("pub-1", updatedCanvas.publish.publishedDocumentId)
         assertEquals("ridge-line", updatedCanvas.publish.publishedSlug)
         assertEquals("public", updatedCanvas.publish.publishedVisibility)
+        assertEquals(42L, updatedCanvas.publish.publishedSizeBytes)
         assertEquals(updatedCanvas.publish, store.requireCanvas(canvas.id).publish)
     }
 
@@ -98,6 +100,38 @@ class CanvasPublishControllerTest {
         assertEquals("doc-restorable", dataSource.lastPublishedDocumentId)
         assertEquals("restored-publish", updatedCanvas.publish.publishedSlug)
         assertEquals("unlisted", dataSource.lastPublishRequest?.visibility?.wireValue)
+    }
+
+    @Test
+    fun publishDocument_keepsImmediatePublishMirrorWhenMetadataRefreshFails() = runTest {
+        val canvas = savedCanvas(
+            cloud = SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "doc-1",
+            ),
+        )
+        val store = CanvasPublishFakeSavedCanvasStore(canvas)
+        val dataSource = FakePublishDataSource(
+            publishMetadataFailures = mapOf(
+                "doc-1" to GeoJsonCloudException.NetworkFailure(IOException("offline")),
+            ),
+        )
+
+        val updatedCanvas = CanvasPublishController(store, dataSource)
+            .publishDocument(
+                savedCanvas = canvas,
+                request = GeoJsonPublishUpsertRequest(
+                    title = "Published",
+                    description = "Notes",
+                    visibility = GeoJsonPublishedVisibility.UNLISTED,
+                ),
+            )
+
+        assertEquals("pub-1", updatedCanvas.publish.publishedDocumentId)
+        assertEquals("slug-1", updatedCanvas.publish.publishedSlug)
+        assertEquals(3, updatedCanvas.publish.publishedSourceVersion)
+        assertEquals("unlisted", updatedCanvas.publish.publishedVisibility)
+        assertEquals(updatedCanvas.publish, store.requireCanvas(canvas.id).publish)
     }
 }
 

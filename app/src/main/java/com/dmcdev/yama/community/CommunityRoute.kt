@@ -72,6 +72,7 @@ import androidx.paging.compose.itemKey
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedReportReason
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.utils.formatDocumentSize
 import java.text.DateFormat
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -100,6 +101,7 @@ internal fun CommunityRoute(
     val infoSheetState by communityViewModel.infoSheetState.collectAsState()
     val reportDialogState by communityViewModel.reportDialogState.collectAsState()
     val activeActionSlug by communityViewModel.activeActionSlug.collectAsState()
+    val ownedPublishedSlugs by communityViewModel.ownedPublishedSlugs.collectAsState()
     val isSearchFiltersExpanded by communityViewModel.isSearchFiltersExpanded.collectAsState()
     val focusManager = LocalFocusManager.current
     val effectiveRegionFilter = currentRegionFilter.takeIf { useRegionFilter }
@@ -182,6 +184,7 @@ internal fun CommunityRoute(
 
     var hasCompletedInitialLoad by rememberSaveable { mutableStateOf(false) }
     var previousQueryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingManualRefreshTopReset by rememberSaveable { mutableStateOf(false) }
 
     val refreshLoadState = communityPlans.loadState.refresh
     val appendLoadState = communityPlans.loadState.append
@@ -214,8 +217,13 @@ internal fun CommunityRoute(
     LaunchedEffect(userId, refreshLoadState) {
         if (userId.isNullOrBlank()) {
             hasCompletedInitialLoad = false
+            pendingManualRefreshTopReset = false
         } else if (refreshLoadState !is LoadState.Loading) {
             hasCompletedInitialLoad = true
+            if (pendingManualRefreshTopReset) {
+                pendingManualRefreshTopReset = false
+                communityListState.scrollToItem(0)
+            }
         }
     }
 
@@ -310,7 +318,10 @@ internal fun CommunityRoute(
                             .weight(1f),
                         state = pullRefreshState,
                         isRefreshing = hasCompletedInitialLoad && refreshLoadState is LoadState.Loading,
-                        onRefresh = communityPlans::refresh,
+                        onRefresh = {
+                            pendingManualRefreshTopReset = true
+                            communityPlans.refresh()
+                        },
                     ) {
                         when {
                             refreshLoadState is LoadState.Error && communityPlans.itemCount == 0 -> {
@@ -350,6 +361,10 @@ internal fun CommunityRoute(
                                             CommunityPlanCard(
                                                 item = item,
                                                 isActionInProgress = activeActionSlug == item.slug,
+                                                canSaveToLocal = canSavePublishedDocumentToLocal(
+                                                    slug = item.slug,
+                                                    ownedPublishedSlugs = ownedPublishedSlugs,
+                                                ),
                                                 onOpen = {
                                                     communityViewModel.onOpenPublishedDocumentOnMap(
                                                         item.slug
@@ -678,6 +693,7 @@ private fun CommunityActiveFilterSummary(
 private fun CommunityPlanCard(
     item: CommunityListItem,
     isActionInProgress: Boolean,
+    canSaveToLocal: Boolean,
     onOpen: () -> Unit,
     onInfo: () -> Unit,
     onSaveToLocal: () -> Unit,
@@ -748,13 +764,15 @@ private fun CommunityPlanCard(
                             onReport()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Save to local") },
-                        onClick = {
-                            isMenuExpanded = false
-                            onSaveToLocal()
-                        },
-                    )
+                    if (canSaveToLocal) {
+                        DropdownMenuItem(
+                            text = { Text("Save to local") },
+                            onClick = {
+                                isMenuExpanded = false
+                                onSaveToLocal()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Info") },
                         onClick = {
@@ -875,13 +893,22 @@ private fun CommunityInfoSheet(
 
                 state.detail != null -> {
                     val detail = state.detail
+                    val formattedSize = formatDocumentSize(detail.sizeBytes)
+                    val hasMetadata = formattedSize != null ||
+                            detail.updatedAt != null ||
+                            detail.createdAt != null
                     Text(
                         text = detail.description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    detail.updatedAt?.let {
+                    if (hasMetadata) {
                         HorizontalDivider()
+                    }
+                    formattedSize?.let {
+                        CommunityInfoField("Size", it)
+                    }
+                    detail.updatedAt?.let {
                         CommunityInfoField("Updated", it.toDisplayDateTime())
                     }
                     detail.createdAt?.let {

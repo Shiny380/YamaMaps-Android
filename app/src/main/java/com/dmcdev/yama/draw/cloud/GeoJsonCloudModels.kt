@@ -81,6 +81,7 @@ data class GeoJsonPrivateDocumentListItem(
     val documentId: String,
     val name: String,
     val version: Int,
+    val sizeBytes: Long,
 )
 
 data class GeoJsonPrivateDocumentListResponse(
@@ -166,6 +167,7 @@ data class GeoJsonPublishedDocumentListItem(
     val slug: String,
     val title: String,
     val description: String,
+    val sizeBytes: Long,
     val bbox: GeoJsonBoundingBox?,
     val centroid: GeoJsonCoordinate?,
     val createdAt: String,
@@ -182,6 +184,7 @@ data class GeoJsonPublishedDocumentDetail(
     val slug: String,
     val title: String,
     val description: String,
+    val sizeBytes: Long,
     val bbox: GeoJsonBoundingBox?,
     val centroid: GeoJsonCoordinate?,
     val visibility: GeoJsonPublishedVisibility?,
@@ -275,6 +278,7 @@ internal fun parseGeoJsonPrivateDocumentListResponse(body: String): GeoJsonPriva
                     documentId = item.requireString("documentId"),
                     name = item.requireString("name"),
                     version = item.requireInt("version"),
+                    sizeBytes = item.requireLong("sizeBytes"),
                 )
             },
         )
@@ -330,6 +334,7 @@ internal fun parseGeoJsonPublishedDocumentListResponse(body: String): GeoJsonPub
                     slug = item.requireString("slug"),
                     title = item.requireString("title"),
                     description = item.optStringOrBlank("description"),
+                    sizeBytes = item.requireLong("sizeBytes"),
                     bbox = GeoJsonBoundingBox.fromJsonArray(item.optJSONArray("bbox")),
                     centroid = GeoJsonCoordinate.fromJsonArray(item.optJSONArray("centroid")),
                     createdAt = item.requireString("createdAt"),
@@ -347,6 +352,7 @@ internal fun parseGeoJsonPublishedDocumentDetail(body: String): GeoJsonPublished
             slug = json.requireString("slug"),
             title = json.requireString("title"),
             description = json.optStringOrBlank("description"),
+            sizeBytes = json.requireLong("sizeBytes"),
             bbox = GeoJsonBoundingBox.fromJsonArray(json.optJSONArray("bbox")),
             centroid = GeoJsonCoordinate.fromJsonArray(json.optJSONArray("centroid")),
             visibility = json.optStringOrNull("visibility")

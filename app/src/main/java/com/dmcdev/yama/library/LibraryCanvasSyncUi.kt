@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictPrompt
+import com.dmcdev.yama.utils.formatDocumentSize
 
 @Composable
 fun LibraryCanvasSyncBadge(
@@ -243,6 +244,9 @@ private fun buildLibraryCanvasSyncMetaLine(canvas: SavedCanvas): String? {
     val metaParts = buildList {
         canvas.cloud.cloudVersion?.let { version ->
             add("Cloud v$version")
+        }
+        formatDocumentSize(canvas.cloud.cloudSizeBytes)?.let { sizeLabel ->
+            add(sizeLabel)
         }
         canvas.cloud.lastSyncSucceededAtEpochMs?.let { syncedAt ->
             add("Last synced ${formatLibraryDateTime(syncedAt)}")
