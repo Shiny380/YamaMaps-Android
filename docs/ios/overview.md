@@ -6,28 +6,31 @@ Start here. High-level parity scope and main replacement decisions for native iO
 
 ## Doc Index
 
-- [guidelines.md](./guidelines.md)
-- [agent-breakdown.md](./agent-breakdown.md)
-- [implementation-order.md](./implementation-order.md)
-- [auth.md](./auth.md)
-- [networking.md](./networking.md)
-- [map-core.md](./map-core.md)
-- [map-core-flows.md](./map-core-flows.md)
-- [offline-regions.md](./offline-regions.md)
-- [offline-regions-flows.md](./offline-regions-flows.md)
-- [recording.md](./recording.md)
-- [recording-flows.md](./recording-flows.md)
-- [canvases.md](./canvases.md)
-- [canvases-gesture-hit-testing.md](./canvases-gesture-hit-testing.md)
-- [canvases-shape-geometry-edit-handles.md](./canvases-shape-geometry-edit-handles.md)
-- [canvases-line-tracking-selected-drawing-stats-elevation.md](./canvases-line-tracking-selected-drawing-stats-elevation.md)
-- [canvases-session-region-drafts.md](./canvases-session-region-drafts.md)
-- [canvases-library-reopen-cross-region-navigation.md](./canvases-library-reopen-cross-region-navigation.md)
-- [canvases-geojson-gpx-import-export.md](./canvases-geojson-gpx-import-export.md)
-- [library-file-interop.md](./library-file-interop.md)
-- [location-and-map-chrome.md](./location-and-map-chrome.md)
-- [layer-settings-and-style-policy.md](./layer-settings-and-style-policy.md)
-- [settings-and-onboarding.md](./settings-and-onboarding.md)
+- `guidelines.md`
+- `agent-breakdown.md`
+- `implementation-order.md`
+- `auth.md`
+- `auth-supabase-migration.md`
+- `networking.md`
+- `map-core.md`
+- `map-core-flows.md`
+- `offline-regions.md`
+- `offline-regions-flows.md`
+- `recording.md`
+- `recording-flows.md`
+- `canvases.md`
+- `canvases-gesture-hit-testing.md`
+- `canvases-shape-geometry-edit-handles.md`
+- `canvases-line-tracking-selected-drawing-stats-elevation.md`
+- `canvases-session-region-drafts.md`
+- `canvases-library-reopen-cross-region-navigation.md`
+- `canvases-geojson-gpx-import-export.md`
+- `geojson-doc-sync.md`
+- `library-file-interop.md`
+- `community-published-docs.md`
+- `location-and-map-chrome.md`
+- `layer-settings-and-style-policy.md`
+- `settings-and-onboarding.md`
 
 ## Port Goal
 
@@ -43,10 +46,10 @@ Build native iOS SwiftUI Yama with parity for:
 ## Parity Areas
 
 1. **Auth**
-   - SuperTokens login
+   - Supabase Auth login
    - Google OIDC
    - email OTP
-   - secure token storage
+   - secure session storage
    - logout/session clear
 
 2. **Networking**
@@ -131,8 +134,8 @@ Build native iOS SwiftUI Yama with parity for:
 7. **JSON serialization**
    - replaces `com.google.code.gson:gson`
 
-8. **SuperTokens direct HTTP integration**
-   - keep direct API approach
+8. **Supabase Swift SDK**
+   - replaces Android Supabase auth/session stack
 
 ### Core / native / platform
 
