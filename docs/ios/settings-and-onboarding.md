@@ -206,8 +206,8 @@ Label:
 
 Presets:
 
+- Default
 - Sky blue
-- Teal
 - Forest green
 - Light green
 - Dark orange
@@ -216,7 +216,7 @@ Presets:
 Persistence:
 
 - key `active_color_preset`
-- default `TEAL`
+- default `DEFAULT`
 
 Runtime effect:
 
@@ -339,7 +339,7 @@ UI preferences:
   - active colour preset
 - defaults:
   - dock right
-  - colour teal
+  - colour default
 
 Debug server override:
 

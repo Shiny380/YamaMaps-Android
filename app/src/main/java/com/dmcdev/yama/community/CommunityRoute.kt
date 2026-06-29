@@ -757,14 +757,14 @@ private fun CommunityPlanCard(
                     expanded = isMenuExpanded,
                     onDismissRequest = { isMenuExpanded = false },
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("Report") },
-                        onClick = {
-                            isMenuExpanded = false
-                            onReport()
-                        },
-                    )
                     if (canSaveToLocal) {
+                        DropdownMenuItem(
+                            text = { Text("Report") },
+                            onClick = {
+                                isMenuExpanded = false
+                                onReport()
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text("Save to local") },
                             onClick = {

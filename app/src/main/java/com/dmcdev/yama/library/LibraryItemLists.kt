@@ -145,7 +145,15 @@ fun SavedCanvasCard(
                     text = "Updated ${formatLibraryDateTime(canvas.updatedAtEpochMs)}",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                LibraryCanvasSyncBadge(sync = sync)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LibraryCanvasSyncBadge(sync = sync)
+                    if (canvas.publish.isPublished) {
+                        LibraryCanvasPublishedBadge()
+                    }
+                }
             }
             if (isCurrent) {
                 Icon(

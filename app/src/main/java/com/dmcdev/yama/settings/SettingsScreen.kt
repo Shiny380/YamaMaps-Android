@@ -502,8 +502,8 @@ private fun FeedbackDialog(
             errorText = "Enter a valid email or leave it blank."
             return false
         }
-        if (trimmedFeedback.length <= 50) {
-            errorText = "Feedback must be more than 50 characters."
+        if (trimmedFeedback.length <= 30) {
+            errorText = "Feedback must be more than 30 characters."
             return false
         }
         return true

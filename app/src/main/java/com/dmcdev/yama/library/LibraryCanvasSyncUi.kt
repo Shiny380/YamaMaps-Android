@@ -67,6 +67,29 @@ fun LibraryCanvasSyncBadge(
 }
 
 @Composable
+fun LibraryCanvasPublishedBadge(
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        color = LibraryPublishedBadgeContainerColor,
+        contentColor = LibraryPublishedBadgeContentColor,
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Published",
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 11.sp,
+            )
+        }
+    }
+}
+
+@Composable
 fun LibraryCanvasSyncSection(
     canvas: SavedCanvas,
     sync: LibraryCanvasSyncUiState,
@@ -259,6 +282,8 @@ private fun buildLibraryCanvasSyncMetaLine(canvas: SavedCanvas): String? {
 
 private val LibrarySyncedBadgeContainerColor = Color(0xFF0B57D0)
 private val LibrarySyncedBadgeContentColor = Color.White
+private val LibraryPublishedBadgeContainerColor = Color(0xFF7E57C2)
+private val LibraryPublishedBadgeContentColor = Color.White
 
 @Composable
 private fun LibraryCanvasSyncBadge.containerColor(): Color = when (this) {
