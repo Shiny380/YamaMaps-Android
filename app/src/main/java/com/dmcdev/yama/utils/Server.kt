@@ -73,10 +73,6 @@ fun getFilteredStyleURL(
     return "$baseUrl?$query"
 }
 
-fun getFeedbackSubmitURL(): String {
-    return getOnlineURL() + "/be/feedback/submit"
-}
-
 fun getGeoJsonPrivateListURL(): String = buildOnlineUrl(
     pathSegments = listOf("be", "geojson", "list"),
 )

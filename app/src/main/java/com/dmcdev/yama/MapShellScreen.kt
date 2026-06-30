@@ -485,10 +485,8 @@ internal fun MainScreen(
                         },
                         userId = user?.id,
                         userEmail = user?.email,
-                        onSubmitFeedback = { userId, name, email, feedback ->
+                        onSubmitFeedback = { name, email, feedback ->
                             submitFeedback(
-                                httpClient = mapViewModel.getHttpClient(),
-                                userId = userId,
                                 name = name,
                                 email = email,
                                 feedback = feedback,
@@ -884,7 +882,7 @@ private fun MainMenuScreen(
     onActiveColorPresetChange: (ActiveColorPreset) -> Unit,
     userId: String?,
     userEmail: String?,
-    onSubmitFeedback: suspend (userId: String, name: String?, email: String?, feedback: String) -> Unit,
+    onSubmitFeedback: suspend (name: String?, email: String?, feedback: String) -> Unit,
     currentServerBaseUrl: String,
     onApplyServerBaseUrl: (String) -> Unit,
     onResetServerBaseUrl: () -> Unit,

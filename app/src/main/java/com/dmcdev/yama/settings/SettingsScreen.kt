@@ -91,7 +91,7 @@ private const val BUY_ME_A_COFFEE_URL = "https://buymeacoffee.com/dmcdev"
 fun SettingsScreen(
     userId: String?,
     userEmail: String?,
-    onSubmitFeedback: suspend (userId: String, name: String?, email: String?, feedback: String) -> Unit,
+    onSubmitFeedback: suspend (name: String?, email: String?, feedback: String) -> Unit,
     actionDockPosition: ActionDockPosition,
     onActionDockPositionChange: (ActionDockPosition) -> Unit,
     activeColorPreset: ActiveColorPreset,
@@ -379,7 +379,6 @@ fun SettingsScreen(
 
         if (isFeedbackDialogOpen) {
             FeedbackDialog(
-                userId = userId,
                 userEmail = userEmail,
                 onSubmitFeedback = onSubmitFeedback,
                 onDismiss = { isFeedbackDialogOpen = false },
@@ -472,9 +471,8 @@ private fun ColorPresetSwatch(
 
 @Composable
 private fun FeedbackDialog(
-    userId: String?,
     userEmail: String?,
-    onSubmitFeedback: suspend (userId: String, name: String?, email: String?, feedback: String) -> Unit,
+    onSubmitFeedback: suspend (name: String?, email: String?, feedback: String) -> Unit,
     onDismiss: () -> Unit,
     onFeedbackSubmitted: () -> Unit,
 ) {
@@ -494,16 +492,12 @@ private fun FeedbackDialog(
         val trimmedEmail = email.trim()
         val trimmedFeedback = feedbackText.trim()
 
-        if (userId.isNullOrBlank()) {
-            errorText = "Unable to submit feedback: user not available."
-            return false
-        }
         if (trimmedEmail.isNotBlank() && !validateEmailAddress(trimmedEmail)) {
-            errorText = "Enter a valid email or leave it blank."
+            errorText = "Enter valid email or leave blank."
             return false
         }
-        if (trimmedFeedback.length <= 30) {
-            errorText = "Feedback must be more than 30 characters."
+        if (trimmedFeedback.length <= 20) {
+            errorText = "Feedback must be more than 20 characters."
             return false
         }
         return true
@@ -546,7 +540,7 @@ private fun FeedbackDialog(
                             .padding(horizontal = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("This feedback will go directly to the developers inbox. Please share anything! Pros, cons, issues, feature request, tweaks")
+                        Text("This feedback will go directly to developers. Please share anything: pros, cons, issues, feature requests, tweaks.")
                         OutlinedTextField(
                             value = name,
                             onValueChange = {
@@ -605,7 +599,6 @@ private fun FeedbackDialog(
                                 coroutineScope.launch {
                                     try {
                                         onSubmitFeedback(
-                                            userId.orEmpty(),
                                             name.trim().ifBlank { null },
                                             email.trim().ifBlank { null },
                                             feedbackText.trim(),
