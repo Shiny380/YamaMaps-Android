@@ -1,6 +1,7 @@
 package com.dmcdev.yama.draw
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,6 +28,9 @@ class CanvasPersistenceTest {
         assertEquals("Legacy canvas", canvas.name)
         assertEquals("", canvas.notes)
         assertEquals(CanvasInfo(title = "Legacy canvas", notes = ""), canvas.info)
+        assertFalse(canvas.syncEnabled)
+        assertFalse(canvas.cloud.hasCloudLinkage)
+        assertFalse(canvas.publish.isPublished)
     }
 
     @Test
@@ -56,50 +60,100 @@ class CanvasPersistenceTest {
     }
 
     @Test
-    fun decodeSavedCanvases_readsLegacyDrawingsWithoutInfo() {
-        val decoded = decodeSavedCanvases(
-            rawJson = """
-                [
-                  {
-                    "id": "canvas-3",
-                    "userId": "user-1",
-                    "regionId": "region-1",
-                    "info": {
-                      "title": "Legacy drawing canvas",
-                      "notes": ""
-                    },
-                    "createdAtEpochMs": 10,
-                    "updatedAtEpochMs": 20,
-                    "drawings": [
-                      {
-                        "id": 4,
-                        "mode": "LINE",
-                        "geometry": {
-                          "type": "point_list",
-                          "points": [
-                            {
-                              "latitude": -35.0,
-                              "longitude": 149.0
-                            },
-                            {
-                              "latitude": -35.001,
-                              "longitude": 149.001
-                            }
-                          ]
-                        },
-                        "color": {
-                          "label": "Red",
-                          "hex": "#FF3B30"
-                        },
-                        "measurements": {
-                          "lineDistanceMeters": 100.0
-                        }
-                      }
-                    ]
-                  }
-                ]
-            """.trimIndent(),
+    fun encodeSavedCanvases_roundTripsCloudAndPublishState() {
+        val encoded = encodeSavedCanvases(
+            canvases = listOf(
+                SavedCanvas(
+                    id = "document-9",
+                    userId = "user-1",
+                    regionId = "region-9",
+                    info = CanvasInfo(title = "Cloud doc"),
+                    createdAtEpochMs = 100,
+                    updatedAtEpochMs = 250,
+                    drawings = emptyList(),
+                    cloud = SavedCanvasCloudState(
+                        syncEnabled = false,
+                        cloudDocumentId = null,
+                        cloudVersion = 7,
+                        cloudSizeBytes = 8192,
+                        cloudSyncDirty = true,
+                        syncStatus = SavedCanvasCloudSyncStatus.ERROR,
+                        syncErrorCode = SavedCanvasCloudErrorCode.TOO_LARGE,
+                        syncErrorMessage = "document too large",
+                        lastSyncAttemptAtEpochMs = 210,
+                        lastSyncSucceededAtEpochMs = 150,
+                        deleteState = SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
+                        restorableCloudDocumentId = "document-9",
+                        deletedAtEpochMs = 220,
+                    ),
+                    publish = SavedCanvasPublishState(
+                        publishedDocumentId = "published-9",
+                        publishedSlug = "cloud-doc-a1",
+                        publishedTitle = "Cloud doc",
+                        publishedDescription = "Shared publicly",
+                        publishedVisibility = "public",
+                        publishedModerationStatus = "active",
+                        publishedSourceVersion = 7,
+                        publishedSizeBytes = 2048,
+                        publishedBbox = listOf(1.0, 2.0, 3.0, 4.0),
+                        publishedCentroid = listOf(2.5, 3.5),
+                        publishedReportCount = 0,
+                        publishedCreatedAt = "2026-06-15T00:00:00Z",
+                        publishedUpdatedAt = "2026-06-15T01:00:00Z",
+                    ),
+                ),
+            ),
         )
+
+        val decoded = decodeSavedCanvases(encoded).single()
+
+        assertEquals(false, decoded.syncEnabled)
+        assertEquals(7, decoded.cloudVersion)
+        assertEquals(8192L, decoded.cloud.cloudSizeBytes)
+        assertTrue(decoded.cloud.cloudSyncDirty)
+        assertEquals(SavedCanvasCloudSyncStatus.ERROR, decoded.cloud.syncStatus)
+        assertEquals(
+            SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
+            decoded.cloud.deleteState,
+        )
+        assertEquals("document-9", decoded.cloud.restorableCloudDocumentId)
+        assertTrue(decoded.cloud.canRestoreDeletedCloudDocument)
+        assertEquals("published-9", decoded.publish.publishedDocumentId)
+        assertEquals("cloud-doc-a1", decoded.publish.publishedSlug)
+        assertEquals(listOf(1.0, 2.0, 3.0, 4.0), decoded.publish.publishedBbox)
+        assertTrue(decoded.publish.isPublished)
+        assertTrue(encoded.contains("\"cloud\""))
+        assertTrue(encoded.contains("\"publish\""))
+    }
+
+    @Test
+    fun decodeSavedCanvases_readsDrawingsWithoutInfo() {
+        val encoded = encodeSavedCanvases(
+            canvases = listOf(
+                SavedCanvas(
+                    id = "canvas-3",
+                    userId = "user-1",
+                    regionId = "region-1",
+                    info = CanvasInfo(title = "Drawing canvas"),
+                    createdAtEpochMs = 10,
+                    updatedAtEpochMs = 20,
+                    drawings = listOf(
+                        MapDrawing(
+                            id = "4",
+                            featureType = DrawingFeatureType.LINE,
+                            geometry = PointListGeometry(
+                                points = listOf(
+                                    GeoPoint(latitude = -35.0, longitude = 149.0),
+                                    GeoPoint(latitude = -35.001, longitude = 149.001),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val decoded = decodeSavedCanvases(encoded)
 
         assertEquals(CanvasInfo(), decoded.single().drawings.single().info)
     }
@@ -117,8 +171,8 @@ class CanvasPersistenceTest {
                     updatedAtEpochMs = 200,
                     drawings = listOf(
                         MapDrawing(
-                            id = 8L,
-                            mode = DrawMode.POI,
+                            id = "8",
+                            featureType = DrawingFeatureType.POI,
                             geometry = SinglePointGeometry(
                                 GeoPoint(latitude = -35.0, longitude = 149.0),
                             ),
@@ -207,5 +261,50 @@ class CanvasPersistenceTest {
         assertEquals(listOf("canvas-2", "shared"), canvases.map(SavedCanvas::id))
         assertEquals("region-b", canvases.last().regionId)
         assertEquals(listOf(400L, 300L), canvases.map(SavedCanvas::updatedAtEpochMs))
+    }
+
+    @Test
+    fun mergeSavedCanvas_replacesPreviousCanvasIdWithoutDuplicate() {
+        val merged = mergeSavedCanvas(
+            canvases = listOf(
+                SavedCanvas(
+                    id = "local-1",
+                    userId = "user-1",
+                    regionId = "region-1",
+                    info = CanvasInfo(title = "Local"),
+                    createdAtEpochMs = 100,
+                    updatedAtEpochMs = 150,
+                    drawings = emptyList(),
+                ),
+                SavedCanvas(
+                    id = "unrelated",
+                    userId = "user-1",
+                    regionId = "region-1",
+                    info = CanvasInfo(title = "Other"),
+                    createdAtEpochMs = 100,
+                    updatedAtEpochMs = 140,
+                    drawings = emptyList(),
+                ),
+            ),
+            savedCanvas = SavedCanvas(
+                id = "server-1",
+                userId = "user-1",
+                regionId = "region-1",
+                info = CanvasInfo(title = "Cloud"),
+                createdAtEpochMs = 100,
+                updatedAtEpochMs = 200,
+                drawings = emptyList(),
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "server-1",
+                    cloudVersion = 0,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+            previousCanvasId = "local-1",
+        )
+
+        assertEquals(listOf("server-1", "unrelated"), merged.map(SavedCanvas::id))
+        assertEquals("server-1", merged.first().cloud.cloudDocumentId)
     }
 }

@@ -19,11 +19,11 @@ class CanvasStatsTest {
     fun calculateCanvasDrawingStats_countsEachSupportedTypeInFixedOrder() {
         val stats = calculateCanvasDrawingStats(
             listOf(
-                drawing(id = 1, mode = DrawMode.POI),
-                drawing(id = 2, mode = DrawMode.LINE),
-                drawing(id = 3, mode = DrawMode.POLYGON),
-                drawing(id = 4, mode = DrawMode.RECTANGLE),
-                drawing(id = 5, mode = DrawMode.ELLIPSE),
+                drawing(id = "1", featureType = DrawingFeatureType.POI),
+                drawing(id = "2", featureType = DrawingFeatureType.LINE),
+                drawing(id = "3", featureType = DrawingFeatureType.POLYGON),
+                drawing(id = "4", featureType = DrawingFeatureType.RECTANGLE),
+                drawing(id = "5", featureType = DrawingFeatureType.ELLIPSE),
             ),
         )
 
@@ -39,14 +39,12 @@ class CanvasStatsTest {
     }
 
     @Test
-    fun calculateCanvasDrawingStats_excludesHandAndEraserFromTotals() {
+    fun calculateCanvasDrawingStats_countsOnlyRealFeatureTypes() {
         val stats = calculateCanvasDrawingStats(
             listOf(
-                drawing(id = 1, mode = DrawMode.HAND),
-                drawing(id = 2, mode = DrawMode.ERASER),
-                drawing(id = 3, mode = DrawMode.LINE),
-                drawing(id = 4, mode = DrawMode.LINE),
-                drawing(id = 5, mode = DrawMode.POI),
+                drawing(id = "1", featureType = DrawingFeatureType.LINE),
+                drawing(id = "2", featureType = DrawingFeatureType.LINE),
+                drawing(id = "3", featureType = DrawingFeatureType.POI),
             ),
         )
 
@@ -58,11 +56,11 @@ class CanvasStatsTest {
     }
 
     private fun drawing(
-        id: Long,
-        mode: DrawMode,
+        id: String,
+        featureType: DrawingFeatureType,
     ): MapDrawing = MapDrawing(
         id = id,
-        mode = mode,
+        featureType = featureType,
         points = listOf(
             GeoPoint(latitude = -36.0, longitude = 148.0),
             GeoPoint(latitude = -36.0001, longitude = 148.0001),

@@ -5,7 +5,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.formatMeasurementDistance
@@ -98,7 +98,7 @@ internal fun resolveSelectedPoiDistanceDisplay(
 }
 
 internal fun MapDrawing.selectedPoiPointOrNull(): GeoPoint? =
-    takeIf { mode == DrawMode.POI }?.points?.firstOrNull()
+    takeIf { featureType == DrawingFeatureType.POI }?.points?.firstOrNull()
 
 internal fun PoiDistanceLocationFix.isFresh(nowElapsedRealtimeNanos: Long): Boolean =
     isFreshResolvedUserLocation(

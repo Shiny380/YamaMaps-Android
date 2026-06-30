@@ -1,7 +1,7 @@
 package com.dmcdev.yama.record
 
 import com.dmcdev.yama.R
-import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -120,9 +120,18 @@ class RouteRecordingPolicyTest {
         )
         val recording = pausedWithPoints.copy(status = RouteRecordingStatus.RECORDING)
 
-        assertEquals(RouteRecordingPrimaryAction.START, resolveRouteRecordingPrimaryAction(emptyPaused))
-        assertEquals(RouteRecordingPrimaryAction.RESUME, resolveRouteRecordingPrimaryAction(pausedWithPoints))
-        assertEquals(RouteRecordingPrimaryAction.PAUSE, resolveRouteRecordingPrimaryAction(recording))
+        assertEquals(
+            RouteRecordingPrimaryAction.START,
+            resolveRouteRecordingPrimaryAction(emptyPaused)
+        )
+        assertEquals(
+            RouteRecordingPrimaryAction.RESUME,
+            resolveRouteRecordingPrimaryAction(pausedWithPoints)
+        )
+        assertEquals(
+            RouteRecordingPrimaryAction.PAUSE,
+            resolveRouteRecordingPrimaryAction(recording)
+        )
     }
 
     @Test

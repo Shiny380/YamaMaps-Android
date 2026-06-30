@@ -1,0 +1,907 @@
+package com.dmcdev.yama.draw.cloud
+
+import android.util.Log
+import com.dmcdev.yama.draw.CanvasInfo
+import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.draw.DrawingGeoJsonExporter
+import com.dmcdev.yama.draw.DrawingGeoJsonImporter
+import com.dmcdev.yama.draw.ExportScope
+import com.dmcdev.yama.draw.ExportableCanvasMetadata
+import com.dmcdev.yama.draw.MapDrawing
+import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudDeleteState
+import com.dmcdev.yama.draw.SavedCanvasCloudErrorCode
+import com.dmcdev.yama.draw.SavedCanvasCloudState
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
+import com.dmcdev.yama.draw.SavedCanvasPublishState
+import com.dmcdev.yama.draw.SavedCanvasStore
+import com.dmcdev.yama.draw.deepCopy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.OffsetDateTime
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+private const val SYNC_TAG = "GeoJsonSync"
+
+enum class GeoJsonSyncConflictAction {
+    SYNC_LOCAL,
+    COPY_AND_SYNC,
+    OVERWRITE_LOCAL,
+    OVERWRITE_CLOUD,
+}
+
+data class GeoJsonSyncPromptAction(
+    val action: GeoJsonSyncConflictAction,
+    val label: String,
+)
+
+data class GeoJsonSyncConflictPrompt(
+    val title: String,
+    val message: String,
+    val actions: List<GeoJsonSyncPromptAction>,
+)
+
+data class GeoJsonSyncReconcileResult(
+    val canvases: List<SavedCanvas>,
+    val downloadedDocumentCount: Int = 0,
+    val remoteMissingCount: Int = 0,
+    val outOfDateCount: Int = 0,
+    val conflictCount: Int = 0,
+) {
+    val userMessage: String?
+        get() {
+            val parts = buildList {
+                if (downloadedDocumentCount > 0) {
+                    add(
+                        "Downloaded $downloadedDocumentCount cloud plan" +
+                                if (downloadedDocumentCount == 1) "" else "s"
+                    )
+                }
+                if (remoteMissingCount > 0) {
+                    add(
+                        "$remoteMissingCount missing cloud plan" +
+                                if (remoteMissingCount == 1) " was" else "s were" +
+                                        " kept locally"
+                    )
+                }
+            }
+            return parts.takeIf { it.isNotEmpty() }?.joinToString(separator = ". ", postfix = ".")
+        }
+}
+
+fun SavedCanvas.toGeoJsonSyncConflictPrompt(): GeoJsonSyncConflictPrompt? =
+    when (cloud.syncStatus) {
+        SavedCanvasCloudSyncStatus.OUT_OF_DATE -> GeoJsonSyncConflictPrompt(
+            title = "Cloud version changed",
+            message = "A newer cloud version is available for this plan. Replace this local copy, or keep this version as a separate local plan before syncing the cloud version here.",
+            actions = listOf(
+                GeoJsonSyncPromptAction(
+                    action = GeoJsonSyncConflictAction.SYNC_LOCAL,
+                    label = "Sync local",
+                ),
+                GeoJsonSyncPromptAction(
+                    action = GeoJsonSyncConflictAction.COPY_AND_SYNC,
+                    label = "Copy and sync",
+                ),
+            ),
+        )
+
+        SavedCanvasCloudSyncStatus.CONFLICT -> GeoJsonSyncConflictPrompt(
+            title = "Sync conflict",
+            message = "This plan changed locally and in the cloud. Replace local changes, overwrite the cloud with this local version, or keep this local version as a separate plan before syncing the cloud version here.",
+            actions = listOf(
+                GeoJsonSyncPromptAction(
+                    action = GeoJsonSyncConflictAction.OVERWRITE_LOCAL,
+                    label = "Overwrite local",
+                ),
+                GeoJsonSyncPromptAction(
+                    action = GeoJsonSyncConflictAction.OVERWRITE_CLOUD,
+                    label = "Overwrite cloud",
+                ),
+                GeoJsonSyncPromptAction(
+                    action = GeoJsonSyncConflictAction.COPY_AND_SYNC,
+                    label = "Copy and sync",
+                ),
+            ),
+        )
+
+        else -> null
+    }
+
+interface GeoJsonPrivateCloudDataSource {
+    suspend fun listPrivateDocuments(): GeoJsonPrivateDocumentListResponse
+
+    suspend fun downloadPrivateDocument(documentId: String): String
+
+    suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse
+
+    suspend fun updateOrRestorePrivateDocument(
+        documentId: String,
+        geoJson: String,
+    ): GeoJsonPrivateDocumentUpsertResponse
+
+    suspend fun deletePrivateDocument(documentId: String)
+}
+
+class GeoJsonSyncCoordinator(
+    private val canvasRepository: SavedCanvasStore,
+    private val cloudApi: GeoJsonPrivateCloudDataSource,
+    private val drawingCanvasSession: DrawingCanvasSessionState,
+    private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val nowProvider: () -> Long = { System.currentTimeMillis() },
+    private val uuidProvider: () -> String = { UUID.randomUUID().toString() },
+) {
+    private val docMutexes = ConcurrentHashMap<String, Mutex>()
+    private val _changeToken = MutableStateFlow(0L)
+
+    val changeToken: StateFlow<Long> = _changeToken.asStateFlow()
+
+    suspend fun reconcileLibraryCanvases(userId: String): GeoJsonSyncReconcileResult {
+        val remoteDocuments = cloudApi.listPrivateDocuments().documents
+        val remoteById = remoteDocuments.associateBy(GeoJsonPrivateDocumentListItem::documentId)
+        val localCanvases = canvasRepository.loadAllCanvases(userId)
+        val localByActiveDocumentId = localCanvases.mapNotNull { canvas ->
+            canvas.cloud.cloudDocumentId?.takeIf(String::isNotBlank)?.let { documentId ->
+                documentId to canvas
+            }
+        }.toMap()
+
+        var downloadedDocumentCount = 0
+        var remoteMissingCount = 0
+        var outOfDateCount = 0
+        var conflictCount = 0
+        var changed = false
+
+        localCanvases.forEach { canvas ->
+            val reconciled = when {
+                !canvas.cloud.syncEnabled -> normalizeLocalOnlyCanvas(canvas)
+                canvas.cloud.cloudDocumentId.isNullOrBlank() -> normalizePendingSyncCanvas(canvas)
+                else -> {
+                    val remote = remoteById[canvas.cloud.cloudDocumentId]
+                    when {
+                        remote == null -> {
+                            remoteMissingCount += 1
+                            convertToRemoteMissingLocalCanvas(canvas)
+                        }
+
+                        canvas.cloud.cloudVersion == null -> markDirtyPendingSync(canvas, remote)
+                        remote.version > canvas.cloud.cloudVersion -> {
+                            if (canvas.cloud.cloudSyncDirty) {
+                                conflictCount += 1
+                                markConflict(canvas, remote)
+                            } else {
+                                outOfDateCount += 1
+                                markOutOfDate(canvas, remote)
+                            }
+                        }
+
+                        remote.version == canvas.cloud.cloudVersion && canvas.cloud.cloudSyncDirty ->
+                            markDirtyPendingSync(canvas, remote)
+
+                        else -> markClean(canvas, remote)
+                    }
+                }
+            }
+
+            if (reconciled != canvas) {
+                canvasRepository.saveCanvas(reconciled)
+                changed = true
+            }
+        }
+
+        remoteDocuments.forEach { remote ->
+            if (localByActiveDocumentId.containsKey(remote.documentId)) return@forEach
+            val downloaded = runCatching { downloadMissingRemoteDocument(userId, remote) }
+                .getOrElse { error ->
+                    Log.w(
+                        SYNC_TAG,
+                        "Failed to auto-download private cloud document ${remote.documentId}",
+                        error,
+                    )
+                    return@forEach
+                }
+            canvasRepository.saveCanvas(downloaded)
+            downloadedDocumentCount += 1
+            changed = true
+        }
+
+        if (changed) {
+            bumpChangeToken()
+        }
+
+        return GeoJsonSyncReconcileResult(
+            canvases = canvasRepository.loadAllCanvases(userId),
+            downloadedDocumentCount = downloadedDocumentCount,
+            remoteMissingCount = remoteMissingCount,
+            outOfDateCount = outOfDateCount,
+            conflictCount = conflictCount,
+        )
+    }
+
+    suspend fun saveCanvasAndScheduleSync(
+        userId: String,
+        regionId: String,
+        canvasId: String?,
+        name: String,
+        notes: String = "",
+        drawings: List<MapDrawing>,
+    ): SavedCanvas {
+        val existingCanvas = canvasId?.let { existingId ->
+            canvasRepository.loadCanvas(userId, regionId, existingId)
+        }
+        val now = nowProvider()
+        val savedCanvas = if (existingCanvas != null) {
+            existingCanvas.copy(
+                info = CanvasInfo(
+                    title = name,
+                    notes = notes,
+                ),
+                updatedAtEpochMs = now,
+                drawings = drawings.map { it.deepCopy() },
+                cloud = existingCanvas.cloud.markLocalSave(),
+            )
+        } else {
+            SavedCanvas(
+                id = uuidProvider(),
+                userId = userId,
+                regionId = regionId,
+                info = CanvasInfo(
+                    title = name,
+                    notes = notes,
+                ),
+                createdAtEpochMs = now,
+                updatedAtEpochMs = now,
+                drawings = drawings.map { it.deepCopy() },
+            )
+        }
+        persistCanvas(savedCanvas)
+        if (savedCanvas.cloud.syncEnabled) {
+            scheduleSync(
+                userId = userId,
+                regionId = regionId,
+                canvasId = savedCanvas.id,
+            )
+        }
+        return savedCanvas
+    }
+
+    suspend fun enableSync(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ): SavedCanvas? {
+        val canvas = canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return null
+        if (canvas.cloud.syncEnabled && canvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.CLEAN) {
+            return canvas
+        }
+        val updated = canvas.withCloudState {
+            copy(
+                syncEnabled = true,
+                cloudSyncDirty = true,
+                syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+                syncErrorCode = null,
+                syncErrorMessage = null,
+            )
+        }
+        persistCanvas(updated)
+        scheduleSync(userId, regionId, updated.id)
+        return updated
+    }
+
+    suspend fun disableSync(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ): SavedCanvas? {
+        val canvas = canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return null
+        val documentId = canvas.cloud.cloudDocumentId ?: canvas.cloud.restorableCloudDocumentId
+        if (documentId.isNullOrBlank()) {
+            return persistAndReturn(normalizeLocalOnlyCanvas(canvas))
+        }
+
+        val lock = mutexFor(documentId)
+        return lock.withLock {
+            val latest =
+                canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return@withLock null
+            val latestDocumentId =
+                latest.cloud.cloudDocumentId ?: latest.cloud.restorableCloudDocumentId
+                ?: return@withLock persistAndReturn(normalizeLocalOnlyCanvas(latest))
+            val deleteResolution = resolveGeoJsonPrivateDeleteResolution(
+                documentId = latestDocumentId,
+                hasPublishedSnapshot = latest.publish.isPublished,
+            )
+            try {
+                cloudApi.deletePrivateDocument(latestDocumentId)
+                val updated = when (deleteResolution.mode) {
+                    GeoJsonPrivateDeleteMode.FULL_DELETE -> normalizeLocalOnlyCanvas(
+                        latest.withCloudState {
+                            copy(deletedAtEpochMs = nowProvider())
+                        },
+                    )
+
+                    GeoJsonPrivateDeleteMode.SOFT_DELETE_PUBLISHED -> latest.copy(
+                        cloud = buildSoftDeletedPublishedCloudState(
+                            latest = latest,
+                            restorableDocumentId = latestDocumentId,
+                        ),
+                    )
+                }
+                persistAndReturn(updated)
+            } catch (error: Exception) {
+                persistCanvas(
+                    latest.withCloudState {
+                        copy(
+                            syncStatus = SavedCanvasCloudSyncStatus.ERROR,
+                            syncErrorCode = error.toCloudErrorCode(),
+                            syncErrorMessage = error.message,
+                            lastSyncAttemptAtEpochMs = nowProvider(),
+                        )
+                    },
+                )
+                throw error
+            }
+        }
+    }
+
+    suspend fun retrySync(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ): SavedCanvas? {
+        val canvas = canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return null
+        if (!canvas.cloud.syncEnabled) {
+            return canvas
+        }
+        return syncCanvas(userId, regionId, canvasId)
+    }
+
+    suspend fun resolveConflict(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+        action: GeoJsonSyncConflictAction,
+    ): SavedCanvas? {
+        val canvas = canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return null
+        val documentId = canvas.cloud.cloudDocumentId ?: return canvas
+        val remote = findRemoteDocument(documentId)
+            ?: return persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+        return when (action) {
+            GeoJsonSyncConflictAction.SYNC_LOCAL,
+            GeoJsonSyncConflictAction.OVERWRITE_LOCAL -> overwriteLocalWithRemote(
+                canvas = canvas,
+                remote = remote,
+            )
+
+            GeoJsonSyncConflictAction.COPY_AND_SYNC -> {
+                saveLocalConflictCopy(canvas)
+                overwriteLocalWithRemote(canvas = canvas, remote = remote)
+            }
+
+            GeoJsonSyncConflictAction.OVERWRITE_CLOUD -> {
+                val updated = canvas.withCloudState {
+                    copy(
+                        cloudSyncDirty = true,
+                        syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+                        syncErrorCode = null,
+                        syncErrorMessage = null,
+                    )
+                }
+                persistCanvas(updated)
+                syncCanvas(
+                    userId = updated.userId,
+                    regionId = updated.regionId,
+                    canvasId = updated.id,
+                    ignoreRemoteVersionConflict = true,
+                )
+            }
+        }
+    }
+
+    private fun scheduleSync(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ) {
+        backgroundScope.launch {
+            runCatching {
+                syncCanvas(userId = userId, regionId = regionId, canvasId = canvasId)
+            }.onFailure { error ->
+                Log.w(SYNC_TAG, "Background sync failed for canvas=$canvasId", error)
+            }
+        }
+    }
+
+    private suspend fun syncCanvas(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+        ignoreRemoteVersionConflict: Boolean = false,
+    ): SavedCanvas? {
+        val canvas = canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return null
+        val lock = mutexFor(
+            canvas.cloud.cloudDocumentId ?: canvas.cloud.restorableCloudDocumentId ?: canvas.id
+        )
+        return lock.withLock {
+            val latestCanvas =
+                canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return@withLock null
+            if (!latestCanvas.cloud.syncEnabled) {
+                return@withLock latestCanvas
+            }
+            when {
+                latestCanvas.cloud.cloudDocumentId.isNullOrBlank() &&
+                        latestCanvas.cloud.canRestoreDeletedCloudDocument -> syncRestoredCanvas(
+                    latestCanvas
+                )
+
+                latestCanvas.cloud.cloudDocumentId.isNullOrBlank() -> syncNewCanvas(latestCanvas)
+                else -> syncExistingCanvas(
+                    canvas = latestCanvas,
+                    ignoreRemoteVersionConflict = ignoreRemoteVersionConflict,
+                )
+            }
+        }
+    }
+
+    private suspend fun syncNewCanvas(canvas: SavedCanvas): SavedCanvas = performCloudUpsert(
+        canvas = canvas,
+        executeRequest = { payload -> cloudApi.createPrivateDocument(payload) },
+        updateCanvasId = true,
+        persistWithPreviousCanvasId = true,
+        replaceCanvasSourceId = true,
+        bumpBeforeReschedule = true,
+    )
+
+    private suspend fun syncRestoredCanvas(canvas: SavedCanvas): SavedCanvas {
+        val documentId = requireNotNull(canvas.cloud.restorableCloudDocumentId)
+        return performCloudUpsert(
+            canvas = canvas,
+            executeRequest = { payload ->
+                cloudApi.updateOrRestorePrivateDocument(
+                    documentId,
+                    payload
+                )
+            },
+            updateCanvasId = true,
+            persistWithPreviousCanvasId = true,
+            replaceCanvasSourceId = false,
+            bumpBeforeReschedule = false,
+        )
+    }
+
+    private suspend fun syncExistingCanvas(
+        canvas: SavedCanvas,
+        ignoreRemoteVersionConflict: Boolean,
+    ): SavedCanvas {
+        val documentId = requireNotNull(canvas.cloud.cloudDocumentId)
+        val remote = findRemoteDocument(documentId)
+            ?: return persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+
+        val localVersion = canvas.cloud.cloudVersion
+        if (!ignoreRemoteVersionConflict && localVersion != null && remote.version > localVersion) {
+            val conflicted = if (canvas.cloud.cloudSyncDirty) {
+                markConflict(canvas, remote)
+            } else {
+                markOutOfDate(canvas, remote)
+            }
+            return persistAndReturn(conflicted)
+        }
+        if (!canvas.cloud.cloudSyncDirty && localVersion == remote.version) {
+            return persistAndReturn(markClean(canvas, remote))
+        }
+
+        return performCloudUpsert(
+            canvas = canvas,
+            executeRequest = { payload ->
+                cloudApi.updateOrRestorePrivateDocument(
+                    documentId,
+                    payload
+                )
+            },
+            updateCanvasId = false,
+            persistWithPreviousCanvasId = false,
+            replaceCanvasSourceId = false,
+            bumpBeforeReschedule = true,
+        )
+    }
+
+    private suspend fun performCloudUpsert(
+        canvas: SavedCanvas,
+        executeRequest: suspend (payload: String) -> GeoJsonPrivateDocumentUpsertResponse,
+        updateCanvasId: Boolean,
+        persistWithPreviousCanvasId: Boolean,
+        replaceCanvasSourceId: Boolean,
+        bumpBeforeReschedule: Boolean,
+    ): SavedCanvas {
+        val syncingCanvas = markSyncing(canvas)
+        persistCanvas(syncingCanvas)
+        val payload = buildCloudGeoJson(syncingCanvas)
+        return try {
+            val response = executeRequest(payload)
+            val latestLocal = loadCanvasByEitherId(
+                userId = syncingCanvas.userId,
+                regionId = syncingCanvas.regionId,
+                canvasId = syncingCanvas.id,
+                alternateCanvasId = response.documentId,
+            ) ?: syncingCanvas
+            val changedDuringUpload = latestLocal.updatedAtEpochMs != syncingCanvas.updatedAtEpochMs
+            val merged = buildSuccessfulUpsertCanvas(
+                syncingCanvas = syncingCanvas,
+                latestLocal = latestLocal,
+                response = response,
+                changedDuringUpload = changedDuringUpload,
+                updateCanvasId = updateCanvasId,
+            )
+            val previousCanvasId = syncingCanvas.id.takeIf {
+                persistWithPreviousCanvasId
+            }
+            persistCanvasWithoutBump(merged, previousCanvasId = previousCanvasId)
+            if (replaceCanvasSourceId && merged.id != syncingCanvas.id) {
+                drawingCanvasSession.replaceCanvasSourceId(
+                    oldCanvasId = syncingCanvas.id,
+                    newCanvasId = merged.id,
+                )
+            }
+            if (bumpBeforeReschedule) {
+                bumpChangeToken()
+                maybeScheduleFollowUpSync(merged, changedDuringUpload)
+                return merged
+            }
+            maybeScheduleFollowUpSync(merged, changedDuringUpload)
+            bumpChangeToken()
+            merged
+        } catch (error: Exception) {
+            handleSyncFailure(syncingCanvas, error)
+        }
+    }
+
+    private fun buildSuccessfulUpsertCanvas(
+        syncingCanvas: SavedCanvas,
+        latestLocal: SavedCanvas,
+        response: GeoJsonPrivateDocumentUpsertResponse,
+        changedDuringUpload: Boolean,
+        updateCanvasId: Boolean,
+    ): SavedCanvas = latestLocal.copy(
+        id = if (updateCanvasId) response.documentId else latestLocal.id,
+        cloud = latestLocal.cloud.copy(
+            syncEnabled = true,
+            cloudDocumentId = response.documentId,
+            cloudVersion = response.version,
+            cloudSizeBytes = latestLocal.cloud.cloudSizeBytes,
+            cloudSyncDirty = changedDuringUpload,
+            syncStatus = if (changedDuringUpload) {
+                SavedCanvasCloudSyncStatus.DIRTY
+            } else {
+                SavedCanvasCloudSyncStatus.CLEAN
+            },
+            syncErrorCode = null,
+            syncErrorMessage = null,
+            lastSyncSucceededAtEpochMs = nowProvider(),
+            deleteState = SavedCanvasCloudDeleteState.NONE,
+            restorableCloudDocumentId = null,
+            deletedAtEpochMs = null,
+        ),
+    )
+
+    private fun maybeScheduleFollowUpSync(
+        canvas: SavedCanvas,
+        changedDuringUpload: Boolean,
+    ) {
+        if (changedDuringUpload) {
+            scheduleSync(canvas.userId, canvas.regionId, canvas.id)
+        }
+    }
+
+    private suspend fun overwriteLocalWithRemote(
+        canvas: SavedCanvas,
+        remote: GeoJsonPrivateDocumentListItem,
+    ): SavedCanvas {
+        val downloaded = downloadRemoteDocument(
+            userId = canvas.userId,
+            regionIdFallback = canvas.regionId,
+            remote = remote,
+            existingCanvas = canvas,
+        )
+        return persistAndReturn(downloaded)
+    }
+
+    private suspend fun saveLocalConflictCopy(canvas: SavedCanvas) {
+        val localCopy = canvas.copy(
+            id = uuidProvider(),
+            updatedAtEpochMs = nowProvider(),
+            cloud = SavedCanvasCloudState(),
+            publish = SavedCanvasPublishState(),
+        ).deepCopy()
+        persistCanvas(localCopy)
+    }
+
+    private suspend fun downloadMissingRemoteDocument(
+        userId: String,
+        remote: GeoJsonPrivateDocumentListItem,
+    ): SavedCanvas = downloadRemoteDocument(
+        userId = userId,
+        regionIdFallback = null,
+        remote = remote,
+        existingCanvas = null,
+    )
+
+    private suspend fun downloadRemoteDocument(
+        userId: String,
+        regionIdFallback: String?,
+        remote: GeoJsonPrivateDocumentListItem,
+        existingCanvas: SavedCanvas?,
+    ): SavedCanvas {
+        val geoJson = cloudApi.downloadPrivateDocument(remote.documentId)
+        val payload = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = geoJson,
+            fileDisplayName = null,
+        )
+        val now = nowProvider()
+        return SavedCanvas(
+            id = remote.documentId,
+            userId = userId,
+            regionId = payload.regionId.ifBlank { regionIdFallback.orEmpty() },
+            info = payload.info,
+            createdAtEpochMs = existingCanvas?.createdAtEpochMs ?: now,
+            updatedAtEpochMs = now,
+            drawings = payload.drawings.map { it.deepCopy() },
+            cloud = SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = remote.documentId,
+                cloudVersion = remote.version,
+                cloudSizeBytes = remote.sizeBytes,
+                cloudSyncDirty = false,
+                syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                lastSyncAttemptAtEpochMs = existingCanvas?.cloud?.lastSyncAttemptAtEpochMs,
+                lastSyncSucceededAtEpochMs = now,
+                deleteState = SavedCanvasCloudDeleteState.NONE,
+            ),
+            publish = existingCanvas?.publish ?: SavedCanvasPublishState(),
+        )
+    }
+
+    private suspend fun findRemoteDocument(documentId: String): GeoJsonPrivateDocumentListItem? =
+        cloudApi.listPrivateDocuments().documents.firstOrNull { it.documentId == documentId }
+
+    private suspend fun loadCanvasByEitherId(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+        alternateCanvasId: String?,
+    ): SavedCanvas? = canvasRepository.loadCanvas(userId, regionId, canvasId)
+        ?: alternateCanvasId?.takeUnless { it == canvasId }?.let { otherId ->
+            canvasRepository.loadCanvas(userId, regionId, otherId)
+        }
+
+    private suspend fun handleSyncFailure(
+        canvas: SavedCanvas,
+        error: Exception,
+    ): SavedCanvas {
+        persistCanvas(
+            canvas.withCloudState {
+                copy(
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.ERROR,
+                    syncErrorCode = error.toCloudErrorCode(),
+                    syncErrorMessage = error.message,
+                    lastSyncAttemptAtEpochMs = nowProvider(),
+                )
+            },
+        )
+        throw error
+    }
+
+    private fun markSyncing(canvas: SavedCanvas): SavedCanvas = canvas.withCloudState {
+        copy(
+            syncStatus = SavedCanvasCloudSyncStatus.SYNCING,
+            syncErrorCode = null,
+            syncErrorMessage = null,
+            lastSyncAttemptAtEpochMs = nowProvider(),
+        )
+    }
+
+    private fun normalizePendingSyncCanvas(canvas: SavedCanvas): SavedCanvas =
+        if (canvas.cloud.syncEnabled) {
+            markDirtyPendingSync(canvas)
+        } else {
+            normalizeLocalOnlyCanvas(canvas)
+        }
+
+    private fun normalizeLocalOnlyCanvas(canvas: SavedCanvas): SavedCanvas = canvas.withCloudState {
+        copy(
+            syncEnabled = false,
+            cloudDocumentId = null,
+            cloudVersion = null,
+            cloudSizeBytes = null,
+            cloudSyncDirty = false,
+            syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
+            syncErrorCode = null,
+            syncErrorMessage = null,
+            restorableCloudDocumentId = if (
+                deleteState == SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED
+            ) {
+                restorableCloudDocumentId
+            } else {
+                null
+            },
+        )
+    }
+
+    private fun convertToRemoteMissingLocalCanvas(canvas: SavedCanvas): SavedCanvas = canvas.copy(
+        cloud = buildRemoteMissingCloudState(canvas),
+    )
+
+    private fun markClean(
+        canvas: SavedCanvas,
+        remote: GeoJsonPrivateDocumentListItem? = null,
+    ): SavedCanvas = canvas.withCloudState {
+        copy(
+            cloudSizeBytes = remote?.sizeBytes ?: cloudSizeBytes,
+            cloudSyncDirty = false,
+            syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+            syncErrorCode = null,
+            syncErrorMessage = null,
+            deleteState = SavedCanvasCloudDeleteState.NONE,
+        )
+    }
+
+    private fun markDirtyPendingSync(
+        canvas: SavedCanvas,
+        remote: GeoJsonPrivateDocumentListItem? = null,
+    ): SavedCanvas = canvas.withCloudState {
+        copy(
+            cloudSizeBytes = remote?.sizeBytes ?: cloudSizeBytes,
+            cloudSyncDirty = true,
+            syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+            syncErrorCode = null,
+            syncErrorMessage = null,
+        )
+    }
+
+    private fun markOutOfDate(
+        canvas: SavedCanvas,
+        remote: GeoJsonPrivateDocumentListItem,
+    ): SavedCanvas = canvas.withCloudState {
+        copy(
+            cloudSizeBytes = remote.sizeBytes,
+            cloudSyncDirty = false,
+            syncStatus = SavedCanvasCloudSyncStatus.OUT_OF_DATE,
+            syncErrorCode = null,
+            syncErrorMessage = null,
+        )
+    }
+
+    private fun markConflict(
+        canvas: SavedCanvas,
+        remote: GeoJsonPrivateDocumentListItem,
+    ): SavedCanvas = canvas.withCloudState {
+        copy(
+            cloudSizeBytes = remote.sizeBytes,
+            cloudSyncDirty = true,
+            syncStatus = SavedCanvasCloudSyncStatus.CONFLICT,
+            syncErrorCode = null,
+            syncErrorMessage = null,
+        )
+    }
+
+    private fun buildSoftDeletedPublishedCloudState(
+        latest: SavedCanvas,
+        restorableDocumentId: String,
+    ): SavedCanvasCloudState = SavedCanvasCloudState(
+        syncEnabled = false,
+        cloudDocumentId = null,
+        cloudVersion = null,
+        cloudSizeBytes = null,
+        cloudSyncDirty = false,
+        syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
+        syncErrorCode = null,
+        syncErrorMessage = null,
+        lastSyncAttemptAtEpochMs = latest.cloud.lastSyncAttemptAtEpochMs,
+        lastSyncSucceededAtEpochMs = latest.cloud.lastSyncSucceededAtEpochMs,
+        deleteState = SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
+        restorableCloudDocumentId = restorableDocumentId,
+        deletedAtEpochMs = nowProvider(),
+    )
+
+    private fun buildRemoteMissingCloudState(canvas: SavedCanvas): SavedCanvasCloudState =
+        SavedCanvasCloudState(
+            syncEnabled = false,
+            cloudDocumentId = null,
+            cloudVersion = null,
+            cloudSizeBytes = null,
+            cloudSyncDirty = false,
+            syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
+            syncErrorCode = null,
+            syncErrorMessage = "Cloud copy disappeared. Kept this plan locally only.",
+            lastSyncAttemptAtEpochMs = canvas.cloud.lastSyncAttemptAtEpochMs,
+            lastSyncSucceededAtEpochMs = canvas.cloud.lastSyncSucceededAtEpochMs,
+            deleteState = SavedCanvasCloudDeleteState.REMOTE_MISSING,
+            restorableCloudDocumentId = null,
+            deletedAtEpochMs = nowProvider(),
+        )
+
+    private suspend fun persistAndReturn(
+        canvas: SavedCanvas,
+        previousCanvasId: String? = null,
+    ): SavedCanvas {
+        persistCanvas(canvas, previousCanvasId)
+        return canvas
+    }
+
+    private suspend fun persistCanvasWithoutBump(
+        canvas: SavedCanvas,
+        previousCanvasId: String? = null,
+    ) {
+        canvasRepository.saveCanvas(canvas, previousCanvasId)
+    }
+
+    private suspend fun persistCanvas(
+        canvas: SavedCanvas,
+        previousCanvasId: String? = null,
+    ) {
+        persistCanvasWithoutBump(canvas, previousCanvasId)
+        bumpChangeToken()
+    }
+
+    private fun buildCloudGeoJson(canvas: SavedCanvas): String =
+        DrawingGeoJsonExporter.buildGeoJson(
+            drawings = canvas.drawings,
+            metadata = ExportableCanvasMetadata(
+                regionId = canvas.regionId,
+                canvasName = canvas.name,
+                canvasNotes = canvas.notes,
+                canvasId = null,
+                exportedAt = OffsetDateTime.now().toString(),
+            ),
+            scope = ExportScope.EntireCanvas,
+        )
+
+    private fun mutexFor(documentId: String): Mutex =
+        docMutexes.getOrPut(documentId) { Mutex() }
+
+    private fun bumpChangeToken() {
+        _changeToken.value += 1L
+    }
+}
+
+private fun SavedCanvas.withCloudState(
+    transform: SavedCanvasCloudState.() -> SavedCanvasCloudState,
+): SavedCanvas = copy(cloud = cloud.transform())
+
+private fun SavedCanvasCloudState.markLocalSave(): SavedCanvasCloudState = if (!syncEnabled) {
+    this
+} else {
+    copy(
+        cloudSyncDirty = true,
+        syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+        syncErrorCode = null,
+        syncErrorMessage = null,
+    )
+}
+
+private fun Exception.toCloudErrorCode(): SavedCanvasCloudErrorCode = when (this) {
+    is GeoJsonCloudException.Unauthorized -> SavedCanvasCloudErrorCode.UNAUTHORIZED
+    is GeoJsonCloudException.InvalidRequest -> SavedCanvasCloudErrorCode.INVALID_REQUEST
+    is GeoJsonCloudException.NotFound -> SavedCanvasCloudErrorCode.NOT_FOUND
+    is GeoJsonCloudException.DocumentTooLarge -> SavedCanvasCloudErrorCode.TOO_LARGE
+    is GeoJsonCloudException.ServerFailure,
+    is GeoJsonCloudException.UnexpectedResponse -> SavedCanvasCloudErrorCode.SERVER_ERROR
+
+    is GeoJsonCloudException.NetworkFailure -> SavedCanvasCloudErrorCode.NETWORK_ERROR
+    else -> SavedCanvasCloudErrorCode.UNKNOWN
+}
+
+private fun SavedCanvas.deepCopy(): SavedCanvas = copy(
+    drawings = drawings.map { it.deepCopy() },
+    publish = publish.copy(
+        publishedBbox = publish.publishedBbox.toList(),
+        publishedCentroid = publish.publishedCentroid.toList(),
+    ),
+)

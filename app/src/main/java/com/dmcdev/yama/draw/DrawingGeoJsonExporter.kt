@@ -47,7 +47,7 @@ object DrawingGeoJsonExporter {
         drawings: List<MapDrawing>,
         metadata: ExportableCanvasMetadata,
         scope: ExportScope,
-        selectedDrawingId: Long? = null,
+        selectedDrawingId: String? = null,
     ): String {
         val drawingsToExport = when (scope) {
             ExportScope.SelectedDrawing -> {
@@ -96,13 +96,14 @@ object DrawingGeoJsonExporter {
         metadata: ExportableCanvasMetadata,
     ): JSONObject = JSONObject().apply {
         put("type", "Feature")
+        put("id", drawing.id)
         put("geometry", buildGeometry(drawing))
         put("properties", buildProperties(drawing = drawing, metadata = metadata))
     }
 
     private fun buildGeometry(drawing: MapDrawing): JSONObject {
-        return when (drawing.mode) {
-            DrawMode.POI -> {
+        return when (drawing.featureType) {
+            DrawingFeatureType.POI -> {
                 val point = (drawing.geometry as? SinglePointGeometry)?.point
                     ?: drawing.geometry.renderPoints().singleOrNull()
                     ?: error("POI export requires exactly one point.")
@@ -112,9 +113,9 @@ object DrawingGeoJsonExporter {
                 }
             }
 
-            DrawMode.POLYGON,
-            DrawMode.RECTANGLE,
-            DrawMode.ELLIPSE -> {
+            DrawingFeatureType.POLYGON,
+            DrawingFeatureType.RECTANGLE,
+            DrawingFeatureType.ELLIPSE -> {
                 val renderPoints = drawing.geometry.renderPoints()
                 require(renderPoints.size >= 3) {
                     "Polygon export requires at least three points."
@@ -130,9 +131,7 @@ object DrawingGeoJsonExporter {
                 }
             }
 
-            DrawMode.LINE,
-            DrawMode.HAND,
-            DrawMode.ERASER -> {
+            DrawingFeatureType.LINE -> {
                 val renderPoints = drawing.geometry.renderPoints()
                 require(renderPoints.size >= 2) {
                     "Line export requires at least two points."
@@ -149,9 +148,7 @@ object DrawingGeoJsonExporter {
         drawing: MapDrawing,
         metadata: ExportableCanvasMetadata,
     ): JSONObject = JSONObject().apply {
-        put("drawingId", drawing.id)
-        put("mode", drawing.mode.name)
-        put("colorLabel", drawing.color.label)
+        put("mode", drawing.featureType.name)
         put("colorHex", drawing.color.hex)
         appendDrawingInfoProperties(drawing)
         put(
@@ -161,22 +158,30 @@ object DrawingGeoJsonExporter {
                 drawing.measurements.perimeterMeters?.let { put("perimeterMeters", it) }
             },
         )
-        metadata.canvasId?.let { put("canvasId", it) }
-        metadata.canvasName?.let { put("canvasName", it) }
 
         when (val geometry = drawing.geometry) {
             is RectangleGeometry -> {
-                put("center", coordinateArray(geometry.center))
-                put("halfWidthMeters", geometry.halfWidthMeters)
-                put("halfHeightMeters", geometry.halfHeightMeters)
-                put("rotationDegrees", geometry.rotationDegrees)
+                put(
+                    "shapeParams",
+                    JSONObject().apply {
+                        put("center", coordinateArray(geometry.center))
+                        put("halfWidthMeters", geometry.halfWidthMeters)
+                        put("halfHeightMeters", geometry.halfHeightMeters)
+                        put("rotationDegrees", geometry.rotationDegrees)
+                    },
+                )
             }
 
             is EllipseGeometry -> {
-                put("center", coordinateArray(geometry.center))
-                put("radiusXMeters", geometry.radiusXMeters)
-                put("radiusYMeters", geometry.radiusYMeters)
-                put("rotationDegrees", geometry.rotationDegrees)
+                put(
+                    "shapeParams",
+                    JSONObject().apply {
+                        put("center", coordinateArray(geometry.center))
+                        put("radiusXMeters", geometry.radiusXMeters)
+                        put("radiusYMeters", geometry.radiusYMeters)
+                        put("rotationDegrees", geometry.rotationDegrees)
+                    },
+                )
             }
 
             is SinglePointGeometry -> Unit

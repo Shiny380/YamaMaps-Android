@@ -2,7 +2,7 @@ package com.dmcdev.yama.map.screen
 
 import com.dmcdev.yama.draw.LineTrackingResult
 import com.dmcdev.yama.draw.MapDrawing
-import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayState
 import com.dmcdev.yama.map.screen.route.isTrackableLineDrawing
 import com.dmcdev.yama.map.screen.route.savedRouteToTrackedLineTarget

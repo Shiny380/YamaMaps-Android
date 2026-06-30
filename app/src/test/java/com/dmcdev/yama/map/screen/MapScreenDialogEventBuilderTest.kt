@@ -3,7 +3,7 @@ package com.dmcdev.yama.map.screen
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.elevation.ElevationProfile
-import com.dmcdev.yama.map.model.MapMode
+import com.dmcdev.yama.map.featureTypel.MapMode
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.OfflineSavedRouteCandidate
 import com.dmcdev.yama.map.screen.route.RouteDisplayDecision
@@ -456,8 +456,8 @@ class MapScreenDialogEventBuilderTest {
     )
 
     private fun sampleDrawing() = com.dmcdev.yama.draw.MapDrawing(
-        id = 3L,
-        mode = com.dmcdev.yama.draw.DrawMode.LINE,
+        id = "3",
+        featureType = com.dmcdev.yama.draw.DrawingFeatureType.LINE,
         points = listOf(
             com.dmcdev.yama.draw.GeoPoint(latitude = -35.0, longitude = 149.0),
             com.dmcdev.yama.draw.GeoPoint(latitude = -35.001, longitude = 149.001),
@@ -575,6 +575,7 @@ class MapScreenDialogEventBuilderTest {
         setShowCollabPlanDialog = { _ -> },
         setCanvasInfoTitle = { _ -> },
         setCanvasInfoNotes = { _ -> },
+        updateCanvasInfoSavedCanvas = { _ -> },
         setRecordingInfoTitle = { _ -> },
         setRecordingInfoNotes = { _ -> },
         setRecordingInfoStatsState = { _ -> },

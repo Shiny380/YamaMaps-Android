@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
@@ -61,6 +60,7 @@ fun LibraryCanvasGroupList(
             ) { row ->
                 SavedCanvasCard(
                     canvas = row.canvas,
+                    sync = row.sync,
                     isCurrent = false,
                     onClick = { onCanvasSelected(row) },
                     onExportClick = { onCanvasExportRequested(row) },
@@ -97,6 +97,7 @@ fun SavedCanvasList(
             items(canvases, key = SavedCanvas::id) { canvas ->
                 SavedCanvasCard(
                     canvas = canvas,
+                    sync = buildLibraryCanvasSyncUiState(canvas),
                     isCurrent = canvas.id == currentCanvasId,
                     onClick = { onCanvasSelected(canvas) },
                     onExportClick = { onCanvasExportRequested(canvas) },
@@ -111,6 +112,7 @@ fun SavedCanvasList(
 @Composable
 fun SavedCanvasCard(
     canvas: SavedCanvas,
+    sync: LibraryCanvasSyncUiState,
     isCurrent: Boolean,
     onClick: () -> Unit,
     onExportClick: () -> Unit,
@@ -131,10 +133,6 @@ fun SavedCanvasCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Default.Brush,
-                contentDescription = null,
-            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -144,11 +142,18 @@ fun SavedCanvasCard(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    text = "Updated ${
-                        DateFormat.getDateTimeInstance().format(Date(canvas.updatedAtEpochMs))
-                    }",
+                    text = "Updated ${formatLibraryDateTime(canvas.updatedAtEpochMs)}",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LibraryCanvasSyncBadge(sync = sync)
+                    if (canvas.publish.isPublished) {
+                        LibraryCanvasPublishedBadge()
+                    }
+                }
             }
             if (isCurrent) {
                 Icon(

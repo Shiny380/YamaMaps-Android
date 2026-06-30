@@ -170,8 +170,8 @@ class DrawingSelectedStatsTest {
     @Test
     fun poiBasicStats_showPlaceholderElevationWhenUnavailable() {
         val drawing = MapDrawing(
-            id = 1L,
-            mode = DrawMode.POI,
+            id = "1",
+            featureType = DrawingFeatureType.POI,
             points = listOf(origin),
         )
 
@@ -183,8 +183,8 @@ class DrawingSelectedStatsTest {
     @Test
     fun poiBasicStats_showStoredElevationWhenAvailable() {
         val drawing = MapDrawing(
-            id = 1L,
-            mode = DrawMode.POI,
+            id = "1",
+            featureType = DrawingFeatureType.POI,
             points = listOf(origin),
         ).withPoiElevationMeters(123.4)
 
@@ -196,8 +196,8 @@ class DrawingSelectedStatsTest {
     private fun samplePointDistance(point: GeoPoint): Double = segmentDistanceMeters(origin, point)
 
     private fun lineDrawing(vararg points: GeoPoint) = MapDrawing(
-        id = 1L,
-        mode = DrawMode.LINE,
+        id = "1",
+        featureType = DrawingFeatureType.LINE,
         points = points.toList(),
     )
 

@@ -11,7 +11,7 @@ class DrawingCanvasSessionStateTest {
     fun snapshotCurrentDraft_doesNotPersistSelectionState() {
         val session = DrawingCanvasSessionState()
         session.loadedCanvasRegionId = "region-3"
-        session.canvasState.setMode(DrawMode.LINE)
+        session.canvasState.setTool(DrawMode.LINE)
         session.canvasState.updatePathSnapEnabled(false)
         session.canvasState.startStroke(GeoPoint(latitude = -35.0, longitude = 149.0))
         session.canvasState.appendPoint(GeoPoint(latitude = -35.001, longitude = 149.001))
@@ -36,8 +36,8 @@ class DrawingCanvasSessionStateTest {
     fun loadDraftForRegion_restoresSelectedCanvasAndDrawings() {
         val session = DrawingCanvasSessionState()
         val savedDrawing = MapDrawing(
-            id = 7L,
-            mode = DrawMode.LINE,
+            id = "7",
+            featureType = DrawingFeatureType.LINE,
             points = listOf(
                 GeoPoint(latitude = -33.86, longitude = 151.20),
                 GeoPoint(latitude = -33.87, longitude = 151.21),
@@ -73,7 +73,7 @@ class DrawingCanvasSessionStateTest {
         session.currentCanvasSourceId = "canvas-2"
         session.currentCanvasName = "Inspection"
         session.currentCanvasNotes = "ridge notes"
-        session.canvasState.setMode(DrawMode.LINE)
+        session.canvasState.setTool(DrawMode.LINE)
         session.canvasState.startStroke(GeoPoint(latitude = -35.0, longitude = 149.0))
         session.canvasState.appendPoint(GeoPoint(latitude = -35.001, longitude = 149.001))
         session.canvasState.finishStroke()
@@ -102,5 +102,23 @@ class DrawingCanvasSessionStateTest {
 
         assertNull(session.currentCanvasName)
         assertEquals("draft notes", session.currentCanvasNotes)
+    }
+
+    @Test
+    fun replaceCanvasSourceId_updatesActiveCanvasAndDraftReferences() {
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "local-1"
+            wipCanvasesByRegion["region-a"] = CanvasDraft(sourceCanvasId = "local-1")
+            wipCanvasesByRegion["region-b"] = CanvasDraft(sourceCanvasId = "other")
+        }
+
+        session.replaceCanvasSourceId(
+            oldCanvasId = "local-1",
+            newCanvasId = "server-1",
+        )
+
+        assertEquals("server-1", session.currentCanvasSourceId)
+        assertEquals("server-1", session.wipCanvasesByRegion["region-a"]?.sourceCanvasId)
+        assertEquals("other", session.wipCanvasesByRegion["region-b"]?.sourceCanvasId)
     }
 }

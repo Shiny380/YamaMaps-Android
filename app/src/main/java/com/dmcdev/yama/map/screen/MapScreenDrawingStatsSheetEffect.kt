@@ -2,7 +2,7 @@ package com.dmcdev.yama.map.screen
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.DrawingLineElevationFailureReason
 import com.dmcdev.yama.draw.DrawingLineElevationSamplingConfig
 import com.dmcdev.yama.draw.GeoPoint
@@ -146,5 +146,5 @@ private fun DrawingStatsSheetState?.matchesDrawingSnapshot(
 internal fun shouldLoadDrawingStatsLineElevation(
     sheetState: DrawingStatsSheetState?,
 ): Boolean = sheetState != null &&
-        sheetState.drawing.mode == DrawMode.LINE &&
+        sheetState.drawing.featureType == DrawingFeatureType.LINE &&
         sheetState.lineElevationState == DrawingStatsLineElevationState.Idle

@@ -7,6 +7,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
@@ -27,25 +28,28 @@ import com.dmcdev.yama.OfflineRegionMetadata
 import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.auth.User
+import com.dmcdev.yama.community.loadPublishedCanvasIntoSession
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
+import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.emptyOnlineStyleBucket
 import com.dmcdev.yama.map.chrome.rememberCompassBearing
+import com.dmcdev.yama.map.featureTypel.ActionDockPosition
+import com.dmcdev.yama.map.featureTypel.CameraModeCustom
+import com.dmcdev.yama.map.featureTypel.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapMode
+import com.dmcdev.yama.map.featureTypel.MapUiPreferences
+import com.dmcdev.yama.map.featureTypel.resolveLayerOverrideKey
 import com.dmcdev.yama.map.layer.createMapScreenLayerController
 import com.dmcdev.yama.map.location.MapScreenLocationController
 import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
 import com.dmcdev.yama.map.location.resolveActiveRegionBounds
 import com.dmcdev.yama.map.location.toRamaniCameraPosition
-import com.dmcdev.yama.map.model.ActionDockPosition
-import com.dmcdev.yama.map.model.CameraModeCustom
-import com.dmcdev.yama.map.model.MapActivityState
-import com.dmcdev.yama.map.model.MapMode
-import com.dmcdev.yama.map.model.MapUiPreferences
-import com.dmcdev.yama.map.model.resolveLayerOverrideKey
 import com.dmcdev.yama.map.policy.persistedMapActivityState
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayLineTrackingEffect
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayPendingOpenEffect
@@ -217,7 +221,7 @@ internal data class MapScreenDrawingCallbacks(
     val openExportDialog: (
         drawings: List<com.dmcdev.yama.draw.MapDrawing>,
         metadata: com.dmcdev.yama.draw.ExportableCanvasMetadata,
-        selectedDrawingId: Long?,
+        selectedDrawingId: String?,
         availableScopes: List<com.dmcdev.yama.draw.ExportScope>,
         hasSelectedDrawing: Boolean,
         hasActiveStroke: Boolean,
@@ -587,13 +591,16 @@ internal fun MapScreenEffectsHost(
     regionNavigationNonce: Int,
     baseMapStyles: List<MapStyle>?,
     pendingLibraryMapOpenRequest: com.dmcdev.yama.library.PendingLibraryMapOpenRequest?,
+    pendingCommunityMapOpenRequest: com.dmcdev.yama.community.PendingCommunityMapOpenRequest?,
     onPendingLibraryMapOpenRequestConsumed: (Int) -> Unit,
+    onPendingCommunityMapOpenRequestConsumed: (Int) -> Unit,
+    cloudSyncChangeToken: Long,
 ) {
     val drawingHandleSnapshotRebuildRequest = remember(
         runtime.drawingHandleViewportVersion.intValue,
         env.drawingCanvasState.drawings,
         env.drawingCanvasState.selectedDrawingId,
-        env.drawingCanvasState.selectedMode,
+        env.drawingCanvasState.selectedTool,
         env.drawingCanvasState.activeStroke,
     ) {
         buildDrawingVisibleHandleSnapshotRebuildRequest(
@@ -722,6 +729,13 @@ internal fun MapScreenEffectsHost(
         activeCanvasRegionId = ui.activeCanvasRegionId.value,
         cacheCurrentDraft = drawingCallbacks.cacheCurrentDraft,
     )
+    LaunchedEffect(
+        cloudSyncChangeToken,
+        ui.activeCanvasRegionId.value,
+        env.currentUserId,
+    ) {
+        drawingCallbacks.refreshSavedCanvases(ui.activeCanvasRegionId.value)
+    }
     MapScreenOnlineRegionOpenEffect(
         onlineRegion = onlineRegion,
         regionNavigationNonce = regionNavigationNonce,
@@ -829,6 +843,27 @@ internal fun MapScreenEffectsHost(
         },
         onPendingLibraryMapOpenRequestConsumed = onPendingLibraryMapOpenRequestConsumed,
     )
+    MapScreenCommunityOpenEffect(
+        pendingCommunityMapOpenRequest = pendingCommunityMapOpenRequest,
+        activeCanvasRegionId = ui.activeCanvasRegionId.value,
+        regionNavigationNonce = regionNavigationNonce,
+        onPublishedCanvasOpenRequested = { regionId, title, notes, drawings ->
+            drawingCallbacks.requestCanvasCloseIfDirty {
+                drawingCallbacks.clearTrackedLine()
+                routeCallbacks.clearDisplayedSavedRoute()
+                loadPublishedCanvasIntoSession(
+                    regionId = regionId,
+                    title = title,
+                    notes = notes,
+                    drawings = drawings,
+                    drawingCanvasSession = env.drawingCanvasSession,
+                )
+                ui.isDrawingCanvasVisible.value = true
+                ui.activityState.value = MapActivityState.DEFAULT
+            }
+        },
+        onPendingCommunityMapOpenRequestConsumed = onPendingCommunityMapOpenRequestConsumed,
+    )
     MapScreenActivityCleanupEffect(
         activityState = ui.activityState.value,
         downloadRegionSelection = runtime.downloadRegionSelection,
@@ -842,6 +877,8 @@ internal fun MapScreenEffectsHost(
 @Composable
 internal fun MapScreenRenderHost(
     mapViewModel: MapViewModel,
+    geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+    canvasPublishController: CanvasPublishController,
     env: MapScreenEnvironment,
     runtime: MapScreenRuntimeState,
     ui: MapScreenUiState,
@@ -1178,6 +1215,7 @@ internal fun MapScreenRenderHost(
         },
         canvasInfoTitle = ui.canvasInfoTitle.value,
         canvasInfoNotes = ui.canvasInfoNotes.value,
+        canvasPublishController = canvasPublishController,
         showRecordingPicker = ui.showRecordingPicker.value,
         savedRecordings = ui.savedRecordings.value,
         recordingRegionName = recordingCallbacks.resolveRecordingPickerRegionLabel(),
@@ -1217,6 +1255,7 @@ internal fun MapScreenRenderHost(
             context = env.context,
             coroutineScope = env.coroutineScope,
             canvasRepository = env.canvasRepository,
+            geoJsonSyncCoordinator = geoJsonSyncCoordinator,
             routeGpxRepository = env.routeGpxRepository,
             activityLaunchers = activityLaunchers,
             drawingCanvasSession = env.drawingCanvasSession,
@@ -1291,6 +1330,10 @@ internal fun MapScreenRenderHost(
                     setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
                     setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
                 )
+            },
+            updateCanvasInfoSavedCanvas = { savedCanvas ->
+                ui.canvasInfoEditor.value =
+                    ui.canvasInfoEditor.value?.copy(savedCanvas = savedCanvas)
             },
             dismissCanvasInfoEditor = {
                 dismissCanvasInfoEditor(

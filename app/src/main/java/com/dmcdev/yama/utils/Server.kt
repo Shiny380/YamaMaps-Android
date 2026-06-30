@@ -41,33 +41,8 @@ fun isValidServerBaseUrl(baseUrl: String): Boolean {
 }
 
 fun getOnlineURL(): String {
-    return getCurrentServerBaseUrl() + "/v0"
+    return getCurrentServerBaseUrl() + "/v1"
 }
-
-fun getAuthURL(): String {
-    return getOnlineURL() + "/auth"
-}
-
-fun getAuthPasswordlessStartURL(): String {
-    return getAuthURL() + "/signinup/code"
-}
-
-fun getAuthPasswordlessVerifyURL(): String {
-    return getAuthURL() + "/signinup/code/consume"
-}
-
-fun getAuthThirdPartySignInUpURL(): String {
-    return getAuthURL() + "/signinup"
-}
-
-fun getAuthSessionRefreshURL(): String {
-    return getAuthURL() + "/session/refresh"
-}
-
-fun getAuthSignOutURL(): String {
-    return getAuthURL() + "/signout"
-}
-
 
 fun getAvailableRegionsURL(): String {
     return getOnlineURL() + "/available_regions"
@@ -98,9 +73,48 @@ fun getFilteredStyleURL(
     return "$baseUrl?$query"
 }
 
-fun getFeedbackSubmitURL(): String {
-    return getOnlineURL() + "/be/feedback/submit"
-}
+fun getGeoJsonPrivateListURL(): String = buildOnlineUrl(
+    pathSegments = listOf("be", "geojson", "list"),
+)
+
+fun getGeoJsonPrivateCreateURL(): String = buildOnlineUrl(
+    pathSegments = listOf("be", "geojson"),
+)
+
+fun getGeoJsonPrivateDocumentURL(documentId: String): String = buildOnlineUrl(
+    pathSegments = listOf("be", "geojson", documentId),
+)
+
+fun getGeoJsonPublishURL(documentId: String): String = buildOnlineUrl(
+    pathSegments = listOf("be", "geojson", documentId, "publish"),
+)
+
+fun getPublishedGeoJsonListURL(
+    title: String? = null,
+    bbox: String? = null,
+    limit: Int? = null,
+    offset: Int? = null,
+): String = buildOnlineUrl(
+    pathSegments = listOf("be", "published", "geojson"),
+    queryParameters = listOf(
+        "title" to title,
+        "bbox" to bbox,
+        "limit" to limit?.toString(),
+        "offset" to offset?.toString(),
+    ),
+)
+
+fun getPublishedGeoJsonDetailURL(slug: String): String = buildOnlineUrl(
+    pathSegments = listOf("be", "published", "geojson", slug),
+)
+
+fun getPublishedGeoJsonDownloadURL(slug: String): String = buildOnlineUrl(
+    pathSegments = listOf("be", "published", "geojson", slug, "geojson"),
+)
+
+fun getPublishedGeoJsonReportURL(slug: String): String = buildOnlineUrl(
+    pathSegments = listOf("be", "published", "geojson", slug, "report"),
+)
 
 fun getStyleIdFromURL(styleUrl: String?): String? {
     if (styleUrl.isNullOrBlank()) return null
@@ -117,4 +131,18 @@ fun getStyleIdFromURL(styleUrl: String?): String? {
 
 private fun normalizeServerBaseUrl(baseUrl: String): String {
     return baseUrl.trim().trimEnd('/')
+}
+
+private fun buildOnlineUrl(
+    pathSegments: List<String>,
+    queryParameters: List<Pair<String, String?>> = emptyList(),
+): String {
+    val baseUrl = getOnlineURL().toHttpUrlOrNull()
+        ?: error("Configured server base URL is invalid: ${getOnlineURL()}")
+    return baseUrl.newBuilder().apply {
+        pathSegments.forEach(::addPathSegment)
+        queryParameters.forEach { (key, value) ->
+            value?.takeIf { it.isNotBlank() }?.let { addQueryParameter(key, it) }
+        }
+    }.build().toString()
 }

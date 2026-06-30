@@ -21,8 +21,8 @@ android {
         applicationId = "com.dmcdev.yama"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 3
+        versionName = "0.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -39,6 +39,19 @@ android {
             ?: ""
         val escapedGoogleWebClientId = googleWebClientId.replace("\"", "\\\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$escapedGoogleWebClientId\"")
+        val supabasePublishableKey = (
+                findProperty("supabasePublishableKey") as String?
+                    ?: localProperties.getProperty("supabasePublishableKey")
+                )
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: ""
+        val escapedSupabasePublishableKey = supabasePublishableKey.replace("\"", "\\\"")
+        buildConfigField(
+            "String",
+            "SUPABASE_PUBLISHABLE_KEY",
+            "\"$escapedSupabasePublishableKey\""
+        )
         val debugBuild = localProperties
             .getProperty("debugBuild", "false")
         buildConfigField("boolean", "DEBUG_BUILD", debugBuild)
@@ -83,9 +96,12 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation(libs.androidx.compose.runtime)
+    implementation(libs.androidx.paging.runtime)
+    implementation(libs.androidx.paging.compose)
     implementation(libs.vico.compose)
     implementation(libs.vico.compose.m3)
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.paging.common)
     testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -97,6 +113,13 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.9.4")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     implementation(libs.googleid)
+
+    implementation(platform(libs.supabase.bom))
+    implementation(libs.supabase.auth.kt)
+    implementation(libs.supabase.postgrest.kt)
+    implementation(libs.supabase.storage.kt)
+    implementation(libs.supabase.realtime.kt)
+    implementation(libs.ktor.client.okhttp)
 
     implementation("org.ramani-maps:ramani-maplibre:0.11.0-local.2")
     implementation("org.maplibre.gl:android-plugin-offline-v9:3.0.2")

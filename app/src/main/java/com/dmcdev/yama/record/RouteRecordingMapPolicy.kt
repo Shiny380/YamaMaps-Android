@@ -1,6 +1,6 @@
 package com.dmcdev.yama.record
 
-import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 
 enum class RouteRecordingExitTrigger {
     CLOSE,

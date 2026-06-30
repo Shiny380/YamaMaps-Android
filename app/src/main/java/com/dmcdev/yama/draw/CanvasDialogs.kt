@@ -19,13 +19,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.library.LibraryCanvasPublishSection
+import com.dmcdev.yama.library.LibraryCanvasSyncSection
 import com.dmcdev.yama.library.SavedCanvasList
+import com.dmcdev.yama.library.buildLibraryCanvasSyncUiState
 import com.dmcdev.yama.ui.DialogStatItem
-import com.dmcdev.yama.ui.DialogStatSummaryRow
 import com.dmcdev.yama.ui.DialogStatsGrid
 import com.dmcdev.yama.ui.DialogStatsSection
 import com.dmcdev.yama.ui.EntityInfoDialog
 import com.dmcdev.yama.ui.EntityInfoDialogStrings
+import com.dmcdev.yama.ui.EntityInfoSectionDivider
 import com.dmcdev.yama.ui.entityInfoDisplayValue
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -235,6 +239,13 @@ internal fun CanvasInfoDialog(
     confirmLabel: String,
     requireNonBlankTitle: Boolean,
     stats: CanvasDrawingStats,
+    savedCanvas: SavedCanvas? = null,
+    publishController: CanvasPublishController? = null,
+    onSavedCanvasUpdated: ((SavedCanvas) -> Unit)? = null,
+    onEnableSyncRequested: (() -> Unit)? = null,
+    onDisableSyncRequested: (() -> Unit)? = null,
+    onRetrySyncRequested: (() -> Unit)? = null,
+    onResolveSyncRequested: (() -> Unit)? = null,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -257,19 +268,45 @@ internal fun CanvasInfoDialog(
         ),
         footerContent = {
             DialogStatsSection(title = "Stats") {
-                DialogStatSummaryRow(
-                    label = "Total drawings",
-                    value = stats.totalDrawings.toString(),
-                )
                 DialogStatsGrid(
-                    items = stats.typeCounts.map { typeCount ->
-                        DialogStatItem(
-                            label = typeCount.type.label,
-                            value = typeCount.count.toString(),
+                    items = buildList {
+                        addAll(
+                            stats.typeCounts.map { typeCount ->
+                                DialogStatItem(
+                                    label = typeCount.type.label,
+                                    value = typeCount.count.toString(),
+                                )
+                            },
+                        )
+                        add(
+                            DialogStatItem(
+                                label = "Total drawings",
+                                value = stats.totalDrawings.toString(),
+                            ),
                         )
                     },
                     columns = 3,
                 )
+            }
+            savedCanvas?.let { persistedCanvas ->
+                EntityInfoSectionDivider()
+                LibraryCanvasSyncSection(
+                    canvas = persistedCanvas,
+                    sync = buildLibraryCanvasSyncUiState(persistedCanvas),
+                    onEnableSyncRequested = onEnableSyncRequested,
+                    onDisableSyncRequested = onDisableSyncRequested,
+                    onRetrySyncRequested = onRetrySyncRequested,
+                    onResolveSyncRequested = onResolveSyncRequested,
+                )
+                publishController?.let { controller ->
+                    onSavedCanvasUpdated?.let { updateCallback ->
+                        LibraryCanvasPublishSection(
+                            canvas = persistedCanvas,
+                            publishController = controller,
+                            onCanvasUpdated = updateCallback,
+                        )
+                    }
+                }
             }
         },
         onTitleChange = onTitleChange,

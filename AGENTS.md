@@ -21,6 +21,9 @@ Main code lives in `app/src/main/java/com/dmcdev/yama`:
   user management
 - `draw/` holds drawing canvas state, overlays, import/export, persistence, hit testing, and
   save/export policy
+- `DrawMode.HAND` and `DrawMode.ERASER` are interaction/editing tools, not persisted/exportable
+  drawing feature types. Treat only `POI`, `LINE`, `POLYGON`, `RECTANGLE`, and `ELLIPSE` as real
+  canvas drawing features for persistence, GeoJSON/GPX interchange, and feature-oriented tests.
 - `record/` holds route recording UI, runtime, foreground service, GPX repository, capture policy,
   and permissions
 - `ui/` holds shared Compose components
@@ -98,24 +101,3 @@ Keep machine-specific values in `local.properties`. Current Gradle config reads:
 
 Do not commit local secrets or machine-only overrides.
 
-## Preferred Specialists
-
-When delegation available, prefer repo-local skills:
-
-- `android-compose-ui-expert` at `.agents/skills/android-compose-ui-expert` for Compose UI,
-  resources, theming, accessibility, and UX polish
-- `maplibre-ramani-expert` at `.agents/skills/maplibre-ramani-expert` for MapLibre, Ramani, styles,
-  layers, offline maps, and map behavior
-- `mapapp-project-architect` at `.agents/skills/mapapp-project-architect` for feature placement,
-  refactors, package boundaries, and repo structure
-
-Be explicit in prompt when using them:
-
--
-
-`Use $android-compose-ui-expert at .agents/skills/android-compose-ui-expert for this screen change.`
-
-- `Use $maplibre-ramani-expert at .agents/skills/maplibre-ramani-expert for this map bug.`
--
-
-`Use $mapapp-project-architect at .agents/skills/mapapp-project-architect before coding this refactor.`

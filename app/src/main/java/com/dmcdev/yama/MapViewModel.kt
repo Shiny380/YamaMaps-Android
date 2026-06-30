@@ -5,12 +5,13 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.dmcdev.yama.auth.SuperTokensAuthInterceptor
-import com.dmcdev.yama.auth.SuperTokensRefreshAuthenticator
+import com.dmcdev.yama.auth.SupabaseClientProvider
+import com.dmcdev.yama.auth.SupabaseRefreshAuthenticator
+import com.dmcdev.yama.auth.SupabaseSessionInterceptor
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
-import com.dmcdev.yama.map.model.LayerGroupOverride
-import com.dmcdev.yama.map.model.MapActivityState
-import com.dmcdev.yama.map.model.SavedMapCamera
+import com.dmcdev.yama.map.featureTypel.LayerGroupOverride
+import com.dmcdev.yama.map.featureTypel.MapActivityState
+import com.dmcdev.yama.map.featureTypel.SavedMapCamera
 import com.dmcdev.yama.offline.AvailableRegionsRepository
 import com.dmcdev.yama.offline.MapRegionProvider
 import com.dmcdev.yama.offline.NavRegion
@@ -858,13 +859,14 @@ class MapViewModel(
 
     fun onServerBaseUrlChanged() {
         serverConnectionMonitor.updateTrackedServerBaseUrl(getCurrentServerBaseUrl())
+        SupabaseClientProvider.reset()
     }
 
     private fun buildHttpClient(): OkHttpClient {
         return OkHttpClient.Builder()
-            .addInterceptor(SuperTokensAuthInterceptor())
+            .addInterceptor(SupabaseSessionInterceptor())
             .addInterceptor(ServerConnectionTrackingInterceptor(serverConnectionMonitor))
-            .authenticator(SuperTokensRefreshAuthenticator())
+            .authenticator(SupabaseRefreshAuthenticator())
             .build()
     }
 

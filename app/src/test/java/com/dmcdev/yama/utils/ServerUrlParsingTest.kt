@@ -11,14 +11,14 @@ class ServerUrlParsingTest {
     fun getOnlineURL_usesBuildConfigServerUrl_whenNoOverrideSet() {
         resetDebugServerBaseUrlOverride()
 
-        assertEquals("${BuildConfig.SERVER_URL.trimEnd('/')}/v0", getOnlineURL())
+        assertEquals("${BuildConfig.SERVER_URL.trimEnd('/')}/v1", getOnlineURL())
     }
 
     @Test
     fun getOnlineURL_usesRuntimeOverride_whenOverrideSet() {
         setDebugServerBaseUrlOverride(" http://10.0.2.2:9000/ ")
 
-        assertEquals("http://10.0.2.2:9000/v0", getOnlineURL())
+        assertEquals("http://10.0.2.2:9000/v1", getOnlineURL())
 
         resetDebugServerBaseUrlOverride()
     }
@@ -28,7 +28,7 @@ class ServerUrlParsingTest {
         setDebugServerBaseUrlOverride("http://10.0.2.2:9000")
         resetDebugServerBaseUrlOverride()
 
-        assertEquals("${BuildConfig.SERVER_URL.trimEnd('/')}/v0", getOnlineURL())
+        assertEquals("${BuildConfig.SERVER_URL.trimEnd('/')}/v1", getOnlineURL())
     }
 
     @Test
@@ -88,13 +88,4 @@ class ServerUrlParsingTest {
         assertNull(styleId)
     }
 
-    @Test
-    fun getAuthThirdPartySignInUpURL_returnsExpectedPath() {
-        assertEquals("${getOnlineURL()}/auth/signinup", getAuthThirdPartySignInUpURL())
-    }
-
-    @Test
-    fun getAuthSignOutURL_returnsExpectedPath() {
-        assertEquals("${getOnlineURL()}/auth/signout", getAuthSignOutURL())
-    }
 }

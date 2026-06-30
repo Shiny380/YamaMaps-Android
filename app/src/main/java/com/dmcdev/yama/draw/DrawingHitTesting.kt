@@ -15,16 +15,16 @@ data class ScreenPoint(
 )
 
 sealed interface DrawingHitTarget {
-    data class DrawingBody(val drawingId: Long) : DrawingHitTarget
-    data class Vertex(val drawingId: Long, val vertexIndex: Int) : DrawingHitTarget
-    data class Segment(val drawingId: Long, val segmentIndex: Int) : DrawingHitTarget
-    data class Endpoint(val drawingId: Long, val endpointIndex: Int) : DrawingHitTarget
-    data class RectangleCorner(val drawingId: Long, val corner: RectangleCornerHandle) :
+    data class DrawingBody(val drawingId: String) : DrawingHitTarget
+    data class Vertex(val drawingId: String, val vertexIndex: Int) : DrawingHitTarget
+    data class Segment(val drawingId: String, val segmentIndex: Int) : DrawingHitTarget
+    data class Endpoint(val drawingId: String, val endpointIndex: Int) : DrawingHitTarget
+    data class RectangleCorner(val drawingId: String, val corner: RectangleCornerHandle) :
         DrawingHitTarget
 
-    data class EllipseCenter(val drawingId: Long) : DrawingHitTarget
-    data class EllipseAxisHandle(val drawingId: Long, val axis: EllipseAxis) : DrawingHitTarget
-    data class ShapeRotateHandle(val drawingId: Long) : DrawingHitTarget
+    data class EllipseCenter(val drawingId: String) : DrawingHitTarget
+    data class EllipseAxisHandle(val drawingId: String, val axis: EllipseAxis) : DrawingHitTarget
+    data class ShapeRotateHandle(val drawingId: String) : DrawingHitTarget
     data object LocationPuck : DrawingHitTarget
 }
 
@@ -86,7 +86,12 @@ object DrawingHitTesting {
         drawing: ProjectedDrawing,
         hitRadiusPx: Float = DEFAULT_VERTEX_HIT_RADIUS_PX,
     ): DrawingHitResult? {
-        if (drawing.drawing.mode in setOf(DrawMode.RECTANGLE, DrawMode.ELLIPSE, DrawMode.POI)) {
+        if (drawing.drawing.featureType in setOf(
+                DrawingFeatureType.RECTANGLE,
+                DrawingFeatureType.ELLIPSE,
+                DrawingFeatureType.POI
+            )
+        ) {
             return null
         }
 
@@ -134,7 +139,7 @@ object DrawingHitTesting {
         hitRadiusPx: Float = DEFAULT_VERTEX_HIT_RADIUS_PX,
     ): DrawingHitResult? {
         if (drawing.points.size < 2) return null
-        if (drawing.drawing.mode != DrawMode.LINE) return null
+        if (drawing.drawing.featureType != DrawingFeatureType.LINE) return null
 
         val endpoints = listOf(0, drawing.points.lastIndex)
             .map { endpointIndex -> endpointIndex to distance(tap, drawing.points[endpointIndex]) }
@@ -180,7 +185,11 @@ private fun ProjectedDrawing.screenSegments(): List<Pair<ScreenPoint, ScreenPoin
     if (points.size < 2) return emptyList()
 
     val edges = points.zipWithNext().toMutableList()
-    val closed = drawing.mode in setOf(DrawMode.POLYGON, DrawMode.RECTANGLE, DrawMode.ELLIPSE)
+    val closed = drawing.featureType in setOf(
+        DrawingFeatureType.POLYGON,
+        DrawingFeatureType.RECTANGLE,
+        DrawingFeatureType.ELLIPSE
+    )
     if (closed) {
         edges += points.last() to points.first()
     }
@@ -188,7 +197,11 @@ private fun ProjectedDrawing.screenSegments(): List<Pair<ScreenPoint, ScreenPoin
 }
 
 private fun ProjectedDrawing.isClosedShape(): Boolean =
-    drawing.mode in setOf(DrawMode.POLYGON, DrawMode.RECTANGLE, DrawMode.ELLIPSE)
+    drawing.featureType in setOf(
+        DrawingFeatureType.POLYGON,
+        DrawingFeatureType.RECTANGLE,
+        DrawingFeatureType.ELLIPSE
+    )
 
 private fun pointInPolygon(point: ScreenPoint, polygon: List<ScreenPoint>): Boolean {
     if (polygon.size < 3) return false

@@ -1,4 +1,4 @@
-package com.dmcdev.yama.map.model
+package com.dmcdev.yama.map.featureTypel
 
 import androidx.compose.runtime.saveable.listSaver
 import com.dmcdev.yama.R

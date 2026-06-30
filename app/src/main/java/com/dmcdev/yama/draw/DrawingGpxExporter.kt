@@ -8,7 +8,7 @@ object DrawingGpxExporter {
     fun canExportSelectedDrawingAsGpx(
         drawings: List<MapDrawing>,
         scope: ExportScope,
-        selectedDrawingId: Long?,
+        selectedDrawingId: String?,
     ): Boolean = scope == ExportScope.SelectedDrawing &&
             selectedDrawing(
                 drawings = drawings,
@@ -19,7 +19,7 @@ object DrawingGpxExporter {
         drawings: List<MapDrawing>,
         metadata: ExportableCanvasMetadata,
         scope: ExportScope,
-        selectedDrawingId: Long?,
+        selectedDrawingId: String?,
         routeName: String,
         exportedAtEpochMillis: Long,
     ): RecordedRoute {
@@ -35,10 +35,10 @@ object DrawingGpxExporter {
             "GPX export only supports line and polygon drawings."
         }
 
-        val routePoints = when (drawing.mode) {
-            DrawMode.LINE -> drawing.geometry.renderPoints()
-            DrawMode.POLYGON -> closePolygonRing(drawing.geometry.renderPoints())
-            else -> error("Unsupported drawing mode for GPX export: ${drawing.mode}")
+        val routePoints = when (drawing.featureType) {
+            DrawingFeatureType.LINE -> drawing.geometry.renderPoints()
+            DrawingFeatureType.POLYGON -> closePolygonRing(drawing.geometry.renderPoints())
+            else -> error("Unsupported drawing type for GPX export: ${drawing.featureType}")
         }.map { point ->
             RecordedTrackPoint(
                 latitude = point.latitude,
@@ -62,13 +62,13 @@ object DrawingGpxExporter {
 
     private fun selectedDrawing(
         drawings: List<MapDrawing>,
-        selectedDrawingId: Long?,
+        selectedDrawingId: String?,
     ): MapDrawing? = selectedDrawingId?.let { drawingId ->
         drawings.firstOrNull { drawing -> drawing.id == drawingId }
     }
 
     private fun MapDrawing.supportsGpxExport(): Boolean =
-        mode == DrawMode.LINE || mode == DrawMode.POLYGON
+        featureType == DrawingFeatureType.LINE || featureType == DrawingFeatureType.POLYGON
 
     private fun closePolygonRing(points: List<GeoPoint>): List<GeoPoint> {
         require(points.size >= 3) {

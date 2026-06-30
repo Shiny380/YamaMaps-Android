@@ -1,8 +1,8 @@
 package com.dmcdev.yama.map.screen
 
 import com.dmcdev.yama.draw.CanvasInfo
-import com.dmcdev.yama.draw.DrawMode
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
@@ -27,7 +27,7 @@ class MapScreenCanvasCloseSupportTest {
         val savedCanvas = savedCanvas(
             id = "canvas-1",
             info = CanvasInfo(title = "Ridge", notes = "notes"),
-            drawings = listOf(sampleDrawing(id = 7L)),
+            drawings = listOf(sampleDrawing(id = "7")),
         )
         val session = DrawingCanvasSessionState().apply {
             currentCanvasSourceId = savedCanvas.id
@@ -56,12 +56,12 @@ class MapScreenCanvasCloseSupportTest {
     fun hasUnsavedCanvasChanges_trueWhenDraftDrawingsChange() {
         val savedCanvas = savedCanvas(
             id = "canvas-1",
-            drawings = listOf(sampleDrawing(id = 7L)),
+            drawings = listOf(sampleDrawing(id = "7")),
         )
         val session = DrawingCanvasSessionState().apply {
             currentCanvasSourceId = savedCanvas.id
             currentCanvasInfo = savedCanvas.info
-            canvasState.loadCanvas(listOf(sampleDrawing(id = 8L)))
+            canvasState.loadCanvas(listOf(sampleDrawing(id = "8")))
         }
 
         assertTrue(hasUnsavedCanvasChanges(session, listOf(savedCanvas)))
@@ -71,7 +71,7 @@ class MapScreenCanvasCloseSupportTest {
     fun hasUnsavedCanvasChanges_trueWhenAppliedDrawingMetadataChanges() {
         val savedCanvas = savedCanvas(
             id = "canvas-1",
-            drawings = listOf(sampleDrawing(id = 7L)),
+            drawings = listOf(sampleDrawing(id = "7")),
         )
         val session = DrawingCanvasSessionState().apply {
             currentCanvasSourceId = savedCanvas.id
@@ -80,7 +80,7 @@ class MapScreenCanvasCloseSupportTest {
         }
 
         session.canvasState.updateDrawingInfo(
-            drawingId = 7L,
+            drawingId = "7",
             title = "Lookout",
             notes = "Great view",
         )
@@ -300,7 +300,7 @@ class MapScreenCanvasCloseSupportTest {
         val savedCanvas = savedCanvas(
             id = "canvas-2",
             info = CanvasInfo(title = "Ridge", notes = "notes"),
-            drawings = listOf(sampleDrawing(id = 9L)),
+            drawings = listOf(sampleDrawing(id = "9")),
         )
 
         loadSavedCanvasIntoSession(
@@ -331,9 +331,9 @@ class MapScreenCanvasCloseSupportTest {
         drawings = drawings,
     )
 
-    private fun sampleDrawing(id: Long) = MapDrawing(
+    private fun sampleDrawing(id: String) = MapDrawing(
         id = id,
-        mode = DrawMode.LINE,
+        featureType = DrawingFeatureType.LINE,
         points = listOf(
             GeoPoint(latitude = -33.86, longitude = 151.20),
             GeoPoint(latitude = -33.87, longitude = 151.21),

@@ -1,7 +1,7 @@
 package com.dmcdev.yama.map.screen
 
 import com.dmcdev.yama.draw.CanvasInfo
-import com.dmcdev.yama.draw.DrawMode
+import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import org.junit.Assert.assertEquals
@@ -70,8 +70,8 @@ class DrawingInfoEditorStateTest {
     }
 
     private fun sampleDrawing(): MapDrawing = MapDrawing(
-        id = 1L,
-        mode = DrawMode.LINE,
+        id = "1",
+        featureType = DrawingFeatureType.LINE,
         points = listOf(
             GeoPoint(latitude = -35.0, longitude = 149.0),
             GeoPoint(latitude = -35.001, longitude = 149.001),

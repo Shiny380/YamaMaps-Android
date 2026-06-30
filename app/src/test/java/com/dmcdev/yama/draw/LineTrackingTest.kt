@@ -81,8 +81,8 @@ class LineTrackingTest {
     @Test
     fun calculateLineTrackingResult_returnsNullForInvalidLine() {
         val drawing = MapDrawing(
-            id = 1L,
-            mode = DrawMode.LINE,
+            id = "1",
+            featureType = DrawingFeatureType.LINE,
             points = listOf(origin),
         )
 
@@ -90,8 +90,8 @@ class LineTrackingTest {
     }
 
     private fun lineDrawing(vararg points: GeoPoint) = MapDrawing(
-        id = 1L,
-        mode = DrawMode.LINE,
+        id = "1",
+        featureType = DrawingFeatureType.LINE,
         points = points.toList(),
     )
 

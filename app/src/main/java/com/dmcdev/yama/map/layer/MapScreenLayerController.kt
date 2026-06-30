@@ -3,7 +3,7 @@ package com.dmcdev.yama.map.layer
 import com.dmcdev.yama.LayerGroup
 import com.dmcdev.yama.MapViewModel
 import com.dmcdev.yama.StyleStateBucket
-import com.dmcdev.yama.map.model.MapMode
+import com.dmcdev.yama.map.featureTypel.MapMode
 import org.maplibre.android.maps.MapView
 
 internal data class MapScreenLayerController(

@@ -15,6 +15,7 @@ import com.dmcdev.yama.BuildConfig
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import java.security.MessageDigest
 import java.security.SecureRandom
 
 class GoogleCredentialSignInException(message: String, cause: Throwable? = null) :
@@ -22,10 +23,15 @@ class GoogleCredentialSignInException(message: String, cause: Throwable? = null)
 
 private const val GOOGLE_SIGN_IN_TAG = "GoogleSignIn"
 
+data class GoogleIdTokenResult(
+    val idToken: String,
+    val nonce: String,
+)
+
 suspend fun getGoogleIdToken(
     credentialManager: CredentialManager,
     context: Context,
-): String {
+): GoogleIdTokenResult {
     val clientId = requireGoogleWebClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
     if (!clientId.endsWith(".apps.googleusercontent.com")) {
         Log.w(
@@ -35,10 +41,11 @@ suspend fun getGoogleIdToken(
     }
 
     val nonce = generateGoogleSignInNonce()
+    val hashedNonce = hashGoogleSignInNonce(nonce)
     val request = GetCredentialRequest(
         listOf(
             GetSignInWithGoogleOption.Builder(clientId)
-                .setNonce(nonce)
+                .setNonce(hashedNonce)
                 .build()
         )
     )
@@ -61,7 +68,10 @@ suspend fun getGoogleIdToken(
             GOOGLE_SIGN_IN_TAG,
             "CredentialManager returned credential class=${result.credential::class.java.name}"
         )
-        return extractGoogleIdToken(result)
+        return GoogleIdTokenResult(
+            idToken = extractGoogleIdToken(result),
+            nonce = nonce,
+        )
     } catch (e: GetCredentialException) {
         rethrowCredentialException(e)
     } catch (e: Exception) {
@@ -145,6 +155,14 @@ private fun generateGoogleSignInNonce(): String {
         bytes,
         Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
     )
+}
+
+internal fun hashGoogleSignInNonce(nonce: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val hashedBytes = digest.digest(nonce.toByteArray(Charsets.UTF_8))
+    return hashedBytes.joinToString(separator = "") { byte ->
+        "%02x".format(byte)
+    }
 }
 
 private fun redactClientId(clientId: String): String {

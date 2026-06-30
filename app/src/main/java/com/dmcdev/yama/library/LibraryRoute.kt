@@ -1,13 +1,13 @@
 package com.dmcdev.yama.library
 
-import android.util.Log
+import android.widget.Toast
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -15,11 +15,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasRepository
+import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
+import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.normalizeDrawingExportFileName
 import com.dmcdev.yama.draw.savedCanvasExportScopes
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
@@ -52,11 +53,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.OffsetDateTime
 
-private data class LibraryContent(
-    val canvasGroups: List<LibraryRegionGroup<LibraryCanvasRow>> = emptyList(),
-    val recordingGroups: List<LibraryRegionGroup<LibraryRecordingRow>> = emptyList(),
-)
-
 @Composable
 internal fun LibraryRoute(
     userId: String?,
@@ -67,21 +63,18 @@ internal fun LibraryRoute(
     onCanvasOpenRequested: (LibraryCanvasRow) -> Unit,
     onRecordingOpenRequested: (LibraryRecordingRow) -> Unit,
     onRecordingTrackRequested: (LibraryRecordingRow) -> Unit,
+    canvasRepository: CanvasRepository,
+    canvasPublishController: CanvasPublishController,
+    libraryViewModel: LibraryViewModel,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val canvasRepository = remember(context.applicationContext) {
-        CanvasRepository(context.applicationContext)
-    }
     val routeGpxRepository = remember(context.applicationContext) {
         RouteGpxRepository(context.applicationContext)
     }
 
-    var content by remember { mutableStateOf(LibraryContent()) }
-    var isLoading by remember { mutableStateOf(false) }
-    var loadFailureMessage by remember { mutableStateOf<String?>(null) }
-    var refreshNonce by remember { mutableIntStateOf(0) }
+    val uiState by libraryViewModel.uiState.collectAsState()
 
     var canvasInfoEditor by remember { mutableStateOf<CanvasInfoEditorSession?>(null) }
     var canvasInfoTitle by rememberSaveable { mutableStateOf("") }
@@ -106,6 +99,9 @@ internal fun LibraryRoute(
     var pendingRecordingExportRequest by remember {
         mutableStateOf<LibraryPendingRecordingExportRequest?>(null)
     }
+    var pendingCanvasDelete by remember { mutableStateOf<SavedCanvas?>(null) }
+    var pendingCanvasDisableSync by remember { mutableStateOf<SavedCanvas?>(null) }
+    var pendingCanvasConflict by remember { mutableStateOf<SavedCanvas?>(null) }
 
     fun dismissCanvasInfoEditorState() {
         dismissCanvasInfoEditor(
@@ -125,42 +121,36 @@ internal fun LibraryRoute(
     }
 
     fun refreshLibrary() {
-        refreshNonce += 1
+        libraryViewModel.refreshLibrary()
     }
 
-    LaunchedEffect(userId, availableRegionsRoot, offlineRegions, refreshNonce) {
-        if (userId.isNullOrBlank()) {
-            content = LibraryContent()
-            isLoading = false
-            loadFailureMessage = null
-            return@LaunchedEffect
-        }
+    fun showShortToast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
 
-        isLoading = true
-        loadFailureMessage = null
-        val loadResult = runCatching {
-            withContext(Dispatchers.IO) {
-                val regionLabelsById = buildLibraryRegionLabels(
-                    availableRegionsRoot = availableRegionsRoot,
-                    offlineSources = buildLibraryOfflineRegionSources(offlineRegions),
-                )
-                val canvases = canvasRepository.loadAllCanvases(userId)
-                val recordings = routeGpxRepository.listAllSavedRecordingsForUser(userId)
-                LibraryContent(
-                    canvasGroups = buildCanvasLibraryGroups(canvases, regionLabelsById),
-                    recordingGroups = buildRecordingLibraryGroups(recordings, regionLabelsById),
-                )
+    LaunchedEffect(userId, availableRegionsRoot, offlineRegions) {
+        libraryViewModel.loadLibrary(
+            userId = userId,
+            availableRegionsRoot = availableRegionsRoot,
+            offlineRegions = offlineRegions,
+        )
+    }
+
+    LaunchedEffect(libraryViewModel) {
+        libraryViewModel.events.collect { event ->
+            when (event) {
+                is LibraryUiEvent.ShowToast -> showShortToast(event.message)
+                LibraryUiEvent.DismissCanvasInfoEditor -> {
+                    dismissCanvasInfoEditorState()
+                    pendingInfoDismissTarget = null
+                }
+
+                LibraryUiEvent.DismissRecordingInfoEditor -> {
+                    dismissRecordingInfoEditorState()
+                    pendingInfoDismissTarget = null
+                }
             }
         }
-
-        loadResult.onSuccess { loadedContent ->
-            content = loadedContent
-        }.onFailure { error ->
-            Log.e(MAP_SCREEN_TAG, "Failed to load library content.", error)
-            content = LibraryContent()
-            loadFailureMessage = "Couldn't load library right now."
-        }
-        isLoading = false
     }
 
     val activityLaunchers = rememberLibraryActivityLaunchers(
@@ -218,7 +208,6 @@ internal fun LibraryRoute(
     fun confirmCanvasInfo() {
         val editor = canvasInfoEditor ?: return
         val savedCanvas = editor.savedCanvas ?: return
-        val resolvedUserId = userId ?: return
         val requestedTitle = canvasInfoTitle.trim()
         if (!canConfirmCanvasInfo(editor, canvasInfoTitle)) return
         val hasChanges = hasCanvasInfoChanges(
@@ -233,24 +222,15 @@ internal fun LibraryRoute(
             pendingInfoDismissTarget = null
             return
         }
-        coroutineScope.launch {
-            canvasRepository.saveCanvas(
-                userId = resolvedUserId,
-                regionId = savedCanvas.regionId,
-                canvasId = savedCanvas.id,
-                name = requestedTitle,
-                notes = canvasInfoNotes,
-                drawings = savedCanvas.drawings,
-            )
-            dismissCanvasInfoEditorState()
-            pendingInfoDismissTarget = null
-            refreshLibrary()
-        }
+        libraryViewModel.saveCanvasInfo(
+            savedCanvas = savedCanvas,
+            requestedTitle = requestedTitle,
+            requestedNotes = canvasInfoNotes,
+        )
     }
 
     fun confirmRecordingInfo() {
         val editor = recordingInfoEditor ?: return
-        val resolvedUserId = userId ?: return
         val requestedTitle = recordingInfoTitle.trim()
         if (!canConfirmRecordingInfo(editor, recordingInfoTitle)) return
         val hasChanges = hasRecordingInfoChanges(
@@ -263,27 +243,19 @@ internal fun LibraryRoute(
             pendingInfoDismissTarget = null
             return
         }
-        coroutineScope.launch {
-            withContext(Dispatchers.IO) {
-                routeGpxRepository.updateSavedRecordingInfo(
-                    userId = resolvedUserId,
-                    recording = editor.savedRecording,
-                    requestedName = requestedTitle,
-                    requestedNotes = recordingInfoNotes,
-                )
-            }
-            dismissRecordingInfoEditorState()
-            pendingInfoDismissTarget = null
-            refreshLibrary()
-        }
+        libraryViewModel.updateRecordingInfo(
+            recording = editor.savedRecording,
+            requestedTitle = requestedTitle,
+            requestedNotes = recordingInfoNotes,
+        )
     }
 
     val state = LibraryScreenState(
         selectedTab = selectedTab,
-        canImport = !userId.isNullOrBlank() && !isLoading,
-        isLoading = isLoading,
+        canImport = !userId.isNullOrBlank() && !uiState.isInitialLoadRunning,
+        isLoading = uiState.isInitialLoadRunning,
         emptyMessage = when {
-            loadFailureMessage != null -> requireNotNull(loadFailureMessage)
+            uiState.localLoadErrorMessage != null -> requireNotNull(uiState.localLoadErrorMessage)
             selectedTab == LibraryTab.Activities ->
                 "No saved activities across your regions yet."
 
@@ -294,8 +266,8 @@ internal fun LibraryRoute(
         } else {
             null
         },
-        recordingGroups = content.recordingGroups,
-        canvasGroups = content.canvasGroups,
+        recordingGroups = uiState.content.recordingGroups,
+        canvasGroups = uiState.content.canvasGroups,
     )
 
     LibraryScreen(
@@ -332,16 +304,7 @@ internal fun LibraryRoute(
             )
         },
         onCanvasDeleteRequested = { row ->
-            userId?.let { resolvedUserId ->
-                coroutineScope.launch {
-                    canvasRepository.deleteCanvas(
-                        userId = resolvedUserId,
-                        regionId = row.canvas.regionId,
-                        canvasId = row.canvas.id,
-                    )
-                    refreshLibrary()
-                }
-            }
+            pendingCanvasDelete = row.canvas
         },
         onRecordingOpenRequested = onRecordingOpenRequested,
         onRecordingTrackRequested = onRecordingTrackRequested,
@@ -366,17 +329,45 @@ internal fun LibraryRoute(
             )
         },
         onRecordingDeleteRequested = { row ->
-            userId?.let { resolvedUserId ->
-                coroutineScope.launch {
-                    withContext(Dispatchers.IO) {
-                        routeGpxRepository.deleteSavedRecording(resolvedUserId, row.recording)
-                    }
-                    refreshLibrary()
-                }
-            }
+            libraryViewModel.deleteRecording(row.recording)
         },
         modifier = modifier,
     )
+
+    pendingCanvasDelete?.let { savedCanvas ->
+        LibraryCanvasActionConfirmationDialog(
+            copy = buildLibraryDeleteCanvasDialogCopy(savedCanvas),
+            onDismiss = { pendingCanvasDelete = null },
+            onConfirm = {
+                libraryViewModel.deleteCanvas(savedCanvas)
+                pendingCanvasDelete = null
+            },
+        )
+    }
+
+    pendingCanvasDisableSync?.let { savedCanvas ->
+        LibraryCanvasActionConfirmationDialog(
+            copy = buildLibraryDisableSyncDialogCopy(savedCanvas),
+            onDismiss = { pendingCanvasDisableSync = null },
+            onConfirm = {
+                libraryViewModel.disableCanvasSync(savedCanvas)
+                pendingCanvasDisableSync = null
+            },
+        )
+    }
+
+    pendingCanvasConflict?.let { savedCanvas ->
+        buildLibraryCanvasSyncUiState(savedCanvas).conflictPrompt?.let { prompt ->
+            GeoJsonSyncConflictDialog(
+                prompt = prompt,
+                onDismiss = { pendingCanvasConflict = null },
+                onActionSelected = { action ->
+                    libraryViewModel.resolveCanvasConflict(savedCanvas, action)
+                    pendingCanvasConflict = null
+                },
+            )
+        }
+    }
 
     canvasInfoEditor?.let { editor ->
         CanvasInfoDialog(
@@ -389,6 +380,24 @@ internal fun LibraryRoute(
             ),
             requireNonBlankTitle = editor.editorConfig.requiresNonBlankTitle,
             stats = calculateCanvasDrawingStats(editor.savedCanvas?.drawings.orEmpty()),
+            savedCanvas = editor.savedCanvas,
+            publishController = canvasPublishController,
+            onSavedCanvasUpdated = { updatedCanvas ->
+                canvasInfoEditor = canvasInfoEditor?.copy(savedCanvas = updatedCanvas)
+                refreshLibrary()
+            },
+            onEnableSyncRequested = editor.savedCanvas?.let { savedCanvas ->
+                { libraryViewModel.enableCanvasSync(savedCanvas) }
+            },
+            onDisableSyncRequested = editor.savedCanvas?.let { savedCanvas ->
+                { pendingCanvasDisableSync = savedCanvas }
+            },
+            onRetrySyncRequested = editor.savedCanvas?.let { savedCanvas ->
+                { libraryViewModel.retryCanvasSync(savedCanvas) }
+            },
+            onResolveSyncRequested = editor.savedCanvas?.let { savedCanvas ->
+                { pendingCanvasConflict = savedCanvas }
+            },
             onTitleChange = { canvasInfoTitle = it },
             onNotesChange = { canvasInfoNotes = it },
             onDismiss = ::requestCanvasInfoDismiss,

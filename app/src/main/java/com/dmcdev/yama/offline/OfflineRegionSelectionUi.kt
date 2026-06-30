@@ -42,7 +42,7 @@ import com.dmcdev.yama.LayerGroup
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.TilesetEnabled
 import com.dmcdev.yama.draw.RectangleCornerHandle
-import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.resolveDefaultSelectedSourcesForOfflineDownload
 import com.dmcdev.yama.utils.calculateTileCount
 import com.dmcdev.yama.utils.isOfflineRegionTileCountOverLimit

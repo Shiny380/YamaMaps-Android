@@ -10,16 +10,16 @@ class DrawingHitTestingTest {
     fun nearestDrawingBodyHit_returnsNearestDrawing() {
         val drawingA = ProjectedDrawing(
             drawing = MapDrawing(
-                id = 1L,
-                mode = DrawMode.LINE,
+                id = "1",
+                featureType = DrawingFeatureType.LINE,
                 points = listOf(GeoPoint(0.0, 0.0), GeoPoint(0.0, 1.0)),
             ),
             points = listOf(ScreenPoint(0f, 0f), ScreenPoint(10f, 0f)),
         )
         val drawingB = ProjectedDrawing(
             drawing = MapDrawing(
-                id = 2L,
-                mode = DrawMode.LINE,
+                id = "2",
+                featureType = DrawingFeatureType.LINE,
                 points = listOf(GeoPoint(0.0, 0.0), GeoPoint(0.0, 1.0)),
             ),
             points = listOf(ScreenPoint(0f, 20f), ScreenPoint(10f, 20f)),
@@ -30,7 +30,7 @@ class DrawingHitTestingTest {
             drawings = listOf(drawingA, drawingB),
         )
 
-        assertEquals(DrawingHitTarget.DrawingBody(1L), hit?.target)
+        assertEquals(DrawingHitTarget.DrawingBody("1"), hit?.target)
     }
 
     @Test
@@ -48,8 +48,8 @@ class DrawingHitTestingTest {
     fun nearestDrawingBodyHit_returnsHitForInteriorTapOnClosedShape() {
         val rectangle = ProjectedDrawing(
             drawing = MapDrawing(
-                id = 9L,
-                mode = DrawMode.RECTANGLE,
+                id = "9",
+                featureType = DrawingFeatureType.RECTANGLE,
                 points = listOf(
                     GeoPoint(0.0, 0.0),
                     GeoPoint(0.0, 1.0),
@@ -70,7 +70,7 @@ class DrawingHitTestingTest {
             drawings = listOf(rectangle),
         )
 
-        assertEquals(DrawingHitTarget.DrawingBody(9L), hit?.target)
+        assertEquals(DrawingHitTarget.DrawingBody("9"), hit?.target)
         assertEquals(0f, hit?.distancePx)
     }
 
@@ -78,8 +78,8 @@ class DrawingHitTestingTest {
     fun nearestDrawingBodyHit_returnsHitForInteriorTapOnPolygon() {
         val polygon = ProjectedDrawing(
             drawing = MapDrawing(
-                id = 12L,
-                mode = DrawMode.POLYGON,
+                id = "12",
+                featureType = DrawingFeatureType.POLYGON,
                 points = listOf(
                     GeoPoint(0.0, 0.0),
                     GeoPoint(0.0, 2.0),
@@ -98,7 +98,7 @@ class DrawingHitTestingTest {
             drawings = listOf(polygon),
         )
 
-        assertEquals(DrawingHitTarget.DrawingBody(12L), hit?.target)
+        assertEquals(DrawingHitTarget.DrawingBody("12"), hit?.target)
         assertEquals(0f, hit?.distancePx)
     }
 
@@ -108,12 +108,12 @@ class DrawingHitTestingTest {
             tap = ScreenPoint(12f, 12f),
             handles = listOf(
                 ProjectedHandle(
-                    target = DrawingHitTarget.EllipseCenter(drawingId = 5L),
+                    target = DrawingHitTarget.EllipseCenter(drawingId = "5"),
                     point = ScreenPoint(10f, 10f),
                 ),
                 ProjectedHandle(
                     target = DrawingHitTarget.EllipseAxisHandle(
-                        drawingId = 5L,
+                        drawingId = "5",
                         axis = EllipseAxis.EAST,
                     ),
                     point = ScreenPoint(50f, 10f),
@@ -121,7 +121,7 @@ class DrawingHitTestingTest {
             ),
         )
 
-        assertEquals(DrawingHitTarget.EllipseCenter(5L), hit?.target)
+        assertEquals(DrawingHitTarget.EllipseCenter("5"), hit?.target)
     }
 
     @Test
@@ -131,27 +131,27 @@ class DrawingHitTestingTest {
             handles = listOf(
                 ProjectedHandle(
                     target = DrawingHitTarget.EllipseAxisHandle(
-                        drawingId = 8L,
+                        drawingId = "8",
                         axis = EllipseAxis.NORTH,
                     ),
                     point = ScreenPoint(10f, 10f),
                 ),
                 ProjectedHandle(
-                    target = DrawingHitTarget.ShapeRotateHandle(drawingId = 8L),
+                    target = DrawingHitTarget.ShapeRotateHandle(drawingId = "8"),
                     point = ScreenPoint(40f, 8f),
                 ),
             ),
         )
 
-        assertEquals(DrawingHitTarget.ShapeRotateHandle(8L), hit?.target)
+        assertEquals(DrawingHitTarget.ShapeRotateHandle("8"), hit?.target)
     }
 
     @Test
     fun nearestDrawingBodyHit_returnsHitForPoiPointNearIconCenter() {
         val poi = ProjectedDrawing(
             drawing = MapDrawing(
-                id = 20L,
-                mode = DrawMode.POI,
+                id = "20",
+                featureType = DrawingFeatureType.POI,
                 geometry = SinglePointGeometry(
                     point = GeoPoint(0.0, 0.0),
                 ),
@@ -164,15 +164,15 @@ class DrawingHitTestingTest {
             drawings = listOf(poi),
         )
 
-        assertEquals(DrawingHitTarget.DrawingBody(20L), hit?.target)
+        assertEquals(DrawingHitTarget.DrawingBody("20"), hit?.target)
     }
 
     @Test
     fun nearestDrawingBodyHit_returnsNullForPoiPointOutsideHitRadius() {
         val poi = ProjectedDrawing(
             drawing = MapDrawing(
-                id = 20L,
-                mode = DrawMode.POI,
+                id = "20",
+                featureType = DrawingFeatureType.POI,
                 geometry = SinglePointGeometry(
                     point = GeoPoint(0.0, 0.0),
                 ),

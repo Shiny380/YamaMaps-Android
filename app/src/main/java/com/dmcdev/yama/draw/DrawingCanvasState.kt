@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.dmcdev.yama.draw.snap.SnapAnchor
 import org.maplibre.android.geometry.LatLng
+import java.util.UUID
 import kotlin.math.cos
 
 private const val MIN_POINT_DISTANCE_METERS = 20.0
@@ -24,7 +25,7 @@ data class GeoPoint(
     }
 }
 
-enum class DrawMode {
+enum class DrawingToolMode {
     HAND,
     POI,
     LINE,
@@ -34,44 +35,76 @@ enum class DrawMode {
     ERASER,
 }
 
+enum class DrawingFeatureType {
+    POI,
+    LINE,
+    POLYGON,
+    RECTANGLE,
+    ELLIPSE,
+}
+
+fun DrawingToolMode.toFeatureTypeOrNull(): DrawingFeatureType? = when (this) {
+    DrawingToolMode.HAND, DrawingToolMode.ERASER -> null
+    DrawingToolMode.POI -> DrawingFeatureType.POI
+    DrawingToolMode.LINE -> DrawingFeatureType.LINE
+    DrawingToolMode.POLYGON -> DrawingFeatureType.POLYGON
+    DrawingToolMode.RECTANGLE -> DrawingFeatureType.RECTANGLE
+    DrawingToolMode.ELLIPSE -> DrawingFeatureType.ELLIPSE
+}
+
 data class DrawingColor(
-    val label: String,
     val hex: String,
     val swatchColor: Color,
 ) {
+    val displayName: String
+        get() = presetDisplayNameByHex[hex.uppercase()] ?: hex
+
     companion object {
-        val Red = DrawingColor("Red", "#FF3B30", Color(0xFFFF3B30))
-        val Yellow = DrawingColor("Yellow", "#FFD60A", Color(0xFFFFD60A))
-        val Green = DrawingColor("Green", "#34C759", Color(0xFF34C759))
-        val Blue = DrawingColor("Blue", "#0A84FF", Color(0xFF0A84FF))
-        val Black = DrawingColor("Black", "#1C1C1E", Color(0xFF1C1C1E))
-        val White = DrawingColor("White", "#FFFFFF", Color(0xFFFFFFFF))
+        val Red = DrawingColor("#FF3B30", Color(0xFFFF3B30))
+        val Yellow = DrawingColor("#FFD60A", Color(0xFFFFD60A))
+        val Green = DrawingColor("#34C759", Color(0xFF34C759))
+        val Blue = DrawingColor("#0A84FF", Color(0xFF0A84FF))
+        val Black = DrawingColor("#1C1C1E", Color(0xFF1C1C1E))
+        val White = DrawingColor("#FFFFFF", Color(0xFFFFFFFF))
 
         val options = listOf(Red, Yellow, Green, Blue, Black, White)
+
+        private val presetDisplayNameByHex = mapOf(
+            Red.hex to "Red",
+            Yellow.hex to "Yellow",
+            Green.hex to "Green",
+            Blue.hex to "Blue",
+            Black.hex to "Black",
+            White.hex to "White",
+        )
+
+        fun fromHex(hex: String, swatchColor: Color): DrawingColor =
+            options.firstOrNull { preset -> preset.hex.equals(hex, ignoreCase = true) }
+                ?: DrawingColor(hex = hex, swatchColor = swatchColor)
     }
 }
 
 data class MapDrawing(
-    val id: Long,
-    val mode: DrawMode,
+    val id: String,
+    val featureType: DrawingFeatureType,
     val geometry: DrawingGeometry,
     val color: DrawingColor = DrawingColor.Red,
     val info: CanvasInfo = CanvasInfo(),
     val measurements: DrawingMeasurements = DrawingMeasurements.from(
-        mode = mode,
+        featureType = featureType,
         geometry = geometry,
     ),
 ) {
     constructor(
-        id: Long,
-        mode: DrawMode,
+        id: String,
+        featureType: DrawingFeatureType,
         points: List<GeoPoint>,
         color: DrawingColor = DrawingColor.Red,
         info: CanvasInfo = CanvasInfo(),
     ) : this(
         id = id,
-        mode = mode,
-        geometry = drawingGeometryForMode(mode = mode, points = points),
+        featureType = featureType,
+        geometry = drawingGeometryForFeatureType(featureType = featureType, points = points),
         color = color,
         info = info,
     )
@@ -93,17 +126,17 @@ data class DrawingHistorySnapshot(
 
 
 data class ActiveEditTransaction(
-    val drawingId: Long,
+    val drawingId: String,
     val target: DrawingHitTarget,
     val historyRecorded: Boolean = false,
 )
 
 data class ContinuedDrawingSession(
-    val sourceDrawingId: Long,
+    val sourceDrawingId: String,
 )
 
 class DrawingCanvasState {
-    var selectedMode by mutableStateOf(DrawMode.HAND)
+    var selectedTool by mutableStateOf(DrawingToolMode.HAND)
         private set
 
     var selectedColor by mutableStateOf(DrawingColor.Red)
@@ -123,7 +156,7 @@ class DrawingCanvasState {
 
     private var activeShapeRotationDegrees by mutableStateOf<Double?>(null)
 
-    var selectedDrawingId by mutableStateOf<Long?>(null)
+    var selectedDrawingId by mutableStateOf<String?>(null)
         private set
 
     var selectedHitTarget by mutableStateOf<DrawingHitTarget?>(null)
@@ -141,7 +174,7 @@ class DrawingCanvasState {
     var isFreehandContinuationActive by mutableStateOf(false)
         private set
 
-    private var nextDrawingId by mutableStateOf(0L)
+    private fun newDrawingId(): String = UUID.randomUUID().toString()
     private var undoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
     private var redoHistory by mutableStateOf(emptyList<List<MapDrawing>>())
     private var activeStrokeUndoHistory by mutableStateOf(emptyList<List<GeoPoint>>())
@@ -165,27 +198,33 @@ class DrawingCanvasState {
         get() = redoHistory.isNotEmpty() || canRedoActiveStroke()
 
     val canCompleteActiveShape: Boolean
-        get() = when (selectedMode) {
-            DrawMode.HAND, DrawMode.POI, DrawMode.ERASER, DrawMode.RECTANGLE, DrawMode.ELLIPSE ->
-                false
+        get() = when (selectedTool) {
+            DrawingToolMode.HAND,
+            DrawingToolMode.POI,
+            DrawingToolMode.ERASER,
+            DrawingToolMode.RECTANGLE,
+            DrawingToolMode.ELLIPSE -> false
 
-            DrawMode.LINE -> activeStroke.size >= 2
-            DrawMode.POLYGON -> activeStroke.size >= 3
+            DrawingToolMode.LINE -> activeStroke.size >= 2
+            DrawingToolMode.POLYGON -> activeStroke.size >= 3
         }
 
     val canCancelActiveShape: Boolean
-        get() = when (selectedMode) {
-            DrawMode.LINE, DrawMode.POLYGON -> hasActiveStroke
-            DrawMode.HAND, DrawMode.POI, DrawMode.RECTANGLE, DrawMode.ELLIPSE, DrawMode.ERASER ->
-                false
+        get() = when (selectedTool) {
+            DrawingToolMode.LINE, DrawingToolMode.POLYGON -> hasActiveStroke
+            DrawingToolMode.HAND,
+            DrawingToolMode.POI,
+            DrawingToolMode.RECTANGLE,
+            DrawingToolMode.ELLIPSE,
+            DrawingToolMode.ERASER -> false
         }
 
-    fun setMode(mode: DrawMode) {
-        if (selectedMode == mode) {
+    fun setTool(tool: DrawingToolMode) {
+        if (selectedTool == tool) {
             return
         }
 
-        selectedMode = mode
+        selectedTool = tool
         cancelActiveStroke()
         clearSelectionState()
     }
@@ -231,7 +270,7 @@ class DrawingCanvasState {
     }
 
     fun startStroke(point: GeoPoint, rotationDegrees: Double? = null) {
-        if (selectedMode == DrawMode.POI) {
+        if (selectedTool == DrawingToolMode.POI) {
             createPoiDrawing(point)
             return
         }
@@ -240,7 +279,7 @@ class DrawingCanvasState {
         clearPathSnapAnchor()
         activeStroke = listOf(point)
         activeShapeRotationDegrees = rotationDegrees.takeIf {
-            selectedMode == DrawMode.RECTANGLE || selectedMode == DrawMode.ELLIPSE
+            selectedTool == DrawingToolMode.RECTANGLE || selectedTool == DrawingToolMode.ELLIPSE
         }
         isFreehandContinuationActive = false
     }
@@ -315,7 +354,7 @@ class DrawingCanvasState {
 
     fun reverseActiveStroke() {
         if (activeStroke.size < 2) return
-        if (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) {
+        if (selectedTool == DrawingToolMode.LINE || selectedTool == DrawingToolMode.POLYGON) {
             activeStrokeUndoHistory =
                 appendActiveStrokeHistoryEntry(activeStrokeUndoHistory, activeStroke.toList())
             activeStrokeRedoHistory = emptyList()
@@ -325,7 +364,7 @@ class DrawingCanvasState {
     }
 
     fun beginActiveStrokeEdit() {
-        if (selectedMode != DrawMode.LINE && selectedMode != DrawMode.POLYGON) {
+        if (selectedTool != DrawingToolMode.LINE && selectedTool != DrawingToolMode.POLYGON) {
             return
         }
         if (activeStroke.isEmpty()) {
@@ -338,7 +377,7 @@ class DrawingCanvasState {
     }
 
     fun beginFreehandHistoryGroup() {
-        if (selectedMode != DrawMode.LINE) {
+        if (selectedTool != DrawingToolMode.LINE) {
             return
         }
         isFreehandHistoryGroupActive = true
@@ -363,7 +402,7 @@ class DrawingCanvasState {
 
         val committedPoints = committedGeometry.renderPoints()
 
-        if (selectedMode == DrawMode.ERASER) {
+        if (selectedTool == DrawingToolMode.ERASER) {
             eraseDrawingsAlongStroke(committedPoints)
             endFreehandHistoryGroup()
             activeStroke = emptyList()
@@ -382,7 +421,8 @@ class DrawingCanvasState {
                     drawing
                 } else {
                     drawing.withUpdatedShape(
-                        mode = selectedMode,
+                        featureType = selectedTool.toFeatureTypeOrNull()
+                            ?: error("Cannot continue a non-feature tool."),
                         geometry = committedGeometry.deepCopy(),
                         color = selectedColor,
                     )
@@ -391,12 +431,12 @@ class DrawingCanvasState {
             selectDrawing(continuation.sourceDrawingId)
         } else {
             drawings = drawings + MapDrawing(
-                id = nextDrawingId,
-                mode = selectedMode,
+                id = newDrawingId(),
+                featureType = selectedTool.toFeatureTypeOrNull()
+                    ?: error("Cannot commit a non-feature tool as a drawing."),
                 geometry = committedGeometry,
                 color = selectedColor,
             )
-            nextDrawingId += 1
         }
         activeStroke = emptyList()
         activeShapeRotationDegrees = null
@@ -411,15 +451,15 @@ class DrawingCanvasState {
         isFreehandContinuationActive = active
     }
 
-    fun activePreviewPoints(): List<GeoPoint> = when (selectedMode) {
-        DrawMode.RECTANGLE,
-        DrawMode.ELLIPSE -> buildActiveDragShapeGeometry()?.renderPoints() ?: emptyList()
+    fun activePreviewPoints(): List<GeoPoint> = when (selectedTool) {
+        DrawingToolMode.RECTANGLE,
+        DrawingToolMode.ELLIPSE -> buildActiveDragShapeGeometry()?.renderPoints() ?: emptyList()
 
-        DrawMode.POI -> emptyList()
-        DrawMode.POLYGON -> activeStroke
-        DrawMode.LINE -> activeStroke
-        DrawMode.ERASER -> activeStroke
-        DrawMode.HAND -> emptyList()
+        DrawingToolMode.POI -> emptyList()
+        DrawingToolMode.POLYGON -> activeStroke
+        DrawingToolMode.LINE -> activeStroke
+        DrawingToolMode.ERASER -> activeStroke
+        DrawingToolMode.HAND -> emptyList()
     }
 
     fun undo() {
@@ -459,7 +499,6 @@ class DrawingCanvasState {
         activeShapeRotationDegrees = null
         if (resetHistory) {
             drawings = emptyList()
-            nextDrawingId = 0L
             undoHistory = emptyList()
             redoHistory = emptyList()
             clearActiveStrokeHistory()
@@ -472,11 +511,10 @@ class DrawingCanvasState {
 
         recordHistoryBeforeMutation()
         drawings = emptyList()
-        nextDrawingId = 0L
     }
 
     fun resetToDefaults(resetHistory: Boolean = true) {
-        selectedMode = DrawMode.HAND
+        selectedTool = DrawingToolMode.HAND
         selectedColor = DrawingColor.Red
         clear(resetHistory = resetHistory)
     }
@@ -484,13 +522,12 @@ class DrawingCanvasState {
     fun loadCanvas(
         savedDrawings: List<MapDrawing>,
         historySnapshot: DrawingHistorySnapshot = DrawingHistorySnapshot(),
-        mode: DrawMode = DrawMode.HAND,
+        selectedTool: DrawingToolMode = DrawingToolMode.HAND,
     ) {
-        selectedMode = mode
+        this.selectedTool = selectedTool
         drawings = cloneDrawings(savedDrawings)
         clearActiveStroke()
         clearSelectionState()
-        nextDrawingId = (savedDrawings.maxOfOrNull(MapDrawing::id) ?: -1L) + 1L
         undoHistory = cloneHistory(historySnapshot.undoHistory)
         redoHistory = cloneHistory(historySnapshot.redoHistory)
     }
@@ -502,7 +539,7 @@ class DrawingCanvasState {
     )
 
     fun selectDrawing(
-        drawingId: Long,
+        drawingId: String,
         target: DrawingHitTarget = DrawingHitTarget.DrawingBody(drawingId)
     ) {
         val drawing = drawings.firstOrNull { it.id == drawingId }
@@ -510,7 +547,7 @@ class DrawingCanvasState {
             clearSelectionState()
             return
         }
-        selectedMode = DrawMode.HAND
+        selectedTool = DrawingToolMode.HAND
         selectedColor = drawing.color
         selectedDrawingId = drawingId
         selectedHitTarget = target
@@ -531,9 +568,9 @@ class DrawingCanvasState {
             return false
         }
 
-        val continuationMode = drawing.mode
+        val continuationFeatureType = drawing.featureType
         val resumedPoints = when {
-            continuationMode == DrawMode.LINE &&
+            continuationFeatureType == DrawingFeatureType.LINE &&
                     target is DrawingHitTarget.Endpoint -> {
                 drawing.pointListGeometryOrNull()
                     ?.points
@@ -543,7 +580,7 @@ class DrawingCanvasState {
                     }
             }
 
-            continuationMode == DrawMode.POLYGON &&
+            continuationFeatureType == DrawingFeatureType.POLYGON &&
                     target is DrawingHitTarget.Vertex -> {
                 drawing.pointListGeometryOrNull()
                     ?.points
@@ -560,7 +597,13 @@ class DrawingCanvasState {
         activeStroke = resumedPoints
         activeShapeRotationDegrees = null
         clearPathSnapAnchor()
-        selectedMode = continuationMode
+        selectedTool = when (continuationFeatureType) {
+            DrawingFeatureType.POI -> DrawingToolMode.POI
+            DrawingFeatureType.LINE -> DrawingToolMode.LINE
+            DrawingFeatureType.POLYGON -> DrawingToolMode.POLYGON
+            DrawingFeatureType.RECTANGLE -> DrawingToolMode.RECTANGLE
+            DrawingFeatureType.ELLIPSE -> DrawingToolMode.ELLIPSE
+        }
         selectedColor = drawing.color
         selectedDrawingId = null
         selectedHitTarget = null
@@ -618,7 +661,7 @@ class DrawingCanvasState {
         vertexIndex: Int,
         newPoint: GeoPoint,
     ) {
-        if (selectedMode != DrawMode.LINE && selectedMode != DrawMode.POLYGON) {
+        if (selectedTool != DrawingToolMode.LINE && selectedTool != DrawingToolMode.POLYGON) {
             return
         }
         if (vertexIndex !in activeStroke.indices) {
@@ -635,7 +678,7 @@ class DrawingCanvasState {
     }
 
     fun updateDrawingVertex(
-        drawingId: Long,
+        drawingId: String,
         vertexIndex: Int,
         newPoint: GeoPoint,
     ) {
@@ -665,7 +708,7 @@ class DrawingCanvasState {
     }
 
     fun replaceDrawingPoints(
-        drawingId: Long,
+        drawingId: String,
         target: DrawingHitTarget,
         newPoints: List<GeoPoint>,
     ) {
@@ -689,7 +732,7 @@ class DrawingCanvasState {
     }
 
     fun translateDrawing(
-        drawingId: Long,
+        drawingId: String,
         target: DrawingHitTarget,
         deltaLatitude: Double,
         deltaLongitude: Double,
@@ -714,11 +757,11 @@ class DrawingCanvasState {
     }
 
     fun updatePoiElevation(
-        drawingId: Long,
+        drawingId: String,
         elevationMeters: Double?,
     ) {
         val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
-        if (drawing.mode != DrawMode.POI) {
+        if (drawing.featureType != DrawingFeatureType.POI) {
             return
         }
         if (drawing.measurements.poiElevationMeters == elevationMeters) {
@@ -735,7 +778,7 @@ class DrawingCanvasState {
     }
 
     fun updateDrawingInfo(
-        drawingId: Long,
+        drawingId: String,
         title: String,
         notes: String,
     ) {
@@ -760,7 +803,7 @@ class DrawingCanvasState {
     }
 
     fun updateRectangleCorner(
-        drawingId: Long,
+        drawingId: String,
         corner: RectangleCornerHandle,
         newPoint: GeoPoint,
     ) {
@@ -786,7 +829,7 @@ class DrawingCanvasState {
     }
 
     fun updateEllipseAxisHandle(
-        drawingId: Long,
+        drawingId: String,
         axis: EllipseAxis,
         newPoint: GeoPoint,
     ) {
@@ -812,7 +855,7 @@ class DrawingCanvasState {
     }
 
     fun updateShapeRotation(
-        drawingId: Long,
+        drawingId: String,
         newHandlePoint: GeoPoint,
     ) {
         val drawing = drawings.firstOrNull { it.id == drawingId } ?: return
@@ -857,15 +900,15 @@ class DrawingCanvasState {
         }
     }
 
-    private fun buildCommittedShapeGeometry(): DrawingGeometry? = when (selectedMode) {
-        DrawMode.HAND -> null
-        DrawMode.POI -> activeStroke.firstOrNull()?.let(::SinglePointGeometry)
-        DrawMode.LINE -> activeStroke.takeIf { it.size >= 2 }?.let(::PointListGeometry)
-        DrawMode.POLYGON -> activeStroke.takeIf { it.size >= 3 }?.let(::PointListGeometry)
-        DrawMode.RECTANGLE,
-        DrawMode.ELLIPSE -> buildActiveDragShapeGeometry()
+    private fun buildCommittedShapeGeometry(): DrawingGeometry? = when (selectedTool) {
+        DrawingToolMode.HAND -> null
+        DrawingToolMode.POI -> activeStroke.firstOrNull()?.let(::SinglePointGeometry)
+        DrawingToolMode.LINE -> activeStroke.takeIf { it.size >= 2 }?.let(::PointListGeometry)
+        DrawingToolMode.POLYGON -> activeStroke.takeIf { it.size >= 3 }?.let(::PointListGeometry)
+        DrawingToolMode.RECTANGLE,
+        DrawingToolMode.ELLIPSE -> buildActiveDragShapeGeometry()
 
-        DrawMode.ERASER -> activeStroke.takeIf { it.size >= 2 }?.let(::PointListGeometry)
+        DrawingToolMode.ERASER -> activeStroke.takeIf { it.size >= 2 }?.let(::PointListGeometry)
     }
 
     private fun createPoiDrawing(point: GeoPoint) {
@@ -876,16 +919,14 @@ class DrawingCanvasState {
         isFreehandContinuationActive = false
 
         recordHistoryBeforeMutation()
-        val drawingId = nextDrawingId
+        val drawingId = newDrawingId()
         drawings = drawings + MapDrawing(
             id = drawingId,
-            mode = DrawMode.POI,
+            featureType = DrawingFeatureType.POI,
             geometry = SinglePointGeometry(point),
             color = selectedColor,
         )
-        nextDrawingId += 1
-
-        selectedMode = DrawMode.HAND
+        selectedTool = DrawingToolMode.HAND
         selectedDrawingId = drawingId
         selectedHitTarget = DrawingHitTarget.DrawingBody(drawingId)
         pendingContextualActionTarget = null
@@ -895,14 +936,14 @@ class DrawingCanvasState {
     private fun buildActiveDragShapeGeometry(): DrawingGeometry? {
         val points = activeStroke.takeIf { it.size >= 2 } ?: return null
         val rotationDegrees = activeShapeRotationDegrees ?: 0.0
-        return when (selectedMode) {
-            DrawMode.RECTANGLE -> RectangleGeometry.fromCorners(
+        return when (selectedTool) {
+            DrawingToolMode.RECTANGLE -> RectangleGeometry.fromCorners(
                 firstCorner = points.first(),
                 secondCorner = points.last(),
                 rotationDegrees = rotationDegrees,
             )
 
-            DrawMode.ELLIPSE -> EllipseGeometry.fromCorners(
+            DrawingToolMode.ELLIPSE -> EllipseGeometry.fromCorners(
                 firstCorner = points.first(),
                 secondCorner = points.last(),
                 rotationDegrees = rotationDegrees,
@@ -933,11 +974,10 @@ class DrawingCanvasState {
 
     private fun applyDrawingSnapshot(snapshot: List<MapDrawing>) {
         drawings = cloneDrawings(snapshot)
-        nextDrawingId = (drawings.maxOfOrNull(MapDrawing::id) ?: -1L) + 1L
         syncSelectionFromDrawings()
     }
 
-    private fun refreshMeasurementsForDrawing(drawingId: Long) {
+    private fun refreshMeasurementsForDrawing(drawingId: String) {
         drawings = drawings.map { drawing ->
             if (drawing.id == drawingId) {
                 drawing.recalculateMeasurements()
@@ -953,7 +993,7 @@ class DrawingCanvasState {
             clearSelectionState()
             return
         }
-        selectedMode = DrawMode.HAND
+        selectedTool = DrawingToolMode.HAND
         selectedColor = selectedDrawing.color
     }
 
@@ -969,7 +1009,7 @@ class DrawingCanvasState {
         source.map(::cloneDrawings)
 
     private fun undoActiveStroke(): Boolean {
-        if (selectedMode != DrawMode.LINE && selectedMode != DrawMode.POLYGON) {
+        if (selectedTool != DrawingToolMode.LINE && selectedTool != DrawingToolMode.POLYGON) {
             return false
         }
 
@@ -994,7 +1034,7 @@ class DrawingCanvasState {
     }
 
     private fun redoActiveStroke(): Boolean {
-        if (selectedMode != DrawMode.LINE && selectedMode != DrawMode.POLYGON) {
+        if (selectedTool != DrawingToolMode.LINE && selectedTool != DrawingToolMode.POLYGON) {
             return false
         }
 
@@ -1020,11 +1060,11 @@ class DrawingCanvasState {
     }
 
     private fun canUndoActiveStroke(): Boolean =
-        (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) &&
+        (selectedTool == DrawingToolMode.LINE || selectedTool == DrawingToolMode.POLYGON) &&
                 activeStroke.isNotEmpty()
 
     private fun canRedoActiveStroke(): Boolean =
-        (selectedMode == DrawMode.LINE || selectedMode == DrawMode.POLYGON) &&
+        (selectedTool == DrawingToolMode.LINE || selectedTool == DrawingToolMode.POLYGON) &&
                 activeStrokeRedoHistory.isNotEmpty()
 
     private fun clearActiveStrokeHistory() {
@@ -1033,11 +1073,11 @@ class DrawingCanvasState {
     }
 
     private fun recordActiveStrokeHistoryBeforeMutation() {
-        if (selectedMode != DrawMode.LINE && selectedMode != DrawMode.POLYGON) {
+        if (selectedTool != DrawingToolMode.LINE && selectedTool != DrawingToolMode.POLYGON) {
             return
         }
 
-        if (isFreehandHistoryGroupActive && selectedMode == DrawMode.LINE) {
+        if (isFreehandHistoryGroupActive && selectedTool == DrawingToolMode.LINE) {
             if (!hasRecordedFreehandHistoryGroup) {
                 activeStrokeUndoHistory =
                     appendActiveStrokeHistoryEntry(activeStrokeUndoHistory, activeStroke.toList())
@@ -1073,10 +1113,7 @@ private fun drawingIntersectsEraserPath(
     val drawingSegments = drawingSegments(drawing)
     val eraserSegments = eraserStroke.zipWithNext()
 
-    if (
-        drawing.mode != DrawMode.LINE &&
-        drawing.mode != DrawMode.ERASER
-    ) {
+    if (drawing.featureType != DrawingFeatureType.LINE) {
         if (eraserStroke.any { pointInPolygon(it, drawing.points) }) {
             return true
         }
@@ -1101,9 +1138,9 @@ private fun drawingSegments(drawing: MapDrawing): List<Pair<GeoPoint, GeoPoint>>
         return emptyList()
     }
 
-    val isClosed = drawing.mode == DrawMode.POLYGON ||
-            drawing.mode == DrawMode.RECTANGLE ||
-            drawing.mode == DrawMode.ELLIPSE
+    val isClosed = drawing.featureType == DrawingFeatureType.POLYGON ||
+            drawing.featureType == DrawingFeatureType.RECTANGLE ||
+            drawing.featureType == DrawingFeatureType.ELLIPSE
 
     val edges = points.zipWithNext().toMutableList()
     if (isClosed) {

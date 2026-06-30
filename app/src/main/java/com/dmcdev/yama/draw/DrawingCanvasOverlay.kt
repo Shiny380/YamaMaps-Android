@@ -30,7 +30,7 @@ private val SELECTED_POI_HALO_OFFSET = arrayOf(0f, 4f)
 internal fun DrawingCanvasOverlay(
     canvasState: DrawingCanvasState,
     handleSnapshot: DrawingVisibleHandleSnapshot,
-    trackedLineDrawingId: Long? = null,
+    trackedLineDrawingId: String? = null,
 ) {
     val continuedDrawingId = canvasState.continuedDrawingSession?.sourceDrawingId
     val selectedDrawing = canvasState.drawings.firstOrNull { drawing ->
@@ -41,9 +41,9 @@ internal fun DrawingCanvasOverlay(
         if (drawing.id == continuedDrawingId || drawing.id == selectedDrawing?.id) {
             return@forEach
         }
-        if (drawing.id == trackedLineDrawingId && drawing.mode == DrawMode.LINE) {
+        if (drawing.id == trackedLineDrawingId && drawing.featureType == DrawingFeatureType.LINE) {
             renderDrawing(
-                mode = drawing.mode,
+                featureType = drawing.featureType,
                 points = drawing.points,
                 strokeColor = TRACKED_LINE_HALO_COLOR,
                 lineWidth = TRACKED_LINE_HALO_WIDTH,
@@ -55,7 +55,7 @@ internal fun DrawingCanvasOverlay(
             )
         }
         renderDrawing(
-            mode = drawing.mode,
+            featureType = drawing.featureType,
             points = drawing.points,
             strokeColor = drawing.color.hex,
             zIndex = TRACKED_LINE_MAIN_Z_INDEX,
@@ -63,9 +63,9 @@ internal fun DrawingCanvasOverlay(
     }
 
     selectedDrawing?.let { drawing ->
-        if (drawing.id == trackedLineDrawingId && drawing.mode == DrawMode.LINE) {
+        if (drawing.id == trackedLineDrawingId && drawing.featureType == DrawingFeatureType.LINE) {
             renderDrawing(
-                mode = drawing.mode,
+                featureType = drawing.featureType,
                 points = drawing.points,
                 strokeColor = TRACKED_LINE_HALO_COLOR,
                 lineWidth = TRACKED_LINE_HALO_WIDTH,
@@ -76,9 +76,9 @@ internal fun DrawingCanvasOverlay(
                 highlightEndpoints = true,
             )
         }
-        if (drawing.mode != DrawMode.POI) {
+        if (drawing.featureType != DrawingFeatureType.POI) {
             renderDrawing(
-                mode = drawing.mode,
+                featureType = drawing.featureType,
                 points = drawing.points,
                 strokeColor = SELECTION_HALO_COLOR,
                 lineWidth = HALO_LINE_WIDTH,
@@ -86,10 +86,10 @@ internal fun DrawingCanvasOverlay(
             )
         }
         renderDrawing(
-            mode = drawing.mode,
+            featureType = drawing.featureType,
             points = drawing.points,
             strokeColor = drawing.color.hex,
-            showPoiSelectionHalo = drawing.mode == DrawMode.POI,
+            showPoiSelectionHalo = drawing.featureType == DrawingFeatureType.POI,
             zIndex = TRACKED_LINE_MAIN_Z_INDEX,
         )
         renderSelectedEditingHandles(
@@ -101,25 +101,36 @@ internal fun DrawingCanvasOverlay(
 
     val previewPoints = canvasState.activePreviewPoints()
     if (previewPoints.isNotEmpty()) {
-        renderDrawing(
-            mode = canvasState.selectedMode,
-            points = previewPoints,
-            strokeColor = if (canvasState.selectedMode == DrawMode.ERASER) {
-                ERASER_PREVIEW_COLOR
-            } else {
-                canvasState.selectedColor.hex
-            },
-            lineWidth = if (canvasState.selectedMode == DrawMode.ERASER) {
-                ACTIVE_ERASER_LINE_WIDTH
-            } else {
-                ACTIVE_DRAWING_LINE_WIDTH
-            },
-        )
+        val previewFeatureType = when (canvasState.selectedTool) {
+            DrawingToolMode.HAND -> null
+            DrawingToolMode.ERASER -> DrawingFeatureType.LINE
+            DrawingToolMode.POI -> DrawingFeatureType.POI
+            DrawingToolMode.LINE -> DrawingFeatureType.LINE
+            DrawingToolMode.POLYGON -> DrawingFeatureType.POLYGON
+            DrawingToolMode.RECTANGLE -> DrawingFeatureType.RECTANGLE
+            DrawingToolMode.ELLIPSE -> DrawingFeatureType.ELLIPSE
+        }
+        if (previewFeatureType != null) {
+            renderDrawing(
+                featureType = previewFeatureType,
+                points = previewPoints,
+                strokeColor = if (canvasState.selectedTool == DrawingToolMode.ERASER) {
+                    ERASER_PREVIEW_COLOR
+                } else {
+                    canvasState.selectedColor.hex
+                },
+                lineWidth = if (canvasState.selectedTool == DrawingToolMode.ERASER) {
+                    ACTIVE_ERASER_LINE_WIDTH
+                } else {
+                    ACTIVE_DRAWING_LINE_WIDTH
+                },
+            )
+        }
     }
 
     if (
         canvasState.hasActiveStroke &&
-        (canvasState.selectedMode == DrawMode.LINE || canvasState.selectedMode == DrawMode.POLYGON)
+        (canvasState.selectedTool == DrawingToolMode.LINE || canvasState.selectedTool == DrawingToolMode.POLYGON)
     ) {
         renderPointListEditingHandles(
             visibleHandles = handleSnapshot.activeStrokeHandles,
@@ -129,7 +140,7 @@ internal fun DrawingCanvasOverlay(
 }
 
 private fun trackedLineEndpointHandles(drawing: MapDrawing): List<VisibleHandle> {
-    if (drawing.mode != DrawMode.LINE || drawing.points.size < 2) return emptyList()
+    if (drawing.featureType != DrawingFeatureType.LINE || drawing.points.size < 2) return emptyList()
 
     val start = drawing.points.first()
     val end = drawing.points.last()
@@ -234,16 +245,15 @@ private fun renderPointListEditingHandles(
 
 @Composable
 private fun renderDrawing(
-    mode: DrawMode,
+    featureType: DrawingFeatureType,
     points: List<GeoPoint>,
     strokeColor: String,
     lineWidth: Float = DRAWING_LINE_WIDTH,
     showPoiSelectionHalo: Boolean = false,
     zIndex: Int = TRACKED_LINE_MAIN_Z_INDEX,
 ) {
-    when (mode) {
-        DrawMode.LINE,
-        DrawMode.ERASER -> {
+    when (featureType) {
+        DrawingFeatureType.LINE -> {
             if (points.size >= 2) {
                 Polyline(
                     points = points.map(GeoPoint::toLatLng),
@@ -253,7 +263,7 @@ private fun renderDrawing(
             }
         }
 
-        DrawMode.POLYGON -> {
+        DrawingFeatureType.POLYGON -> {
             val mapPoints = points.map(GeoPoint::toLatLng)
             if (mapPoints.size >= 3) {
                 Polygon(
@@ -275,8 +285,8 @@ private fun renderDrawing(
             }
         }
 
-        DrawMode.RECTANGLE,
-        DrawMode.ELLIPSE -> {
+        DrawingFeatureType.RECTANGLE,
+        DrawingFeatureType.ELLIPSE -> {
             if (points.size >= 3) {
                 val mapPoints = points.map(GeoPoint::toLatLng)
                 Polygon(
@@ -293,7 +303,7 @@ private fun renderDrawing(
             }
         }
 
-        DrawMode.POI -> {
+        DrawingFeatureType.POI -> {
             val center = points.firstOrNull()?.toLatLng() ?: return
             if (showPoiSelectionHalo) {
                 Symbol(
@@ -316,6 +326,5 @@ private fun renderDrawing(
             )
         }
 
-        DrawMode.HAND -> Unit
     }
 }

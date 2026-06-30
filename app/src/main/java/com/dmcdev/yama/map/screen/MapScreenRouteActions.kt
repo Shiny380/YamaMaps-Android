@@ -7,9 +7,9 @@ import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.files.ExternalGeoJsonImportAction
 import com.dmcdev.yama.files.resolveExternalGeoJsonImportAction
+import com.dmcdev.yama.map.featureTypel.MapMode
 import com.dmcdev.yama.map.location.MapScreenLocationController
 import com.dmcdev.yama.map.location.estimateFirstTileZoomForBounds
-import com.dmcdev.yama.map.model.MapMode
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayState
 import com.dmcdev.yama.map.screen.route.RouteDisplayDecision

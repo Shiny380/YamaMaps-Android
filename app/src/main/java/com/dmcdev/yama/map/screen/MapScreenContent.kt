@@ -42,12 +42,12 @@ import com.dmcdev.yama.MapStyle
 import com.dmcdev.yama.R
 import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
-import com.dmcdev.yama.draw.DrawMode
 import com.dmcdev.yama.draw.DrawingCanvasOverlay
 import com.dmcdev.yama.draw.DrawingCanvasState
 import com.dmcdev.yama.draw.DrawingColor
 import com.dmcdev.yama.draw.DrawingGestureOverlay
 import com.dmcdev.yama.draw.DrawingPalette
+import com.dmcdev.yama.draw.DrawingToolMode
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.canExportCommittedDrawings
@@ -60,12 +60,12 @@ import com.dmcdev.yama.map.chrome.OverlayVisibilityButton
 import com.dmcdev.yama.map.chrome.RouteRecordingStatusIndicator
 import com.dmcdev.yama.map.chrome.StopLineTrackingButton
 import com.dmcdev.yama.map.chrome.UserLocationButton
+import com.dmcdev.yama.map.featureTypel.CameraModeCustom
+import com.dmcdev.yama.map.featureTypel.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapUiPreferences
 import com.dmcdev.yama.map.layer.LayerGroupItem
 import com.dmcdev.yama.map.layer.LayerSelection
 import com.dmcdev.yama.map.layer.VisibleLegendOverlay
-import com.dmcdev.yama.map.model.CameraModeCustom
-import com.dmcdev.yama.map.model.MapActivityState
-import com.dmcdev.yama.map.model.MapUiPreferences
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.offline.DownloadRegionGestureOverlay
 import com.dmcdev.yama.offline.DownloadRegionSelector
@@ -108,7 +108,7 @@ internal data class MapScreenSceneState(
     val activeStyleState: StyleStateBucket,
     val drawingCanvasState: DrawingCanvasState,
     val drawingHandleSnapshot: DrawingVisibleHandleSnapshot,
-    val trackedLineDrawingId: Long?,
+    val trackedLineDrawingId: String?,
     val trackedSavedRouteRecordingId: String?,
     val isDrawingCanvasVisible: Boolean,
     val displayedSavedRoute: DisplayedSavedRoute?,
@@ -191,7 +191,7 @@ internal data class MapScreenEvents(
     val onCloseSavedRoute: () -> Unit,
     val onSavedRouteInfoClick: () -> Unit,
     val onCanvasInfoClick: () -> Unit,
-    val onDrawingModeSelected: (DrawMode) -> Unit,
+    val onDrawingModeSelected: (DrawingToolMode) -> Unit,
     val onDrawingColorSelected: (DrawingColor) -> Unit,
     val onSaveDrawing: () -> Unit,
     val onExportDrawing: () -> Unit,
@@ -478,7 +478,7 @@ private fun BoxScope.MapScreenActionArea(
         }
         val drawingPalette: @Composable (Modifier) -> Unit = { paletteModifier ->
             DrawingPalette(
-                selectedMode = actionState.drawingCanvasState.selectedMode,
+                selectedTool = actionState.drawingCanvasState.selectedTool,
                 selectedColor = actionState.drawingCanvasState.selectedColor,
                 selectedDrawing = actionState.selectedDrawingForSheet,
                 selectedPoiDistanceDisplay = actionState.selectedPoiDistanceDisplay,
@@ -494,7 +494,7 @@ private fun BoxScope.MapScreenActionArea(
                 canCompleteActiveShape = actionState.drawingCanvasState.canCompleteActiveShape,
                 canCancelActiveShape = actionState.drawingCanvasState.canCancelActiveShape,
                 isPathSnapEnabled = actionState.drawingCanvasState.isPathSnapEnabled,
-                onModeSelected = events.onDrawingModeSelected,
+                onToolSelected = events.onDrawingModeSelected,
                 onColorSelected = events.onDrawingColorSelected,
                 onOpenCanvasPicker = events.onCanvasPickerClick,
                 onOpenCanvasInfo = events.onCanvasInfoClick,

@@ -33,7 +33,7 @@ internal sealed interface TapAddPathAction {
 }
 
 internal fun resolveTapAddPathAction(
-    selectedMode: DrawMode,
+    selectedTool: DrawingToolMode,
     isPathSnapEnabled: Boolean,
     rawPoint: GeoPoint,
     screenPoint: ScreenPoint,
@@ -42,7 +42,7 @@ internal fun resolveTapAddPathAction(
     config: PathSnapConfig = PathSnapConfig(),
     snapper: (PathSnapRequest, Set<String>) -> PathSnapResult,
 ): TapAddPathAction {
-    if (!supportsTapPathSnap(selectedMode) || !isPathSnapEnabled || snapLayerIds.isEmpty()) {
+    if (!supportsTapPathSnap(selectedTool) || !isPathSnapEnabled || snapLayerIds.isEmpty()) {
         return TapAddPathAction.AppendRaw(rawPoint)
     }
 
@@ -71,8 +71,8 @@ internal fun resolveTapAddPathAction(
     }
 }
 
-internal fun supportsTapPathSnap(mode: DrawMode): Boolean =
-    mode == DrawMode.LINE || mode == DrawMode.POLYGON
+internal fun supportsTapPathSnap(selectedTool: DrawingToolMode): Boolean =
+    selectedTool == DrawingToolMode.LINE || selectedTool == DrawingToolMode.POLYGON
 
 internal fun resolveVisibleRenderedLineLayerIds(
     map: MapLibreMap,
@@ -148,14 +148,14 @@ internal fun seedContinuationPathSnapAnchor(
 }
 
 internal fun shouldShowPathSnapToggle(
-    selectedMode: DrawMode,
+    selectedTool: DrawingToolMode,
     canCancelActiveShape: Boolean,
     canCompleteActiveShape: Boolean,
-): Boolean = supportsTapPathSnap(selectedMode) || canCancelActiveShape || canCompleteActiveShape
+): Boolean = supportsTapPathSnap(selectedTool) || canCancelActiveShape || canCompleteActiveShape
 
 internal fun isPathSnapToggleEnabled(
-    selectedMode: DrawMode,
-): Boolean = supportsTapPathSnap(selectedMode)
+    selectedTool: DrawingToolMode,
+): Boolean = supportsTapPathSnap(selectedTool)
 
 private fun RenderedLayerInfo.isVisibleLineLayer(): Boolean =
     typeName == "LineLayer" &&

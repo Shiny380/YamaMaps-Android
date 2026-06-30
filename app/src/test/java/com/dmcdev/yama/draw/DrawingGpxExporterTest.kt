@@ -15,7 +15,7 @@ class DrawingGpxExporterTest {
             DrawingGpxExporter.canExportSelectedDrawingAsGpx(
                 drawings = listOf(lineDrawing()),
                 scope = ExportScope.SelectedDrawing,
-                selectedDrawingId = 1L,
+                selectedDrawingId = "1",
             ),
         )
     }
@@ -26,7 +26,7 @@ class DrawingGpxExporterTest {
             DrawingGpxExporter.canExportSelectedDrawingAsGpx(
                 drawings = listOf(polygonDrawing()),
                 scope = ExportScope.SelectedDrawing,
-                selectedDrawingId = 2L,
+                selectedDrawingId = "2",
             ),
         )
     }
@@ -37,14 +37,14 @@ class DrawingGpxExporterTest {
             DrawingGpxExporter.canExportSelectedDrawingAsGpx(
                 drawings = listOf(lineDrawing()),
                 scope = ExportScope.EntireCanvas,
-                selectedDrawingId = 1L,
+                selectedDrawingId = "1",
             ),
         )
         assertFalse(
             DrawingGpxExporter.canExportSelectedDrawingAsGpx(
                 drawings = listOf(rectangleDrawing()),
                 scope = ExportScope.SelectedDrawing,
-                selectedDrawingId = 3L,
+                selectedDrawingId = "3",
             ),
         )
     }
@@ -55,7 +55,7 @@ class DrawingGpxExporterTest {
             drawings = listOf(lineDrawing()),
             metadata = metadata(),
             scope = ExportScope.SelectedDrawing,
-            selectedDrawingId = 1L,
+            selectedDrawingId = "1",
             routeName = "ridge-line",
             exportedAtEpochMillis = 1_700_000_000_000L,
         )
@@ -74,7 +74,7 @@ class DrawingGpxExporterTest {
             drawings = listOf(polygonDrawing()),
             metadata = metadata(),
             scope = ExportScope.SelectedDrawing,
-            selectedDrawingId = 2L,
+            selectedDrawingId = "2",
             routeName = "survey-area",
             exportedAtEpochMillis = 1_700_000_000_000L,
         )
@@ -86,12 +86,13 @@ class DrawingGpxExporterTest {
 
     @Test
     fun serializeRoute_reusesRouteGpxWriterForDrawingExport() {
-        val repository = RouteGpxRepository(Files.createTempDirectory("drawing-gpx-export").toFile())
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("drawing-gpx-export").toFile())
         val route = DrawingGpxExporter.buildRoute(
             drawings = listOf(polygonDrawing()),
             metadata = metadata(),
             scope = ExportScope.SelectedDrawing,
-            selectedDrawingId = 2L,
+            selectedDrawingId = "2",
             routeName = "survey-area",
             exportedAtEpochMillis = 1_700_000_000_000L,
         )
@@ -110,7 +111,7 @@ class DrawingGpxExporterTest {
         val fileName = buildDrawingExportFileName(
             regionId = "region 42",
             canvasName = "Survey notes",
-            selectedDrawingId = 12L,
+            selectedDrawingId = "12",
             scope = ExportScope.SelectedDrawing,
             format = DrawingExportFormat.Gpx,
             exportDate = LocalDate.of(2026, 4, 22),
@@ -138,8 +139,8 @@ class DrawingGpxExporterTest {
     )
 
     private fun lineDrawing() = MapDrawing(
-        id = 1L,
-        mode = DrawMode.LINE,
+        id = "1",
+        featureType = DrawingFeatureType.LINE,
         geometry = PointListGeometry(
             points = listOf(
                 GeoPoint(latitude = -37.1234, longitude = 144.9876),
@@ -149,8 +150,8 @@ class DrawingGpxExporterTest {
     )
 
     private fun polygonDrawing() = MapDrawing(
-        id = 2L,
-        mode = DrawMode.POLYGON,
+        id = "2",
+        featureType = DrawingFeatureType.POLYGON,
         geometry = PointListGeometry(
             points = listOf(
                 GeoPoint(latitude = -37.1234, longitude = 144.9876),
@@ -161,8 +162,8 @@ class DrawingGpxExporterTest {
     )
 
     private fun rectangleDrawing() = MapDrawing(
-        id = 3L,
-        mode = DrawMode.RECTANGLE,
+        id = "3",
+        featureType = DrawingFeatureType.RECTANGLE,
         geometry = RectangleGeometry(
             center = GeoPoint(latitude = -37.5, longitude = 145.2),
             halfWidthMeters = 120.0,

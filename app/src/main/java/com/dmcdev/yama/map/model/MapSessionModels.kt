@@ -1,4 +1,4 @@
-package com.dmcdev.yama.map.model
+package com.dmcdev.yama.map.featureTypel
 
 import com.dmcdev.yama.LayerGroup
 

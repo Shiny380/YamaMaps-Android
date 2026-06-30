@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,6 +35,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 private val EntityInfoNotesMaxHeight = 180.dp
 private val EntityInfoSheetHorizontalPadding = 16.dp
 private val EntityInfoSheetVerticalPadding = 8.dp
+private val EntityInfoSectionDividerVerticalPadding = 8.dp
 
 data class EntityInfoDialogStrings(
     val dialogTitle: String,
@@ -66,14 +69,17 @@ fun EntityInfoSheet(
         onDismissRequest = onDismiss,
     ) {
         Column(
-            modifier = Modifier.padding(
-                horizontal = EntityInfoSheetHorizontalPadding,
-                vertical = EntityInfoSheetVerticalPadding,
-            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    horizontal = EntityInfoSheetHorizontalPadding,
+                    vertical = EntityInfoSheetVerticalPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             EntityInfoSheetHeader(
-                title = strings.dialogTitle,
+                title = title.ifBlank { strings.dialogTitle },
                 isEditing = isEditing.value,
                 confirmLabel = confirmLabel.takeUnless { it == "Close" },
                 confirmEnabled = !titleError,
@@ -82,24 +88,23 @@ fun EntityInfoSheet(
                 onConfirm = onConfirm,
                 onToggleEditing = { isEditing.value = !isEditing.value },
             )
-            EntityInfoPrimarySection(
-                isEditing = isEditing.value,
-                value = title,
-                label = strings.titleLabel,
-                emptyLabel = strings.emptyTitleLabel,
-                titleError = titleError,
-                onValueChange = onTitleChange,
-            )
-            if (titleError) {
-                Text(
-                    text = strings.requiredTitleMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+            if (isEditing.value) {
+                EntityInfoPrimarySection(
+                    isEditing = true,
+                    value = title,
+                    label = strings.titleLabel,
+                    emptyLabel = strings.emptyTitleLabel,
+                    titleError = titleError,
+                    onValueChange = onTitleChange,
                 )
+                if (titleError) {
+                    Text(
+                        text = strings.requiredTitleMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            )
             EntityInfoNotesSection(
                 isEditing = isEditing.value,
                 value = notes,
@@ -108,9 +113,6 @@ fun EntityInfoSheet(
                 onValueChange = onNotesChange,
             )
             footerContent?.let { footer ->
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                )
                 footer()
             }
         }
@@ -146,6 +148,16 @@ fun entityInfoDisplayValue(
     value: String,
     emptyLabel: String,
 ): String = value.trim().ifEmpty { emptyLabel }
+
+@Composable
+fun EntityInfoSectionDivider(
+    modifier: Modifier = Modifier,
+) {
+    HorizontalDivider(
+        modifier = modifier.padding(vertical = EntityInfoSectionDividerVerticalPadding),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    )
+}
 
 @Composable
 private fun EntityInfoSheetHeader(

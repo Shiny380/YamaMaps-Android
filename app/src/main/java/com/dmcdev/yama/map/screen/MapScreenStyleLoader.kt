@@ -7,11 +7,11 @@ import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.MapViewModel
 import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
+import com.dmcdev.yama.map.featureTypel.MapMode
+import com.dmcdev.yama.map.featureTypel.mergeLayerGroupOverrides
+import com.dmcdev.yama.map.featureTypel.resolveLayerOverrideKey
 import com.dmcdev.yama.map.layer.applyLayerSettings
 import com.dmcdev.yama.map.layer.parseStyleJson
-import com.dmcdev.yama.map.model.MapMode
-import com.dmcdev.yama.map.model.mergeLayerGroupOverrides
-import com.dmcdev.yama.map.model.resolveLayerOverrideKey
 import com.dmcdev.yama.utils.getStyleIdFromURL
 import com.dmcdev.yama.withLoadedStyle
 import org.maplibre.android.maps.MapView

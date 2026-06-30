@@ -27,7 +27,7 @@ class DrawingPathSnapTest {
         }
 
         val lineAction = resolveTapAddPathAction(
-            selectedMode = DrawMode.LINE,
+            selectedTool = DrawingToolMode.LINE,
             isPathSnapEnabled = true,
             rawPoint = point(4.0, 4.0),
             screenPoint = ScreenPoint(10f, 10f),
@@ -36,7 +36,7 @@ class DrawingPathSnapTest {
             snapper = snapper,
         )
         val polygonAction = resolveTapAddPathAction(
-            selectedMode = DrawMode.POLYGON,
+            selectedTool = DrawingToolMode.POLYGON,
             isPathSnapEnabled = true,
             rawPoint = point(4.0, 4.0),
             screenPoint = ScreenPoint(10f, 10f),
@@ -56,7 +56,7 @@ class DrawingPathSnapTest {
     @Test
     fun resolveTapAddPathAction_missFallsBackToRawAndZeroLengthNoOps() {
         val missAction = resolveTapAddPathAction(
-            selectedMode = DrawMode.LINE,
+            selectedTool = DrawingToolMode.LINE,
             isPathSnapEnabled = true,
             rawPoint = point(4.0, 4.0),
             screenPoint = ScreenPoint(10f, 10f),
@@ -65,7 +65,7 @@ class DrawingPathSnapTest {
             snapper = { _, _ -> PathSnapResult.NotSnapped(PathSnapFailureReason.TOO_FAR) },
         )
         val zeroLengthAction = resolveTapAddPathAction(
-            selectedMode = DrawMode.POLYGON,
+            selectedTool = DrawingToolMode.POLYGON,
             isPathSnapEnabled = true,
             rawPoint = point(4.0, 4.0),
             screenPoint = ScreenPoint(10f, 10f),
@@ -76,7 +76,7 @@ class DrawingPathSnapTest {
             },
         )
         val disabledAction = resolveTapAddPathAction(
-            selectedMode = DrawMode.LINE,
+            selectedTool = DrawingToolMode.LINE,
             isPathSnapEnabled = false,
             rawPoint = point(5.0, 5.0),
             screenPoint = ScreenPoint(10f, 10f),
@@ -240,28 +240,28 @@ class DrawingPathSnapTest {
     fun pathSnapToggleHelpers_followActiveShapeRowRules() {
         assertTrue(
             shouldShowPathSnapToggle(
-                selectedMode = DrawMode.LINE,
+                selectedTool = DrawingToolMode.LINE,
                 canCancelActiveShape = false,
                 canCompleteActiveShape = false,
             )
         )
         assertTrue(
             shouldShowPathSnapToggle(
-                selectedMode = DrawMode.POLYGON,
+                selectedTool = DrawingToolMode.POLYGON,
                 canCancelActiveShape = false,
                 canCompleteActiveShape = false,
             )
         )
         assertFalse(
             shouldShowPathSnapToggle(
-                selectedMode = DrawMode.RECTANGLE,
+                selectedTool = DrawingToolMode.RECTANGLE,
                 canCancelActiveShape = false,
                 canCompleteActiveShape = false,
             )
         )
-        assertTrue(isPathSnapToggleEnabled(selectedMode = DrawMode.LINE))
-        assertTrue(isPathSnapToggleEnabled(selectedMode = DrawMode.POLYGON))
-        assertFalse(isPathSnapToggleEnabled(selectedMode = DrawMode.RECTANGLE))
+        assertTrue(isPathSnapToggleEnabled(selectedTool = DrawingToolMode.LINE))
+        assertTrue(isPathSnapToggleEnabled(selectedTool = DrawingToolMode.POLYGON))
+        assertFalse(isPathSnapToggleEnabled(selectedTool = DrawingToolMode.RECTANGLE))
     }
 
     private fun point(latitude: Double, longitude: Double) = GeoPoint(latitude, longitude)

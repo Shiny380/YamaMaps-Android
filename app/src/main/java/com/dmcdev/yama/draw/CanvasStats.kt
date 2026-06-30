@@ -1,14 +1,14 @@
 package com.dmcdev.yama.draw
 
 internal enum class CanvasCountedDrawingType(
-    val mode: DrawMode,
+    val featureType: DrawingFeatureType,
     val label: String,
 ) {
-    Point(mode = DrawMode.POI, label = "Point"),
-    Line(mode = DrawMode.LINE, label = "Line"),
-    Polygon(mode = DrawMode.POLYGON, label = "Polygon"),
-    Rectangle(mode = DrawMode.RECTANGLE, label = "Rectangle"),
-    Ellipse(mode = DrawMode.ELLIPSE, label = "Ellipse"),
+    Point(featureType = DrawingFeatureType.POI, label = "Point"),
+    Line(featureType = DrawingFeatureType.LINE, label = "Line"),
+    Polygon(featureType = DrawingFeatureType.POLYGON, label = "Polygon"),
+    Rectangle(featureType = DrawingFeatureType.RECTANGLE, label = "Rectangle"),
+    Ellipse(featureType = DrawingFeatureType.ELLIPSE, label = "Ellipse"),
 }
 
 internal data class CanvasDrawingTypeCount(
@@ -24,14 +24,14 @@ internal data class CanvasDrawingStats(
 internal fun calculateCanvasDrawingStats(
     drawings: List<MapDrawing>,
 ): CanvasDrawingStats {
-    val countsByMode = drawings
-        .groupingBy(MapDrawing::mode)
+    val countsByFeatureType = drawings
+        .groupingBy(MapDrawing::featureType)
         .eachCount()
 
     val typeCounts = CanvasCountedDrawingType.entries.map { type ->
         CanvasDrawingTypeCount(
             type = type,
-            count = countsByMode[type.mode] ?: 0,
+            count = countsByFeatureType[type.featureType] ?: 0,
         )
     }
 

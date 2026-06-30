@@ -1,0 +1,69 @@
+package com.dmcdev.yama.draw
+
+enum class SavedCanvasCloudSyncStatus {
+    LOCAL_ONLY,
+    CLEAN,
+    DIRTY,
+    SYNCING,
+    ERROR,
+    OUT_OF_DATE,
+    CONFLICT,
+}
+
+enum class SavedCanvasCloudErrorCode {
+    UNAUTHORIZED,
+    INVALID_REQUEST,
+    NOT_FOUND,
+    TOO_LARGE,
+    SERVER_ERROR,
+    NETWORK_ERROR,
+    UNKNOWN,
+}
+
+enum class SavedCanvasCloudDeleteState {
+    NONE,
+    SOFT_DELETED_PUBLISHED,
+    REMOTE_MISSING,
+}
+
+data class SavedCanvasCloudState(
+    val syncEnabled: Boolean = false,
+    val cloudDocumentId: String? = null,
+    val cloudVersion: Int? = null,
+    val cloudSizeBytes: Long? = null,
+    val cloudSyncDirty: Boolean = false,
+    val syncStatus: SavedCanvasCloudSyncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
+    val syncErrorCode: SavedCanvasCloudErrorCode? = null,
+    val syncErrorMessage: String? = null,
+    val lastSyncAttemptAtEpochMs: Long? = null,
+    val lastSyncSucceededAtEpochMs: Long? = null,
+    val deleteState: SavedCanvasCloudDeleteState = SavedCanvasCloudDeleteState.NONE,
+    val restorableCloudDocumentId: String? = null,
+    val deletedAtEpochMs: Long? = null,
+) {
+    val hasCloudLinkage: Boolean
+        get() = !cloudDocumentId.isNullOrBlank() || !restorableCloudDocumentId.isNullOrBlank()
+
+    val canRestoreDeletedCloudDocument: Boolean
+        get() = deleteState == SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED &&
+                !restorableCloudDocumentId.isNullOrBlank()
+}
+
+data class SavedCanvasPublishState(
+    val publishedDocumentId: String? = null,
+    val publishedSlug: String? = null,
+    val publishedTitle: String? = null,
+    val publishedDescription: String? = null,
+    val publishedVisibility: String? = null,
+    val publishedModerationStatus: String? = null,
+    val publishedSourceVersion: Int? = null,
+    val publishedSizeBytes: Long? = null,
+    val publishedBbox: List<Double> = emptyList(),
+    val publishedCentroid: List<Double> = emptyList(),
+    val publishedReportCount: Int? = null,
+    val publishedCreatedAt: String? = null,
+    val publishedUpdatedAt: String? = null,
+) {
+    val isPublished: Boolean
+        get() = !publishedDocumentId.isNullOrBlank()
+}

@@ -1,6 +1,6 @@
 package com.dmcdev.yama.map.policy
 
-import com.dmcdev.yama.map.model.MapActivityState
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
