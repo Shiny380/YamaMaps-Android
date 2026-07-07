@@ -1,6 +1,5 @@
 package com.dmcdev.yama.auth
 
-import android.util.Log
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.OtpVerifyResult
 import io.github.jan.supabase.auth.auth
@@ -8,17 +7,25 @@ import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.providers.builtin.OTP
 import io.github.jan.supabase.auth.user.UserInfo
+import io.github.jan.supabase.exceptions.RestException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
 
 private const val AUTH_TAG = "SupabaseAuth"
+
+sealed interface SessionRefreshResult {
+    data class Success(val accessToken: String) : SessionRefreshResult
+    data class TransientFailure(val cause: Throwable?) : SessionRefreshResult
+    data class TerminalFailure(val cause: Throwable?) : SessionRefreshResult
+}
 
 object SupabaseAuthRepository {
     suspend fun restoreSession(): User? {
         val client = SupabaseClientProvider.clientOrNull() ?: return null
         val restored = runCatching { client.auth.loadFromStorage() }
-            .onFailure { Log.w(AUTH_TAG, "Session restore failed", it) }
+            .onFailure { authLogWarn(AUTH_TAG, "Session restore failed", it) }
             .getOrDefault(false)
         if (!restored) {
             UserManager.signOut()
@@ -33,7 +40,7 @@ object SupabaseAuthRepository {
             this.email = email
             createUser = true
         }
-        Log.d(AUTH_TAG, "Requested email OTP for $email")
+        authLogDebug(AUTH_TAG, "Requested email OTP for $email")
         return OtpChallenge(email = email)
     }
 
@@ -59,33 +66,61 @@ object SupabaseAuthRepository {
         }
         val user = refreshCurrentUser(updateSession = true)
             ?: persistUser(mapSupabaseUser(client.auth.currentUserOrNull()))
-        Log.d(AUTH_TAG, "Google sign-in success for ${user.email}")
+        authLogDebug(AUTH_TAG, "Google sign-in success for ${user.email}")
         return user
     }
 
     suspend fun signOut() {
+        authLogDebug(AUTH_TAG, "Explicit sign-out requested")
         SupabaseClientProvider.clientOrNull()?.let { client ->
             runCatching { client.auth.signOut() }
-                .onFailure { Log.w(AUTH_TAG, "Supabase sign-out failed", it) }
+                .onFailure { authLogWarn(AUTH_TAG, "Supabase sign-out failed", it) }
         }
         clearLocalSession(notifyUnauthorized = false)
     }
 
-    suspend fun refreshCurrentSession(): String? {
-        val client = SupabaseClientProvider.clientOrNull() ?: return null
+    suspend fun refreshCurrentSession(): SessionRefreshResult {
+        val client = SupabaseClientProvider.clientOrNull()
+            ?: return SessionRefreshResult.TransientFailure(
+                IllegalStateException("Supabase client unavailable during session refresh")
+            )
+
         return runCatching {
             client.auth.refreshCurrentSession()
             refreshCurrentUser(updateSession = true)
-            client.auth.currentAccessTokenOrNull()
-        }.onFailure {
-            Log.w(AUTH_TAG, "Session refresh failed", it)
-        }.getOrNull()
+            val accessToken = client.auth.currentAccessTokenOrNull()
+            if (accessToken.isNullOrBlank()) {
+                SessionRefreshResult.TerminalFailure(
+                    IllegalStateException("Session refresh succeeded without access token")
+                )
+            } else {
+                authLogDebug(AUTH_TAG, "Session refresh succeeded")
+                SessionRefreshResult.Success(accessToken)
+            }
+        }.getOrElse { throwable ->
+            val result = classifySessionRefreshFailure(throwable)
+            when (result) {
+                is SessionRefreshResult.Success -> Unit
+                is SessionRefreshResult.TransientFailure -> {
+                    authLogWarn(AUTH_TAG, "Session refresh hit transient failure", throwable)
+                }
+
+                is SessionRefreshResult.TerminalFailure -> {
+                    authLogWarn(AUTH_TAG, "Session refresh hit terminal failure", throwable)
+                }
+            }
+            result
+        }
     }
 
     suspend fun clearLocalSession(notifyUnauthorized: Boolean) {
+        authLogWarn(
+            AUTH_TAG,
+            "Clearing local session. notifyUnauthorized=$notifyUnauthorized"
+        )
         SupabaseClientProvider.clientOrNull()?.let { client ->
             runCatching { client.auth.clearSession() }
-                .onFailure { Log.w(AUTH_TAG, "Failed to clear local session", it) }
+                .onFailure { authLogWarn(AUTH_TAG, "Failed to clear local session", it) }
         }
         UserManager.signOut()
         if (notifyUnauthorized) {
@@ -109,7 +144,7 @@ object SupabaseAuthRepository {
         val userInfo = runCatching {
             client.auth.retrieveUserForCurrentSession(updateSession = updateSession)
         }.onFailure {
-            Log.w(AUTH_TAG, "User refresh failed", it)
+            authLogWarn(AUTH_TAG, "User refresh failed", it)
         }.getOrElse {
             return client.auth.currentUserOrNull()?.let(::mapSupabaseUser)
         }
@@ -119,6 +154,35 @@ object SupabaseAuthRepository {
     private fun persistUser(user: User): User {
         UserManager.saveUser(user)
         return user
+    }
+}
+
+internal fun classifySessionRefreshFailure(throwable: Throwable): SessionRefreshResult {
+    return when (throwable) {
+        is RestException -> {
+            val statusCode = throwable.statusCode
+            if (statusCode == 400 || statusCode == 401 || statusCode == 403 || statusCode == 404) {
+                SessionRefreshResult.TerminalFailure(throwable)
+            } else {
+                SessionRefreshResult.TransientFailure(throwable)
+            }
+        }
+
+        is IOException -> SessionRefreshResult.TransientFailure(throwable)
+
+        is IllegalStateException -> {
+            val message = throwable.message.orEmpty()
+            if (
+                "No refresh token found" in message ||
+                "No session found" in message
+            ) {
+                SessionRefreshResult.TerminalFailure(throwable)
+            } else {
+                SessionRefreshResult.TransientFailure(throwable)
+            }
+        }
+
+        else -> SessionRefreshResult.TransientFailure(throwable)
     }
 }
 

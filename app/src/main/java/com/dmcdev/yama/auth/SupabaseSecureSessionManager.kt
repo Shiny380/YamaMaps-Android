@@ -11,22 +11,14 @@ import kotlinx.serialization.json.Json
 private const val SECURE_SESSION_PREFS_NAME = "secure_supabase_session"
 private const val KEY_SUPABASE_SESSION = "supabase_session"
 
-class SupabaseSecureSessionManager(context: Context) : SessionManager {
-    private val securePrefs: SharedPreferences
+class SupabaseSecureSessionManager(
+    private val securePrefs: SharedPreferences,
+) : SessionManager {
     private val json = Json { ignoreUnknownKeys = true }
 
-    init {
-        val masterKey = MasterKey.Builder(context)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        securePrefs = EncryptedSharedPreferences.create(
-            context,
-            SECURE_SESSION_PREFS_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    }
+    constructor(context: Context) : this(
+        createSecurePrefs(context)
+    )
 
     override suspend fun saveSession(session: UserSession) {
         securePrefs.edit()
@@ -36,8 +28,23 @@ class SupabaseSecureSessionManager(context: Context) : SessionManager {
 
     override suspend fun loadSession(): UserSession {
         val sessionJson = securePrefs.getString(KEY_SUPABASE_SESSION, null)
-            ?: error("No session stored")
+            ?: throw IllegalStateException("No session found")
         return json.decodeFromString(UserSession.serializer(), sessionJson)
+    }
+
+    companion object {
+        private fun createSecurePrefs(context: Context): SharedPreferences {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            return EncryptedSharedPreferences.create(
+                context,
+                SECURE_SESSION_PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }
     }
 
     override suspend fun deleteSession() {
