@@ -404,7 +404,7 @@ internal fun MapScreen(
             openDraftCanvasInfoEditor = {
                 openDraftCanvasInfoEditor(
                     drawingCanvasSession = env.drawingCanvasSession,
-                    setCanvasInfoEditor = { ui.canvasInfoEditor.value = it },
+                    setCanvasInfoEditor = { ui.updateCanvasInfoEditorSession(it) },
                     setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
                     setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
                 )

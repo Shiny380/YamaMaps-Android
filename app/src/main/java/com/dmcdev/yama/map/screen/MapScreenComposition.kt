@@ -176,6 +176,7 @@ internal data class MapScreenUiState(
     val saveCanvasName: MutableState<String>,
     val pendingCanvasCloseAction: MutableState<PendingCanvasCloseAction?>,
     val canvasInfoEditor: MutableState<CanvasInfoEditorSession?>,
+    val canvasInfoEditorRestoreState: MutableState<CanvasInfoEditorRestoreState?>,
     val canvasInfoTitle: MutableState<String>,
     val canvasInfoNotes: MutableState<String>,
     val pendingInfoDismissTarget: MutableState<PendingInfoDismissTarget?>,
@@ -190,11 +191,14 @@ internal data class MapScreenUiState(
     val showSaveRouteDialog: MutableState<Boolean>,
     val routeFileName: MutableState<String>,
     val recordingInfoEditor: MutableState<RecordingInfoEditorSession?>,
+    val recordingInfoEditorRestoreState: MutableState<RecordingInfoEditorRestoreState?>,
     val recordingInfoStatsState: MutableState<RecordingInfoStatsState>,
     val recordingInfoTitle: MutableState<String>,
     val recordingInfoNotes: MutableState<String>,
     val showRecordingCancelDialog: MutableState<Boolean>,
     val drawingStatsSheetState: MutableState<DrawingStatsSheetState?>,
+    val drawingStatsSheetRestoreState: MutableState<DrawingStatsSheetRestoreState?>,
+    val drawingStatsLineElevationState: MutableState<DrawingStatsLineElevationState>,
     val pendingRouteRecordingPrimaryAction: MutableState<String?>,
     val recordingClockElapsedRealtime: MutableState<Long>,
     val selectedPoiDistanceDisplay: MutableState<String?>,
@@ -515,6 +519,11 @@ internal fun rememberMapScreenUiState(
         canvasInfoEditor = remember {
             mutableStateOf<CanvasInfoEditorSession?>(null)
         },
+        canvasInfoEditorRestoreState = rememberSaveable(
+            stateSaver = CanvasInfoEditorRestoreState.Saver,
+        ) {
+            mutableStateOf<CanvasInfoEditorRestoreState?>(null)
+        },
         canvasInfoTitle = rememberSaveable { mutableStateOf("") },
         canvasInfoNotes = rememberSaveable { mutableStateOf("") },
         pendingInfoDismissTarget = remember {
@@ -545,6 +554,11 @@ internal fun rememberMapScreenUiState(
         recordingInfoEditor = remember {
             mutableStateOf<RecordingInfoEditorSession?>(null)
         },
+        recordingInfoEditorRestoreState = rememberSaveable(
+            stateSaver = RecordingInfoEditorRestoreState.Saver,
+        ) {
+            mutableStateOf<RecordingInfoEditorRestoreState?>(null)
+        },
         recordingInfoStatsState = remember {
             mutableStateOf<RecordingInfoStatsState>(RecordingInfoStatsState.Unloaded)
         },
@@ -553,6 +567,14 @@ internal fun rememberMapScreenUiState(
         showRecordingCancelDialog = rememberSaveable { mutableStateOf(false) },
         drawingStatsSheetState = remember {
             mutableStateOf<DrawingStatsSheetState?>(null)
+        },
+        drawingStatsSheetRestoreState = rememberSaveable(
+            stateSaver = DrawingStatsSheetRestoreState.Saver,
+        ) {
+            mutableStateOf<DrawingStatsSheetRestoreState?>(null)
+        },
+        drawingStatsLineElevationState = remember {
+            mutableStateOf<DrawingStatsLineElevationState>(DrawingStatsLineElevationState.Idle)
         },
         pendingRouteRecordingPrimaryAction = rememberSaveable {
             mutableStateOf<String?>(null)
@@ -700,6 +722,47 @@ internal fun MapScreenEffectsHost(
     val selectedDrawingForEffects = env.drawingCanvasState.selectedDrawingId?.let { selectedId ->
         env.drawingCanvasState.drawings.firstOrNull { it.id == selectedId }
     }
+    LaunchedEffect(
+        ui.canvasInfoEditorRestoreState.value,
+        ui.savedCanvases.value,
+    ) {
+        when (val restoreState = ui.canvasInfoEditorRestoreState.value) {
+            null -> ui.canvasInfoEditor.value = null
+            else -> {
+                ui.canvasInfoEditor.value = restoreCanvasInfoEditor(
+                    restoreState = restoreState,
+                    savedCanvases = ui.savedCanvases.value,
+                )
+            }
+        }
+    }
+    LaunchedEffect(
+        ui.recordingInfoEditorRestoreState.value,
+        ui.routeDisplay.displayedSavedRoute.value,
+        ui.savedRecordings.value,
+    ) {
+        when (val restoreState = ui.recordingInfoEditorRestoreState.value) {
+            null -> ui.recordingInfoEditor.value = null
+            else -> {
+                ui.recordingInfoEditor.value = restoreRecordingInfoEditor(
+                    restoreState = restoreState,
+                    displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
+                    savedRecordings = ui.savedRecordings.value,
+                )
+            }
+        }
+    }
+    LaunchedEffect(
+        ui.drawingStatsSheetRestoreState.value,
+        ui.drawingStatsLineElevationState.value,
+        env.drawingCanvasState.drawings,
+    ) {
+        ui.drawingStatsSheetState.value = restoreDrawingStatsSheet(
+            restoreState = ui.drawingStatsSheetRestoreState.value,
+            drawings = env.drawingCanvasState.drawings,
+            lineElevationState = ui.drawingStatsLineElevationState.value,
+        )
+    }
     MapRouteDisplayLineTrackingEffect(
         routeDisplayState = ui.routeDisplay,
         userLocation = runtime.userLocation.value,
@@ -723,7 +786,7 @@ internal fun MapScreenEffectsHost(
         mapLibreMap = runtime.mapLibreMap.value,
         rasterDemSourceId = runtime.rasterDemSourceId.value,
         currentDrawingStatsSheetState = { ui.drawingStatsSheetState.value },
-        onDrawingStatsSheetStateChange = { ui.drawingStatsSheetState.value = it },
+        onDrawingStatsSheetStateChange = { ui.updateDrawingStatsSheet(it) },
     )
     MapScreenCanvasDraftCacheDisposeEffect(
         activeCanvasRegionId = ui.activeCanvasRegionId.value,
@@ -1168,7 +1231,7 @@ internal fun MapScreenRenderHost(
                     openSavedRecordingInfoEditor(
                         savedRecording = savedRecording,
                         displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
-                        setRecordingInfoEditor = { ui.recordingInfoEditor.value = it },
+                        setRecordingInfoEditor = { ui.updateRecordingInfoEditorSession(it) },
                         setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
                         setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
                         setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
@@ -1176,7 +1239,7 @@ internal fun MapScreenRenderHost(
                 }
             },
             openSelectedDrawingStats = { drawing ->
-                ui.drawingStatsSheetState.value = openDrawingStatsSheet(drawing)
+                ui.updateDrawingStatsSheet(openDrawingStatsSheet(drawing))
             },
             startLineTracking = { drawing ->
                 startDrawingLineTracking(
@@ -1326,27 +1389,31 @@ internal fun MapScreenRenderHost(
             openSavedCanvasInfoEditor = { savedCanvas ->
                 openSavedCanvasInfoEditor(
                     savedCanvas = savedCanvas,
-                    setCanvasInfoEditor = { ui.canvasInfoEditor.value = it },
+                    setCanvasInfoEditor = { ui.updateCanvasInfoEditorSession(it) },
                     setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
                     setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
                 )
             },
             updateCanvasInfoSavedCanvas = { savedCanvas ->
-                ui.canvasInfoEditor.value =
+                ui.updateCanvasInfoEditorSession(
                     ui.canvasInfoEditor.value?.copy(savedCanvas = savedCanvas)
+                )
             },
             dismissCanvasInfoEditor = {
                 dismissCanvasInfoEditor(
-                    setCanvasInfoEditor = { ui.canvasInfoEditor.value = it },
+                    setCanvasInfoEditor = { ui.updateCanvasInfoEditorSession(it) },
                     setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
                     setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
                 )
             },
+            getCanvasInfoEditor = { ui.canvasInfoEditor.value },
+            getCanvasInfoTitle = { ui.canvasInfoTitle.value },
+            getCanvasInfoNotes = { ui.canvasInfoNotes.value },
             openSavedRecordingInfoEditor = { savedRecording ->
                 openSavedRecordingInfoEditor(
                     savedRecording = savedRecording,
                     displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
-                    setRecordingInfoEditor = { ui.recordingInfoEditor.value = it },
+                    setRecordingInfoEditor = { ui.updateRecordingInfoEditorSession(it) },
                     setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
                     setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
                     setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
@@ -1354,12 +1421,15 @@ internal fun MapScreenRenderHost(
             },
             dismissRecordingInfoEditor = {
                 dismissRecordingInfoEditor(
-                    setRecordingInfoEditor = { ui.recordingInfoEditor.value = it },
+                    setRecordingInfoEditor = { ui.updateRecordingInfoEditorSession(it) },
                     setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
                     setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
                     setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
                 )
             },
+            getRecordingInfoEditor = { ui.recordingInfoEditor.value },
+            getRecordingInfoTitle = { ui.recordingInfoTitle.value },
+            getRecordingInfoNotes = { ui.recordingInfoNotes.value },
             applyRouteRecordingExit = recordingCallbacks.applyRouteRecordingExit,
             savedRouteSelectionCallbacks = savedRouteSelectionCallbacks,
             setShowCanvasPicker = { ui.showCanvasPicker.value = it },
@@ -1385,7 +1455,8 @@ internal fun MapScreenRenderHost(
             setShowRecordingCancelDialog = {
                 ui.showRecordingCancelDialog.value = it
             },
-            setDrawingStatsSheetState = { ui.drawingStatsSheetState.value = it },
+            setDrawingStatsSheetState = { ui.updateDrawingStatsSheet(it) },
+            getDrawingStatsSheetState = { ui.drawingStatsSheetState.value },
             setExportScope = { ui.exportScope.value = it },
             setExportFormat = { ui.exportFormat.value = it },
             setExportFileName = { ui.exportFileName.value = it },

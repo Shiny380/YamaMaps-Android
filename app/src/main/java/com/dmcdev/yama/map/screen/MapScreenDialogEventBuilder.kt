@@ -116,8 +116,15 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val openSavedCanvasInfoEditor: (SavedCanvas) -> Unit,
     val updateCanvasInfoSavedCanvas: (SavedCanvas) -> Unit,
     val dismissCanvasInfoEditor: () -> Unit,
+    // Live getters avoid stale composition snapshots during fast text-entry + dismiss flows.
+    val getCanvasInfoEditor: () -> CanvasInfoEditorSession? = { null },
+    val getCanvasInfoTitle: () -> String = { "" },
+    val getCanvasInfoNotes: () -> String = { "" },
     val openSavedRecordingInfoEditor: (SavedRouteRecording) -> Unit,
     val dismissRecordingInfoEditor: () -> Unit,
+    val getRecordingInfoEditor: () -> RecordingInfoEditorSession? = { null },
+    val getRecordingInfoTitle: () -> String = { "" },
+    val getRecordingInfoNotes: () -> String = { "" },
     val applyRouteRecordingExit: (RouteRecordingExitTrigger) -> Unit,
     val savedRouteSelectionCallbacks: SavedRouteDisplaySelectionCallbacks,
     val setShowCanvasPicker: (Boolean) -> Unit,
@@ -138,6 +145,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val setRouteFileName: (String) -> Unit,
     val setShowRecordingCancelDialog: (Boolean) -> Unit,
     val setDrawingStatsSheetState: (DrawingStatsSheetState?) -> Unit,
+    val getDrawingStatsSheetState: () -> DrawingStatsSheetState? = { null },
     val setExportScope: (ExportScope) -> Unit,
     val setExportFormat: (DrawingExportFormat) -> Unit,
     val setExportFileName: (String) -> Unit,
@@ -622,12 +630,12 @@ internal fun buildMapScreenDialogEvents(
         )
     },
     onDrawingInfoTitleChange = { title ->
-        state.drawingStatsSheetState?.let { sheetState ->
+        callbacks.getDrawingStatsSheetState()?.let { sheetState ->
             callbacks.setDrawingStatsSheetState(sheetState.copy(title = title))
         }
     },
     onDrawingInfoNotesChange = { notes ->
-        state.drawingStatsSheetState?.let { sheetState ->
+        callbacks.getDrawingStatsSheetState()?.let { sheetState ->
             callbacks.setDrawingStatsSheetState(sheetState.copy(notes = notes))
         }
     },
@@ -690,13 +698,16 @@ private fun requestCanvasInfoDismiss(
     state: MapScreenDialogEventBuilderState,
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ) {
+    val editor = callbacks.getCanvasInfoEditor()
+    val title = callbacks.getCanvasInfoTitle()
+    val notes = callbacks.getCanvasInfoNotes()
     if (
         hasCanvasInfoChanges(
-            editor = state.canvasInfoEditor,
+            editor = editor,
             currentCanvasName = state.currentCanvasName,
             currentCanvasNotes = state.currentCanvasNotes,
-            title = state.canvasInfoTitle,
-            notes = state.canvasInfoNotes,
+            title = title,
+            notes = notes,
         )
     ) {
         callbacks.setPendingInfoDismissTarget(PendingInfoDismissTarget.Canvas)
@@ -711,7 +722,7 @@ internal fun dismissDrawingInfoSheet(
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ) {
     applyDrawingInfoChanges(
-        sheetState = sheetState,
+        sheetState = callbacks.getDrawingStatsSheetState() ?: sheetState,
         drawingCanvasState = drawingCanvasState,
     )
     callbacks.setDrawingStatsSheetState(null)
@@ -721,11 +732,14 @@ private fun requestRecordingInfoDismiss(
     state: MapScreenDialogEventBuilderState,
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ) {
+    val editor = callbacks.getRecordingInfoEditor()
+    val title = callbacks.getRecordingInfoTitle()
+    val notes = callbacks.getRecordingInfoNotes()
     if (
         hasRecordingInfoChanges(
-            editor = state.recordingInfoEditor,
-            title = state.recordingInfoTitle,
-            notes = state.recordingInfoNotes,
+            editor = editor,
+            title = title,
+            notes = notes,
         )
     ) {
         callbacks.setPendingInfoDismissTarget(PendingInfoDismissTarget.Recording)
@@ -787,8 +801,10 @@ private fun confirmCanvasInfo(
     state: MapScreenDialogEventBuilderState,
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ) {
-    val editor = state.canvasInfoEditor
-    if (!canConfirmCanvasInfo(editor, state.canvasInfoTitle)) {
+    val editor = callbacks.getCanvasInfoEditor()
+    val title = callbacks.getCanvasInfoTitle()
+    val notes = callbacks.getCanvasInfoNotes()
+    if (!canConfirmCanvasInfo(editor, title)) {
         return
     }
     when (editor) {
@@ -799,8 +815,8 @@ private fun confirmCanvasInfo(
                     drawingCanvasSession = state.drawingCanvasSession,
                     regionId = state.activeCanvasRegionId,
                     sourceCanvasId = state.currentCanvasSourceId,
-                    title = state.canvasInfoTitle,
-                    notes = state.canvasInfoNotes,
+                    title = title,
+                    notes = notes,
                 )
                 callbacks.dismissCanvasInfoEditor()
             }
@@ -808,14 +824,14 @@ private fun confirmCanvasInfo(
             CanvasInfoEditorTarget.SavedCanvas -> {
                 val regionId = state.activeCanvasRegionId
                 val userId = state.currentUserId
-                val requestedTitle = state.canvasInfoTitle.trim()
+                val requestedTitle = title.trim()
                 val savedCanvas = requireNotNull(editor.savedCanvas)
                 val hasChanges = hasCanvasInfoChanges(
                     editor = editor,
                     currentCanvasName = state.currentCanvasName,
                     currentCanvasNotes = state.currentCanvasNotes,
-                    title = state.canvasInfoTitle,
-                    notes = state.canvasInfoNotes,
+                    title = title,
+                    notes = notes,
                 )
                 if (!hasChanges) {
                     callbacks.dismissCanvasInfoEditor()
@@ -829,7 +845,7 @@ private fun confirmCanvasInfo(
                             regionId = regionId,
                             canvasId = savedCanvas.id,
                             name = requestedTitle,
-                            notes = state.canvasInfoNotes,
+                            notes = notes,
                             drawings = savedCanvas.drawings,
                         )
                         callbacks.syncSavedCanvasToDrafts(regionId, updatedCanvas)
@@ -853,20 +869,22 @@ private fun confirmRecordingInfo(
     state: MapScreenDialogEventBuilderState,
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ) {
-    val editor = state.recordingInfoEditor
+    val editor = callbacks.getRecordingInfoEditor()
+    val title = callbacks.getRecordingInfoTitle()
+    val notes = callbacks.getRecordingInfoNotes()
     val savedRecording = editor?.savedRecording
     val regionId = callbacks.resolveCurrentRecordingRegionId()
     val userId = state.currentUserId
-    val requestedTitle = state.recordingInfoTitle.trim()
+    val requestedTitle = title.trim()
     if (savedRecording != null &&
         regionId != null &&
         userId != null &&
-        canConfirmRecordingInfo(editor, state.recordingInfoTitle)
+        canConfirmRecordingInfo(editor, title)
     ) {
         val hasChanges = hasRecordingInfoChanges(
             editor = editor,
-            title = state.recordingInfoTitle,
-            notes = state.recordingInfoNotes,
+            title = title,
+            notes = notes,
         )
         if (!hasChanges) {
             callbacks.dismissRecordingInfoEditor()
@@ -877,7 +895,7 @@ private fun confirmRecordingInfo(
                         userId = userId,
                         recording = savedRecording,
                         requestedName = requestedTitle,
-                        requestedNotes = state.recordingInfoNotes,
+                        requestedNotes = notes,
                     )
                 }
                 callbacks.setDisplayedSavedRoute(

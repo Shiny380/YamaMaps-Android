@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
@@ -64,9 +65,18 @@ fun EntityInfoSheet(
 ) {
     val isEditing = rememberSaveable { mutableStateOf(false) }
     val titleError = requireNonBlankTitle && title.trim().isEmpty()
+    val focusManager = LocalFocusManager.current
+    val dismissWithFocusClear = {
+        focusManager.clearFocus(force = true)
+        onDismiss()
+    }
+    val confirmWithFocusClear = {
+        focusManager.clearFocus(force = true)
+        onConfirm()
+    }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismissWithFocusClear,
     ) {
         Column(
             modifier = Modifier
@@ -85,7 +95,7 @@ fun EntityInfoSheet(
                 confirmEnabled = !titleError,
                 editContentDescription = strings.editContentDescription,
                 stopEditingContentDescription = strings.stopEditingContentDescription,
-                onConfirm = onConfirm,
+                onConfirm = confirmWithFocusClear,
                 onToggleEditing = { isEditing.value = !isEditing.value },
             )
             if (isEditing.value) {
