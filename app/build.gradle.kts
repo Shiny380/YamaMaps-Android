@@ -19,9 +19,9 @@ android {
 
     defaultConfig {
         applicationId = "com.dmcdev.yama"
-        minSdk = 31
+        minSdk = 30
         targetSdk = 36
-        versionCode = 5
+        versionCode = 6
         versionName = "0.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
