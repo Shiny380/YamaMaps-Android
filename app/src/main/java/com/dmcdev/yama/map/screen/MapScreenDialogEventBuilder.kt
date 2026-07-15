@@ -498,6 +498,8 @@ internal fun buildMapScreenDialogEvents(
                 )
                 state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
                 state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+                state.drawingCanvasSession.currentCanvasBaseline =
+                    com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
                 state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
                     callbacks.snapshotCurrentDraft(
                         savedCanvas.id,
@@ -546,6 +548,8 @@ internal fun buildMapScreenDialogEvents(
                 )
                 state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
                 state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+                state.drawingCanvasSession.currentCanvasBaseline =
+                    com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
                 state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
                     callbacks.snapshotCurrentDraft(
                         savedCanvas.id,

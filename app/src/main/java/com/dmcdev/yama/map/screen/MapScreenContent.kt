@@ -42,6 +42,7 @@ import com.dmcdev.yama.MapStyle
 import com.dmcdev.yama.R
 import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
+import com.dmcdev.yama.draw.BrowseSelectedDrawingPalette
 import com.dmcdev.yama.draw.DrawingCanvasOverlay
 import com.dmcdev.yama.draw.DrawingCanvasState
 import com.dmcdev.yama.draw.DrawingColor
@@ -248,6 +249,7 @@ internal fun MapScreenContent(
                         canvasState = sceneState.drawingCanvasState,
                         handleSnapshot = sceneState.drawingHandleSnapshot,
                         trackedLineDrawingId = sceneState.trackedLineDrawingId,
+                        editingEnabled = sceneState.activityState == MapActivityState.DRAW,
                     )
                 }
                 if (sceneState.isDisplayedSavedRouteVisible) {
@@ -527,21 +529,43 @@ private fun BoxScope.MapScreenActionArea(
                 )
             }
         }
+        val browseDrawingPalette: @Composable () -> Unit = {
+            actionState.selectedDrawingForSheet?.let { selectedDrawing ->
+                BrowseSelectedDrawingPalette(
+                    selectedDrawing = selectedDrawing,
+                    selectedPoiDistanceDisplay = actionState.selectedPoiDistanceDisplay,
+                    canTrackSelectedLine = actionState.canTrackSelectedLine,
+                    isTrackingSelectedLine = actionState.isTrackingSelectedLine,
+                    onShowStats = events.onShowSelectedDrawingStats,
+                    onTrackSelectedLine = events.onStartLineTracking,
+                )
+            }
+        }
 
         when (actionState.activityState) {
             MapActivityState.DEFAULT -> {
-                if (actionState.isActionDockExpanded || actionState.displayedSavedRoute == null) {
+                val hasBrowseDrawingSelection =
+                    actionState.isDrawingCanvasVisible && actionState.selectedDrawingForSheet != null
+                if (actionState.isActionDockExpanded ||
+                    (!hasBrowseDrawingSelection && actionState.displayedSavedRoute == null)
+                ) {
                     mapActionDock()
                 } else {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
+                        val secondaryPalette: @Composable () -> Unit = {
+                            when {
+                                hasBrowseDrawingSelection -> browseDrawingPalette()
+                                actionState.displayedSavedRoute != null -> savedRoutePalette()
+                            }
+                        }
                         if (actionState.dockOnLeft) {
                             mapActionDock()
-                            savedRoutePalette()
+                            secondaryPalette()
                         } else {
-                            savedRoutePalette()
+                            secondaryPalette()
                             mapActionDock()
                         }
                     }

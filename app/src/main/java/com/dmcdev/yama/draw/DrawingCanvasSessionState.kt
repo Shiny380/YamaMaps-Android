@@ -17,6 +17,7 @@ class DrawingCanvasSessionState {
     var lastOpenedMapRegionKey by mutableStateOf<String?>(null)
     var currentCanvasSourceId by mutableStateOf<String?>(null)
     var currentCanvasInfo by mutableStateOf<CanvasInfo?>(null)
+    var currentCanvasBaseline by mutableStateOf<CanvasDraftBaseline>(CanvasDraftBaseline.Empty)
 
     var currentCanvasName: String?
         get() = currentCanvasInfo?.title
@@ -45,6 +46,7 @@ class DrawingCanvasSessionState {
         sourceCanvasId: String? = currentCanvasSourceId,
         name: String? = currentCanvasName,
         notes: String = currentCanvasNotes,
+        baseline: CanvasDraftBaseline = currentCanvasBaseline,
     ): CanvasDraft = CanvasDraft(
         sourceCanvasId = sourceCanvasId,
         info = normalizeCanvasInfo(
@@ -53,6 +55,7 @@ class DrawingCanvasSessionState {
         ) ?: CanvasInfo(),
         drawings = canvasState.snapshotDrawings(),
         history = canvasState.snapshotHistory(),
+        baseline = baseline,
     )
 
     fun loadDraftForRegion(regionId: String) {
@@ -63,12 +66,14 @@ class DrawingCanvasSessionState {
         )
         currentCanvasSourceId = draft.sourceCanvasId
         currentCanvasInfo = draft.info.takeUnless(CanvasInfo::isEmpty)
+        currentCanvasBaseline = draft.baseline
     }
 
     fun clearActiveCanvas(resetHistory: Boolean = true) {
         canvasState.clear(resetHistory = resetHistory)
         currentCanvasSourceId = null
         currentCanvasInfo = null
+        currentCanvasBaseline = CanvasDraftBaseline.Empty
     }
 
     fun replaceCanvasSourceId(
@@ -78,11 +83,36 @@ class DrawingCanvasSessionState {
         if (oldCanvasId == newCanvasId) return
         if (currentCanvasSourceId == oldCanvasId) {
             currentCanvasSourceId = newCanvasId
+            currentCanvasBaseline = when (val baseline = currentCanvasBaseline) {
+                is CanvasDraftBaseline.Saved -> {
+                    if (baseline.canvasId == oldCanvasId) {
+                        baseline.copy(canvasId = newCanvasId)
+                    } else {
+                        baseline
+                    }
+                }
+
+                else -> baseline
+            }
         }
         wipCanvasesByRegion.keys.toList().forEach { regionId ->
             val draft = wipCanvasesByRegion[regionId] ?: return@forEach
             if (draft.sourceCanvasId == oldCanvasId) {
-                wipCanvasesByRegion[regionId] = draft.copy(sourceCanvasId = newCanvasId)
+                val updatedBaseline = when (val baseline = draft.baseline) {
+                    is CanvasDraftBaseline.Saved -> {
+                        if (baseline.canvasId == oldCanvasId) {
+                            baseline.copy(canvasId = newCanvasId)
+                        } else {
+                            baseline
+                        }
+                    }
+
+                    else -> baseline
+                }
+                wipCanvasesByRegion[regionId] = draft.copy(
+                    sourceCanvasId = newCanvasId,
+                    baseline = updatedBaseline,
+                )
             }
         }
     }

@@ -47,6 +47,7 @@ import com.dmcdev.yama.map.featureTypel.MapUiPreferences
 import com.dmcdev.yama.map.featureTypel.resolveLayerOverrideKey
 import com.dmcdev.yama.map.layer.createMapScreenLayerController
 import com.dmcdev.yama.map.location.MapScreenLocationController
+import com.dmcdev.yama.map.location.centerMapOnDrawings
 import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
 import com.dmcdev.yama.map.location.resolveActiveRegionBounds
 import com.dmcdev.yama.map.location.toRamaniCameraPosition
@@ -692,6 +693,12 @@ internal fun MapScreenEffectsHost(
         drawingHandleSnapshotRebuildRequest = drawingHandleSnapshotRebuildRequest,
         onSnapshotBuilt = { runtime.drawingHandleSnapshot.value = it },
     )
+    MapScreenBrowseDrawingSelectionEffect(
+        mapLibreMap = runtime.mapLibreMap.value,
+        activityState = ui.activityState.value,
+        isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
+        drawingCanvasState = env.drawingCanvasState,
+    )
     MapScreenOnlineStyleSyncEffect(
         baseMapStyles = baseMapStyles,
         preferredOnlineStyleId = mapViewModel.getOnlineStyleIdForRegion(onlineRegion?.id),
@@ -888,6 +895,18 @@ internal fun MapScreenEffectsHost(
                         savedCanvas = selectedCanvas,
                         drawingCanvasSession = env.drawingCanvasSession,
                     )
+                    centerMapOnDrawings(
+                        mapView = runtime.mapView,
+                        drawings = selectedCanvas.drawings,
+                        cameraPosition = runtime.cameraPosition,
+                    )
+                },
+                onCurrentCanvasOpened = {
+                    centerMapOnDrawings(
+                        mapView = runtime.mapView,
+                        drawings = canvas.drawings,
+                        cameraPosition = runtime.cameraPosition,
+                    )
                 },
                 dismissPicker = {},
                 enterDrawSession = drawingCallbacks.enterDrawSession,
@@ -920,6 +939,11 @@ internal fun MapScreenEffectsHost(
                     notes = notes,
                     drawings = drawings,
                     drawingCanvasSession = env.drawingCanvasSession,
+                )
+                centerMapOnDrawings(
+                    mapView = runtime.mapView,
+                    drawings = drawings,
+                    cameraPosition = runtime.cameraPosition,
                 )
                 ui.isDrawingCanvasVisible.value = true
                 ui.activityState.value = MapActivityState.DEFAULT

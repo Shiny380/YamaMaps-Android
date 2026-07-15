@@ -11,36 +11,64 @@ import org.ramani.compose.PolygonState
 import org.ramani.compose.Polyline
 import org.ramani.compose.Symbol
 
-private const val ACTIVE_DRAWING_LINE_WIDTH = 4f
+private const val ACTIVE_DRAWING_LINE_WIDTH = 3f
 private const val DRAWING_LINE_WIDTH = BASE_LINE_WIDTH
-private const val ACTIVE_ERASER_LINE_WIDTH = 8f
+private const val ACTIVE_ERASER_LINE_WIDTH = 9f
 private const val EDIT_HANDLE_RADIUS = 10f
-private const val HALO_LINE_WIDTH = 8f
+private const val HALO_LINE_WIDTH = 7f
 private const val ROTATE_HANDLE_CONNECTOR_WIDTH = 2f
 private const val ERASER_PREVIEW_COLOR = "#D1D1D6"
 private const val SELECTION_HALO_COLOR = "#FFFFFF"
 private const val ACTIVE_START_POINT_COLOR = TRACKED_LINE_START_POINT_COLOR
 private const val ACTIVE_LATEST_POINT_COLOR = TRACKED_LINE_END_POINT_COLOR
 private const val SELECTED_VERTEX_HANDLE_COLOR = "#FFFFFF"
-private const val POI_SYMBOL_SIZE = 1.1f
-private const val SELECTED_POI_HALO_SIZE = 1.45f
-private val SELECTED_POI_HALO_OFFSET = arrayOf(0f, 4f)
+private const val DRAWING_FILL_OPACITY = 0.2f
+private const val POI_SYMBOL_SIZE = 1.25f
+private const val SELECTED_POI_HALO_SIZE = 1.6f
+private val SELECTED_POI_HALO_OFFSET = arrayOf(0f, 3f)
 
 @Composable
 internal fun DrawingCanvasOverlay(
     canvasState: DrawingCanvasState,
     handleSnapshot: DrawingVisibleHandleSnapshot,
     trackedLineDrawingId: String? = null,
+    editingEnabled: Boolean = true,
 ) {
     val continuedDrawingId = canvasState.continuedDrawingSession?.sourceDrawingId
     val selectedDrawing = canvasState.drawings.firstOrNull { drawing ->
         drawing.id == canvasState.selectedDrawingId && drawing.id != continuedDrawingId
     }
 
-    canvasState.drawings.forEach { drawing ->
-        if (drawing.id == continuedDrawingId || drawing.id == selectedDrawing?.id) {
-            return@forEach
+    val unselectedDrawings = canvasState.drawings.filter { drawing ->
+        drawing.id != continuedDrawingId && drawing.id != selectedDrawing?.id
+    }
+    val unselectedNonPoiDrawings =
+        unselectedDrawings.filter { it.featureType != DrawingFeatureType.POI }
+    val unselectedPoiDrawings =
+        unselectedDrawings.filter { it.featureType == DrawingFeatureType.POI }
+
+    unselectedNonPoiDrawings.forEach { drawing ->
+        if (drawing.id == trackedLineDrawingId && drawing.featureType == DrawingFeatureType.LINE) {
+            renderDrawing(
+                featureType = drawing.featureType,
+                points = drawing.points,
+                strokeColor = TRACKED_LINE_HALO_COLOR,
+                lineWidth = TRACKED_LINE_HALO_WIDTH,
+                zIndex = TRACKED_LINE_HALO_Z_INDEX,
+            )
+            renderPointListEditingHandles(
+                visibleHandles = trackedLineEndpointHandles(drawing),
+                highlightEndpoints = true,
+            )
         }
+        renderDrawing(
+            featureType = drawing.featureType,
+            points = drawing.points,
+            strokeColor = drawing.color.hex,
+            zIndex = TRACKED_LINE_MAIN_Z_INDEX,
+        )
+    }
+    unselectedPoiDrawings.forEach { drawing ->
         if (drawing.id == trackedLineDrawingId && drawing.featureType == DrawingFeatureType.LINE) {
             renderDrawing(
                 featureType = drawing.featureType,
@@ -92,11 +120,13 @@ internal fun DrawingCanvasOverlay(
             showPoiSelectionHalo = drawing.featureType == DrawingFeatureType.POI,
             zIndex = TRACKED_LINE_MAIN_Z_INDEX,
         )
-        renderSelectedEditingHandles(
-            drawing = drawing,
-            canvasState = canvasState,
-            visibleHandles = handleSnapshot.selectedDrawingHandles[drawing.id].orEmpty(),
-        )
+        if (shouldRenderSelectedEditingHandles(editingEnabled, drawing)) {
+            renderSelectedEditingHandles(
+                drawing = drawing,
+                canvasState = canvasState,
+                visibleHandles = handleSnapshot.selectedDrawingHandles[drawing.id].orEmpty(),
+            )
+        }
     }
 
     val previewPoints = canvasState.activePreviewPoints()
@@ -138,6 +168,11 @@ internal fun DrawingCanvasOverlay(
         )
     }
 }
+
+internal fun shouldRenderSelectedEditingHandles(
+    editingEnabled: Boolean,
+    drawing: MapDrawing?,
+): Boolean = editingEnabled && drawing != null
 
 private fun trackedLineEndpointHandles(drawing: MapDrawing): List<VisibleHandle> {
     if (drawing.featureType != DrawingFeatureType.LINE || drawing.points.size < 2) return emptyList()
@@ -270,7 +305,7 @@ private fun renderDrawing(
                     state = remember(mapPoints) { PolygonState(mapPoints) },
                     fillColor = strokeColor,
                     borderColor = strokeColor,
-                    opacity = 0.4f,
+                    opacity = DRAWING_FILL_OPACITY,
                 )
             }
 
@@ -293,7 +328,7 @@ private fun renderDrawing(
                     state = remember(mapPoints) { PolygonState(mapPoints) },
                     fillColor = strokeColor,
                     borderColor = strokeColor,
-                    opacity = 0.4f,
+                    opacity = DRAWING_FILL_OPACITY,
                 )
                 Polyline(
                     points = mapPoints + mapPoints.first(),

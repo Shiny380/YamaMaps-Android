@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.map.featureTypel.CameraModeCustom
 import com.dmcdev.yama.map.featureTypel.SavedMapCamera
 import com.dmcdev.yama.record.RecordedTrackPoint
@@ -78,46 +79,109 @@ fun setMapToRegion(
     }
 }
 
+internal data class GeometryCameraTarget(
+    val focusPoint: LatLng,
+    val bounds: LatLngBounds? = null,
+) {
+    val shouldFitBounds: Boolean
+        get() = bounds != null &&
+                (bounds.latitudeNorth != bounds.latitudeSouth ||
+                        bounds.longitudeEast != bounds.longitudeWest)
+}
+
+internal fun resolveGeometryCameraTarget(points: List<LatLng>): GeometryCameraTarget? {
+    val focusPoint = points.firstOrNull() ?: return null
+    val bounds = points.takeIf { it.size >= 2 }?.let(::verticesToBounds)
+    return GeometryCameraTarget(
+        focusPoint = focusPoint,
+        bounds = bounds,
+    )
+}
+
 fun centerMapOnRecordedRoute(
     mapView: MapView,
     routePoints: List<RecordedTrackPoint>,
     cameraPosition: CameraPositionState,
     paddingPx: Int = 64,
 ) {
-    val mapPoints = routePoints.map { point -> LatLng(point.latitude, point.longitude) }
-    val firstPoint = mapPoints.firstOrNull() ?: return
-    val bounds = mapPoints.takeIf { it.size >= 2 }?.let(::verticesToBounds)
-    val shouldFitBounds = bounds != null &&
-            (bounds.latitudeNorth != bounds.latitudeSouth || bounds.longitudeEast != bounds.longitudeWest)
+    val target = resolveGeometryCameraTarget(
+        routePoints.map { point -> LatLng(point.latitude, point.longitude) }
+    ) ?: return
     Log.d(
         MAP_SCREEN_TAG,
-        "centerMapOnRecordedRoute start pointCount=${routePoints.size} shouldFitBounds=$shouldFitBounds firstPoint=${firstPoint.latitude},${firstPoint.longitude}",
+        "centerMapOnRecordedRoute start pointCount=${routePoints.size} shouldFitBounds=${target.shouldFitBounds} firstPoint=${target.focusPoint.latitude},${target.focusPoint.longitude}",
     )
-    if (bounds != null) {
+    target.bounds?.let { bounds ->
         Log.d(
             MAP_SCREEN_TAG,
             "centerMapOnRecordedRoute bounds north=${bounds.latitudeNorth} east=${bounds.longitudeEast} south=${bounds.latitudeSouth} west=${bounds.longitudeWest}",
         )
     }
 
+    centerMapOnGeometryTarget(
+        mapView = mapView,
+        target = target,
+        cameraPosition = cameraPosition,
+        paddingPx = paddingPx,
+        logPrefix = "centerMapOnRecordedRoute",
+    )
+}
+
+fun centerMapOnDrawings(
+    mapView: MapView,
+    drawings: List<MapDrawing>,
+    cameraPosition: CameraPositionState,
+    paddingPx: Int = 64,
+) {
+    val target = resolveGeometryCameraTarget(
+        drawings.flatMap(MapDrawing::points).map { it.toLatLng() }
+    ) ?: return
+    Log.d(
+        MAP_SCREEN_TAG,
+        "centerMapOnDrawings start drawingCount=${drawings.size} pointCount=${drawings.sumOf { it.points.size }} shouldFitBounds=${target.shouldFitBounds} firstPoint=${target.focusPoint.latitude},${target.focusPoint.longitude}",
+    )
+    target.bounds?.let { bounds ->
+        Log.d(
+            MAP_SCREEN_TAG,
+            "centerMapOnDrawings bounds north=${bounds.latitudeNorth} east=${bounds.longitudeEast} south=${bounds.latitudeSouth} west=${bounds.longitudeWest}",
+        )
+    }
+
+    centerMapOnGeometryTarget(
+        mapView = mapView,
+        target = target,
+        cameraPosition = cameraPosition,
+        paddingPx = paddingPx,
+        logPrefix = "centerMapOnDrawings",
+    )
+}
+
+private fun centerMapOnGeometryTarget(
+    mapView: MapView,
+    target: GeometryCameraTarget,
+    cameraPosition: CameraPositionState,
+    paddingPx: Int,
+    logPrefix: String,
+) {
     mapView.getMapAsync { map ->
         try {
-            if (shouldFitBounds) {
+            val bounds = target.bounds
+            if (target.shouldFitBounds && bounds != null) {
                 Log.d(
                     MAP_SCREEN_TAG,
-                    "centerMapOnRecordedRoute fitting bounds with paddingPx=$paddingPx",
+                    "$logPrefix fitting bounds with paddingPx=$paddingPx",
                 )
                 map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, paddingPx))
             } else {
-                Log.d(MAP_SCREEN_TAG, "centerMapOnRecordedRoute centering on first point")
-                map.moveCamera(CameraUpdateFactory.newLatLng(firstPoint))
+                Log.d(MAP_SCREEN_TAG, "$logPrefix centering on first point")
+                map.moveCamera(CameraUpdateFactory.newLatLng(target.focusPoint))
             }
             Log.d(
                 MAP_SCREEN_TAG,
-                "centerMapOnRecordedRoute camera moved target=${map.cameraPosition.target} zoom=${map.cameraPosition.zoom}",
+                "$logPrefix camera moved target=${map.cameraPosition.target} zoom=${map.cameraPosition.zoom}",
             )
         } catch (error: Exception) {
-            Log.e(MAP_SCREEN_TAG, "centerMapOnRecordedRoute failed to move camera", error)
+            Log.e(MAP_SCREEN_TAG, "$logPrefix failed to move camera", error)
         }
         cameraPosition.position = CameraPosition(
             target = map.cameraPosition.target,
@@ -129,7 +193,7 @@ fun centerMapOnRecordedRoute(
         )
         Log.d(
             MAP_SCREEN_TAG,
-            "centerMapOnRecordedRoute state synced target=${cameraPosition.position.target} zoom=${cameraPosition.position.zoom}",
+            "$logPrefix state synced target=${cameraPosition.position.target} zoom=${cameraPosition.position.zoom}",
         )
     }
 }

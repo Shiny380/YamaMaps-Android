@@ -1,5 +1,6 @@
 package com.dmcdev.yama.map.screen
 
+import com.dmcdev.yama.draw.CanvasDraftBaseline
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.DrawingFeatureType
@@ -19,7 +20,7 @@ class MapScreenCanvasCloseSupportTest {
     fun hasUnsavedCanvasChanges_falseForBlankDraft() {
         val session = DrawingCanvasSessionState()
 
-        assertFalse(hasUnsavedCanvasChanges(session, emptyList()))
+        assertFalse(hasUnsavedCanvasChanges(session))
     }
 
     @Test
@@ -32,10 +33,11 @@ class MapScreenCanvasCloseSupportTest {
         val session = DrawingCanvasSessionState().apply {
             currentCanvasSourceId = savedCanvas.id
             currentCanvasInfo = savedCanvas.info
+            currentCanvasBaseline = com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
             canvasState.loadCanvas(savedCanvas.drawings)
         }
 
-        assertFalse(hasUnsavedCanvasChanges(session, listOf(savedCanvas)))
+        assertFalse(hasUnsavedCanvasChanges(session))
     }
 
     @Test
@@ -47,9 +49,10 @@ class MapScreenCanvasCloseSupportTest {
         val session = DrawingCanvasSessionState().apply {
             currentCanvasSourceId = savedCanvas.id
             currentCanvasInfo = CanvasInfo(title = "Ridge 2", notes = "notes")
+            currentCanvasBaseline = com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
         }
 
-        assertTrue(hasUnsavedCanvasChanges(session, listOf(savedCanvas)))
+        assertTrue(hasUnsavedCanvasChanges(session))
     }
 
     @Test
@@ -61,10 +64,11 @@ class MapScreenCanvasCloseSupportTest {
         val session = DrawingCanvasSessionState().apply {
             currentCanvasSourceId = savedCanvas.id
             currentCanvasInfo = savedCanvas.info
+            currentCanvasBaseline = com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
             canvasState.loadCanvas(listOf(sampleDrawing(id = "8")))
         }
 
-        assertTrue(hasUnsavedCanvasChanges(session, listOf(savedCanvas)))
+        assertTrue(hasUnsavedCanvasChanges(session))
     }
 
     @Test
@@ -76,6 +80,7 @@ class MapScreenCanvasCloseSupportTest {
         val session = DrawingCanvasSessionState().apply {
             currentCanvasSourceId = savedCanvas.id
             currentCanvasInfo = savedCanvas.info
+            currentCanvasBaseline = com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
             canvasState.loadCanvas(savedCanvas.drawings)
         }
 
@@ -85,7 +90,39 @@ class MapScreenCanvasCloseSupportTest {
             notes = "Great view",
         )
 
-        assertTrue(hasUnsavedCanvasChanges(session, listOf(savedCanvas)))
+        assertTrue(hasUnsavedCanvasChanges(session))
+    }
+
+    @Test
+    fun hasUnsavedCanvasChanges_falseWhenPublishedDraftMatchesBaseline() {
+        val info = CanvasInfo(title = "Published", notes = "notes")
+        val baselineDrawings = listOf(sampleDrawing(id = "11"))
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasInfo = info
+            currentCanvasBaseline = CanvasDraftBaseline.Published(
+                info = info,
+                drawings = baselineDrawings,
+            )
+            canvasState.loadCanvas(baselineDrawings)
+        }
+
+        assertFalse(hasUnsavedCanvasChanges(session))
+    }
+
+    @Test
+    fun hasUnsavedCanvasChanges_trueWhenPublishedDraftChanges() {
+        val info = CanvasInfo(title = "Published", notes = "notes")
+        val baselineDrawings = listOf(sampleDrawing(id = "11"))
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasInfo = info
+            currentCanvasBaseline = CanvasDraftBaseline.Published(
+                info = info,
+                drawings = baselineDrawings,
+            )
+            canvasState.loadCanvas(listOf(sampleDrawing(id = "12")))
+        }
+
+        assertTrue(hasUnsavedCanvasChanges(session))
     }
 
     @Test
@@ -250,6 +287,7 @@ class MapScreenCanvasCloseSupportTest {
         var dismissed = false
         var entered = false
         var loadedCanvas: SavedCanvas? = null
+        var reopenedCurrent = false
         val savedCanvas = savedCanvas(id = "canvas-1")
 
         requestSavedCanvasOpenWithCloseCheck(
@@ -259,12 +297,14 @@ class MapScreenCanvasCloseSupportTest {
             requestCanvasCloseIfDirty = { requestedPrompt = true },
             clearTrackedLine = {},
             loadCanvas = { loadedCanvas = it },
+            onCurrentCanvasOpened = { reopenedCurrent = true },
             dismissPicker = { dismissed = true },
             enterDrawSession = { entered = true },
         )
 
         assertFalse(requestedPrompt)
         assertNull(loadedCanvas)
+        assertTrue(reopenedCurrent)
         assertTrue(dismissed)
         assertTrue(entered)
     }
@@ -273,6 +313,7 @@ class MapScreenCanvasCloseSupportTest {
     fun requestSavedCanvasOpenWithCloseCheck_loadsDifferentCanvasAfterConfirmation() {
         var pendingAction: (() -> Unit)? = null
         var loadedCanvas: SavedCanvas? = null
+        var reopenedCurrent = false
         var dismissed = false
         var entered = false
         val savedCanvas = savedCanvas(id = "canvas-2")
@@ -284,12 +325,14 @@ class MapScreenCanvasCloseSupportTest {
             requestCanvasCloseIfDirty = { pendingAction = it },
             clearTrackedLine = {},
             loadCanvas = { loadedCanvas = it },
+            onCurrentCanvasOpened = { reopenedCurrent = true },
             dismissPicker = { dismissed = true },
             enterDrawSession = { entered = true },
         )
         pendingAction?.invoke()
 
         assertEquals(savedCanvas, loadedCanvas)
+        assertFalse(reopenedCurrent)
         assertTrue(dismissed)
         assertTrue(entered)
     }
@@ -311,10 +354,18 @@ class MapScreenCanvasCloseSupportTest {
 
         assertEquals(savedCanvas.id, session.currentCanvasSourceId)
         assertEquals(savedCanvas.info, session.currentCanvasInfo)
+        assertEquals(
+            com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas),
+            session.currentCanvasBaseline
+        )
         assertEquals(savedCanvas.drawings, session.canvasState.drawings)
         assertEquals(savedCanvas.id, session.wipCanvasesByRegion["region-1"]?.sourceCanvasId)
         assertEquals(savedCanvas.info, session.wipCanvasesByRegion["region-1"]?.info)
         assertEquals(savedCanvas.drawings, session.wipCanvasesByRegion["region-1"]?.drawings)
+        assertEquals(
+            com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas),
+            session.wipCanvasesByRegion["region-1"]?.baseline,
+        )
     }
 
     private fun savedCanvas(

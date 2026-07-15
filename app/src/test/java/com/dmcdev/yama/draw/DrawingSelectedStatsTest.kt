@@ -193,6 +193,43 @@ class DrawingSelectedStatsTest {
         assertEquals("123 m", stats.first { it.label == "Elevation" }.value)
     }
 
+    @Test
+    fun browseSelectedDrawingStats_excludeTypeAndPointsForLine() {
+        val drawing = lineDrawing(
+            origin,
+            offsetPoint(origin, eastMeters = 25.0),
+        )
+
+        val stats = buildBrowseSelectedDrawingStats(
+            drawing = drawing,
+            selectedPoiDistanceDisplay = null,
+        )
+
+        assertEquals(listOf("Distance"), stats.map { it.label })
+    }
+
+    @Test
+    fun defaultSelectedDrawingStats_keepLegacyPoiRows() {
+        val drawing = MapDrawing(
+            id = "1",
+            featureType = DrawingFeatureType.POI,
+            points = listOf(origin),
+        )
+
+        val stats = buildDefaultSelectedDrawingStats(
+            drawing = drawing,
+            selectedPoiDistanceDisplay = "42 m",
+        )
+
+        assertEquals(listOf("Type", "Distance", "Elevation", "Lat/Lng"), stats.map { it.label })
+    }
+
+    @Test
+    fun selectedDrawingNotesPreview_trimsWhitespaceAndDropsBlankText() {
+        assertNull(selectedDrawingNotesPreview("  \n  "))
+        assertEquals("hello\nworld", selectedDrawingNotesPreview("  hello\nworld  "))
+    }
+
     private fun samplePointDistance(point: GeoPoint): Double = segmentDistanceMeters(origin, point)
 
     private fun lineDrawing(vararg points: GeoPoint) = MapDrawing(

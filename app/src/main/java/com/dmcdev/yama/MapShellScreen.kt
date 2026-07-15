@@ -546,7 +546,6 @@ internal fun MainScreen(
                                             currentRegionId != row.regionId &&
                                             hasUnsavedCanvasChanges(
                                                 drawingCanvasSession = mapViewModel.drawingCanvasSession,
-                                                savedCanvases = currentSavedCanvases,
                                             )
                                 if (shouldGateRegionChange) {
                                     pendingCanvasNavigation = PendingCanvasNavigation(
@@ -627,7 +626,6 @@ internal fun MainScreen(
                                             currentRegionId != request.regionId &&
                                             hasUnsavedCanvasChanges(
                                                 drawingCanvasSession = mapViewModel.drawingCanvasSession,
-                                                savedCanvases = currentSavedCanvases,
                                             )
                                 if (shouldGateRegionChange) {
                                     pendingCanvasNavigation = PendingCanvasNavigation(
@@ -705,6 +703,8 @@ internal fun MainScreen(
                                         savedCanvas.id
                                     mapViewModel.drawingCanvasSession.currentCanvasInfo =
                                         savedCanvas.info
+                                    mapViewModel.drawingCanvasSession.currentCanvasBaseline =
+                                        com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
                                     mapViewModel.drawingCanvasSession.wipCanvasesByRegion[pending.currentRegionId] =
                                         mapViewModel.drawingCanvasSession.snapshotCurrentDraft(
                                             sourceCanvasId = savedCanvas.id,
@@ -766,6 +766,8 @@ internal fun MainScreen(
                         )
                         mapViewModel.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
                         mapViewModel.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+                        mapViewModel.drawingCanvasSession.currentCanvasBaseline =
+                            com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
                         mapViewModel.drawingCanvasSession.wipCanvasesByRegion[pending.currentRegionId] =
                             mapViewModel.drawingCanvasSession.snapshotCurrentDraft(
                                 sourceCanvasId = savedCanvas.id,

@@ -20,9 +20,12 @@ import com.dmcdev.yama.R
 import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.auth.UserManager
 import com.dmcdev.yama.clearRequestedStyle
+import com.dmcdev.yama.draw.DrawingCanvasState
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshotRebuildRequest
+import com.dmcdev.yama.draw.ScreenPoint
 import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshot
+import com.dmcdev.yama.draw.handleBrowseDrawingTap
 import com.dmcdev.yama.map.featureTypel.CameraModeCustom
 import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.map.featureTypel.SavedMapCamera
@@ -174,6 +177,44 @@ internal fun MapScreenCameraListenersEffect(
             if (mapLibreMap.value === attachedMap) {
                 mapLibreMap.value = null
             }
+        }
+    }
+}
+
+@Composable
+internal fun MapScreenBrowseDrawingSelectionEffect(
+    mapLibreMap: MapLibreMap?,
+    activityState: MapActivityState,
+    isDrawingCanvasVisible: Boolean,
+    drawingCanvasState: DrawingCanvasState,
+) {
+    DisposableEffect(
+        mapLibreMap,
+        activityState,
+        isDrawingCanvasVisible,
+        drawingCanvasState,
+    ) {
+        val map = mapLibreMap
+        if (
+            map == null ||
+            activityState != MapActivityState.DEFAULT ||
+            !isDrawingCanvasVisible
+        ) {
+            return@DisposableEffect onDispose { }
+        }
+
+        val listener = MapLibreMap.OnMapClickListener { latLng ->
+            val tap = map.projection.toScreenLocation(latLng)
+            handleBrowseDrawingTap(
+                canvasState = drawingCanvasState,
+                map = map,
+                tap = ScreenPoint(tap.x, tap.y),
+            )
+            true
+        }
+        map.addOnMapClickListener(listener)
+        onDispose {
+            map.removeOnMapClickListener(listener)
         }
     }
 }

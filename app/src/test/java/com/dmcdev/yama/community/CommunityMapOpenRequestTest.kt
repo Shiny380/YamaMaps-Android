@@ -1,5 +1,8 @@
 package com.dmcdev.yama.community
 
+import com.dmcdev.yama.draw.CanvasDraftBaseline
+import com.dmcdev.yama.draw.CanvasInfo
+import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.MapDrawing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -49,6 +52,32 @@ class CommunityMapOpenRequestTest {
                 drawings = drawings,
             ),
             action,
+        )
+    }
+
+    @Test
+    fun loadPublishedCanvasIntoSession_setsPublishedBaseline() {
+        val drawings = listOf<MapDrawing>()
+        val session = DrawingCanvasSessionState()
+
+        loadPublishedCanvasIntoSession(
+            regionId = "region-1",
+            title = "Community plan",
+            notes = "Notes",
+            drawings = drawings,
+            drawingCanvasSession = session,
+        )
+
+        assertEquals(
+            CanvasDraftBaseline.Published(
+                info = CanvasInfo(title = "Community plan", notes = "Notes"),
+                drawings = drawings,
+            ),
+            session.currentCanvasBaseline,
+        )
+        assertEquals(
+            session.currentCanvasBaseline,
+            session.wipCanvasesByRegion["region-1"]?.baseline
         )
     }
 }

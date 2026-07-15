@@ -1,6 +1,6 @@
 package com.dmcdev.yama.draw
 
-internal const val BASE_LINE_WIDTH = 4f
+internal const val BASE_LINE_WIDTH = 2f
 internal const val TRACKED_LINE_HALO_COLOR = "#34C759"
 internal const val TRACKED_LINE_HALO_WIDTH = 10f
 internal const val TRACKED_LINE_HALO_Z_INDEX = 0

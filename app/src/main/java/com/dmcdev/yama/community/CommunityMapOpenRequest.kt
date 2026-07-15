@@ -4,6 +4,7 @@ import com.dmcdev.yama.draw.CanvasDraft
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.MapDrawing
+import com.dmcdev.yama.draw.baselineFromPublishedCanvas
 import com.dmcdev.yama.draw.deepCopy
 
 internal data class PendingCommunityMapOpenRequest(
@@ -49,12 +50,18 @@ internal fun loadPublishedCanvasIntoSession(
         title = title,
         notes = notes,
     )
+    val baseline = baselineFromPublishedCanvas(
+        info = info,
+        drawings = copiedDrawings.map(MapDrawing::deepCopy),
+    )
     drawingCanvasSession.canvasState.loadCanvas(copiedDrawings)
     drawingCanvasSession.currentCanvasSourceId = null
     drawingCanvasSession.currentCanvasInfo = info
+    drawingCanvasSession.currentCanvasBaseline = baseline
     drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft(
         sourceCanvasId = null,
         info = info,
         drawings = copiedDrawings.map(MapDrawing::deepCopy),
+        baseline = baseline,
     )
 }

@@ -3,6 +3,7 @@ package com.dmcdev.yama.draw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class DrawingCanvasSessionStateTest {
@@ -47,6 +48,14 @@ class DrawingCanvasSessionStateTest {
                 notes = "east side",
             ),
         )
+        val baseline = CanvasDraftBaseline.Saved(
+            canvasId = "canvas-7",
+            info = CanvasInfo(
+                title = "Survey A",
+                notes = "tree line",
+            ),
+            drawings = listOf(savedDrawing),
+        )
         session.wipCanvasesByRegion["region-1"] = CanvasDraft(
             sourceCanvasId = "canvas-7",
             info = CanvasInfo(
@@ -54,10 +63,12 @@ class DrawingCanvasSessionStateTest {
                 notes = "tree line",
             ),
             drawings = listOf(savedDrawing),
+            baseline = baseline,
         )
 
         session.loadDraftForRegion("region-1")
 
+        assertEquals(baseline, session.currentCanvasBaseline)
         assertEquals("canvas-7", session.currentCanvasSourceId)
         assertEquals("Survey A", session.currentCanvasName)
         assertEquals("tree line", session.currentCanvasNotes)
@@ -89,6 +100,7 @@ class DrawingCanvasSessionStateTest {
         session.clearActiveCanvas(resetHistory = true)
 
         assertNull(session.currentCanvasSourceId)
+        assertSame(CanvasDraftBaseline.Empty, session.currentCanvasBaseline)
         assertNull(session.currentCanvasName)
         assertEquals("", session.currentCanvasNotes)
     }
@@ -108,7 +120,19 @@ class DrawingCanvasSessionStateTest {
     fun replaceCanvasSourceId_updatesActiveCanvasAndDraftReferences() {
         val session = DrawingCanvasSessionState().apply {
             currentCanvasSourceId = "local-1"
-            wipCanvasesByRegion["region-a"] = CanvasDraft(sourceCanvasId = "local-1")
+            currentCanvasBaseline = CanvasDraftBaseline.Saved(
+                canvasId = "local-1",
+                info = CanvasInfo(title = "Canvas", notes = ""),
+                drawings = emptyList(),
+            )
+            wipCanvasesByRegion["region-a"] = CanvasDraft(
+                sourceCanvasId = "local-1",
+                baseline = CanvasDraftBaseline.Saved(
+                    canvasId = "local-1",
+                    info = CanvasInfo(title = "Canvas", notes = ""),
+                    drawings = emptyList(),
+                ),
+            )
             wipCanvasesByRegion["region-b"] = CanvasDraft(sourceCanvasId = "other")
         }
 
@@ -118,7 +142,23 @@ class DrawingCanvasSessionStateTest {
         )
 
         assertEquals("server-1", session.currentCanvasSourceId)
+        assertEquals(
+            CanvasDraftBaseline.Saved(
+                canvasId = "server-1",
+                info = CanvasInfo(title = "Canvas", notes = ""),
+                drawings = emptyList(),
+            ),
+            session.currentCanvasBaseline,
+        )
         assertEquals("server-1", session.wipCanvasesByRegion["region-a"]?.sourceCanvasId)
+        assertEquals(
+            CanvasDraftBaseline.Saved(
+                canvasId = "server-1",
+                info = CanvasInfo(title = "Canvas", notes = ""),
+                drawings = emptyList(),
+            ),
+            session.wipCanvasesByRegion["region-a"]?.baseline,
+        )
         assertEquals("other", session.wipCanvasesByRegion["region-b"]?.sourceCanvasId)
     }
 }

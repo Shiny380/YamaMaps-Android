@@ -1,6 +1,7 @@
 package com.dmcdev.yama.map.screen
 
 import com.dmcdev.yama.draw.CanvasDraft
+import com.dmcdev.yama.draw.CanvasDraftBaseline
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
@@ -253,13 +254,17 @@ internal fun detachDeletedCanvasFromDrafts(
     val existingDraft = drawingCanvasSession.wipCanvasesByRegion[regionId]
     if (existingDraft?.sourceCanvasId == deletedCanvasId) {
         drawingCanvasSession.wipCanvasesByRegion[regionId] =
-            existingDraft.copy(sourceCanvasId = null)
+            existingDraft.copy(
+                sourceCanvasId = null,
+                baseline = CanvasDraftBaseline.Empty,
+            )
     }
 
     if (activeCanvasRegionId == regionId &&
         drawingCanvasSession.currentCanvasSourceId == deletedCanvasId
     ) {
         drawingCanvasSession.currentCanvasSourceId = null
+        drawingCanvasSession.currentCanvasBaseline = CanvasDraftBaseline.Empty
         val activeDraft = drawingCanvasSession.wipCanvasesByRegion[regionId]
         drawingCanvasSession.currentCanvasInfo =
             activeDraft?.info?.takeUnless(CanvasInfo::isEmpty)
@@ -275,14 +280,46 @@ internal fun syncSavedCanvasToDrafts(
 ) {
     val existingDraft = drawingCanvasSession.wipCanvasesByRegion[regionId]
     if (existingDraft?.sourceCanvasId == savedCanvas.id) {
+        val updatedBaseline = when (val baseline = existingDraft.baseline) {
+            is CanvasDraftBaseline.Saved -> {
+                if (baseline.canvasId == savedCanvas.id) {
+                    baseline.copy(
+                        info = savedCanvas.info,
+                        drawings = savedCanvas.drawings,
+                    )
+                } else {
+                    baseline
+                }
+            }
+
+            else -> baseline
+        }
         drawingCanvasSession.wipCanvasesByRegion[regionId] =
-            existingDraft.copy(info = savedCanvas.info)
+            existingDraft.copy(
+                info = savedCanvas.info,
+                baseline = updatedBaseline,
+            )
     }
 
     if (activeCanvasRegionId == regionId &&
         drawingCanvasSession.currentCanvasSourceId == savedCanvas.id
     ) {
         drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+        drawingCanvasSession.currentCanvasBaseline =
+            when (val baseline = drawingCanvasSession.currentCanvasBaseline) {
+                is CanvasDraftBaseline.Saved -> {
+                    if (baseline.canvasId == savedCanvas.id) {
+                        baseline.copy(
+                            info = savedCanvas.info,
+                            drawings = savedCanvas.drawings,
+                        )
+                    } else {
+                        baseline
+                    }
+                }
+
+                else -> baseline
+            }
     }
 }
 

@@ -1,11 +1,28 @@
 package com.dmcdev.yama.draw
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DrawingVisibleHandlesTest {
+    @Test
+    fun shouldRenderSelectedEditingHandles_requiresPlanningModeAndSelection() {
+        val drawing = MapDrawing(
+            id = "7",
+            featureType = DrawingFeatureType.LINE,
+            points = listOf(
+                GeoPoint(latitude = -35.0, longitude = 149.0),
+                GeoPoint(latitude = -35.001, longitude = 149.001),
+            ),
+        )
+
+        assertTrue(shouldRenderSelectedEditingHandles(editingEnabled = true, drawing = drawing))
+        assertFalse(shouldRenderSelectedEditingHandles(editingEnabled = false, drawing = drawing))
+        assertFalse(shouldRenderSelectedEditingHandles(editingEnabled = true, drawing = null))
+    }
+
     @Test
     fun buildDrawingVisibleHandleSnapshotRebuildRequest_isStableForSameInputs() {
         val canvas = lineCanvasState()

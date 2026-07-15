@@ -1,9 +1,5 @@
 package com.dmcdev.yama.draw
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,20 +26,16 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
-import com.dmcdev.yama.map.screen.drawingNameDisplayValue
 import com.dmcdev.yama.ui.PaletteCardShape
 import com.dmcdev.yama.ui.PaletteIconButton
 import com.dmcdev.yama.ui.paletteCardColors
@@ -156,9 +148,12 @@ fun DrawingPalette(
                 }
             }
             if (selectedDrawing != null) {
-                SelectedDrawingInfoRow(
+                SelectedDrawingSummary(
                     selectedDrawing = selectedDrawing,
-                    selectedPoiDistanceDisplay = selectedPoiDistanceDisplay,
+                    stats = buildDefaultSelectedDrawingStats(
+                        drawing = selectedDrawing,
+                        selectedPoiDistanceDisplay = selectedPoiDistanceDisplay,
+                    ),
                     canTrackSelectedLine = canTrackSelectedLine,
                     isTrackingSelectedLine = isTrackingSelectedLine,
                     onDeselect = onDeselectSelectedDrawing,
@@ -316,116 +311,6 @@ fun DrawingPalette(
             }
         }
     }
-}
-
-@Composable
-private fun SelectedDrawingInfoRow(
-    selectedDrawing: MapDrawing,
-    selectedPoiDistanceDisplay: String?,
-    canTrackSelectedLine: Boolean,
-    isTrackingSelectedLine: Boolean,
-    onDeselect: () -> Unit,
-    onShowStats: () -> Unit,
-    onTrackSelectedLine: () -> Unit,
-) {
-    val context = LocalContext.current
-    val clipboardManager = remember(context) {
-        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    }
-    val previewStats = buildSelectedDrawingPreviewStats(
-        drawing = selectedDrawing,
-        selectedPoiDistanceDisplay = selectedPoiDistanceDisplay,
-    )
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = drawingNameDisplayValue(selectedDrawing.name),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            previewStats.forEachIndexed { index, stat ->
-                Text(
-                    text = "${stat.label}: ${stat.value}",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.clickable(enabled = stat.copyText != null) {
-                        stat.copyText?.let { copyText ->
-                            clipboardManager.setPrimaryClip(
-                                ClipData.newPlainText("drawing_coordinates", copyText),
-                            )
-                            Toast.makeText(
-                                context,
-                                "Copied drawing coordinates",
-                                Toast.LENGTH_SHORT
-                            )
-                                .show()
-                        }
-                    },
-                )
-            }
-        }
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            SelectedDrawingActionText(
-                label = "Info",
-                onClick = onShowStats,
-            )
-            if (canTrackSelectedLine || isTrackingSelectedLine) {
-                SelectedDrawingActionText(
-                    label = if (isTrackingSelectedLine) "Tracking" else "Track",
-                    onClick = onTrackSelectedLine,
-                    enabled = !isTrackingSelectedLine,
-                )
-            }
-            SelectedDrawingActionText(
-                label = "Deselect",
-                onClick = onDeselect,
-            )
-        }
-    }
-}
-
-private fun buildSelectedDrawingPreviewStats(
-    drawing: MapDrawing,
-    selectedPoiDistanceDisplay: String?,
-): List<DrawingStatItem> = buildList {
-    addAll(buildDrawingBasicStats(drawing))
-    if (drawing.featureType == DrawingFeatureType.POI) {
-        add(
-            index = 1,
-            element = DrawingStatItem(
-                label = "Distance",
-                value = selectedPoiDistanceDisplay ?: "--",
-            ),
-        )
-    }
-}
-
-@Composable
-private fun SelectedDrawingActionText(
-    label: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    val activeColor = MaterialTheme.colorScheme.primary
-    val disabledColor = activeColor.copy(alpha = 0.38f)
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge,
-        color = if (enabled) activeColor else disabledColor,
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.small)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-    )
 }
 
 @Composable

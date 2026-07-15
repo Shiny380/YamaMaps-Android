@@ -3,6 +3,7 @@ package com.dmcdev.yama.map.screen
 import com.dmcdev.yama.draw.CanvasDraft
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.baselineFromSavedCanvas
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
 
 internal data class PendingCanvasCloseAction(
@@ -11,13 +12,9 @@ internal data class PendingCanvasCloseAction(
 
 internal fun hasUnsavedCanvasChanges(
     drawingCanvasSession: DrawingCanvasSessionState,
-    savedCanvases: List<SavedCanvas>,
 ): Boolean {
     val currentDraft = drawingCanvasSession.snapshotCurrentDraft()
-    val baseline = resolveCanvasBaselineDraft(
-        currentCanvasSourceId = drawingCanvasSession.currentCanvasSourceId,
-        savedCanvases = savedCanvases,
-    )
+    val baseline = drawingCanvasSession.currentCanvasBaseline
     return currentDraft.drawings != baseline.drawings ||
             currentDraft.info != baseline.info
 }
@@ -29,7 +26,7 @@ internal fun requestCanvasCloseIfDirty(
     setShowUnsavedCanvasChangesDialog: (Boolean) -> Unit,
     continueClose: () -> Unit,
 ) {
-    if (!hasUnsavedCanvasChanges(drawingCanvasSession, savedCanvases)) {
+    if (!hasUnsavedCanvasChanges(drawingCanvasSession)) {
         continueClose()
         return
     }
@@ -123,11 +120,13 @@ internal fun requestSavedCanvasOpenWithCloseCheck(
     requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
     clearTrackedLine: () -> Unit,
     loadCanvas: (SavedCanvas) -> Unit,
+    onCurrentCanvasOpened: (() -> Unit)? = null,
     dismissPicker: () -> Unit,
     enterDrawSession: () -> Unit,
 ) {
     if (regionId == null) return
     if (savedCanvas.id == currentCanvasSourceId) {
+        onCurrentCanvasOpened?.invoke()
         dismissPicker()
         enterDrawSession()
         return
@@ -146,25 +145,15 @@ internal fun loadSavedCanvasIntoSession(
     drawingCanvasSession: DrawingCanvasSessionState,
 ) {
     drawingCanvasSession.canvasState.loadCanvas(savedCanvas.drawings)
+    val baseline = baselineFromSavedCanvas(savedCanvas)
     drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
     drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+    drawingCanvasSession.currentCanvasBaseline = baseline
     drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft(
         sourceCanvasId = savedCanvas.id,
         info = savedCanvas.info,
         drawings = savedCanvas.drawings,
-    )
-}
-
-private fun resolveCanvasBaselineDraft(
-    currentCanvasSourceId: String?,
-    savedCanvases: List<SavedCanvas>,
-): CanvasDraft {
-    val savedCanvas = resolveSavedCanvas(currentCanvasSourceId, savedCanvases)
-        ?: return CanvasDraft()
-    return CanvasDraft(
-        sourceCanvasId = savedCanvas.id,
-        info = savedCanvas.info,
-        drawings = savedCanvas.drawings,
+        baseline = baseline,
     )
 }
 
