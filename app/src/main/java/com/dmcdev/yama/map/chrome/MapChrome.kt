@@ -101,6 +101,7 @@ fun BearingBox(
     val locationLine = formatLocationLine(hasUserLocationFix, userLocation)
     val locationElevationLine = formatLocationElevationLine(hasUserLocationFix, userLocation)
 
+    val secondaryContentColor = MaterialTheme.colorScheme.onSecondary
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
@@ -124,7 +125,7 @@ fun BearingBox(
             ) {
                 Text(
                     text = formatBearingLine(compassBearing),
-                    color = Color.White,
+                    color = secondaryContentColor,
                     fontSize = 12.sp,
                 )
                 Icon(
@@ -134,7 +135,7 @@ fun BearingBox(
                         Icons.Filled.KeyboardArrowDown
                     },
                     contentDescription = if (expanded) "Collapse bearing box" else "Expand bearing box",
-                    tint = Color.White,
+                    tint = secondaryContentColor,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .size(16.dp),
@@ -143,7 +144,7 @@ fun BearingBox(
             currentCanvasName?.let { canvasName ->
                 Text(
                     text = canvasName,
-                    color = Color.White,
+                    color = secondaryContentColor,
                     fontSize = 12.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
@@ -151,7 +152,7 @@ fun BearingBox(
             lineTrackingDisplay?.let { trackingLine ->
                 Text(
                     text = trackingLine,
-                    color = Color.White,
+                    color = secondaryContentColor,
                     fontSize = 12.sp,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
@@ -161,6 +162,7 @@ fun BearingBox(
                     label = "map:",
                     primaryLine = mapLine,
                     secondaryLine = mapElevationLine,
+                    contentColor = secondaryContentColor,
                     onPrimaryClick = {
                         mapLine.copyText?.let { copyText ->
                             clipboardManager.setPrimaryClip(
@@ -175,6 +177,7 @@ fun BearingBox(
                     label = "loc:",
                     primaryLine = locationLine,
                     secondaryLine = locationElevationLine,
+                    contentColor = secondaryContentColor,
                     onPrimaryClick = {
                         locationLine.copyText?.let { copyText ->
                             clipboardManager.setPrimaryClip(
@@ -317,6 +320,7 @@ private fun BearingInfoRow(
     label: String,
     primaryLine: CopyableAnnotatedLine,
     secondaryLine: String,
+    contentColor: Color,
     onPrimaryClick: () -> Unit,
 ) {
     val labelWidth = 32.dp
@@ -327,13 +331,13 @@ private fun BearingInfoRow(
         ) {
             Text(
                 text = label,
-                color = Color.White,
+                color = contentColor,
                 fontSize = 12.sp,
                 modifier = Modifier.width(labelWidth),
             )
             Text(
                 text = primaryLine.annotatedText,
-                color = Color.White,
+                color = contentColor,
                 fontSize = 12.sp,
                 modifier = Modifier.clickable(
                     enabled = primaryLine.copyText != null,
@@ -348,7 +352,7 @@ private fun BearingInfoRow(
             Spacer(modifier = Modifier.width(labelWidth))
             Text(
                 text = secondaryLine,
-                color = Color.White,
+                color = contentColor,
                 fontSize = 12.sp,
             )
         }

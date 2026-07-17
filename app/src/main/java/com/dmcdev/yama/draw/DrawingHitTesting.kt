@@ -5,6 +5,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 private const val DEFAULT_DRAWING_HIT_RADIUS_PX = 28f
+private const val DEFAULT_POI_HIT_RADIUS_PX = 36f
 private const val DEFAULT_VERTEX_HIT_RADIUS_PX = 30f
 private const val DEFAULT_SEGMENT_HIT_RADIUS_PX = 22f
 private const val DEFAULT_PUCK_HIT_RADIUS_PX = 28f
@@ -43,6 +44,12 @@ data class ProjectedHandle(
     val point: ScreenPoint,
 )
 
+private data class BodyHitCandidate(
+    val projectedDrawing: ProjectedDrawing,
+    val distancePx: Float,
+    val priority: Int,
+)
+
 object DrawingHitTesting {
     fun nearestHandleHit(
         tap: ScreenPoint,
@@ -66,19 +73,41 @@ object DrawingHitTesting {
         tap: ScreenPoint,
         drawings: List<ProjectedDrawing>,
         hitRadiusPx: Float = DEFAULT_DRAWING_HIT_RADIUS_PX,
+    ): DrawingHitResult? = nearestDrawingBodyHit(
+        tap = tap,
+        drawings = drawings,
+        hitRadiusPx = hitRadiusPx,
+        predicate = { true },
+    )
+
+    fun preferredDrawingBodyHit(
+        tap: ScreenPoint,
+        drawings: List<ProjectedDrawing>,
+        hitRadiusPx: Float = DEFAULT_DRAWING_HIT_RADIUS_PX,
     ): DrawingHitResult? {
         val candidate = drawings
             .mapNotNull { projected ->
                 nearestDistanceToDrawing(tap, projected)?.let { distance ->
-                    DrawingHitResult(
-                        target = DrawingHitTarget.DrawingBody(projected.drawing.id),
+                    BodyHitCandidate(
+                        projectedDrawing = projected,
                         distancePx = distance,
+                        priority = bodyHitPriority(projected.drawing.featureType),
                     )
                 }
             }
-            .minByOrNull(DrawingHitResult::distancePx)
+            .filter { candidate ->
+                candidate.distancePx <= bodyHitRadius(
+                    featureType = candidate.projectedDrawing.drawing.featureType,
+                    defaultHitRadiusPx = hitRadiusPx,
+                )
+            }
+            .minWithOrNull(compareBy<BodyHitCandidate>({ it.priority }, { it.distancePx }))
+            ?: return null
 
-        return candidate?.takeIf { it.distancePx <= hitRadiusPx }
+        return DrawingHitResult(
+            target = DrawingHitTarget.DrawingBody(candidate.projectedDrawing.drawing.id),
+            distancePx = candidate.distancePx,
+        )
     }
 
     fun nearestVertexHit(
@@ -179,6 +208,69 @@ object DrawingHitTesting {
 
         return segmentDistance
     }
+}
+
+private fun bodyHitPriority(featureType: DrawingFeatureType): Int = when (featureType) {
+    DrawingFeatureType.POI -> 0
+    DrawingFeatureType.LINE -> 1
+    DrawingFeatureType.POLYGON,
+    DrawingFeatureType.RECTANGLE,
+    DrawingFeatureType.ELLIPSE -> 2
+}
+
+private fun nearestDrawingBodyHit(
+    tap: ScreenPoint,
+    drawings: List<ProjectedDrawing>,
+    hitRadiusPx: Float,
+    predicate: (ProjectedDrawing) -> Boolean,
+): DrawingHitResult? {
+    val candidate = drawings
+        .filter(predicate)
+        .mapNotNull { projected ->
+            nearestDistanceToProjectedDrawing(tap, projected)?.let { distance ->
+                DrawingHitResult(
+                    target = DrawingHitTarget.DrawingBody(projected.drawing.id),
+                    distancePx = distance,
+                )
+            }
+        }
+        .minByOrNull(DrawingHitResult::distancePx)
+        ?: return null
+
+    val drawingId = (candidate.target as? DrawingHitTarget.DrawingBody)?.drawingId ?: return null
+    val featureType =
+        drawings.firstOrNull { it.drawing.id == drawingId }?.drawing?.featureType ?: return null
+    return candidate.takeIf {
+        it.distancePx <= bodyHitRadius(featureType = featureType, defaultHitRadiusPx = hitRadiusPx)
+    }
+}
+
+private fun bodyHitRadius(
+    featureType: DrawingFeatureType,
+    defaultHitRadiusPx: Float,
+): Float = when (featureType) {
+    DrawingFeatureType.POI -> max(defaultHitRadiusPx, DEFAULT_POI_HIT_RADIUS_PX)
+    DrawingFeatureType.LINE,
+    DrawingFeatureType.POLYGON,
+    DrawingFeatureType.RECTANGLE,
+    DrawingFeatureType.ELLIPSE -> defaultHitRadiusPx
+}
+
+private fun nearestDistanceToProjectedDrawing(
+    tap: ScreenPoint,
+    projected: ProjectedDrawing,
+): Float? {
+    val points = projected.points
+    if (points.isEmpty()) return null
+    if (points.size == 1) return distance(tap, points.first())
+    if (projected.isClosedShape() && pointInPolygon(tap, points)) {
+        return 0f
+    }
+
+    return projected
+        .screenSegments()
+        .map { (start, end) -> pointToSegmentDistance(tap, start, end) }
+        .minOrNull() ?: Float.MAX_VALUE
 }
 
 private fun ProjectedDrawing.screenSegments(): List<Pair<ScreenPoint, ScreenPoint>> {

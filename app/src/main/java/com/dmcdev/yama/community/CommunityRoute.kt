@@ -82,7 +82,6 @@ import java.util.Date
 
 private const val COMMUNITY_FILTERS_SETTLE_THRESHOLD = 0.5f
 private const val COMMUNITY_CHIPS_REVEAL_START_FRACTION = 0.35f
-private val COMMUNITY_FILTERS_HEIGHT_BUFFER = 4.dp
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -484,6 +483,7 @@ private fun CommunitySearchHeader(
             currentRegionFilter = currentRegionFilter,
             useRegionFilter = useRegionFilter,
             revealFraction = if (isExpanded) chipsRevealFraction else 1f,
+            onChipClick = if (isExpanded) null else onToggleExpanded,
             onMeasured = { measuredHeightPx ->
                 chipsContentHeightPx = maxOf(chipsContentHeightPx, measuredHeightPx)
             },
@@ -502,11 +502,13 @@ private fun CommunitySearchHeader(
 
         if (isExpanded) {
             val filtersSectionModifier =
-                if (filtersContentHeightPx > 0f) {
+                if (collapseFraction > 0f && filtersContentHeightPx > 0f) {
                     val visibleHeightDp = with(density) {
                         (filtersContentHeightPx * (1f - collapseFraction)).coerceAtLeast(0f).toDp()
                     }
-                    Modifier.height(visibleHeightDp + COMMUNITY_FILTERS_HEIGHT_BUFFER)
+                    Modifier
+                        .height(visibleHeightDp)
+                        .clipToBounds()
                 } else {
                     Modifier
                 }
@@ -514,7 +516,6 @@ private fun CommunitySearchHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(filtersSectionModifier)
-                    .clipToBounds()
                     .graphicsLayer {
                         alpha = 1f - collapseFraction
                     },
@@ -603,18 +604,28 @@ private fun CommunityRegionFilterRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Current region filter",
-                style = MaterialTheme.typography.labelLarge,
-            )
-            Text(
-                text = currentRegionFilter?.label ?: "No active region available",
+        Text(
+            text = "Current region",
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            currentRegionFilter?.let { regionFilter ->
+                CommunityFilterChip(
+                    label = regionFilter.label,
+                    maxLines = 1,
+                )
+            } ?: Text(
+                text = "No active region available",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Switch(
@@ -626,11 +637,37 @@ private fun CommunityRegionFilterRow(
 }
 
 @Composable
+private fun CommunityFilterChip(
+    label: String,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    onClick: (() -> Unit)? = null,
+) {
+    Card(
+        modifier = if (onClick != null) {
+            modifier.clickable(onClick = onClick)
+        } else {
+            modifier
+        },
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun CommunityActiveFilterSummary(
     titleQuery: String,
     currentRegionFilter: CommunityRegionFilter?,
     useRegionFilter: Boolean,
     revealFraction: Float,
+    onChipClick: (() -> Unit)? = null,
     onMeasured: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -663,14 +700,10 @@ private fun CommunityActiveFilterSummary(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 chips.forEach { label ->
-                    Card {
-                        Text(
-                            text = label,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    CommunityFilterChip(
+                        label = label,
+                        onClick = onChipClick,
+                    )
                 }
             }
         }.map { it.measure(contentConstraints) }

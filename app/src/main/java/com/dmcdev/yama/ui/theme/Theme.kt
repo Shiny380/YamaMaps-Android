@@ -53,12 +53,14 @@ fun MaplibreComposeTheme(
                         primary = activeColor,
                         onPrimary = onActiveColor,
                         secondary = AppDarkGray,
+                        onSecondary = Color.White,
                     )
                 } else {
                     dynamicLightColorScheme(context).copy(
                         primary = activeColor,
                         onPrimary = onActiveColor,
-                        secondary = AppDarkGray,
+                        secondary = AppLightGray,
+                        onSecondary = AppDarkGray,
                     )
                 }
             }
@@ -68,13 +70,15 @@ fun MaplibreComposeTheme(
                     primary = activeColor,
                     onPrimary = onActiveColor,
                     secondary = AppDarkGray,
+                    onSecondary = Color.White,
                 )
 
             else ->
                 LightColorScheme.copy(
                     primary = activeColor,
                     onPrimary = onActiveColor,
-                    secondary = AppDarkGray,
+                    secondary = AppLightGray,
+                    onSecondary = AppDarkGray,
                 )
         }
     val view = LocalView.current

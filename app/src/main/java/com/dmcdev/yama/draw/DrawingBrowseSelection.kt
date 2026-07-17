@@ -70,7 +70,7 @@ internal fun resolveBrowseDrawingHitTarget(
     val segmentHits = projectedDrawings.mapNotNull { drawing ->
         DrawingHitTesting.nearestSegmentHit(tap = tap, drawing = drawing)
     }
-    val bodyHit = DrawingHitTesting.nearestDrawingBodyHit(tap = tap, drawings = projectedDrawings)
+    val bodyHit = DrawingHitTesting.preferredDrawingBodyHit(tap = tap, drawings = projectedDrawings)
 
     return endpointHits.minByOrNull(DrawingHitResult::distancePx)
         ?: vertexHits.minByOrNull(DrawingHitResult::distancePx)

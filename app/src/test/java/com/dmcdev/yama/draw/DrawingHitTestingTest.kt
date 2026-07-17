@@ -168,7 +168,28 @@ class DrawingHitTestingTest {
     }
 
     @Test
-    fun nearestDrawingBodyHit_returnsNullForPoiPointOutsideHitRadius() {
+    fun nearestDrawingBodyHit_returnsHitForPoiPointWithinExpandedRadius() {
+        val poi = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = "20",
+                featureType = DrawingFeatureType.POI,
+                geometry = SinglePointGeometry(
+                    point = GeoPoint(0.0, 0.0),
+                ),
+            ),
+            points = listOf(ScreenPoint(40f, 30f)),
+        )
+
+        val hit = DrawingHitTesting.nearestDrawingBodyHit(
+            tap = ScreenPoint(72f, 30f),
+            drawings = listOf(poi),
+        )
+
+        assertEquals(DrawingHitTarget.DrawingBody("20"), hit?.target)
+    }
+
+    @Test
+    fun nearestDrawingBodyHit_returnsNullForPoiPointOutsideExpandedHitRadius() {
         val poi = ProjectedDrawing(
             drawing = MapDrawing(
                 id = "20",
@@ -186,5 +207,145 @@ class DrawingHitTestingTest {
         )
 
         assertNull(hit)
+    }
+
+    @Test
+    fun preferredDrawingBodyHit_prefersPoiOverPolygonInterior() {
+        val poi = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = "poi",
+                featureType = DrawingFeatureType.POI,
+                geometry = SinglePointGeometry(GeoPoint(0.0, 0.0)),
+            ),
+            points = listOf(ScreenPoint(40f, 30f)),
+        )
+        val polygon = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = "polygon",
+                featureType = DrawingFeatureType.POLYGON,
+                points = listOf(
+                    GeoPoint(0.0, 0.0),
+                    GeoPoint(0.0, 2.0),
+                    GeoPoint(2.0, 2.0),
+                    GeoPoint(2.0, 0.0),
+                ),
+            ),
+            points = listOf(
+                ScreenPoint(10f, 10f),
+                ScreenPoint(10f, 70f),
+                ScreenPoint(70f, 70f),
+                ScreenPoint(70f, 10f),
+            ),
+        )
+
+        val hit = DrawingHitTesting.preferredDrawingBodyHit(
+            tap = ScreenPoint(48f, 34f),
+            drawings = listOf(polygon, poi),
+        )
+
+        assertEquals(DrawingHitTarget.DrawingBody("poi"), hit?.target)
+    }
+
+    @Test
+    fun preferredDrawingBodyHit_prefersLineOverPolygonInterior() {
+        val line = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = "line",
+                featureType = DrawingFeatureType.LINE,
+                points = listOf(GeoPoint(0.0, 0.0), GeoPoint(0.0, 1.0)),
+            ),
+            points = listOf(ScreenPoint(20f, 40f), ScreenPoint(60f, 40f)),
+        )
+        val polygon = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = "polygon",
+                featureType = DrawingFeatureType.POLYGON,
+                points = listOf(
+                    GeoPoint(0.0, 0.0),
+                    GeoPoint(0.0, 2.0),
+                    GeoPoint(2.0, 2.0),
+                    GeoPoint(2.0, 0.0),
+                ),
+            ),
+            points = listOf(
+                ScreenPoint(10f, 10f),
+                ScreenPoint(10f, 70f),
+                ScreenPoint(70f, 70f),
+                ScreenPoint(70f, 10f),
+            ),
+        )
+
+        val hit = DrawingHitTesting.preferredDrawingBodyHit(
+            tap = ScreenPoint(40f, 58f),
+            drawings = listOf(polygon, line),
+        )
+
+        assertEquals(DrawingHitTarget.DrawingBody("line"), hit?.target)
+    }
+
+    @Test
+    fun resolveBrowseDrawingHitTarget_prefersLineSegmentOverPolygonBody() {
+        val line = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = "line",
+                featureType = DrawingFeatureType.LINE,
+                points = listOf(GeoPoint(0.0, 0.0), GeoPoint(0.0, 1.0)),
+            ),
+            points = listOf(ScreenPoint(0f, 40f), ScreenPoint(100f, 40f)),
+        )
+        val polygon = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = "polygon",
+                featureType = DrawingFeatureType.POLYGON,
+                points = listOf(
+                    GeoPoint(0.0, 0.0),
+                    GeoPoint(0.0, 2.0),
+                    GeoPoint(2.0, 2.0),
+                    GeoPoint(2.0, 0.0),
+                ),
+            ),
+            points = listOf(
+                ScreenPoint(10f, 10f),
+                ScreenPoint(10f, 70f),
+                ScreenPoint(70f, 70f),
+                ScreenPoint(70f, 10f),
+            ),
+        )
+
+        val hit = resolveBrowseDrawingHitTarget(
+            projectedDrawings = listOf(polygon, line),
+            tap = ScreenPoint(50f, 45f),
+        )
+
+        assertEquals(DrawingHitTarget.Segment("line", 0), hit?.target)
+    }
+
+    @Test
+    fun resolveBrowseDrawingHitTarget_returnsPolygonBodyWhenNoPoiOrLineCandidate() {
+        val polygon = ProjectedDrawing(
+            drawing = MapDrawing(
+                id = "polygon",
+                featureType = DrawingFeatureType.POLYGON,
+                points = listOf(
+                    GeoPoint(0.0, 0.0),
+                    GeoPoint(0.0, 2.0),
+                    GeoPoint(2.0, 2.0),
+                    GeoPoint(2.0, 0.0),
+                ),
+            ),
+            points = listOf(
+                ScreenPoint(10f, 10f),
+                ScreenPoint(10f, 70f),
+                ScreenPoint(70f, 70f),
+                ScreenPoint(70f, 10f),
+            ),
+        )
+
+        val hit = resolveBrowseDrawingHitTarget(
+            projectedDrawings = listOf(polygon),
+            tap = ScreenPoint(40f, 40f),
+        )
+
+        assertEquals(DrawingHitTarget.DrawingBody("polygon"), hit?.target)
     }
 }

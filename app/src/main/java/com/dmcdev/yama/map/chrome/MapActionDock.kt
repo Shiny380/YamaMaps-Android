@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
@@ -163,7 +164,7 @@ fun MapActionDock(
         FloatingActionButton(
             onClick = { onExpandedChange(!expanded) },
             containerColor = MaterialTheme.colorScheme.secondary,
-            contentColor = Color.White,
+            contentColor = MaterialTheme.colorScheme.onSecondary,
         ) {
             Icon(
                 imageVector = if (expanded) Icons.Default.Close else Icons.Default.Menu,
@@ -181,11 +182,13 @@ private fun DockActionButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val secondaryContentColor = MaterialTheme.colorScheme.onSecondary
     FloatingActionButton(
         onClick = { if (enabled) onClick() },
         modifier = Modifier.size(width = 180.dp, height = 44.dp),
         containerColor = MaterialTheme.colorScheme.secondary,
-        contentColor = if (enabled) Color.White else Color.LightGray,
+        contentColor = if (enabled) secondaryContentColor else secondaryContentColor.copy(alpha = 0.45f),
+        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp),
     ) {
         Row(
             modifier = Modifier
@@ -219,11 +222,14 @@ fun OverlayVisibilityButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val secondaryContentColor = MaterialTheme.colorScheme.onSecondary
     SmallFloatingActionButton(
         onClick = { if (enabled) onClick() },
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.secondary,
-        contentColor = if (enabled && isVisible) Color.White else Color.LightGray,
+        contentColor = if (enabled && isVisible) secondaryContentColor else secondaryContentColor.copy(
+            alpha = 0.45f
+        ),
     ) {
         Icon(
             imageVector = if (isVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
@@ -246,6 +252,7 @@ fun UserLocationButton(
             CameraModeCustom.TRACKING_COMPASS -> R.drawable.iconlocationlocked
         },
     )
+    val secondaryContentColor = MaterialTheme.colorScheme.onSecondary
     SmallFloatingActionButton(
         onClick = onClick,
         modifier = modifier,
@@ -255,7 +262,12 @@ fun UserLocationButton(
             } else {
                 MaterialTheme.colorScheme.primary
             },
-        contentColor = if (cameraModeCustom == CameraModeCustom.NONE) Color.LightGray else Color.White,
+        contentColor =
+            if (cameraModeCustom == CameraModeCustom.NONE) {
+                secondaryContentColor.copy(alpha = 0.45f)
+            } else {
+                Color.White
+            },
     ) {
         Icon(
             painter = image,
@@ -293,7 +305,7 @@ fun LayerSelectButton(
         onClick = onClick,
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.secondary,
-        contentColor = Color.White,
+        contentColor = MaterialTheme.colorScheme.onSecondary,
     ) {
         Icon(
             painter = painterResource(id = R.drawable.iconlayers),
