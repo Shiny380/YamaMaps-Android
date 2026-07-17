@@ -6,8 +6,14 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.providers.builtin.OTP
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserInfo
 import io.github.jan.supabase.exceptions.RestException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -21,17 +27,73 @@ sealed interface SessionRefreshResult {
     data class TerminalFailure(val cause: Throwable?) : SessionRefreshResult
 }
 
+sealed interface SessionRestoreResult {
+    data class Authenticated(val user: User) : SessionRestoreResult
+    object NoSession : SessionRestoreResult
+    object Deferred : SessionRestoreResult
+}
+
 object SupabaseAuthRepository {
-    suspend fun restoreSession(): User? {
-        val client = SupabaseClientProvider.clientOrNull() ?: return null
+    private val authSignals = MutableSharedFlow<AuthSignal>(
+        replay = 0,
+        extraBufferCapacity = 16,
+    )
+
+    fun cachedUser(): User? = UserManager.loadUser()
+
+    fun observeSessionState(): Flow<ObservedSessionState> {
+        val client =
+            SupabaseClientProvider.clientOrNull() ?: return flowOf(ObservedSessionState.NoSession)
+        return client.auth.sessionStatus.map {
+            mapObservedSessionState(
+                status = it,
+                currentUser = client.auth.currentUserOrNull()?.let(::mapSupabaseUser),
+            )
+        }
+    }
+
+    fun observeAuthSignals(): Flow<AuthSignal> = authSignals.asSharedFlow()
+
+    fun emitAuthSignal(signal: AuthSignal) {
+        authSignals.tryEmit(signal)
+    }
+
+    suspend fun restoreSession(): SessionRestoreResult {
+        val client = SupabaseClientProvider.clientOrNull() ?: return SessionRestoreResult.NoSession
+        val hasPersistedSession = SupabaseClientProvider.hasPersistedSession()
+
+        val initialized = runCatching { client.auth.awaitInitialization() }
+            .onFailure { authLogWarn(AUTH_TAG, "Auth initialization wait failed", it) }
+            .isSuccess
+        if (!initialized) {
+            return resolveSessionRestoreResult(
+                hasPersistedSession = hasPersistedSession,
+                currentUser = client.auth.currentUserOrNull()?.let(::mapSupabaseUser)
+                    ?.also(UserManager::saveUser),
+            )
+        }
+
         val restored = runCatching { client.auth.loadFromStorage() }
             .onFailure { authLogWarn(AUTH_TAG, "Session restore failed", it) }
             .getOrDefault(false)
         if (!restored) {
-            UserManager.signOut()
-            return null
+            authLogWarn(
+                AUTH_TAG,
+                "Session restore returned false. hasPersistedSession=$hasPersistedSession"
+            )
+            return resolveSessionRestoreResult(
+                hasPersistedSession = hasPersistedSession,
+                currentUser = client.auth.currentUserOrNull()?.let(::mapSupabaseUser)
+                    ?.also(UserManager::saveUser),
+            )
         }
-        return refreshCurrentUser(updateSession = true)
+
+        val refreshedUser = refreshCurrentUser(updateSession = true)
+            ?: client.auth.currentUserOrNull()?.let(::mapSupabaseUser)?.also(UserManager::saveUser)
+        return resolveSessionRestoreResult(
+            hasPersistedSession = hasPersistedSession,
+            currentUser = refreshedUser,
+        )
     }
 
     suspend fun requestEmailOtp(email: String): OtpChallenge {
@@ -75,8 +137,10 @@ object SupabaseAuthRepository {
         SupabaseClientProvider.clientOrNull()?.let { client ->
             runCatching { client.auth.signOut() }
                 .onFailure { authLogWarn(AUTH_TAG, "Supabase sign-out failed", it) }
+            runCatching { client.auth.clearSession() }
+                .onFailure { authLogWarn(AUTH_TAG, "Supabase local session clear failed", it) }
         }
-        clearLocalSession(notifyUnauthorized = false)
+        UserManager.signOut()
     }
 
     suspend fun refreshCurrentSession(): SessionRefreshResult {
@@ -113,21 +177,6 @@ object SupabaseAuthRepository {
         }
     }
 
-    suspend fun clearLocalSession(notifyUnauthorized: Boolean) {
-        authLogWarn(
-            AUTH_TAG,
-            "Clearing local session. notifyUnauthorized=$notifyUnauthorized"
-        )
-        SupabaseClientProvider.clientOrNull()?.let { client ->
-            runCatching { client.auth.clearSession() }
-                .onFailure { authLogWarn(AUTH_TAG, "Failed to clear local session", it) }
-        }
-        UserManager.signOut()
-        if (notifyUnauthorized) {
-            UserManager.notifyUnauthorized()
-        }
-    }
-
     fun currentAccessToken(): String? {
         return SupabaseClientProvider.clientOrNull()?.auth?.currentAccessTokenOrNull()
     }
@@ -155,6 +204,38 @@ object SupabaseAuthRepository {
         UserManager.saveUser(user)
         return user
     }
+}
+
+internal fun mapObservedSessionState(
+    status: SessionStatus,
+    currentUser: User?,
+): ObservedSessionState {
+    currentUser?.let { resolvedUser ->
+        return ObservedSessionState.Authenticated(resolvedUser)
+    }
+    return when (status) {
+        SessionStatus.Initializing -> ObservedSessionState.Initializing
+        is SessionStatus.Authenticated -> ObservedSessionState.Authenticated(
+            mapSupabaseUser(status.session.user)
+        )
+
+        is SessionStatus.NotAuthenticated,
+        is SessionStatus.RefreshFailure,
+            -> ObservedSessionState.NoSession
+    }
+}
+
+internal fun resolveSessionRestoreResult(
+    hasPersistedSession: Boolean,
+    currentUser: User?,
+): SessionRestoreResult {
+    currentUser?.let { resolvedUser ->
+        return SessionRestoreResult.Authenticated(user = resolvedUser)
+    }
+    if (hasPersistedSession) {
+        return SessionRestoreResult.Deferred
+    }
+    return SessionRestoreResult.NoSession
 }
 
 internal fun classifySessionRefreshFailure(throwable: Throwable): SessionRefreshResult {

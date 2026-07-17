@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
@@ -28,6 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.SavedCanvasPublishState
@@ -71,12 +74,14 @@ fun LibraryCanvasPublishSection(
     val canManagePublish = canvas.syncEnabled ||
             canvas.cloud.canRestoreDeletedCloudDocument ||
             canvas.publish.isPublished
+    val shouldAutoRefreshPublishState = shouldAutoRefreshPublishState(canvas)
     var sectionState by remember(canvas.id, publishController) {
         mutableStateOf(
             when {
                 publishController == null -> PublishSectionState.UNAVAILABLE
-                canManagePublish -> PublishSectionState.LOADING
-                else -> PublishSectionState.UNAVAILABLE
+                !canManagePublish -> PublishSectionState.UNAVAILABLE
+                shouldAutoRefreshPublishState -> PublishSectionState.LOADING
+                else -> PublishSectionState.READY
             },
         )
     }
@@ -125,11 +130,17 @@ fun LibraryCanvasPublishSection(
         canvas.cloud.cloudDocumentId,
         canvas.cloud.restorableCloudDocumentId,
         canvas.publish.publishedDocumentId,
+        canvas.publish.publishedSlug,
         publishController,
     ) {
         when {
             publishController == null -> setUnavailable()
             !canManagePublish -> setUnavailable()
+            !shouldAutoRefreshPublishState -> {
+                sectionState = PublishSectionState.READY
+                errorMessage = null
+            }
+
             else -> launchPublishAction(
                 action = PublishAction.LOAD,
                 fallbackMessage = DEFAULT_PUBLISH_LOAD_ERROR,
@@ -301,6 +312,9 @@ private fun PublishSectionStatus(
     }
 }
 
+internal fun shouldAutoRefreshPublishState(canvas: SavedCanvas): Boolean =
+    canvas.publish.isPublished || canvas.cloud.canRestoreDeletedCloudDocument
+
 private fun buildPublishSectionMessage(
     sectionState: PublishSectionState,
     canvas: SavedCanvas,
@@ -379,6 +393,9 @@ private fun EditablePublishMetadataSection(
                 enabled = actionsEnabled,
                 singleLine = true,
                 label = { Text("Published title") },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                ),
             )
             OutlinedTextField(
                 value = description,
@@ -387,6 +404,9 @@ private fun EditablePublishMetadataSection(
                 enabled = actionsEnabled,
                 minLines = 3,
                 label = { Text("Published description") },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                ),
             )
         } else {
             PublishSummaryDisplay(
@@ -458,6 +478,9 @@ private fun InitialPublishDialog(
                     enabled = enabled,
                     singleLine = true,
                     label = { Text("Title") },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                    ),
                 )
                 OutlinedTextField(
                     value = description,
@@ -466,6 +489,9 @@ private fun InitialPublishDialog(
                     enabled = enabled,
                     minLines = 3,
                     label = { Text("Description") },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                    ),
                 )
                 Text(
                     text = "Visibility",
@@ -620,7 +646,10 @@ private fun PublishedSectionHeader(
     ) {
         Text(
             text = title,
+            modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,

@@ -15,18 +15,30 @@ class GeoJsonCloudModelsTest {
                       "documentId": "doc-1",
                       "name": "Ridge survey",
                       "version": 3,
-                      "sizeBytes": 12345
+                      "sizeBytes": 12345,
+                      "publishedSlug": "ridge-survey-a1"
+                    },
+                    {
+                      "documentId": "doc-2",
+                      "name": "Creek survey",
+                      "version": 4,
+                      "sizeBytes": 67890,
+                      "publishedSlug": null
                     }
                   ]
                 }
             """.trimIndent(),
         )
 
-        assertEquals(1, response.documents.size)
-        assertEquals("doc-1", response.documents.single().documentId)
-        assertEquals("Ridge survey", response.documents.single().name)
-        assertEquals(3, response.documents.single().version)
-        assertEquals(12345L, response.documents.single().sizeBytes)
+        assertEquals(2, response.documents.size)
+        assertEquals("doc-1", response.documents.first().documentId)
+        assertEquals("Ridge survey", response.documents.first().name)
+        assertEquals(3, response.documents.first().version)
+        assertEquals(12345L, response.documents.first().sizeBytes)
+        assertEquals("ridge-survey-a1", response.documents.first().publishedSlug)
+        assertEquals("doc-2", response.documents.last().documentId)
+        assertEquals(67890L, response.documents.last().sizeBytes)
+        assertEquals(null, response.documents.last().publishedSlug)
     }
 
     @Test

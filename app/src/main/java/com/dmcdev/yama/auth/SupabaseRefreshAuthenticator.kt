@@ -13,9 +13,7 @@ class SupabaseRefreshAuthenticator(
     private val refreshSession: suspend () -> SessionRefreshResult = {
         SupabaseAuthRepository.refreshCurrentSession()
     },
-    private val clearLocalSession: suspend (Boolean) -> Unit = { notifyUnauthorized ->
-        SupabaseAuthRepository.clearLocalSession(notifyUnauthorized)
-    },
+    private val notifyAuthSignal: (AuthSignal) -> Unit = SupabaseAuthRepository::emitAuthSignal,
 ) : Authenticator {
     private val refreshLock = Any()
 
@@ -37,6 +35,7 @@ class SupabaseRefreshAuthenticator(
             return when (val refreshResult = runBlocking { refreshSession() }) {
                 is SessionRefreshResult.Success -> {
                     authLogDebug(AUTH_TAG, "Refresh succeeded; retrying request")
+                    notifyAuthSignal(AuthSignal.SessionRecovered)
                     response.request.newBuilder()
                         .header("Authorization", "Bearer ${refreshResult.accessToken}")
                         .build()
@@ -45,21 +44,20 @@ class SupabaseRefreshAuthenticator(
                 is SessionRefreshResult.TransientFailure -> {
                     authLogWarn(
                         AUTH_TAG,
-                        "Refresh failed transiently; keeping local session",
+                        "Refresh failed transiently; keeping local identity",
                         refreshResult.cause,
                     )
+                    notifyAuthSignal(AuthSignal.TransientFailure)
                     null
                 }
 
                 is SessionRefreshResult.TerminalFailure -> {
                     authLogWarn(
                         AUTH_TAG,
-                        "Refresh failed terminally; clearing local session",
+                        "Refresh failed terminally; keeping local identity and requiring reauth",
                         refreshResult.cause,
                     )
-                    runBlocking {
-                        clearLocalSession(true)
-                    }
+                    notifyAuthSignal(AuthSignal.ReauthenticationRequired)
                     null
                 }
             }

@@ -85,6 +85,7 @@ class GeoJsonSyncCoordinatorTest {
                         name = "Remote ridge",
                         version = 4,
                         sizeBytes = 4096,
+                        publishedSlug = "remote-ridge-a1",
                     ),
                 ),
             ),
@@ -116,6 +117,82 @@ class GeoJsonSyncCoordinatorTest {
         assertEquals(SavedCanvasCloudSyncStatus.CLEAN, downloaded?.cloud?.syncStatus)
         assertEquals(4, downloaded?.cloud?.cloudVersion)
         assertEquals(4096L, downloaded?.cloud?.cloudSizeBytes)
+        assertEquals("remote-ridge-a1", downloaded?.publish?.publishedSlug)
+        assertTrue(downloaded?.publish?.isPublished ?: false)
+    }
+
+    @Test
+    fun reconcileLibraryCanvases_syncsPublishedSlugFromRemoteList() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "doc-published",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "doc-published",
+                    cloudVersion = 3,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+                publish = com.dmcdev.yama.draw.SavedCanvasPublishState(
+                    publishedDocumentId = "pub-1",
+                    publishedSlug = "old-slug",
+                    publishedTitle = "Published ridge",
+                ),
+            ),
+        )
+        store.saveCanvas(
+            sampleCanvas(
+                id = "doc-unpublished",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "doc-unpublished",
+                    cloudVersion = 2,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+                publish = com.dmcdev.yama.draw.SavedCanvasPublishState(
+                    publishedDocumentId = "pub-2",
+                    publishedSlug = "stale-slug",
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(
+                documents = listOf(
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "doc-published",
+                        name = "Published ridge",
+                        version = 3,
+                        sizeBytes = 2048,
+                        publishedSlug = "fresh-slug",
+                    ),
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "doc-unpublished",
+                        name = "Unpublished ridge",
+                        version = 2,
+                        sizeBytes = 1024,
+                        publishedSlug = null,
+                    ),
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        coordinator.reconcileLibraryCanvases("user-1")
+
+        val published = store.loadCanvas("user-1", "region-1", "doc-published")
+        assertEquals("fresh-slug", published?.publish?.publishedSlug)
+        assertEquals("pub-1", published?.publish?.publishedDocumentId)
+        assertTrue(published?.publish?.isPublished ?: false)
+
+        val unpublished = store.loadCanvas("user-1", "region-1", "doc-unpublished")
+        assertNull(unpublished?.publish?.publishedSlug)
+        assertNull(unpublished?.publish?.publishedDocumentId)
+        assertFalse(unpublished?.publish?.isPublished ?: true)
     }
 
     @Test

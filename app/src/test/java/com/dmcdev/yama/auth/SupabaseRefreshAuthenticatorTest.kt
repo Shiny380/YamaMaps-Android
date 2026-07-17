@@ -6,15 +6,16 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SupabaseRefreshAuthenticatorTest {
     @Test
     fun authenticate_retriesWithRefreshedTokenOnSuccess() {
+        val emittedSignals = mutableListOf<AuthSignal>()
         val authenticator = SupabaseRefreshAuthenticator(
             currentAccessTokenProvider = { "expired-token" },
             refreshSession = { SessionRefreshResult.Success("fresh-token") },
+            notifyAuthSignal = { emittedSignals += it },
         )
 
         val result = authenticator.authenticate(
@@ -23,17 +24,18 @@ class SupabaseRefreshAuthenticatorTest {
         )
 
         assertEquals("Bearer fresh-token", result?.header("Authorization"))
+        assertEquals(listOf(AuthSignal.SessionRecovered), emittedSignals)
     }
 
     @Test
-    fun authenticate_keepsLocalSessionOnTransientRefreshFailure() {
-        val cleared = mutableListOf<Boolean>()
+    fun authenticate_keepsLocalIdentityOnTransientRefreshFailure() {
+        val emittedSignals = mutableListOf<AuthSignal>()
         val authenticator = SupabaseRefreshAuthenticator(
             currentAccessTokenProvider = { "expired-token" },
             refreshSession = {
                 SessionRefreshResult.TransientFailure(IllegalStateException("network down"))
             },
-            clearLocalSession = { cleared += it },
+            notifyAuthSignal = { emittedSignals += it },
         )
 
         val result = authenticator.authenticate(
@@ -42,18 +44,18 @@ class SupabaseRefreshAuthenticatorTest {
         )
 
         assertNull(result)
-        assertTrue(cleared.isEmpty())
+        assertEquals(listOf(AuthSignal.TransientFailure), emittedSignals)
     }
 
     @Test
-    fun authenticate_clearsLocalSessionOnTerminalRefreshFailure() {
-        val cleared = mutableListOf<Boolean>()
+    fun authenticate_keepsLocalIdentityOnTerminalRefreshFailure() {
+        val emittedSignals = mutableListOf<AuthSignal>()
         val authenticator = SupabaseRefreshAuthenticator(
             currentAccessTokenProvider = { "expired-token" },
             refreshSession = {
                 SessionRefreshResult.TerminalFailure(IllegalStateException("revoked"))
             },
-            clearLocalSession = { cleared += it },
+            notifyAuthSignal = { emittedSignals += it },
         )
 
         val result = authenticator.authenticate(
@@ -62,7 +64,7 @@ class SupabaseRefreshAuthenticatorTest {
         )
 
         assertNull(result)
-        assertEquals(listOf(true), cleared)
+        assertEquals(listOf(AuthSignal.ReauthenticationRequired), emittedSignals)
     }
 
     @Test

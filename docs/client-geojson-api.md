@@ -13,7 +13,8 @@ The server always uses the authenticated session user ID.
 
 - List docs: `GET /v1/be/geojson/list`
 - Create doc: `POST /v1/be/geojson`
-- Download doc: `GET /v1/be/geojson/{documentId}`
+- Get doc metadata + GeoJSON: `GET /v1/be/geojson/{documentId}`
+- Get doc GeoJSON only: `GET /v1/be/geojson/{documentId}/geojson`
 - Update doc: `PUT /v1/be/geojson/{documentId}`
 - Delete/un-sync doc: `DELETE /v1/be/geojson/{documentId}`
 - Get publish metadata: `GET /v1/be/geojson/{documentId}/publish`
@@ -42,7 +43,9 @@ Use this first to know what documents exist on the server.
     {
       "documentId": "c1cbf967-67ad-4811-b0af-0716813a04f8",
       "name": "My map",
-      "version": 3
+      "version": 3,
+      "sizeBytes": 182344,
+      "publishedSlug": "my-published-map-a7k92"
     }
   ]
 }
@@ -52,15 +55,16 @@ Use this first to know what documents exist on the server.
 
 - Returns only the current user's documents.
 - Ordered by most recently updated first.
+- `publishedSlug` is `null` when the doc is not published.
 - If none exist:
 
 ```json
 { "documents": [] }
 ```
 
-## 2) Download a document
+## 2) Get a document with metadata and GeoJSON
 
-Use this when the list endpoint shows a document is missing locally or has a newer version.
+Use this when the client needs private document metadata together with full GeoJSON content.
 
 ### Request
 
@@ -68,37 +72,64 @@ Use this when the list endpoint shows a document is missing locally or has a new
 
 ### Response
 
-Raw GeoJSON `FeatureCollection`:
-
 ```json
 {
-  "type": "FeatureCollection",
-  "metadata": {
-    "canvasName": "My map"
-  },
-  "features": [
-    {
-      "type": "Feature",
-      "id": "6a9a80ab-f1e8-4180-bc3f-9aa839c2b24d",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [139.7, 35.6]
-      },
-      "properties": {
-        "label": "A"
+  "documentId": "c1cbf967-67ad-4811-b0af-0716813a04f8",
+  "name": "My map",
+  "version": 3,
+  "sizeBytes": 182344,
+  "bbox": [139.7, 35.6, 139.9, 35.8],
+  "centroid": [139.8, 35.7],
+  "createdAt": "2026-06-15T00:00:00Z",
+  "updatedAt": "2026-06-15T00:00:00Z",
+  "publishedSlug": "my-published-map-a7k92",
+  "geojson": {
+    "type": "FeatureCollection",
+    "metadata": {
+      "canvasName": "My map"
+    },
+    "features": [
+      {
+        "type": "Feature",
+        "id": "6a9a80ab-f1e8-4180-bc3f-9aa839c2b24d",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [139.7, 35.6]
+        },
+        "properties": {
+          "label": "A"
+        }
       }
-    }
-  ]
+    ]
+  }
 }
 ```
 
 ### Notes
 
+- Only owner can fetch document.
+- `publishedSlug` is `null` when doc is not published.
+- Stored/downloaded GeoJSON metadata does not include `canvasId`.
+
+## 3) Get a document GeoJSON only
+
+Use this when the client only needs raw GeoJSON bytes.
+
+### Request
+
+`GET /v1/be/geojson/{documentId}/geojson`
+
+### Response
+
+Raw GeoJSON `FeatureCollection`.
+
+### Notes
+
 - Response content type is `application/geo+json`.
-- Only the owner can fetch the document.
+- Only owner can fetch document.
 - Stored/downloaded metadata does not include `canvasId`.
 
-## 3) Create a document
+## 4) Create a document
 
 Use this when saving a brand new local document.
 
@@ -162,7 +193,7 @@ Body:
 - Store the returned `documentId` in local state.
 - The server strips any incoming `metadata.canvasId` before storage.
 
-## 4) Update a document
+## 5) Update a document
 
 Use this for an existing server document.
 
@@ -202,7 +233,7 @@ Body:
 - There is no version conflict check yet.
 - The server strips any incoming `metadata.canvasId` before storage.
 
-## 5) Delete/un-sync a document
+## 6) Delete/un-sync a document
 
 ### Request
 
@@ -220,7 +251,7 @@ Body:
 - While soft-deleted, the private doc disappears from private list/download.
 - `PUT /v1/be/geojson/{documentId}` restores the same private doc ID for the same owner.
 
-## 6) Get publish metadata for one private doc
+## 7) Get publish metadata for one private doc
 
 ### Request
 
@@ -252,7 +283,7 @@ Example:
 }
 ```
 
-## 7) Publish or rebuild a private doc
+## 8) Publish or rebuild a private doc
 
 ### Request
 
@@ -299,7 +330,7 @@ Body:
 - Slug is created on first publish and stays stable.
 - Publish stores a snapshot of the current private GeoJSON.
 
-## 8) Patch publish metadata
+## 9) Patch publish metadata
 
 ### Request
 
@@ -319,7 +350,7 @@ Any subset of fields is allowed:
 - This only updates publish metadata.
 - It does not rebuild the stored published GeoJSON.
 
-## 9) Unpublish
+## 10) Unpublish
 
 ### Request
 
@@ -329,7 +360,7 @@ Any subset of fields is allowed:
 
 - status `204`
 
-## 10) List published docs
+## 11) List published docs
 
 ### Request
 
@@ -363,7 +394,7 @@ Returns metadata only:
 - `limit` defaults to `20` and maxes at `100`.
 - `bbox` format is `minLng,minLat,maxLng,maxLat`.
 
-## 11) Get a published doc
+## 12) Get a published doc
 
 ### Request
 
@@ -373,7 +404,7 @@ Returns metadata only:
 
 Returns metadata plus stored GeoJSON snapshot.
 
-## 12) Get published doc GeoJSON only
+## 13) Get published doc GeoJSON only
 
 ### Request
 
@@ -383,7 +414,7 @@ Returns metadata plus stored GeoJSON snapshot.
 
 Returns raw GeoJSON with content type `application/geo+json`.
 
-## 13) Report a published doc
+## 14) Report a published doc
 
 ### Request
 
@@ -422,13 +453,16 @@ Allowed reasons:
 
 1. Call `GET /v1/be/geojson/list`
 2. Compare server `documentId` + `version` with local state
-3. Download docs that are missing or older locally
-4. For a new local doc, call `POST /v1/be/geojson`
-5. Save the returned `documentId` in local state
-6. For later saves, call `PUT /v1/be/geojson/{documentId}`
-7. Store returned `version`
-8. Call `DELETE /v1/be/geojson/{documentId}` to un-sync from the cloud when needed
-9. Publish with `PUT /v1/be/geojson/{documentId}/publish` when the user wants to share
+3. Use `publishedSlug` from list when client needs quick published state
+4. Fetch `GET /v1/be/geojson/{documentId}` when client needs metadata + GeoJSON
+5. Fetch `GET /v1/be/geojson/{documentId}/geojson` when client only needs raw GeoJSON
+6. For a new local doc, call `POST /v1/be/geojson`
+7. Save the returned `documentId` in local state
+8. For later saves, call `PUT /v1/be/geojson/{documentId}`
+9. Store returned `version`
+10. Call `DELETE /v1/be/geojson/{documentId}` to un-sync from the cloud when needed
+11. Publish with `PUT /v1/be/geojson/{documentId}/publish` when the user wants to share
+12. Call `GET /v1/be/geojson/{documentId}/publish` only when full publication metadata is needed
 
 ## Errors
 
@@ -450,6 +484,10 @@ await fetch('/v1/be/geojson/list', {
 });
 
 await fetch(`/v1/be/geojson/${documentId}`, {
+  headers: authHeaders,
+});
+
+await fetch(`/v1/be/geojson/${documentId}/geojson`, {
   headers: authHeaders,
 });
 

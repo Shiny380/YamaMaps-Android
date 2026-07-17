@@ -166,27 +166,31 @@ class GeoJsonSyncCoordinator(
                 canvas.cloud.cloudDocumentId.isNullOrBlank() -> normalizePendingSyncCanvas(canvas)
                 else -> {
                     val remote = remoteById[canvas.cloud.cloudDocumentId]
-                    when {
-                        remote == null -> {
-                            remoteMissingCount += 1
-                            convertToRemoteMissingLocalCanvas(canvas)
-                        }
+                    if (remote == null) {
+                        remoteMissingCount += 1
+                        convertToRemoteMissingLocalCanvas(canvas)
+                    } else {
+                        when {
+                            canvas.cloud.cloudVersion == null -> markDirtyPendingSync(
+                                canvas,
+                                remote
+                            )
 
-                        canvas.cloud.cloudVersion == null -> markDirtyPendingSync(canvas, remote)
-                        remote.version > canvas.cloud.cloudVersion -> {
-                            if (canvas.cloud.cloudSyncDirty) {
-                                conflictCount += 1
-                                markConflict(canvas, remote)
-                            } else {
-                                outOfDateCount += 1
-                                markOutOfDate(canvas, remote)
+                            remote.version > canvas.cloud.cloudVersion -> {
+                                if (canvas.cloud.cloudSyncDirty) {
+                                    conflictCount += 1
+                                    markConflict(canvas, remote)
+                                } else {
+                                    outOfDateCount += 1
+                                    markOutOfDate(canvas, remote)
+                                }
                             }
-                        }
 
-                        remote.version == canvas.cloud.cloudVersion && canvas.cloud.cloudSyncDirty ->
-                            markDirtyPendingSync(canvas, remote)
+                            remote.version == canvas.cloud.cloudVersion && canvas.cloud.cloudSyncDirty ->
+                                markDirtyPendingSync(canvas, remote)
 
-                        else -> markClean(canvas, remote)
+                            else -> markClean(canvas, remote)
+                        }.withPublishedSlug(remote.publishedSlug)
                     }
                 }
             }
@@ -664,7 +668,7 @@ class GeoJsonSyncCoordinator(
                 deleteState = SavedCanvasCloudDeleteState.NONE,
             ),
             publish = existingCanvas?.publish ?: SavedCanvasPublishState(),
-        )
+        ).withPublishedSlug(remote.publishedSlug)
     }
 
     private suspend fun findRemoteDocument(documentId: String): GeoJsonPrivateDocumentListItem? =
@@ -904,4 +908,12 @@ private fun SavedCanvas.deepCopy(): SavedCanvas = copy(
         publishedBbox = publish.publishedBbox.toList(),
         publishedCentroid = publish.publishedCentroid.toList(),
     ),
+)
+
+private fun SavedCanvas.withPublishedSlug(publishedSlug: String?): SavedCanvas = copy(
+    publish = when {
+        publishedSlug.isNullOrBlank() -> SavedCanvasPublishState()
+        publish.publishedSlug == publishedSlug -> publish
+        else -> publish.copy(publishedSlug = publishedSlug)
+    },
 )

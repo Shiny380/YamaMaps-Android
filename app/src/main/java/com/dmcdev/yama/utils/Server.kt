@@ -85,6 +85,10 @@ fun getGeoJsonPrivateDocumentURL(documentId: String): String = buildOnlineUrl(
     pathSegments = listOf("be", "geojson", documentId),
 )
 
+fun getGeoJsonPrivateDocumentDownloadURL(documentId: String): String = buildOnlineUrl(
+    pathSegments = listOf("be", "geojson", documentId, "geojson"),
+)
+
 fun getGeoJsonPublishURL(documentId: String): String = buildOnlineUrl(
     pathSegments = listOf("be", "geojson", documentId, "publish"),
 )

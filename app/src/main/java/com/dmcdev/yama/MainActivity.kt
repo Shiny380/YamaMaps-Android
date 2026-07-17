@@ -13,6 +13,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,15 +23,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.credentials.CredentialManager
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dmcdev.yama.auth.AuthUiState
+import com.dmcdev.yama.auth.AuthViewModel
 import com.dmcdev.yama.auth.GoogleCredentialSignInException
 import com.dmcdev.yama.auth.OtpChallenge
-import com.dmcdev.yama.auth.SignInProvider
 import com.dmcdev.yama.auth.SupabaseClientProvider
-import com.dmcdev.yama.auth.SupabaseSignInProvider
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.auth.UserManager
 import com.dmcdev.yama.auth.clearGoogleCredentialState
+import com.dmcdev.yama.auth.currentUserOrNull
 import com.dmcdev.yama.auth.getGoogleIdToken
+import com.dmcdev.yama.auth.isBootstrapping
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.files.isUnsupportedExternalFileOpenIntent
 import com.dmcdev.yama.files.parseExternalFileOpenRequest
@@ -64,12 +68,13 @@ class MainActivity : ComponentActivity() {
             }
 
             MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
-                var user by remember { mutableStateOf<User?>(null) }
-                var isAuthInitializing by remember { mutableStateOf(true) }
+                val authViewModel: AuthViewModel = viewModel(
+                    factory = AuthViewModel.factory()
+                )
+                val authState by authViewModel.uiState.collectAsState()
                 var isLoggingOut by remember { mutableStateOf(false) }
                 val coroutineScope = rememberCoroutineScope()
                 val credentialManager = remember { CredentialManager.create(this@MainActivity) }
-                val signInProvider: SignInProvider = remember { SupabaseSignInProvider() }
 
                 var email by remember { mutableStateOf("") }
                 var otpCode by remember { mutableStateOf("") }
@@ -79,12 +84,6 @@ class MainActivity : ComponentActivity() {
                 val trimmedEmail = email.trim()
                 val isEmailValid = validateEmailAddress(trimmedEmail)
 
-                LaunchedEffect(signInProvider) {
-                    authError = null
-                    user = signInProvider.restoreSession()
-                    isAuthInitializing = false
-                }
-
                 fun resetAuthUiState() {
                     email = ""
                     otpCode = ""
@@ -93,14 +92,22 @@ class MainActivity : ComponentActivity() {
                     authLoading = false
                 }
 
+                LaunchedEffect(authState) {
+                    if (authState === AuthUiState.SignedOut) {
+                        resetAuthUiState()
+                    }
+                }
+
+                val displayedUser = authState.currentUserOrNull()
+                val isAuthInitializing = authState.isBootstrapping()
+
                 val signOut: () -> Unit = {
                     isLoggingOut = true
                     coroutineScope.launch {
                         try {
-                            signInProvider.signOut()
+                            authViewModel.signOut()
                             clearGoogleCredentialState(credentialManager)
                         } finally {
-                            user = null
                             isLoggingOut = false
                             resetAuthUiState()
                         }
@@ -121,12 +128,11 @@ class MainActivity : ComponentActivity() {
                                 authLogTag,
                                 "Google ID token acquired. length=${googleIdToken.idToken.length}"
                             )
-                            val signedInUser = signInProvider.signInWithGoogle(googleIdToken)
+                            val signedInUser = authViewModel.signInWithGoogle(googleIdToken)
                             Log.d(
                                 authLogTag,
                                 "Google backend sign-in success for ${signedInUser.email}"
                             )
-                            user = signedInUser
                             otpChallenge = null
                             otpCode = ""
                         } catch (e: GetCredentialCancellationException) {
@@ -152,7 +158,7 @@ class MainActivity : ComponentActivity() {
                         authError = null
                         coroutineScope.launch {
                             try {
-                                otpChallenge = signInProvider.requestEmailOtp(trimmedEmail)
+                                otpChallenge = authViewModel.requestEmailOtp(trimmedEmail)
                             } catch (e: Exception) {
                                 authError = e.message ?: "Unable to send one-time code"
                             } finally {
@@ -171,12 +177,11 @@ class MainActivity : ComponentActivity() {
                         authError = null
                         coroutineScope.launch {
                             try {
-                                val signedInUser = signInProvider.verifyEmailOtp(
+                                authViewModel.verifyEmailOtp(
                                     email = trimmedEmail,
                                     otpCode = otpCode.trim(),
-                                    challenge = challenge
+                                    challenge = challenge,
                                 )
-                                user = signedInUser
                             } catch (e: Exception) {
                                 authError = e.message ?: "Unable to verify one-time code"
                             } finally {
@@ -197,32 +202,29 @@ class MainActivity : ComponentActivity() {
                     val fakeUser = User(
                         id = "temporary-skip-user",
                         displayName = "Temporary User",
-                        email = fallbackEmail
+                        email = fallbackEmail,
                     )
-                    UserManager.saveUser(fakeUser)
-                    user = fakeUser
-                    isAuthInitializing = false
+                    authViewModel.completeTemporarySkipLogin(fakeUser)
                     resetAuthUiState()
                 }
 
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+                    color = MaterialTheme.colorScheme.background,
                 ) {
                     when {
-                        isAuthInitializing || isLoggingOut -> {
+                        (isAuthInitializing && displayedUser == null) || isLoggingOut -> {
                             Box(
                                 modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
+                                contentAlignment = Alignment.Center,
                             ) {
                                 CircularProgressIndicator()
                             }
                         }
 
-                        user != null -> {
-                            val signedInUser = requireNotNull(user)
+                        displayedUser != null -> {
                             MainScreen(
-                                user = signedInUser,
+                                user = displayedUser,
                                 onSignOut = signOut,
                                 pendingExternalFileOpenRequest = pendingExternalFileOpenRequestState.value,
                             )

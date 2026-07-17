@@ -1,7 +1,25 @@
 package com.dmcdev.yama.auth
 
-class SupabaseSignInProvider : SignInProvider {
-    override suspend fun restoreSession(): User? {
+import kotlinx.coroutines.flow.Flow
+
+class SupabaseAuthGateway : AuthGateway {
+    override fun cachedUser(): User? {
+        return SupabaseAuthRepository.cachedUser()
+    }
+
+    override fun observeSessionState(): Flow<ObservedSessionState> {
+        return SupabaseAuthRepository.observeSessionState()
+    }
+
+    override fun observeAuthSignals(): Flow<AuthSignal> {
+        return SupabaseAuthRepository.observeAuthSignals()
+    }
+
+    override fun saveLocalUser(user: User) {
+        UserManager.saveUser(user)
+    }
+
+    override suspend fun restoreSession(): SessionRestoreResult {
         return SupabaseAuthRepository.restoreSession()
     }
 
@@ -15,9 +33,8 @@ class SupabaseSignInProvider : SignInProvider {
         otpCode: String,
         challenge: OtpChallenge,
     ): User {
-        val challengeEmail = challenge.email
         return SupabaseAuthRepository.verifyEmailOtp(
-            email = challengeEmail,
+            email = challenge.email,
             otpCode = otpCode,
         )
     }

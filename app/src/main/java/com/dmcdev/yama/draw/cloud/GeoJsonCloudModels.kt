@@ -82,6 +82,7 @@ data class GeoJsonPrivateDocumentListItem(
     val name: String,
     val version: Int,
     val sizeBytes: Long,
+    val publishedSlug: String? = null,
 )
 
 data class GeoJsonPrivateDocumentListResponse(
@@ -279,6 +280,7 @@ internal fun parseGeoJsonPrivateDocumentListResponse(body: String): GeoJsonPriva
                     name = item.requireString("name"),
                     version = item.requireInt("version"),
                     sizeBytes = item.requireLong("sizeBytes"),
+                    publishedSlug = item.optStringOrNull("publishedSlug"),
                 )
             },
         )

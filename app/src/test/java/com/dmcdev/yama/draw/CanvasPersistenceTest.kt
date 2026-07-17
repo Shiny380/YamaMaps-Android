@@ -60,6 +60,15 @@ class CanvasPersistenceTest {
     }
 
     @Test
+    fun slugOnlyPublishState_countsAsPublished() {
+        val state = SavedCanvasPublishState(
+            publishedSlug = "ridge-survey-a1",
+        )
+
+        assertTrue(state.isPublished)
+    }
+
+    @Test
     fun encodeSavedCanvases_roundTripsCloudAndPublishState() {
         val encoded = encodeSavedCanvases(
             canvases = listOf(

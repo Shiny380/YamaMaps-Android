@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -30,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
@@ -89,7 +92,7 @@ fun EntityInfoSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             EntityInfoSheetHeader(
-                title = title.ifBlank { strings.dialogTitle },
+                title = strings.dialogTitle,
                 isEditing = isEditing.value,
                 confirmLabel = confirmLabel.takeUnless { it == "Close" },
                 confirmEnabled = !titleError,
@@ -98,22 +101,20 @@ fun EntityInfoSheet(
                 onConfirm = confirmWithFocusClear,
                 onToggleEditing = { isEditing.value = !isEditing.value },
             )
-            if (isEditing.value) {
-                EntityInfoPrimarySection(
-                    isEditing = true,
-                    value = title,
-                    label = strings.titleLabel,
-                    emptyLabel = strings.emptyTitleLabel,
-                    titleError = titleError,
-                    onValueChange = onTitleChange,
+            EntityInfoPrimarySection(
+                isEditing = isEditing.value,
+                value = title,
+                label = strings.titleLabel,
+                emptyLabel = strings.emptyTitleLabel,
+                titleError = titleError,
+                onValueChange = onTitleChange,
+            )
+            if (isEditing.value && titleError) {
+                Text(
+                    text = strings.requiredTitleMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
                 )
-                if (titleError) {
-                    Text(
-                        text = strings.requiredTitleMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
             }
             EntityInfoNotesSection(
                 isEditing = isEditing.value,
@@ -185,7 +186,12 @@ private fun EntityInfoSheetHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = title)
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Row(
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -224,9 +230,13 @@ private fun EntityInfoPrimarySection(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text(label) },
             isError = titleError,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+            ),
         )
     } else {
         EntityInfoReadOnlySection(
@@ -255,6 +265,9 @@ private fun EntityInfoNotesSection(
             label = { Text(label) },
             minLines = 4,
             maxLines = 6,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+            ),
         )
     } else {
         EntityInfoReadOnlySection(

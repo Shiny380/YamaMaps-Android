@@ -35,6 +35,11 @@ object SupabaseClientProvider {
 
     fun clientOrNull(): SupabaseClient? = ensureClient()
 
+    fun hasPersistedSession(): Boolean {
+        val context = appContext ?: return false
+        return SupabaseSecureSessionManager(context).hasPersistedSession()
+    }
+
     fun requireClient(): SupabaseClient {
         return ensureClient()
             ?: throw SupabaseConfigurationException("SUPABASE_PUBLISHABLE_KEY blank")

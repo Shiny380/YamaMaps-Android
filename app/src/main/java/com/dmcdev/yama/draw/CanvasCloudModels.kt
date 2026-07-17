@@ -65,5 +65,5 @@ data class SavedCanvasPublishState(
     val publishedUpdatedAt: String? = null,
 ) {
     val isPublished: Boolean
-        get() = !publishedDocumentId.isNullOrBlank()
+        get() = !publishedDocumentId.isNullOrBlank() || !publishedSlug.isNullOrBlank()
 }

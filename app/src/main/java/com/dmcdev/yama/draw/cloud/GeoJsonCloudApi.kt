@@ -29,7 +29,7 @@ class GeoJsonCloudApi(
         return executeGeoJsonRequest(
             httpClient = httpClient,
             request = Request.Builder()
-                .url(com.dmcdev.yama.utils.getGeoJsonPrivateDocumentURL(documentId))
+                .url(com.dmcdev.yama.utils.getGeoJsonPrivateDocumentDownloadURL(documentId))
                 .get()
                 .build(),
         ).body

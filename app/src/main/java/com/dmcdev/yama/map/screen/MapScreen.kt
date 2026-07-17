@@ -88,8 +88,6 @@ internal fun MapScreen(
     onPendingCommunityMapOpenRequestConsumed: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    MapScreenUnauthorizedEffect(onSignOut)
-
     val env = rememberMapScreenEnvironment(
         mapViewModel = mapViewModel,
         user = user,

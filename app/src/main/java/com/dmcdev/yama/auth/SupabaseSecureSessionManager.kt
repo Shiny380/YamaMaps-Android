@@ -14,6 +14,7 @@ private const val KEY_SUPABASE_SESSION = "supabase_session"
 class SupabaseSecureSessionManager(
     private val securePrefs: SharedPreferences,
 ) : SessionManager {
+    fun hasPersistedSession(): Boolean = securePrefs.contains(KEY_SUPABASE_SESSION)
     private val json = Json { ignoreUnknownKeys = true }
 
     constructor(context: Context) : this(

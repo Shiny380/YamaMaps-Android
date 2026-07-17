@@ -17,6 +17,10 @@ class ServerGeoJsonRoutesTest {
                 getGeoJsonPrivateDocumentURL("doc-1"),
             )
             assertEquals(
+                "https://maps.example.com/root/v1/be/geojson/doc-1/geojson",
+                getGeoJsonPrivateDocumentDownloadURL("doc-1"),
+            )
+            assertEquals(
                 "https://maps.example.com/root/v1/be/geojson/doc-1/publish",
                 getGeoJsonPublishURL("doc-1"),
             )

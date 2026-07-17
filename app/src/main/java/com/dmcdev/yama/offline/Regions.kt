@@ -463,11 +463,17 @@ fun NavRegionItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
-                modifier = Modifier.padding(16.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(16.dp)
             ) {
-                Text(region.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = region.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Spacer(modifier = Modifier.weight(1f))
             if (showInfoButton) {
                 IconButton(onClick = { onInfoClick(region) }) {
                     Icon(

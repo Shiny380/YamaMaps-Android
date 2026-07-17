@@ -18,7 +18,6 @@ import com.dmcdev.yama.MapViewModel
 import com.dmcdev.yama.OfflineRegionMetadata
 import com.dmcdev.yama.R
 import com.dmcdev.yama.StyleStateBucket
-import com.dmcdev.yama.auth.UserManager
 import com.dmcdev.yama.clearRequestedStyle
 import com.dmcdev.yama.draw.DrawingCanvasState
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
@@ -63,16 +62,6 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
-
-@Composable
-internal fun MapScreenUnauthorizedEffect(onSignOut: () -> Unit) {
-    DisposableEffect(onSignOut) {
-        UserManager.addUnauthorizedListener(onSignOut)
-        onDispose {
-            UserManager.removeUnauthorizedListener(onSignOut)
-        }
-    }
-}
 
 @Composable
 internal fun MapScreenCameraListenersEffect(

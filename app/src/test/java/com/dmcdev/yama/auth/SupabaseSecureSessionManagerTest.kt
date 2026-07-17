@@ -1,6 +1,8 @@
 package com.dmcdev.yama.auth
 
 import android.content.SharedPreferences
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SupabaseSecureSessionManagerTest {
@@ -11,6 +13,22 @@ class SupabaseSecureSessionManagerTest {
         kotlinx.coroutines.runBlocking {
             manager.loadSession()
         }
+    }
+
+    @Test
+    fun hasPersistedSession_returnsFalseWhenPrefsEmpty() {
+        val manager = SupabaseSecureSessionManager(InMemorySharedPreferences())
+
+        assertFalse(manager.hasPersistedSession())
+    }
+
+    @Test
+    fun hasPersistedSession_returnsTrueWhenStoredSessionKeyPresent() {
+        val prefs = InMemorySharedPreferences()
+        prefs.edit().putString("supabase_session", "stored-session-json").apply()
+        val manager = SupabaseSecureSessionManager(prefs)
+
+        assertTrue(manager.hasPersistedSession())
     }
 }
 

@@ -229,21 +229,23 @@ internal class CommunityViewModel(
     }
 
     fun onReportDetailsChange(details: String) {
-        _reportDialogState.value = _reportDialogState.value?.copy(details = details)
+        _reportDialogState.value = _reportDialogState.value?.copy(details = details.ifBlank { "" })
     }
 
     fun submitReport() {
         val state = _reportDialogState.value ?: return
         if (state.isSubmitting) return
-        _reportDialogState.value = state.copy(isSubmitting = true)
+        val normalizedDetails = state.details.trim().ifBlank { "" }
+        val normalizedState = state.copy(details = normalizedDetails)
+        _reportDialogState.value = normalizedState.copy(isSubmitting = true)
         viewModelScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     publishedGeoJsonApi.reportPublishedDocument(
-                        slug = state.slug,
+                        slug = normalizedState.slug,
                         requestBody = GeoJsonPublishedReportRequest(
-                            reason = state.selectedReason,
-                            details = state.details,
+                            reason = normalizedState.selectedReason,
+                            details = normalizedState.details,
                         ),
                     )
                 }
@@ -253,7 +255,7 @@ internal class CommunityViewModel(
                 _events.emit(CommunityUiEvent.ShowToast("Report submitted."))
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to submit published plan report.", error)
-                _reportDialogState.value = state.copy(isSubmitting = false)
+                _reportDialogState.value = normalizedState.copy(isSubmitting = false)
                 _events.emit(
                     CommunityUiEvent.ShowToast(
                         error.message ?: "Couldn't submit this report right now.",
