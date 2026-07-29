@@ -10,6 +10,7 @@ internal enum class CanvasInfoEditorTarget {
 internal data class CanvasInfoEditorSession(
     val target: CanvasInfoEditorTarget,
     val savedCanvas: SavedCanvas? = null,
+    val isEditable: Boolean = true,
 ) {
     init {
         if (target == CanvasInfoEditorTarget.SavedCanvas) {
@@ -44,23 +45,26 @@ internal fun hasCanvasInfoChanges(
     currentCanvasNotes: String,
     title: String,
     notes: String,
-): Boolean = when (editor?.target) {
-    null -> false
-    CanvasInfoEditorTarget.Draft -> hasEntityInfoChanges(
-        originalTitle = currentCanvasName.orEmpty(),
-        originalNotes = currentCanvasNotes,
-        currentTitle = title,
-        currentNotes = notes,
-    )
-
-    CanvasInfoEditorTarget.SavedCanvas -> {
-        val savedCanvas = requireNotNull(editor.savedCanvas)
-        hasEntityInfoChanges(
-            originalTitle = savedCanvas.name,
-            originalNotes = savedCanvas.notes,
+): Boolean {
+    if (editor?.isEditable == false) return false
+    return when (editor?.target) {
+        null -> false
+        CanvasInfoEditorTarget.Draft -> hasEntityInfoChanges(
+            originalTitle = currentCanvasName.orEmpty(),
+            originalNotes = currentCanvasNotes,
             currentTitle = title,
             currentNotes = notes,
         )
+
+        CanvasInfoEditorTarget.SavedCanvas -> {
+            val savedCanvas = requireNotNull(editor.savedCanvas)
+            hasEntityInfoChanges(
+                originalTitle = savedCanvas.name,
+                originalNotes = savedCanvas.notes,
+                currentTitle = title,
+                currentNotes = notes,
+            )
+        }
     }
 }
 
@@ -68,10 +72,11 @@ internal fun canvasInfoConfirmLabel(
     editor: CanvasInfoEditorSession?,
     title: String,
     notes: String,
-): String = when (editor?.target) {
-    null -> "Close"
-    CanvasInfoEditorTarget.Draft -> editor.editorConfig.confirmLabel
-    CanvasInfoEditorTarget.SavedCanvas -> {
+): String = when {
+    editor == null -> "Close"
+    !editor.isEditable -> "Close"
+    editor.target == CanvasInfoEditorTarget.Draft -> editor.editorConfig.confirmLabel
+    else -> {
         if (hasCanvasInfoChanges(editor, null, "", title, notes)) {
             editor.editorConfig.confirmLabel
         } else {

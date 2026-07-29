@@ -251,6 +251,7 @@ internal fun CanvasInfoDialog(
     onDisableSyncRequested: (() -> Unit)? = null,
     onRetrySyncRequested: (() -> Unit)? = null,
     onResolveSyncRequested: (() -> Unit)? = null,
+    canEdit: Boolean = true,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -271,6 +272,7 @@ internal fun CanvasInfoDialog(
             editContentDescription = "Edit canvas info",
             stopEditingContentDescription = "Stop editing canvas info",
         ),
+        canEdit = canEdit,
         footerContent = {
             DialogStatsSection(title = "Stats") {
                 DialogStatsGrid(

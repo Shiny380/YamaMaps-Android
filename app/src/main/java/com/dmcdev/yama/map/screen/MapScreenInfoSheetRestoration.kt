@@ -10,6 +10,7 @@ internal data class CanvasInfoEditorRestoreState(
     val target: CanvasInfoEditorTarget,
     val savedCanvasId: String? = null,
     val savedCanvasRegionId: String? = null,
+    val isEditable: Boolean = true,
 ) {
     companion object {
         val Saver: Saver<CanvasInfoEditorRestoreState?, Any> = Saver(
@@ -19,6 +20,7 @@ internal data class CanvasInfoEditorRestoreState(
                         it.target.name,
                         it.savedCanvasId.orEmpty(),
                         it.savedCanvasRegionId.orEmpty(),
+                        it.isEditable.toString(),
                     )
                 }
             },
@@ -28,6 +30,7 @@ internal data class CanvasInfoEditorRestoreState(
                     target = enumValueOf<CanvasInfoEditorTarget>(values[0] as String),
                     savedCanvasId = (values[1] as String).ifBlank { null },
                     savedCanvasRegionId = (values[2] as String).ifBlank { null },
+                    isEditable = values.getOrNull(3)?.toString()?.toBooleanStrictOrNull() ?: true,
                 )
             },
         )
@@ -52,16 +55,27 @@ internal data class DrawingStatsSheetRestoreState(
     val drawingId: String,
     val title: String,
     val notes: String,
+    val isEditable: Boolean = true,
 ) {
     companion object {
         val Saver: Saver<DrawingStatsSheetRestoreState?, Any> = Saver(
-            save = { state -> state?.let { listOf(it.drawingId, it.title, it.notes) } },
+            save = { state ->
+                state?.let {
+                    listOf(
+                        it.drawingId,
+                        it.title,
+                        it.notes,
+                        it.isEditable.toString()
+                    )
+                }
+            },
             restore = { saved ->
                 val values = saved as? List<*> ?: return@Saver null
                 DrawingStatsSheetRestoreState(
                     drawingId = values[0] as String,
                     title = values[1] as String,
                     notes = values[2] as String,
+                    isEditable = values.getOrNull(3)?.toString()?.toBooleanStrictOrNull() ?: true,
                 )
             },
         )
@@ -73,6 +87,7 @@ internal fun CanvasInfoEditorSession.toRestoreState(): CanvasInfoEditorRestoreSt
         target = target,
         savedCanvasId = savedCanvas?.id,
         savedCanvasRegionId = savedCanvas?.regionId,
+        isEditable = isEditable,
     )
 
 internal fun RecordingInfoEditorSession.toRestoreState(): RecordingInfoEditorRestoreState =
@@ -83,6 +98,7 @@ internal fun DrawingStatsSheetState.toRestoreState(): DrawingStatsSheetRestoreSt
         drawingId = drawing.id,
         title = title,
         notes = notes,
+        isEditable = isEditable,
     )
 
 internal fun restoreCanvasInfoEditor(
@@ -90,7 +106,11 @@ internal fun restoreCanvasInfoEditor(
     savedCanvases: List<SavedCanvas>,
 ): CanvasInfoEditorSession? = when (restoreState?.target) {
     null -> null
-    CanvasInfoEditorTarget.Draft -> CanvasInfoEditorSession(target = CanvasInfoEditorTarget.Draft)
+    CanvasInfoEditorTarget.Draft -> CanvasInfoEditorSession(
+        target = CanvasInfoEditorTarget.Draft,
+        isEditable = restoreState.isEditable,
+    )
+
     CanvasInfoEditorTarget.SavedCanvas -> {
         savedCanvases.firstOrNull { savedCanvas ->
             savedCanvas.id == restoreState.savedCanvasId &&
@@ -99,6 +119,7 @@ internal fun restoreCanvasInfoEditor(
             CanvasInfoEditorSession(
                 target = CanvasInfoEditorTarget.SavedCanvas,
                 savedCanvas = savedCanvas,
+                isEditable = restoreState.isEditable,
             )
         }
     }
@@ -127,6 +148,7 @@ internal fun restoreDrawingStatsSheet(
         drawing = drawing,
         title = state.title,
         notes = state.notes,
+        isEditable = state.isEditable,
         lineElevationState = lineElevationState,
     )
 }

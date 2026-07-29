@@ -170,6 +170,7 @@ internal fun MapScreenDialogs(
             stats = requireNotNull(state.canvasInfoStats),
             savedCanvas = canvasInfoEditor.savedCanvas,
             publishController = state.canvasPublishController,
+            canEdit = canvasInfoEditor.isEditable,
             onSavedCanvasUpdated = events.onCanvasInfoSavedCanvasUpdated,
             onEnableSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
                 { events.onCanvasSyncEnableRequested(savedCanvas) }
@@ -323,6 +324,7 @@ internal fun MapScreenDialogs(
             title = sheetState.title,
             notes = sheetState.notes,
             requireNonBlankTitle = sheetState.editor.editorConfig.requiresNonBlankTitle,
+            canEdit = sheetState.isEditable,
             lineElevationState = sheetState.lineElevationState,
             onTitleChange = events.onDrawingInfoTitleChange,
             onNotesChange = events.onDrawingInfoNotesChange,

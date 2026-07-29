@@ -60,6 +60,7 @@ fun EntityInfoSheet(
     confirmLabel: String,
     requireNonBlankTitle: Boolean,
     strings: EntityInfoDialogStrings,
+    canEdit: Boolean = true,
     footerContent: (@Composable () -> Unit)? = null,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
@@ -96,6 +97,7 @@ fun EntityInfoSheet(
                 isEditing = isEditing.value,
                 confirmLabel = confirmLabel.takeUnless { it == "Close" },
                 confirmEnabled = !titleError,
+                canEdit = canEdit,
                 editContentDescription = strings.editContentDescription,
                 stopEditingContentDescription = strings.stopEditingContentDescription,
                 onConfirm = confirmWithFocusClear,
@@ -137,6 +139,7 @@ fun EntityInfoDialog(
     confirmLabel: String,
     requireNonBlankTitle: Boolean,
     strings: EntityInfoDialogStrings,
+    canEdit: Boolean = true,
     footerContent: (@Composable () -> Unit)? = null,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
@@ -148,6 +151,7 @@ fun EntityInfoDialog(
     confirmLabel = confirmLabel,
     requireNonBlankTitle = requireNonBlankTitle,
     strings = strings,
+    canEdit = canEdit,
     footerContent = footerContent,
     onTitleChange = onTitleChange,
     onNotesChange = onNotesChange,
@@ -176,6 +180,7 @@ private fun EntityInfoSheetHeader(
     isEditing: Boolean,
     confirmLabel: String?,
     confirmEnabled: Boolean,
+    canEdit: Boolean,
     editContentDescription: String,
     stopEditingContentDescription: String,
     onConfirm: () -> Unit,
@@ -203,15 +208,17 @@ private fun EntityInfoSheetHeader(
                     Text(actionLabel)
                 }
             }
-            IconButton(onClick = onToggleEditing) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = if (isEditing) {
-                        stopEditingContentDescription
-                    } else {
-                        editContentDescription
-                    },
-                )
+            if (canEdit) {
+                IconButton(onClick = onToggleEditing) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = if (isEditing) {
+                            stopEditingContentDescription
+                        } else {
+                            editContentDescription
+                        },
+                    )
+                }
             }
         }
     }

@@ -24,9 +24,13 @@ internal fun openDraftCanvasInfoEditor(
     setCanvasInfoEditor: (CanvasInfoEditorSession?) -> Unit,
     setCanvasInfoTitle: (String) -> Unit,
     setCanvasInfoNotes: (String) -> Unit,
+    isEditable: Boolean = true,
 ) {
     setCanvasInfoEditor(
-        CanvasInfoEditorSession(target = CanvasInfoEditorTarget.Draft)
+        CanvasInfoEditorSession(
+            target = CanvasInfoEditorTarget.Draft,
+            isEditable = isEditable,
+        )
     )
     setCanvasInfoTitle(drawingCanvasSession.currentCanvasName.orEmpty())
     setCanvasInfoNotes(drawingCanvasSession.currentCanvasNotes)

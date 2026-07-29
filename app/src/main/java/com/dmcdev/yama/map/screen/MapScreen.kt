@@ -18,6 +18,7 @@ import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.library.PendingLibraryMapOpenRequest
+import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.map.featureTypel.MapUiPreferences
 import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
 import com.dmcdev.yama.map.screen.route.OfflineSavedRouteCandidate
@@ -405,6 +406,7 @@ internal fun MapScreen(
                     setCanvasInfoEditor = { ui.updateCanvasInfoEditorSession(it) },
                     setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
                     setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
+                    isEditable = ui.activityState.value == MapActivityState.DRAW,
                 )
             },
             openExportDialog = { drawings,

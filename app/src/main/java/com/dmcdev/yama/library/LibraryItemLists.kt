@@ -324,11 +324,6 @@ fun SavedRecordingCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(id = R.drawable.iconrecord),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),

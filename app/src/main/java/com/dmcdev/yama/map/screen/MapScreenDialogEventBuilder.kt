@@ -781,6 +781,9 @@ internal fun applyDrawingInfoChanges(
     drawingCanvasState: DrawingCanvasState,
 ) {
     sheetState ?: return
+    if (!sheetState.isEditable) {
+        return
+    }
     if (!canConfirmDrawingInfo(sheetState.editor, sheetState.title)) {
         return
     }

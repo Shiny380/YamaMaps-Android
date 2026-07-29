@@ -112,6 +112,7 @@ class MapScreenDialogEventBuilderTest {
         assertEquals("Changed notes", drawingCanvasState.drawings.single().notes)
     }
 
+
     @Test
     fun canConfirmCanvasInfo_blocksBlankSavedCanvasTitle() {
         assertFalse(

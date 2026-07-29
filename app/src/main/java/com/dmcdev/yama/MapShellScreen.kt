@@ -913,9 +913,7 @@ private fun MainMenuScreen(
     Scaffold(
         modifier = modifier,
         bottomBar = {
-            NavigationBar(
-                modifier = Modifier.height(72.dp),
-            ) {
+            NavigationBar {
                 MAIN_MENU_TABS.forEach { tab ->
                     val isSelected = currentTab.key == tab.key
                     NavigationBarItem(

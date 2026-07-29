@@ -23,6 +23,7 @@ internal fun DrawingStatsSheet(
     title: String,
     notes: String,
     requireNonBlankTitle: Boolean,
+    canEdit: Boolean,
     lineElevationState: DrawingStatsLineElevationState,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
@@ -44,6 +45,7 @@ internal fun DrawingStatsSheet(
             editContentDescription = "Edit drawing info",
             stopEditingContentDescription = "Stop editing drawing info",
         ),
+        canEdit = canEdit,
         footerContent = {
             DrawingInfoStatsFooter(
                 drawing = drawing,

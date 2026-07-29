@@ -16,14 +16,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
@@ -339,8 +342,13 @@ internal fun MapScreenContent(
             elevationMeters = actionState.rasterDemElevationMeters,
             userLocation = actionState.userLocation,
             hasUserLocationFix = actionState.hasUserLocationFix,
-            currentCanvasName = if (actionState.activityState == MapActivityState.DRAW) {
-                actionState.currentCanvasName ?: "New / unsaved canvas"
+            currentCanvasName = if (actionState.isDrawingCanvasVisible) {
+                actionState.currentCanvasName
+                    ?: if (actionState.activityState == MapActivityState.DRAW) {
+                        "New / unsaved canvas"
+                    } else {
+                        null
+                    }
             } else {
                 null
             },
@@ -541,13 +549,20 @@ private fun BoxScope.MapScreenActionArea(
                 )
             }
         }
+        val normalModeCanvasInfoPalette: @Composable () -> Unit = {
+            NormalModeCanvasInfoPalette(onInfo = events.onCanvasInfoClick)
+        }
 
         when (actionState.activityState) {
             MapActivityState.DEFAULT -> {
                 val hasBrowseDrawingSelection =
                     actionState.isDrawingCanvasVisible && actionState.selectedDrawingForSheet != null
+                val shouldShowNormalModeCanvasInfo =
+                    actionState.isDrawingCanvasVisible &&
+                            actionState.drawingCanvasState.hasCanvasContent &&
+                            actionState.selectedDrawingForSheet == null
                 if (actionState.isActionDockExpanded ||
-                    (!hasBrowseDrawingSelection && actionState.displayedSavedRoute == null)
+                    (!hasBrowseDrawingSelection && !shouldShowNormalModeCanvasInfo && actionState.displayedSavedRoute == null)
                 ) {
                     mapActionDock()
                 } else {
@@ -558,6 +573,7 @@ private fun BoxScope.MapScreenActionArea(
                         val secondaryPalette: @Composable () -> Unit = {
                             when {
                                 hasBrowseDrawingSelection -> browseDrawingPalette()
+                                shouldShowNormalModeCanvasInfo -> normalModeCanvasInfoPalette()
                                 actionState.displayedSavedRoute != null -> savedRoutePalette()
                             }
                         }
@@ -616,6 +632,23 @@ private fun BoxScope.MapScreenActionArea(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NormalModeCanvasInfoPalette(
+    onInfo: () -> Unit,
+) {
+    SmallFloatingActionButton(
+        onClick = onInfo,
+        containerColor = MaterialTheme.colorScheme.secondary,
+        contentColor = MaterialTheme.colorScheme.onSecondary,
+    ) {
+        Icon(
+            imageVector = Icons.Default.Info,
+            contentDescription = "Canvas info",
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 

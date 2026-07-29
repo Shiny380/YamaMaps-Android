@@ -1263,7 +1263,12 @@ internal fun MapScreenRenderHost(
                 }
             },
             openSelectedDrawingStats = { drawing ->
-                ui.updateDrawingStatsSheet(openDrawingStatsSheet(drawing))
+                ui.updateDrawingStatsSheet(
+                    openDrawingStatsSheet(
+                        drawing,
+                        isEditable = ui.activityState.value == MapActivityState.DRAW,
+                    )
+                )
             },
             startLineTracking = { drawing ->
                 startDrawingLineTracking(
