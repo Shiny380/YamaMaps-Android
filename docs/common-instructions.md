@@ -25,3 +25,25 @@ Pick the next available task in order. Previous completed tasks have strikethrou
 Work on this task and adhere to instructions. Once task is complete, edit the doc to strikethrough
 the work you've done so the next agent can continue.
 Keep architecture clean and make sure to keep new logic implementations OUT of MapScreen composable.
+
+Read in /Users/dan/Documents/MapApp-Android/docs/ios/agent-work.md
+The android project is at /Users/dan/Documents/MapApp-Android/
+this is your source of truth for implementation.
+You are tasked with implementing the next available task for this listed feature.
+Read the docs it tells you to read so you understand the project.
+follow all instructions carefully, especially the agent workflow and the planning phase. avoid
+temporary implementations and prefer to do proper full implementations unless not possible in which
+case you need to make notes.
+Only run the tests you need to, not all test. all tests will be run at the end of each slice.
+
+read and review your changes for the entire .
+
+1. is there anything that can be refactored and tidied up?
+2. is there anything in this group of changes that is missing from the android version (that is also
+   not covered by other tasks)?
+   be sure to be critical and review your work as though it was someone elses
+
+The android project is at /Users/dan/Documents/MapApp-Android/
+this is your source of truth for implementation. We are working on the iOS port/rewrite of that
+project.
+Read in 
