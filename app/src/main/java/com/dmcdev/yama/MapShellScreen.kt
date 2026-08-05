@@ -23,6 +23,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,8 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -85,6 +91,8 @@ import com.dmcdev.yama.map.screen.resolveCanvasCloseSaveDecision
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.settings.SettingsScreen
+import com.dmcdev.yama.subscriptions.ProFeaturePrompt
+import com.dmcdev.yama.subscriptions.ProFeaturePromptSheet
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
 import com.dmcdev.yama.ui.theme.AppDarkGray
 import com.dmcdev.yama.ui.theme.MaplibreComposeTheme
@@ -112,6 +120,7 @@ internal fun MainScreen(
     val context = LocalContext.current
     val applicationContext = context.applicationContext
     val coroutineScope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
         mutableStateOf(MapUiPreferences())
     }
@@ -158,6 +167,15 @@ internal fun MainScreen(
     val navController = rememberNavController()
     val startDestination = Destination.MAIN_MENU
 
+    LaunchedEffect(user?.id) {
+        mapViewModel.onAuthenticatedUserChanged(user?.id)
+    }
+    DisposableEffect(mapViewModel) {
+        onDispose {
+            mapViewModel.onAuthenticatedUserChanged(null)
+        }
+    }
+
     LaunchedEffect(context) {
         MapUiPreferencesStore.preferencesFlow(context).collect { persistedPreferences ->
             mapUiPreferences = persistedPreferences
@@ -168,12 +186,25 @@ internal fun MainScreen(
         mapViewModel.loadServerDataIfNeeded()
     }
 
+    DisposableEffect(lifecycleOwner, mapViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                mapViewModel.onAppForegrounded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
 
     val currentRegion = mapViewModel.resolveCurrentRegion()
     val selectedOnlineRegion = mapViewModel.resolveSelectedOnlineRegion()
     val selectedOfflineRegion = mapViewModel.resolveSelectedOfflineRegion()
+
     var pendingExternalFileOpenState by remember { mutableStateOf(PendingExternalFileOpenState()) }
     var confirmedExternalFileOpenRequestState by remember {
         mutableStateOf<ExternalFileOpenRequest?>(null)
@@ -185,11 +216,36 @@ internal fun MainScreen(
     var pendingCommunityMapOpenRequest by remember {
         mutableStateOf<PendingCommunityMapOpenRequest?>(null)
     }
+
+    LaunchedEffect(
+        currentRoute,
+        selectedOnlineRegion?.id,
+        selectedOfflineRegion?.id,
+        confirmedExternalFileOpenRequestState?.requestToken,
+        pendingLibraryMapOpenRequest?.requestToken,
+        pendingCommunityMapOpenRequest?.requestToken,
+        uiState.mapReturnTab,
+    ) {
+        val hasActiveMapTarget =
+            selectedOnlineRegion != null ||
+                    selectedOfflineRegion != null ||
+                    confirmedExternalFileOpenRequestState != null ||
+                    pendingLibraryMapOpenRequest != null ||
+                    pendingCommunityMapOpenRequest != null
+        if (currentRoute == Destination.MAP.route && !hasActiveMapTarget) {
+            mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
+            navController.navigate(Destination.MAIN_MENU.route) {
+                popUpTo(Destination.MAP.route) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
     var pendingCanvasNavigation by remember {
         mutableStateOf<PendingCanvasNavigation?>(null)
     }
     var selectedLibraryTabKey by rememberSaveable {
-        mutableStateOf(LibraryTab.Activities.name)
+        mutableStateOf(LibraryTab.Canvases.name)
     }
     var selectedRegionsTabKey by rememberSaveable {
         mutableStateOf(RegionsTab.Online.name)
@@ -198,6 +254,7 @@ internal fun MainScreen(
     var showLibraryCanvasSaveDialog by remember { mutableStateOf(false) }
     var showIntroductionDialog by remember { mutableStateOf(false) }
     var isCompletingIntroduction by remember { mutableStateOf(false) }
+    var proFeaturePrompt by remember { mutableStateOf<ProFeaturePrompt?>(null) }
     var libraryCanvasSaveName by rememberSaveable { mutableStateOf("") }
     val selectedLibraryTab = resolveLibraryTab(selectedLibraryTabKey)
     val selectedRegionsTab = resolveRegionsTab(selectedRegionsTabKey)
@@ -302,18 +359,22 @@ internal fun MainScreen(
         request: PendingCommunityMapOpenRequest,
         openRegionImmediately: Boolean,
     ) {
-        if (openRegionImmediately && !mapViewModel.canOpenRegionById(request.regionId)) {
+        val targetRegionId = mapViewModel.resolvePlanOpenRegionId(
+            storedRegionId = request.regionId,
+            drawings = request.drawings,
+        ) ?: run {
             showLibraryRegionUnavailableToast()
             return
         }
+        val targetRequest = request.copy(regionId = targetRegionId)
         if (openRegionImmediately) {
-            val openResult = mapViewModel.openRegionById(request.regionId)
+            val openResult = mapViewModel.openRegionById(targetRegionId)
             if (openResult == RegionOpenByIdResult.Unresolved) {
                 showLibraryRegionUnavailableToast()
                 return
             }
         }
-        pendingCommunityMapOpenRequest = request
+        pendingCommunityMapOpenRequest = targetRequest
         mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_COMMUNITY)
         navController.navigate(Destination.MAP.route) {
             launchSingleTop = true
@@ -352,7 +413,6 @@ internal fun MainScreen(
                     hasServerConnectionIssue = uiState.hasServerConnectionIssue,
                     regionNavigationNonce = uiState.regionNavigationNonce,
                     user = user,
-                    onSignOut = onSignOut,
                     onBackToMainMenu = {
                         mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
                         navController.navigate(Destination.MAIN_MENU.route) {
@@ -380,6 +440,9 @@ internal fun MainScreen(
                     onPendingLibraryMapOpenRequestConsumed = ::consumePendingLibraryMapOpenRequest,
                     onPendingCommunityMapOpenRequestConsumed = ::consumePendingCommunityMapOpenRequest,
                     modifier = Modifier.padding(contentPadding),
+                    onLockedLayerClick = { group ->
+                        proFeaturePrompt = ProFeaturePrompt.Layer(group.label)
+                    },
                 )
             } else {
                 Box(
@@ -394,6 +457,7 @@ internal fun MainScreen(
                 composable(Destination.MAIN_MENU.route) {
                     MainMenuScreen(
                         modifier = Modifier.padding(contentPadding),
+                        mapViewModel = mapViewModel,
                         selectedTab = uiState.selectedMainMenuTab,
                         onSelectedTabChange = mapViewModel::onSelectedMainTabChange,
                         currentRegion = currentRegion,
@@ -411,6 +475,10 @@ internal fun MainScreen(
                         onRefreshPulled = { mapViewModel.refreshServerData() },
                         onOnlineRegionClicked = { region ->
                             selectedRegionsTabKey = RegionsTab.Online.name
+                            if (mapViewModel.isRegionLocked(region)) {
+                                proFeaturePrompt = ProFeaturePrompt.Region(region.name)
+                                return@MainMenuScreen
+                            }
                             val openMap = mapViewModel.onOnlineRegionClicked(region)
                             if (openMap) {
                                 mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
@@ -421,6 +489,10 @@ internal fun MainScreen(
                         },
                         onRootProviderRegionClicked = { providerId, region ->
                             selectedRegionsTabKey = RegionsTab.Online.name
+                            if (mapViewModel.isRegionLocked(region)) {
+                                proFeaturePrompt = ProFeaturePrompt.Region(region.name)
+                                return@MainMenuScreen
+                            }
                             val openMap =
                                 mapViewModel.onRootProviderRegionClicked(providerId, region)
                             if (openMap) {
@@ -432,9 +504,13 @@ internal fun MainScreen(
                         },
                         onOfflineRegionClicked = { region ->
                             selectedRegionsTabKey = RegionsTab.Offline.name
-                            mapViewModel.onOfflineRegionClicked(region)
-                            mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
-                            navController.navigate(Destination.MAP.route) { launchSingleTop = true }
+                            if (mapViewModel.canAccessOfflineRegion(region)) {
+                                mapViewModel.onOfflineRegionClicked(region)
+                                mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
+                                navController.navigate(Destination.MAP.route) {
+                                    launchSingleTop = true
+                                }
+                            }
                         },
                         selectedRegionsTab = selectedRegionsTab,
                         onSelectedRegionsTabChange = {
@@ -519,17 +595,21 @@ internal fun MainScreen(
                             selectedLibraryTabKey = it.name
                         },
                         onLibraryCanvasOpenRequested = { row ->
-                            val request = PendingLibraryMapOpenRequest(
-                                requestToken = nextLibraryRequestToken,
-                                regionId = row.regionId,
-                                target = LibraryMapOpenTarget.Canvas(row.canvas),
-                            )
+                            val requestToken = nextLibraryRequestToken
                             nextLibraryRequestToken += 1
                             coroutineScope.launch {
-                                if (!mapViewModel.canOpenRegionById(row.regionId)) {
+                                val targetRegionId = mapViewModel.resolvePlanOpenRegionId(
+                                    storedRegionId = row.canvas.regionId,
+                                    drawings = row.canvas.drawings,
+                                ) ?: run {
                                     showLibraryRegionUnavailableToast()
                                     return@launch
                                 }
+                                val request = PendingLibraryMapOpenRequest(
+                                    requestToken = requestToken,
+                                    regionId = targetRegionId,
+                                    target = LibraryMapOpenTarget.Canvas(row.canvas),
+                                )
                                 val currentRegionId =
                                     mapViewModel.drawingCanvasSession.loadedCanvasRegionId
                                 val currentSavedCanvases =
@@ -545,7 +625,7 @@ internal fun MainScreen(
                                     }
                                 val shouldGateRegionChange =
                                     currentRegionId != null &&
-                                            currentRegionId != row.regionId &&
+                                            currentRegionId != targetRegionId &&
                                             hasUnsavedCanvasChanges(
                                                 drawingCanvasSession = mapViewModel.drawingCanvasSession,
                                             )
@@ -655,14 +735,18 @@ internal fun MainScreen(
                             }
                         },
                         canvasRepository = canvasRepository,
-                        publishedGeoJsonApi = publishedGeoJsonApi,
                         communityViewModel = communityViewModel,
                         libraryViewModel = libraryViewModel,
-                        geoJsonSyncCoordinator = geoJsonSyncCoordinator,
                         canvasPublishController = canvasPublishController,
                     )
                 }
             }
+        }
+        proFeaturePrompt?.let { prompt ->
+            ProFeaturePromptSheet(
+                prompt = prompt,
+                onDismiss = { proFeaturePrompt = null },
+            )
         }
         val activeExternalFileOpenRequest = pendingExternalFileOpenState.pendingRequest
         if (pendingExternalFileOpenState.showConfirmDialog && activeExternalFileOpenRequest != null) {
@@ -726,7 +810,7 @@ internal fun MainScreen(
                     }
                 },
                 dismissButton = {
-                    androidx.compose.foundation.layout.Row {
+                    Row {
                         TextButton(onClick = ::dismissPendingCanvasNavigation) {
                             Text("Cancel")
                         }
@@ -859,6 +943,7 @@ private fun ExternalFileOpenConfirmDialog(
 @Composable
 private fun MainMenuScreen(
     modifier: Modifier = Modifier,
+    mapViewModel: MapViewModel,
     selectedTab: String,
     onSelectedTabChange: (String) -> Unit,
     currentRegion: NavRegion?,
@@ -899,16 +984,17 @@ private fun MainMenuScreen(
     onLibraryRecordingTrackRequested: (LibraryRecordingRow) -> Unit,
     onCommunityCanvasOpenRequested: (PendingCommunityMapOpenRequest) -> Unit,
     canvasRepository: CanvasRepository,
-    publishedGeoJsonApi: PublishedGeoJsonApi,
     communityViewModel: CommunityViewModel,
     libraryViewModel: LibraryViewModel,
-    geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
     canvasPublishController: CanvasPublishController,
 ) {
     val currentTab = MAIN_MENU_TABS.firstOrNull { it.key == selectedTab }
         ?: MAIN_MENU_TABS.first()
     val configuration = LocalConfiguration.current
-    val isCompactBottomNav = configuration.screenWidthDp < 360 || configuration.fontScale >= 1.15f
+    val containerWidth = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp()
+    }
+    val isCompactBottomNav = containerWidth < 360.dp || configuration.fontScale >= 1.15f
 
     Scaffold(
         modifier = modifier,
@@ -971,6 +1057,8 @@ private fun MainMenuScreen(
                     onRenameOfflineRegion = onRenameOfflineRegion,
                     onDeleteOfflineRegion = onDeleteOfflineRegion,
                     onBackClick = onBackClick,
+                    isRegionEnabled = mapViewModel::canAccessRegion,
+                    isRegionLocked = mapViewModel::isRegionLocked,
                 )
             }
 
@@ -979,6 +1067,7 @@ private fun MainMenuScreen(
                     userId = userId,
                     availableRegionsRoot = rootNavRegion,
                     offlineRegions = offlineRegions,
+                    planRegionResolver = mapViewModel.makePlanRegionResolver(),
                     selectedTab = selectedLibraryTab,
                     onSelectedTabChange = onSelectedLibraryTabChange,
                     onCanvasOpenRequested = onLibraryCanvasOpenRequested,

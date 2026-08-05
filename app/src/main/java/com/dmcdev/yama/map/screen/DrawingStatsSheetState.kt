@@ -11,6 +11,7 @@ internal data class DrawingStatsSheetState(
     val title: String = drawing.name,
     val notes: String = drawing.notes,
     val isEditable: Boolean = true,
+    val focusTitleOnOpen: Boolean = false,
     val lineElevationState: DrawingStatsLineElevationState = DrawingStatsLineElevationState.Idle,
 )
 
@@ -33,7 +34,9 @@ internal sealed interface DrawingStatsLineElevationState {
 internal fun openDrawingStatsSheet(
     drawing: MapDrawing,
     isEditable: Boolean = true,
+    focusTitleOnOpen: Boolean = false,
 ): DrawingStatsSheetState = DrawingStatsSheetState(
     drawing = drawing,
     isEditable = isEditable,
+    focusTitleOnOpen = focusTitleOnOpen,
 )

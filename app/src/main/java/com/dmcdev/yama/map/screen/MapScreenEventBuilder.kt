@@ -67,12 +67,13 @@ internal data class MapScreenEventBuilderCallbacks(
     val updateExclusiveLayerVisibility: (String, Boolean) -> Unit,
     val updateLayerOpacity: (String, Float) -> Unit,
     val updateAllowLayering: (Boolean) -> Unit,
+    val onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit,
     val requestOnlineBaseMap: (ResolvedStyleSelection) -> Unit,
     val toggleBearingBoxExpanded: () -> Unit,
     val showRecordingCancelDialog: () -> Unit,
     val clearDisplayedSavedRoute: () -> Unit,
     val openDisplayedSavedRouteInfoEditor: () -> Unit,
-    val openSelectedDrawingStats: (MapDrawing) -> Unit,
+    val openSelectedDrawingStats: (MapDrawing, Boolean) -> Unit,
     val startLineTracking: (MapDrawing) -> Unit,
     val stopLineTracking: () -> Unit,
     val startSavedRouteTracking: () -> Unit,
@@ -137,6 +138,7 @@ internal fun buildMapScreenEvents(
     onExclusiveLayerVisibilityChanged = callbacks.updateExclusiveLayerVisibility,
     onLayerOpacityChanged = callbacks.updateLayerOpacity,
     onAllowLayeringChanged = callbacks.updateAllowLayering,
+    onLockedLayerClick = callbacks.onLockedLayerClick,
     onBaseMapSelected = buildBaseMapSelectionClick(
         onlineRegion = state.onlineRegion,
         baseMapSelectionEnabled = state.baseMapSelectionEnabled,
@@ -145,8 +147,15 @@ internal fun buildMapScreenEvents(
     ),
     onBearingBoxExpandedChange = callbacks.toggleBearingBoxExpanded,
     onStatusIndicatorClick = callbacks.beginRouteRecordingForActiveRegion,
+    onEditSelectedDrawingTitle = {
+        state.selectedDrawingForSheet?.let { drawing ->
+            callbacks.openSelectedDrawingStats(drawing, true)
+        }
+    },
     onShowSelectedDrawingStats = {
-        state.selectedDrawingForSheet?.let(callbacks.openSelectedDrawingStats)
+        state.selectedDrawingForSheet?.let { drawing ->
+            callbacks.openSelectedDrawingStats(drawing, false)
+        }
     },
     onStartLineTracking = {
         state.selectedDrawingForSheet?.let(callbacks.startLineTracking)

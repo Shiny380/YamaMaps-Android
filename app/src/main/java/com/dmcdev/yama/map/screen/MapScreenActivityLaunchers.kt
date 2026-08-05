@@ -2,6 +2,7 @@ package com.dmcdev.yama.map.screen
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.PlanRegionResolver
 import com.dmcdev.yama.R
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DocumentUriIo
@@ -50,6 +52,7 @@ internal fun rememberMapScreenActivityLaunchers(
     currentUserId: String?,
     activeCanvasRegionId: String?,
     rootNavRegion: NavRegion?,
+    planRegionResolver: PlanRegionResolver,
     consumePendingExportRequest: () -> PendingDrawingExportRequest?,
     consumePendingRecordingExportRequest: () -> PendingRecordingExportRequest?,
     resolveCurrentRecordingRegionId: () -> String?,
@@ -78,6 +81,7 @@ internal fun rememberMapScreenActivityLaunchers(
                 canvasRepository = canvasRepository,
                 currentUserId = currentUserId,
                 activeCanvasRegionId = activeCanvasRegionId,
+                planRegionResolver = planRegionResolver,
             )
         }
 
@@ -316,7 +320,13 @@ internal fun rememberMapScreenActivityLaunchers(
 
     return MapScreenActivityLaunchers(
         requestRecordingNotificationPermission = {
-            recordingNotificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                recordingNotificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            } else if (!checkLocationPermissions(context)) {
+                launchRecordingPermissionRequest()
+            } else {
+                continuePendingRouteRecordingAction()
+            }
         },
         exportGeoJsonDocument = { exportGeoJsonDocumentLauncher.launch(it) },
         exportDrawingGpxDocument = { exportDrawingGpxDocumentLauncher.launch(it) },

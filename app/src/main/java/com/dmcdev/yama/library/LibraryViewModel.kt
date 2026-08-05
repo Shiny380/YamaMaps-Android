@@ -41,8 +41,17 @@ internal data class LibraryUiState(
     val localLoadErrorMessage: String? = null,
 )
 
+internal enum class LibraryToastFeedback {
+    SyncSuccess,
+    SyncError,
+}
+
 internal sealed interface LibraryUiEvent {
-    data class ShowToast(val message: String) : LibraryUiEvent
+    data class ShowToast(
+        val message: String,
+        val feedback: LibraryToastFeedback? = null,
+    ) : LibraryUiEvent
+
     data object DismissCanvasInfoEditor : LibraryUiEvent
     data object DismissRecordingInfoEditor : LibraryUiEvent
 }
@@ -178,13 +187,17 @@ internal class LibraryViewModel(
                 _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
                 refreshLibrary()
                 _events.emit(
-                    LibraryUiEvent.ShowToast(buildLibraryEnableSyncSuccessMessage(savedCanvas)),
+                    LibraryUiEvent.ShowToast(
+                        message = buildLibraryEnableSyncSuccessMessage(savedCanvas),
+                        feedback = LibraryToastFeedback.SyncSuccess,
+                    ),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to enable library canvas sync.", error)
                 _events.emit(
                     LibraryUiEvent.ShowToast(
-                        error.message ?: "Couldn't enable sync right now.",
+                        message = error.message ?: "Couldn't enable sync right now.",
+                        feedback = LibraryToastFeedback.SyncError,
                     ),
                 )
             }
@@ -204,13 +217,17 @@ internal class LibraryViewModel(
                 _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
                 refreshLibrary()
                 _events.emit(
-                    LibraryUiEvent.ShowToast(buildLibraryDisableSyncSuccessMessage(savedCanvas)),
+                    LibraryUiEvent.ShowToast(
+                        message = buildLibraryDisableSyncSuccessMessage(savedCanvas),
+                        feedback = LibraryToastFeedback.SyncSuccess,
+                    ),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to disable library canvas sync.", error)
                 _events.emit(
                     LibraryUiEvent.ShowToast(
-                        error.message ?: "Couldn't disable sync right now.",
+                        message = error.message ?: "Couldn't disable sync right now.",
+                        feedback = LibraryToastFeedback.SyncError,
                     ),
                 )
             }
@@ -229,12 +246,18 @@ internal class LibraryViewModel(
             }.onSuccess {
                 _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
                 refreshLibrary()
-                _events.emit(LibraryUiEvent.ShowToast(buildLibraryRetrySyncSuccessMessage()))
+                _events.emit(
+                    LibraryUiEvent.ShowToast(
+                        message = buildLibraryRetrySyncSuccessMessage(),
+                        feedback = LibraryToastFeedback.SyncSuccess,
+                    ),
+                )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to retry library canvas sync.", error)
                 _events.emit(
                     LibraryUiEvent.ShowToast(
-                        error.message ?: "Couldn't sync this plan right now.",
+                        message = error.message ?: "Couldn't sync this plan right now.",
+                        feedback = LibraryToastFeedback.SyncError,
                     ),
                 )
             }
@@ -258,13 +281,17 @@ internal class LibraryViewModel(
                 _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
                 refreshLibrary()
                 _events.emit(
-                    LibraryUiEvent.ShowToast(buildLibraryConflictResolutionSuccessMessage(action)),
+                    LibraryUiEvent.ShowToast(
+                        message = buildLibraryConflictResolutionSuccessMessage(action),
+                        feedback = LibraryToastFeedback.SyncSuccess,
+                    ),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to resolve library canvas sync conflict.", error)
                 _events.emit(
                     LibraryUiEvent.ShowToast(
-                        error.message ?: "Couldn't resolve sync right now.",
+                        message = error.message ?: "Couldn't resolve sync right now.",
+                        feedback = LibraryToastFeedback.SyncError,
                     ),
                 )
             }

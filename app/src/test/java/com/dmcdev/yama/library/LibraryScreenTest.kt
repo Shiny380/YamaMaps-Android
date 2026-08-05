@@ -6,9 +6,9 @@ import org.junit.Test
 class LibraryScreenTest {
 
     @Test
-    fun resolveLibraryTab_returnsActivitiesWhenKeyMissing() {
-        assertEquals(LibraryTab.Activities, resolveLibraryTab(null))
-        assertEquals(LibraryTab.Activities, resolveLibraryTab("missing"))
+    fun resolveLibraryTab_returnsPlansWhenKeyMissing() {
+        assertEquals(LibraryTab.Canvases, resolveLibraryTab(null))
+        assertEquals(LibraryTab.Canvases, resolveLibraryTab("missing"))
     }
 
     @Test

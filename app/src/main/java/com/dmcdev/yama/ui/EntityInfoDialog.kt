@@ -25,13 +25,19 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -61,14 +67,29 @@ fun EntityInfoSheet(
     requireNonBlankTitle: Boolean,
     strings: EntityInfoDialogStrings,
     canEdit: Boolean = true,
+    initiallyEditing: Boolean = false,
+    focusTitleWhenEditing: Boolean = false,
     footerContent: (@Composable () -> Unit)? = null,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val isEditing = rememberSaveable { mutableStateOf(false) }
+    val isEditing = rememberSaveable { mutableStateOf(initiallyEditing) }
+    val titleFocusRequester = remember { FocusRequester() }
+    val titleValue =
+        remember { mutableStateOf(TextFieldValue(title, selection = TextRange(title.length))) }
+    LaunchedEffect(title) {
+        if (titleValue.value.text != title) {
+            titleValue.value = TextFieldValue(title, selection = TextRange(title.length))
+        }
+    }
     val titleError = requireNonBlankTitle && title.trim().isEmpty()
+    LaunchedEffect(isEditing.value, focusTitleWhenEditing) {
+        if (isEditing.value && focusTitleWhenEditing) {
+            titleFocusRequester.requestFocus()
+        }
+    }
     val focusManager = LocalFocusManager.current
     val dismissWithFocusClear = {
         focusManager.clearFocus(force = true)
@@ -106,10 +127,15 @@ fun EntityInfoSheet(
             EntityInfoPrimarySection(
                 isEditing = isEditing.value,
                 value = title,
+                textValue = titleValue.value,
                 label = strings.titleLabel,
                 emptyLabel = strings.emptyTitleLabel,
                 titleError = titleError,
-                onValueChange = onTitleChange,
+                focusRequester = titleFocusRequester,
+                onValueChange = { value ->
+                    titleValue.value = value
+                    onTitleChange(value.text)
+                },
             )
             if (isEditing.value && titleError) {
                 Text(
@@ -140,6 +166,8 @@ fun EntityInfoDialog(
     requireNonBlankTitle: Boolean,
     strings: EntityInfoDialogStrings,
     canEdit: Boolean = true,
+    initiallyEditing: Boolean = false,
+    focusTitleWhenEditing: Boolean = false,
     footerContent: (@Composable () -> Unit)? = null,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
@@ -152,6 +180,8 @@ fun EntityInfoDialog(
     requireNonBlankTitle = requireNonBlankTitle,
     strings = strings,
     canEdit = canEdit,
+    initiallyEditing = initiallyEditing,
+    focusTitleWhenEditing = focusTitleWhenEditing,
     footerContent = footerContent,
     onTitleChange = onTitleChange,
     onNotesChange = onNotesChange,
@@ -228,16 +258,20 @@ private fun EntityInfoSheetHeader(
 private fun EntityInfoPrimarySection(
     isEditing: Boolean,
     value: String,
+    textValue: TextFieldValue,
     label: String,
     emptyLabel: String,
     titleError: Boolean,
-    onValueChange: (String) -> Unit,
+    focusRequester: FocusRequester,
+    onValueChange: (TextFieldValue) -> Unit,
 ) {
     if (isEditing) {
         OutlinedTextField(
-            value = value,
+            value = textValue,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester),
             singleLine = true,
             label = { Text(label) },
             isError = titleError,

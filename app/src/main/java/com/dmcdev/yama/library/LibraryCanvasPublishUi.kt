@@ -29,7 +29,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.SavedCanvas
@@ -365,12 +369,27 @@ private fun EditablePublishMetadataSection(
             visibility.wireValue != publishState.publishedVisibility.orEmpty()
     val canApplyMetadata =
         isEditing && actionsEnabled && metadataChanged && trimmedTitle.isNotEmpty()
+    var titleFieldValue by remember {
+        mutableStateOf(TextFieldValue(title, selection = TextRange(title.length)))
+    }
+    LaunchedEffect(title) {
+        if (titleFieldValue.text != title) {
+            titleFieldValue = TextFieldValue(title, selection = TextRange(title.length))
+        }
+    }
+    val titleFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(isEditing) {
+        if (isEditing) {
+            titleFieldValue =
+                titleFieldValue.copy(selection = TextRange(titleFieldValue.text.length))
+            titleFocusRequester.requestFocus()
+        }
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PublishedSectionHeader(
-            title = "Published copy",
             isEditing = isEditing,
             canApply = canApplyMetadata,
             actionsEnabled = actionsEnabled,
@@ -387,9 +406,14 @@ private fun EditablePublishMetadataSection(
         )
         if (isEditing) {
             OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                modifier = Modifier.fillMaxWidth(),
+                value = titleFieldValue,
+                onValueChange = { value ->
+                    titleFieldValue = value
+                    title = value.text
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(titleFocusRequester),
                 enabled = actionsEnabled,
                 singleLine = true,
                 label = { Text("Published title") },
@@ -463,6 +487,14 @@ private fun InitialPublishDialog(
     }
     val trimmedTitle = title.trim()
     val canConfirm = enabled && trimmedTitle.isNotEmpty()
+    var titleFieldValue by remember {
+        mutableStateOf(TextFieldValue(title, selection = TextRange(title.length)))
+    }
+    val titleFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        titleFieldValue = titleFieldValue.copy(selection = TextRange(titleFieldValue.text.length))
+        titleFocusRequester.requestFocus()
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -472,9 +504,14 @@ private fun InitialPublishDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    value = titleFieldValue,
+                    onValueChange = { value ->
+                        titleFieldValue = value
+                        title = value.text
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(titleFocusRequester),
                     enabled = enabled,
                     singleLine = true,
                     label = { Text("Title") },
@@ -632,7 +669,6 @@ private fun PublishSummaryDisplay(
 
 @Composable
 private fun PublishedSectionHeader(
-    title: String,
     isEditing: Boolean,
     canApply: Boolean,
     actionsEnabled: Boolean,
@@ -645,7 +681,7 @@ private fun PublishedSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = title,
+            text = "Published copy",
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,

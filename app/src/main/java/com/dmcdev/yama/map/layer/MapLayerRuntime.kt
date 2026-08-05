@@ -6,22 +6,18 @@ import com.dmcdev.yama.LayerProps
 import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.parseSourceLegend
+import com.dmcdev.yama.subscriptions.EntitlementAccessLevel
 import org.json.JSONException
 import org.json.JSONObject
 import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.PropertyFactory
-
-fun parseStyleJson(
-    style: Style,
-): Pair<Map<String, TileSource>, Map<String, LayerGroup>> = parseStyleJson(style.json)
 
 internal fun parseStyleJson(
     styleJson: String,
 ): Pair<Map<String, TileSource>, Map<String, LayerGroup>> {
     val parsedSources = mutableMapOf<String, TileSource>()
-    val parsedGroups = mutableMapOf<String, LayerGroup>()
-    val parsedGroupsTmp = mutableMapOf<String, List<String>>()
+    val parsedGroups = linkedMapOf<String, LayerGroup>()
+    val layerGroupIdByLayerId = mutableMapOf<String, String>()
 
     fun String.toHumanReadable() = this.replace(Regex("[_-]"), " ").split(" ")
         .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
@@ -52,21 +48,28 @@ internal fun parseStyleJson(
             return Pair(parsedSources, parsedGroups)
         }
         val jsonLayerGroups = rootObject.getJSONObject("layer-groups")
-        for (key in jsonLayerGroups.keys()) {
-            val group = jsonLayerGroups.getJSONObject(key)
+        val orderedLayerGroupEntries = jsonLayerGroups.keys().asSequence()
+            .map { groupId -> groupId to jsonLayerGroups.getJSONObject(groupId) }
+            .sortedWith(
+                compareBy<Pair<String, JSONObject>> { (_, group) -> group.displayOrder() }
+                    .thenBy { (groupId, _) -> groupId }
+            )
+
+        for ((groupId, group) in orderedLayerGroupEntries) {
             val label = group.getString("label")
             val jsonLayers = group.getJSONArray("layers")
-            parsedGroupsTmp[key] = buildList {
-                for (index in 0 until jsonLayers.length()) {
-                    add(jsonLayers.getString(index))
-                }
+            for (index in 0 until jsonLayers.length()) {
+                layerGroupIdByLayerId.putIfAbsent(jsonLayers.getString(index), groupId)
             }
-            parsedGroups[key] = LayerGroup(
-                id = key,
+            parsedGroups[groupId] = LayerGroup(
+                id = groupId,
                 label = label,
                 isRaster = false,
                 layers = mutableListOf(),
+                visible = false,
                 avoidOverlap = group.optBoolean("avoid_overlap", false),
+                access = EntitlementAccessLevel.fromServerValue(group.optString("access")),
+                displayOrder = group.displayOrder(),
             )
         }
 
@@ -81,11 +84,8 @@ internal fun parseStyleJson(
             val layerSource = parsedSources[sourceName]!!
 
             val id = layer.getString("id")
-            val layerGroupTmp = parsedGroupsTmp.filter { it.value.contains(id) }
-            if (layerGroupTmp.isEmpty()) {
-                continue
-            }
-            val layerGroup = parsedGroups[layerGroupTmp.keys.first()]!!
+            val layerGroupId = layerGroupIdByLayerId[id] ?: continue
+            val layerGroup = parsedGroups.getValue(layerGroupId)
 
             val layout = layer.optJSONObject("layout")
             val visibility = layout?.optString("visibility", "visible") ?: "visible"
@@ -126,9 +126,11 @@ internal fun parseStyleJson(
     val tileSources = parsedSources.filter { sourceEntry ->
         sourceEntry.value.layers.isNotEmpty() || sourceEntry.value.type == "raster-dem"
     }
-    val layerGroups = parsedGroups.filter { it.value.layers.isNotEmpty() }
-    return Pair(tileSources, layerGroups)
+    return Pair(tileSources, parsedGroups)
 }
+
+private fun JSONObject.displayOrder(): Int =
+    (opt("display_order") as? Number)?.toInt() ?: LayerGroup.DEFAULT_DISPLAY_ORDER
 
 fun applyLayerSettings(
     settings: Map<String, LayerGroup>,

@@ -22,11 +22,20 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
 import com.dmcdev.yama.draw.BASE_LINE_WIDTH
@@ -271,13 +280,30 @@ fun RecordingSaveDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    var routeFileNameValue by remember {
+        mutableStateOf(TextFieldValue(routeFileName, selection = TextRange(routeFileName.length)))
+    }
+    LaunchedEffect(routeFileName) {
+        if (routeFileNameValue.text != routeFileName) {
+            routeFileNameValue =
+                TextFieldValue(routeFileName, selection = TextRange(routeFileName.length))
+        }
+    }
+    val fileNameFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        fileNameFocusRequester.requestFocus()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.route_recording_save_dialog_title)) },
         text = {
             OutlinedTextField(
-                value = routeFileName,
-                onValueChange = onRouteFileNameChange,
+                value = routeFileNameValue,
+                onValueChange = { value ->
+                    routeFileNameValue = value
+                    onRouteFileNameChange(value.text)
+                },
+                modifier = Modifier.focusRequester(fileNameFocusRequester),
                 label = { Text(stringResource(R.string.route_recording_file_name_label)) },
                 singleLine = true,
             )

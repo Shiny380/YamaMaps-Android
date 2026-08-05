@@ -2,9 +2,10 @@ package com.dmcdev.yama.map.screen
 
 import android.location.Location
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.ConnectionStatusBanner
@@ -76,6 +79,7 @@ import com.dmcdev.yama.offline.DownloadRegionSelector
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.RegionSelectionFAB
 import com.dmcdev.yama.offline.RememberRegionSelection
+import com.dmcdev.yama.orderedLayerGroups
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordingPalette
 import com.dmcdev.yama.record.RouteRecordingOverlay
@@ -84,6 +88,8 @@ import com.dmcdev.yama.record.RouteRecordingStatus
 import com.dmcdev.yama.record.SavedRoutePalette
 import com.dmcdev.yama.record.shouldShowRouteRecordingStatusIndicator
 import com.dmcdev.yama.resolveVisibleSourceLegends
+import com.dmcdev.yama.subscriptions.EntitlementPolicy
+import com.dmcdev.yama.subscriptions.UserEntitlements
 import okhttp3.OkHttpClient
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -167,6 +173,7 @@ internal data class MapScreenLayerState(
     val sheetState: SheetState,
     val layerGroups: Map<String, LayerGroup>,
     val allowLayering: Boolean,
+    val entitlements: UserEntitlements,
     val baseMaps: List<MapStyle>,
     val selectedBaseMap: MapStyle?,
     val baseMapSelectionEnabled: Boolean,
@@ -211,9 +218,11 @@ internal data class MapScreenEvents(
     val onExclusiveLayerVisibilityChanged: (String, Boolean) -> Unit,
     val onLayerOpacityChanged: (String, Float) -> Unit,
     val onAllowLayeringChanged: (Boolean) -> Unit,
+    val onLockedLayerClick: (LayerGroup) -> Unit,
     val onBaseMapSelected: (MapStyle) -> Unit,
     val onBearingBoxExpandedChange: () -> Unit,
     val onStatusIndicatorClick: () -> Unit,
+    val onEditSelectedDrawingTitle: () -> Unit,
     val onShowSelectedDrawingStats: () -> Unit,
     val onStartLineTracking: () -> Unit,
     val onStopLineTracking: () -> Unit,
@@ -327,7 +336,6 @@ internal fun MapScreenContent(
             )
         }
         CenterMapTargetIndicator()
-        MapScreenActionArea(actionState = actionState, events = events)
         BearingBox(
             modifier = Modifier
                 .padding(
@@ -389,33 +397,45 @@ internal fun MapScreenContent(
                     .align(Alignment.TopCenter),
             )
         }
+        MapScreenActionArea(actionState = actionState, events = events)
         if (layerState.showLayersSheet) {
             LayerSelection(
                 sheetState = layerState.sheetState,
                 onDismiss = events.onLayersDismiss,
                 allowLayering = layerState.allowLayering,
                 onAllowLayeringChange = events.onAllowLayeringChanged,
-                items = layerState.layerGroups.map { groupEntry ->
-                    LayerGroupItem(source = groupEntry.value) {
+                items = orderedLayerGroups(layerState.layerGroups).map { group ->
+                    LayerGroupItem(source = group) {
+                        val currentGroup = layerState.layerGroups[group.id] ?: group
+                        val isEnabled = EntitlementPolicy.canAccess(
+                            currentGroup,
+                            layerState.entitlements,
+                        )
+                        val isLocked = EntitlementPolicy.isLayerGroupLocked(
+                            currentGroup,
+                            layerState.entitlements,
+                        )
                         MapScreenLayerGroupItem(
-                            group = groupEntry.value,
-                            currentGroup = layerState.layerGroups[groupEntry.value.id]
-                                ?: groupEntry.value,
-                            useRadioButton = groupEntry.value.avoidOverlap &&
-                                    !layerState.allowLayering,
+                            group = group,
+                            currentGroup = currentGroup,
+                            useRadioButton = group.avoidOverlap && !layerState.allowLayering,
+                            isEnabled = isEnabled,
+                            isLocked = isLocked,
                             onVisibilityChange = { visible ->
-                                if (groupEntry.value.avoidOverlap && !layerState.allowLayering) {
-                                    events.onExclusiveLayerVisibilityChanged(
-                                        groupEntry.value.id,
-                                        visible,
-                                    )
-                                } else {
-                                    events.onLayerVisibilityChanged(groupEntry.value.id, visible)
+                                if (isEnabled) {
+                                    if (group.avoidOverlap && !layerState.allowLayering) {
+                                        events.onExclusiveLayerVisibilityChanged(group.id, visible)
+                                    } else {
+                                        events.onLayerVisibilityChanged(group.id, visible)
+                                    }
                                 }
                             },
                             onOpacityChange = { opacity ->
-                                events.onLayerOpacityChanged(groupEntry.value.id, opacity)
+                                if (isEnabled) {
+                                    events.onLayerOpacityChanged(group.id, opacity)
+                                }
                             },
+                            onLockedClick = { events.onLockedLayerClick(currentGroup) },
                         )
                     }
                 },
@@ -429,204 +449,219 @@ internal fun MapScreenContent(
 }
 
 @Composable
-private fun BoxScope.MapScreenActionArea(
+private fun MapScreenActionArea(
     actionState: MapScreenActionState,
     events: MapScreenEvents,
 ) {
     val actionDockAlignment =
         if (actionState.dockOnLeft) Alignment.BottomStart else Alignment.BottomEnd
-    Box(
-        modifier = Modifier
-            .align(actionDockAlignment)
-            .padding(16.dp)
-    ) {
-        val mapActionDock: @Composable () -> Unit = {
-            MapActionDock(
-                dockOnLeft = actionState.dockOnLeft,
-                expanded = actionState.isActionDockExpanded,
-                canDraw = actionState.activeRegionId != null,
-                canRecord = actionState.activeRegionId != null,
-                canDownloadRegion = actionState.onlineRegion != null,
-                onExpandedChange = events.onActionDockExpandedChange,
-                onMainMenuClick = events.onMainMenuClick,
-                onCanvasPickerClick = events.onCanvasPickerClick,
-                onRecordingsClick = events.onRecordingsClick,
-                onDrawClick = events.onDrawClick,
-                onCollabPlanClick = events.onCollabPlanClick,
-                onRecordClick = events.onRecordClick,
-                onDownloadRegionClick = events.onDownloadRegionClick,
-                utilityButtons = {
-                    val isAnyOverlayVisible = actionState.isDrawingCanvasVisible ||
-                            (actionState.displayedSavedRoute != null &&
-                                    actionState.isDisplayedSavedRouteVisible)
-                    if (actionState.isLineTrackingActive) {
-                        StopLineTrackingButton(onClick = events.onStopLineTracking)
-                    }
-                    OverlayVisibilityButton(
-                        isVisible = isAnyOverlayVisible,
-                        onClick = events.onOverlayVisibilityClick,
-                    )
-                    LayerSelectButton(onClick = events.onLayersClick)
-                    UserLocationButton(
-                        cameraModeCustom = actionState.cameraModeCustom,
-                        onClick = events.onLocationClick,
-                    )
-                },
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (actionState.isActionDockExpanded) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            events.onActionDockExpandedChange(false)
+                        }
+                    },
             )
         }
-        val recordingPalette: @Composable () -> Unit = {
-            RecordingPalette(
-                snapshot = actionState.recordingSnapshot,
-                recordedDurationMillis = actionState.recordedDurationMillis,
-                stats = actionState.recordingStats,
-                onStartOrResume = events.onStartOrResumeRecording,
-                onPause = events.onPauseRecording,
-                onCancel = events.onCancelRecording,
-                onSave = events.onSaveRecording,
-                onClose = events.onCloseRecording,
-            )
-        }
-        val drawingPalette: @Composable (Modifier) -> Unit = { paletteModifier ->
-            DrawingPalette(
-                selectedTool = actionState.drawingCanvasState.selectedTool,
-                selectedColor = actionState.drawingCanvasState.selectedColor,
-                selectedDrawing = actionState.selectedDrawingForSheet,
-                selectedPoiDistanceDisplay = actionState.selectedPoiDistanceDisplay,
-                canTrackSelectedLine = actionState.canTrackSelectedLine,
-                isTrackingSelectedLine = actionState.isTrackingSelectedLine,
-                hasCanvasContent = actionState.drawingCanvasState.hasCanvasContent,
-                canExport = canExportCommittedDrawings(
-                    hasCommittedDrawings = actionState.drawingCanvasState.hasDrawings,
-                    hasActiveStroke = actionState.drawingCanvasState.hasActiveStroke,
-                ),
-                canUndo = actionState.drawingCanvasState.canUndo,
-                canRedo = actionState.drawingCanvasState.canRedo,
-                canCompleteActiveShape = actionState.drawingCanvasState.canCompleteActiveShape,
-                canCancelActiveShape = actionState.drawingCanvasState.canCancelActiveShape,
-                isPathSnapEnabled = actionState.drawingCanvasState.isPathSnapEnabled,
-                onToolSelected = events.onDrawingModeSelected,
-                onColorSelected = events.onDrawingColorSelected,
-                onOpenCanvasPicker = events.onCanvasPickerClick,
-                onOpenCanvasInfo = events.onCanvasInfoClick,
-                onSave = events.onSaveDrawing,
-                onExport = events.onExportDrawing,
-                onUndo = events.onUndoDrawing,
-                onRedo = events.onRedoDrawing,
-                onClear = events.onClearDrawing,
-                onCancelActiveShape = events.onCancelActiveShape,
-                onCompleteActiveShape = events.onCompleteActiveShape,
-                onPathSnapEnabledChange = actionState.drawingCanvasState::updatePathSnapEnabled,
-                onDeselectSelectedDrawing = events.onDeselectSelectedDrawing,
-                onShowSelectedDrawingStats = events.onShowSelectedDrawingStats,
-                onTrackSelectedLine = events.onStartLineTracking,
-                onClose = events.onCloseDrawing,
-                modifier = paletteModifier,
-            )
-        }
-        val savedRoutePalette: @Composable () -> Unit = {
-            actionState.displayedSavedRoute?.let { savedRoute ->
-                SavedRoutePalette(
-                    routeName = savedRoute.name,
-                    recordedDurationMillis = savedRoute.recordedDurationMillis,
-                    stats = savedRoute.stats,
-                    canTrackRoute = actionState.canTrackDisplayedSavedRoute,
-                    isTrackingRoute = actionState.isTrackingDisplayedSavedRoute,
-                    onInfo = events.onSavedRouteInfoClick,
-                    onTrackRoute = events.onTrackSavedRoute,
-                    onClose = events.onCloseSavedRoute,
+
+        Box(
+            modifier = Modifier
+                .align(actionDockAlignment)
+                .padding(16.dp)
+        ) {
+            val mapActionDock: @Composable () -> Unit = {
+                MapActionDock(
+                    dockOnLeft = actionState.dockOnLeft,
+                    expanded = actionState.isActionDockExpanded,
+                    canDraw = actionState.activeRegionId != null,
+                    canRecord = actionState.activeRegionId != null,
+                    canDownloadRegion = actionState.onlineRegion != null,
+                    onExpandedChange = events.onActionDockExpandedChange,
+                    onMainMenuClick = events.onMainMenuClick,
+                    onCanvasPickerClick = events.onCanvasPickerClick,
+                    onRecordingsClick = events.onRecordingsClick,
+                    onDrawClick = events.onDrawClick,
+                    onCollabPlanClick = events.onCollabPlanClick,
+                    onRecordClick = events.onRecordClick,
+                    onDownloadRegionClick = events.onDownloadRegionClick,
+                    utilityButtons = {
+                        val isAnyOverlayVisible = actionState.isDrawingCanvasVisible ||
+                                (actionState.displayedSavedRoute != null &&
+                                        actionState.isDisplayedSavedRouteVisible)
+                        if (actionState.isLineTrackingActive) {
+                            StopLineTrackingButton(onClick = events.onStopLineTracking)
+                        }
+                        OverlayVisibilityButton(
+                            isVisible = isAnyOverlayVisible,
+                            onClick = events.onOverlayVisibilityClick,
+                        )
+                        LayerSelectButton(onClick = events.onLayersClick)
+                        UserLocationButton(
+                            cameraModeCustom = actionState.cameraModeCustom,
+                            onClick = events.onLocationClick,
+                        )
+                    },
                 )
             }
-        }
-        val browseDrawingPalette: @Composable () -> Unit = {
-            actionState.selectedDrawingForSheet?.let { selectedDrawing ->
-                BrowseSelectedDrawingPalette(
-                    selectedDrawing = selectedDrawing,
+            val recordingPalette: @Composable () -> Unit = {
+                RecordingPalette(
+                    snapshot = actionState.recordingSnapshot,
+                    recordedDurationMillis = actionState.recordedDurationMillis,
+                    stats = actionState.recordingStats,
+                    onStartOrResume = events.onStartOrResumeRecording,
+                    onPause = events.onPauseRecording,
+                    onCancel = events.onCancelRecording,
+                    onSave = events.onSaveRecording,
+                    onClose = events.onCloseRecording,
+                )
+            }
+            val drawingPalette: @Composable (Modifier) -> Unit = { paletteModifier ->
+                DrawingPalette(
+                    selectedTool = actionState.drawingCanvasState.selectedTool,
+                    selectedColor = actionState.drawingCanvasState.selectedColor,
+                    selectedDrawing = actionState.selectedDrawingForSheet,
                     selectedPoiDistanceDisplay = actionState.selectedPoiDistanceDisplay,
                     canTrackSelectedLine = actionState.canTrackSelectedLine,
                     isTrackingSelectedLine = actionState.isTrackingSelectedLine,
-                    onShowStats = events.onShowSelectedDrawingStats,
+                    hasCanvasContent = actionState.drawingCanvasState.hasCanvasContent,
+                    canExport = canExportCommittedDrawings(
+                        hasCommittedDrawings = actionState.drawingCanvasState.hasDrawings,
+                        hasActiveStroke = actionState.drawingCanvasState.hasActiveStroke,
+                    ),
+                    canUndo = actionState.drawingCanvasState.canUndo,
+                    canRedo = actionState.drawingCanvasState.canRedo,
+                    canCompleteActiveShape = actionState.drawingCanvasState.canCompleteActiveShape,
+                    canCancelActiveShape = actionState.drawingCanvasState.canCancelActiveShape,
+                    isPathSnapEnabled = actionState.drawingCanvasState.isPathSnapEnabled,
+                    onToolSelected = events.onDrawingModeSelected,
+                    onColorSelected = events.onDrawingColorSelected,
+                    onOpenCanvasPicker = events.onCanvasPickerClick,
+                    onOpenCanvasInfo = events.onCanvasInfoClick,
+                    onSave = events.onSaveDrawing,
+                    onExport = events.onExportDrawing,
+                    onUndo = events.onUndoDrawing,
+                    onRedo = events.onRedoDrawing,
+                    onClear = events.onClearDrawing,
+                    onCancelActiveShape = events.onCancelActiveShape,
+                    onCompleteActiveShape = events.onCompleteActiveShape,
+                    onPathSnapEnabledChange = actionState.drawingCanvasState::updatePathSnapEnabled,
+                    onDeselectSelectedDrawing = events.onDeselectSelectedDrawing,
+                    onEditSelectedDrawingTitle = events.onEditSelectedDrawingTitle,
+                    onShowSelectedDrawingStats = events.onShowSelectedDrawingStats,
                     onTrackSelectedLine = events.onStartLineTracking,
+                    onClose = events.onCloseDrawing,
+                    modifier = paletteModifier,
                 )
             }
-        }
-        val normalModeCanvasInfoPalette: @Composable () -> Unit = {
-            NormalModeCanvasInfoPalette(onInfo = events.onCanvasInfoClick)
-        }
+            val savedRoutePalette: @Composable () -> Unit = {
+                actionState.displayedSavedRoute?.let { savedRoute ->
+                    SavedRoutePalette(
+                        routeName = savedRoute.name,
+                        recordedDurationMillis = savedRoute.recordedDurationMillis,
+                        stats = savedRoute.stats,
+                        canTrackRoute = actionState.canTrackDisplayedSavedRoute,
+                        isTrackingRoute = actionState.isTrackingDisplayedSavedRoute,
+                        onInfo = events.onSavedRouteInfoClick,
+                        onTrackRoute = events.onTrackSavedRoute,
+                        onClose = events.onCloseSavedRoute,
+                    )
+                }
+            }
+            val browseDrawingPalette: @Composable () -> Unit = {
+                actionState.selectedDrawingForSheet?.let { selectedDrawing ->
+                    BrowseSelectedDrawingPalette(
+                        selectedDrawing = selectedDrawing,
+                        selectedPoiDistanceDisplay = actionState.selectedPoiDistanceDisplay,
+                        canTrackSelectedLine = actionState.canTrackSelectedLine,
+                        isTrackingSelectedLine = actionState.isTrackingSelectedLine,
+                        onShowStats = events.onShowSelectedDrawingStats,
+                        onTrackSelectedLine = events.onStartLineTracking,
+                    )
+                }
+            }
+            val normalModeCanvasInfoPalette: @Composable () -> Unit = {
+                NormalModeCanvasInfoPalette(onInfo = events.onCanvasInfoClick)
+            }
 
-        when (actionState.activityState) {
-            MapActivityState.DEFAULT -> {
-                val hasBrowseDrawingSelection =
-                    actionState.isDrawingCanvasVisible && actionState.selectedDrawingForSheet != null
-                val shouldShowNormalModeCanvasInfo =
-                    actionState.isDrawingCanvasVisible &&
-                            actionState.drawingCanvasState.hasCanvasContent &&
-                            actionState.selectedDrawingForSheet == null
-                if (actionState.isActionDockExpanded ||
-                    (!hasBrowseDrawingSelection && !shouldShowNormalModeCanvasInfo && actionState.displayedSavedRoute == null)
-                ) {
-                    mapActionDock()
-                } else {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Bottom,
+            when (actionState.activityState) {
+                MapActivityState.DEFAULT -> {
+                    val hasBrowseDrawingSelection =
+                        actionState.isDrawingCanvasVisible && actionState.selectedDrawingForSheet != null
+                    val shouldShowNormalModeCanvasInfo =
+                        actionState.isDrawingCanvasVisible &&
+                                actionState.drawingCanvasState.hasCanvasContent &&
+                                actionState.selectedDrawingForSheet == null
+                    if (actionState.isActionDockExpanded ||
+                        (!hasBrowseDrawingSelection && !shouldShowNormalModeCanvasInfo && actionState.displayedSavedRoute == null)
                     ) {
-                        val secondaryPalette: @Composable () -> Unit = {
-                            when {
-                                hasBrowseDrawingSelection -> browseDrawingPalette()
-                                shouldShowNormalModeCanvasInfo -> normalModeCanvasInfoPalette()
-                                actionState.displayedSavedRoute != null -> savedRoutePalette()
+                        mapActionDock()
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            val secondaryPalette: @Composable () -> Unit = {
+                                when {
+                                    hasBrowseDrawingSelection -> browseDrawingPalette()
+                                    shouldShowNormalModeCanvasInfo -> normalModeCanvasInfoPalette()
+                                    actionState.displayedSavedRoute != null -> savedRoutePalette()
+                                }
+                            }
+                            if (actionState.dockOnLeft) {
+                                mapActionDock()
+                                secondaryPalette()
+                            } else {
+                                secondaryPalette()
+                                mapActionDock()
                             }
                         }
-                        if (actionState.dockOnLeft) {
-                            mapActionDock()
-                            secondaryPalette()
-                        } else {
-                            secondaryPalette()
-                            mapActionDock()
+                    }
+                }
+
+                MapActivityState.RECORD -> {
+                    if (actionState.isActionDockExpanded) {
+                        mapActionDock()
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            if (actionState.dockOnLeft) {
+                                mapActionDock()
+                                recordingPalette()
+                            } else {
+                                recordingPalette()
+                                mapActionDock()
+                            }
                         }
                     }
                 }
-            }
 
-            MapActivityState.RECORD -> {
-                if (actionState.isActionDockExpanded) {
-                    mapActionDock()
-                } else {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        if (actionState.dockOnLeft) {
-                            mapActionDock()
-                            recordingPalette()
-                        } else {
-                            recordingPalette()
-                            mapActionDock()
-                        }
-                    }
-                }
-            }
+                MapActivityState.CREATE_REGION -> RegionSelectionFAB(
+                    actionState.activityStateState,
+                    actionState.downloadRegionSelection,
+                )
 
-            MapActivityState.CREATE_REGION -> RegionSelectionFAB(
-                actionState.activityStateState,
-                actionState.downloadRegionSelection,
-            )
-
-            MapActivityState.DRAW -> {
-                if (actionState.isActionDockExpanded) {
-                    mapActionDock()
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        if (actionState.dockOnLeft) {
-                            mapActionDock()
-                            drawingPalette(Modifier.weight(1f))
-                        } else {
-                            drawingPalette(Modifier.weight(1f))
-                            mapActionDock()
+                MapActivityState.DRAW -> {
+                    if (actionState.isActionDockExpanded) {
+                        mapActionDock()
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Bottom,
+                        ) {
+                            if (actionState.dockOnLeft) {
+                                mapActionDock()
+                                drawingPalette(Modifier.weight(1f))
+                            } else {
+                                drawingPalette(Modifier.weight(1f))
+                                mapActionDock()
+                            }
                         }
                     }
                 }
@@ -657,20 +692,42 @@ private fun MapScreenLayerGroupItem(
     group: LayerGroup,
     currentGroup: LayerGroup,
     useRadioButton: Boolean,
+    isEnabled: Boolean,
+    isLocked: Boolean,
     onVisibilityChange: (Boolean) -> Unit,
     onOpacityChange: (Float) -> Unit,
+    onLockedClick: () -> Unit,
 ) {
     var isExpanded by remember(group.id) { mutableStateOf(false) }
-    val onSelectionToggle = { onVisibilityChange(!currentGroup.visible) }
+    val isVisible = isEnabled && currentGroup.visible
+    val onSelectionToggle = { onVisibilityChange(!isVisible) }
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    if (isEnabled) {
+                        onSelectionToggle()
+                    } else {
+                        onLockedClick()
+                    }
+                }
+                .padding(vertical = 4.dp)
+                .alpha(if (isEnabled) 1f else 0.6f),
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { isExpanded = !isExpanded }) {
+            IconButton(
+                onClick = {
+                    if (isEnabled) {
+                        isExpanded = !isExpanded
+                    } else {
+                        onLockedClick()
+                    }
+                },
+            ) {
                 Icon(
-                    imageVector = if (isExpanded) {
+                    imageVector = if (isExpanded && isEnabled) {
                         Icons.Default.KeyboardArrowDown
                     } else {
                         Icons.AutoMirrored.Filled.KeyboardArrowRight
@@ -679,21 +736,41 @@ private fun MapScreenLayerGroupItem(
                     modifier = Modifier.size(24.dp),
                 )
             }
-            Text(group.label)
+            Text(
+                text = group.label,
+                color = if (isEnabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
             Spacer(Modifier.weight(1f))
+            if (isLocked) {
+                Text(
+                    text = "Pro",
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
             if (useRadioButton) {
                 RadioButton(
-                    selected = currentGroup.visible,
-                    onClick = onSelectionToggle,
+                    selected = isVisible,
+                    onClick = if (isEnabled) onSelectionToggle else onLockedClick,
                 )
             } else {
                 Checkbox(
-                    checked = currentGroup.visible,
-                    onCheckedChange = onVisibilityChange,
+                    checked = isVisible,
+                    onCheckedChange = { isChecked ->
+                        if (isEnabled) {
+                            onVisibilityChange(isChecked)
+                        } else {
+                            onLockedClick()
+                        }
+                    },
                 )
             }
         }
-        if (isExpanded) {
+        if (isExpanded && isEnabled) {
             Column {
                 Text("Opacity")
                 Slider(
@@ -701,6 +778,7 @@ private fun MapScreenLayerGroupItem(
                     onValueChange = onOpacityChange,
                     valueRange = 0.0f..1.0f,
                     steps = 20,
+                    enabled = isEnabled,
                 )
             }
         }

@@ -62,6 +62,7 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 internal fun MapScreenCameraListenersEffect(
@@ -334,7 +335,7 @@ internal fun MapScreenRecordingClockEffect(
         if (recordingStatus == RouteRecordingStatus.RECORDING) {
             while (routeRecordingSession.currentState().status == RouteRecordingStatus.RECORDING) {
                 onTick(SystemClock.elapsedRealtime())
-                delay(1_000L)
+                delay(1.seconds)
             }
         } else {
             onTick(SystemClock.elapsedRealtime())
@@ -615,7 +616,7 @@ internal fun MapScreenCanvasRegionEffect(
     pendingDiscardedCanvasRegionId: String?,
     skipDraftRestoreForNextRegionLoad: Boolean,
     drawingCanvasSession: com.dmcdev.yama.draw.DrawingCanvasSessionState,
-    drawingCanvasState: com.dmcdev.yama.draw.DrawingCanvasState,
+    drawingCanvasState: DrawingCanvasState,
     cacheCurrentDraft: (String?) -> Unit,
     refreshSavedCanvases: suspend (String?) -> Unit,
     loadDraftForRegion: (String) -> Unit,
@@ -672,7 +673,7 @@ internal fun MapScreenActivityCleanupEffect(
     activityState: MapActivityState,
     downloadRegionSelection: MutableState<RememberRegionSelection>,
     cacheCurrentDraft: () -> Unit,
-    drawingCanvasState: com.dmcdev.yama.draw.DrawingCanvasState,
+    drawingCanvasState: DrawingCanvasState,
     closeLayersSheet: () -> Unit,
 ) {
     LaunchedEffect(activityState) {

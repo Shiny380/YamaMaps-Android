@@ -3,6 +3,7 @@ package com.dmcdev.yama.draw
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.map.screen.drawingNameDisplayValue
@@ -67,11 +69,13 @@ internal fun SelectedDrawingSummary(
     isTrackingSelectedLine: Boolean,
     onShowStats: () -> Unit,
     onTrackSelectedLine: () -> Unit,
-    onDeselect: (() -> Unit)? = null,
-    notesMaxLines: Int? = null,
     modifier: Modifier = Modifier,
+    onDeselect: (() -> Unit)? = null,
+    onEditTitle: (() -> Unit)? = null,
+    notesMaxLines: Int? = null,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val clipboardManager = remember(context) {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     }
@@ -88,6 +92,9 @@ internal fun SelectedDrawingSummary(
             Text(
                 text = drawingNameDisplayValue(selectedDrawing.name),
                 style = MaterialTheme.typography.bodyMedium,
+                modifier = onEditTitle?.let { onTitleTap ->
+                    Modifier.clickable(onClick = onTitleTap)
+                } ?: Modifier,
             )
             selectedDrawingNotesPreview(selectedDrawing.notes)
                 ?.takeIf { notesMaxLines != null }
@@ -109,10 +116,11 @@ internal fun SelectedDrawingSummary(
                             clipboardManager.setPrimaryClip(
                                 ClipData.newPlainText("drawing_coordinates", copyText),
                             )
+                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                             Toast.makeText(
                                 context,
                                 "Copied drawing coordinates",
-                                Toast.LENGTH_SHORT,
+                                Toast.LENGTH_LONG,
                             ).show()
                         }
                     },

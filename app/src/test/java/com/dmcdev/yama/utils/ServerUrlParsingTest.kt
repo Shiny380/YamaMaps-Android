@@ -66,9 +66,16 @@ class ServerUrlParsingTest {
     }
 
     @Test
+    fun getStyleURL_returnsBackendStyleJsonEndpoint() {
+        val url = getStyleURL("satellite")
+
+        assertEquals("${getOnlineURL()}/be/styles/satellite/style.json", url)
+    }
+
+    @Test
     fun getStyleIdFromURL_returnsStyleId_forStandardStyleUrl() {
         val styleId =
-            getStyleIdFromURL("https://maps.example.com/api/tiles/styles/satellite/style.json")
+            getStyleIdFromURL("https://maps.example.com/api/be/styles/satellite/style.json")
 
         assertEquals("satellite", styleId)
     }
@@ -83,7 +90,7 @@ class ServerUrlParsingTest {
 
     @Test
     fun getStyleIdFromURL_returnsNull_forMissingStyleIdSegment() {
-        val styleId = getStyleIdFromURL("https://maps.example.com/api/tiles/styles//style.json")
+        val styleId = getStyleIdFromURL("https://maps.example.com/api/be/styles//style.json")
 
         assertNull(styleId)
     }

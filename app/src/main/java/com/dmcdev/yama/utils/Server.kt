@@ -52,12 +52,12 @@ fun getMapApiPrefix(): String {
     return "/tiles"
 }
 
-fun getBaseStylesURL(id: String): String {
+fun getBaseStylesURL(): String {
     return getOnlineURL() + getMapApiPrefix() + "/styles.json"
 }
 
 fun getStyleURL(id: String): String {
-    return getOnlineURL() + getMapApiPrefix() + "/styles/$id/style.json"
+    return getOnlineURL() + "/be/styles/$id/style.json"
 }
 
 fun getFilteredStyleURL(
@@ -68,7 +68,7 @@ fun getFilteredStyleURL(
     if (selectedSourceIds.isEmpty()) return baseUrl
 
     val query = selectedSourceIds.joinToString("&") { sourceId ->
-        "source=" + URLEncoder.encode(sourceId, StandardCharsets.UTF_8)
+        "source=" + URLEncoder.encode(sourceId, StandardCharsets.UTF_8.name())
     }
     return "$baseUrl?$query"
 }

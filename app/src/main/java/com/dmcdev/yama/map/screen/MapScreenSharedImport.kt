@@ -2,6 +2,7 @@ package com.dmcdev.yama.map.screen
 
 import android.content.ContentResolver
 import android.net.Uri
+import com.dmcdev.yama.PlanRegionResolver
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingGeoJsonImporter
 import com.dmcdev.yama.draw.GeoJsonImportException
@@ -71,6 +72,14 @@ internal data class SharedGpxImportResult(
     }
 }
 
+internal fun resolveImportedCanvasPayloadRegion(
+    payload: ImportedCanvasPayload,
+    planRegionResolver: PlanRegionResolver,
+): ImportedCanvasPayload = payload.copy(
+    regionId = planRegionResolver.resolve(payload.regionId, payload.drawings)
+        ?: throw GeoJsonImportException("Imported GeoJSON region not available in app."),
+)
+
 internal fun Throwable.sharedMapImportErrorMessage(kind: ExternalFileOpenKind): String =
     when (kind) {
         ExternalFileOpenKind.GEOJSON -> when (this) {
@@ -90,6 +99,7 @@ internal suspend fun importGeoJsonFile(
     canvasRepository: CanvasRepository,
     currentUserId: String?,
     activeCanvasRegionId: String?,
+    planRegionResolver: PlanRegionResolver,
 ): SharedGeoJsonImportResult {
     val userId =
         currentUserId ?: throw IllegalStateException("GeoJSON import is unavailable right now.")
@@ -98,21 +108,25 @@ internal suspend fun importGeoJsonFile(
             contentResolver = contentResolver,
             sourceUri = sourceUri,
         )
+        val resolvedPayload = resolveImportedCanvasPayloadRegion(
+            payload = payload,
+            planRegionResolver = planRegionResolver,
+        )
         val savedCanvas = canvasRepository.saveCanvas(
             userId = userId,
-            regionId = payload.regionId,
+            regionId = resolvedPayload.regionId,
             canvasId = null,
-            name = payload.canvasName,
-            notes = payload.canvasNotes,
-            drawings = payload.drawings,
+            name = resolvedPayload.canvasName,
+            notes = resolvedPayload.canvasNotes,
+            drawings = resolvedPayload.drawings,
         )
-        val refreshedSavedCanvases = if (payload.regionId == activeCanvasRegionId) {
-            canvasRepository.loadCanvases(userId, payload.regionId)
+        val refreshedSavedCanvases = if (resolvedPayload.regionId == activeCanvasRegionId) {
+            canvasRepository.loadCanvases(userId, resolvedPayload.regionId)
         } else {
             null
         }
         SharedGeoJsonImportResult(
-            payload = payload,
+            payload = resolvedPayload,
             savedCanvas = savedCanvas,
             refreshedSavedCanvases = refreshedSavedCanvases,
         )

@@ -76,8 +76,8 @@ internal fun MapScreen(
     hasServerConnectionIssue: Boolean,
     regionNavigationNonce: Int,
     user: User?,
-    onSignOut: () -> Unit,
     onBackToMainMenu: () -> Unit,
+    modifier: Modifier = Modifier,
     backNavigationEnabled: Boolean = true,
     mapUiPreferences: MapUiPreferences = MapUiPreferences(),
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
@@ -87,7 +87,7 @@ internal fun MapScreen(
     onPendingExternalFileOpenRequestConsumed: (String) -> Unit = {},
     onPendingLibraryMapOpenRequestConsumed: (Int) -> Unit = {},
     onPendingCommunityMapOpenRequestConsumed: (Int) -> Unit = {},
-    modifier: Modifier = Modifier,
+    onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit = {},
 ) {
     val env = rememberMapScreenEnvironment(
         mapViewModel = mapViewModel,
@@ -97,7 +97,6 @@ internal fun MapScreen(
     val runtime = rememberMapScreenRuntimeState(
         mapViewModel = mapViewModel,
         env = env,
-        routeDisplay = routeDisplay,
         onlineRegion = onlineRegion,
         offlineRegion = offlineRegion,
         baseMapStyles = baseMapStyles,
@@ -249,6 +248,7 @@ internal fun MapScreen(
         currentUserId = env.currentUserId,
         activeCanvasRegionId = ui.activeCanvasRegionId.value,
         rootNavRegion = env.uiState.rootNavRegion,
+        planRegionResolver = mapViewModel.makePlanRegionResolver(),
         consumePendingExportRequest = {
             ui.pendingExportRequest.value.also { ui.pendingExportRequest.value = null }
         },
@@ -703,9 +703,9 @@ internal fun MapScreen(
         onlineRegion = onlineRegion,
         offlineRegion = offlineRegion,
         baseMapStyles = baseMapStyles,
-        regionNavigationNonce = regionNavigationNonce,
         backNavigationEnabled = backNavigationEnabled,
         mapUiPreferences = mapUiPreferences,
+        onLockedLayerClick = onLockedLayerClick,
         modifier = modifier,
     )
 }

@@ -9,6 +9,7 @@ import com.dmcdev.yama.auth.SupabaseClientProvider
 import com.dmcdev.yama.auth.SupabaseRefreshAuthenticator
 import com.dmcdev.yama.auth.SupabaseSessionInterceptor
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.map.featureTypel.LayerGroupOverride
 import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.map.featureTypel.SavedMapCamera
@@ -23,6 +24,9 @@ import com.dmcdev.yama.offline.flattenRegions
 import com.dmcdev.yama.offline.providerRegionId
 import com.dmcdev.yama.record.RouteRecordingRuntime
 import com.dmcdev.yama.record.RouteRecordingSessionState
+import com.dmcdev.yama.subscriptions.EntitlementPolicy
+import com.dmcdev.yama.subscriptions.EntitlementsStore
+import com.dmcdev.yama.subscriptions.UserEntitlements
 import com.dmcdev.yama.utils.AvailableRegionsStore
 import com.dmcdev.yama.utils.BaseMapStylesStore
 import com.dmcdev.yama.utils.MapSessionStore
@@ -130,6 +134,7 @@ data class MapUiState(
     val regionNavigationNonce: Int = 0,
     val offlineRegions: List<OfflineRegionItem> = emptyList(),
     val mapSessionState: MapSessionState = MapSessionState(),
+    val entitlements: UserEntitlements = UserEntitlements.Free,
     val hasServerConnectionIssue: Boolean = false,
     val isLoadingInitial: Boolean = false,
     val isRefreshingRegions: Boolean = false,
@@ -256,6 +261,7 @@ class MapViewModel(
         },
     )
     private val mapSessionStore = MapSessionStore(application.applicationContext)
+    private val entitlementsStore = EntitlementsStore()
 
     private val _uiState = MutableStateFlow(
         MapUiState(
@@ -294,6 +300,7 @@ class MapViewModel(
     val uiState: StateFlow<MapUiState> = _uiState.asStateFlow()
 
     private var bootstrapFetchJob: Job? = null
+    private var activeAuthenticatedUserId: String? = null
 
     init {
         observeServerConnection()
@@ -313,10 +320,71 @@ class MapViewModel(
         viewModelScope.launch {
             offlineRepository.offlineRegions.collect { regions ->
                 _uiState.update { it.copy(offlineRegions = regions) }
+                reconcileEntitlementAccess()
             }
         }
     }
 
+    fun onAuthenticatedUserChanged(userId: String?) {
+        if (activeAuthenticatedUserId == userId) return
+        activeAuthenticatedUserId = userId
+        resetAuthenticatedUserState()
+        if (userId == null) return
+        val state = _uiState.value
+        if (state.rootNavRegion == null && state.baseMapStyles.isEmpty()) {
+            return
+        }
+        viewModelScope.launch {
+            refreshEntitlements(force = true)
+        }
+    }
+
+    fun onAppForegrounded() {
+        viewModelScope.launch {
+            val state = _uiState.value
+            if (state.rootNavRegion == null && state.baseMapStyles.isEmpty()) {
+                return@launch
+            }
+            refreshEntitlements(force = false)
+        }
+    }
+
+    private fun resetAuthenticatedUserState() {
+        entitlementsStore.clear()
+        savedStateHandle[KEY_SELECTED_MAIN_TAB] = MAIN_MENU_TAB_REGIONS
+        savedStateHandle[KEY_MAP_RETURN_TAB] = MAIN_MENU_TAB_REGIONS
+        savedStateHandle[KEY_REGION_HISTORY_NAMES] = emptyList<String>()
+        savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
+        savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
+        _uiState.update {
+            it.copy(
+                selectedMainMenuTab = MAIN_MENU_TAB_REGIONS,
+                mapReturnTab = MAIN_MENU_TAB_REGIONS,
+                regionHistoryNames = emptyList(),
+                regionHistory = emptyList(),
+                selectedOnlineRegionRef = null,
+                selectedOfflineRegionRef = null,
+                entitlements = UserEntitlements.Free,
+                error = null,
+            )
+        }
+    }
+
+    private fun syncEntitlementsState() {
+        _uiState.update { it.copy(entitlements = entitlementsStore.current) }
+    }
+
+    private suspend fun refreshEntitlements(force: Boolean) {
+        val didChange = if (force) {
+            entitlementsStore.refresh()
+        } else {
+            entitlementsStore.refreshIfNeeded()
+        }
+        syncEntitlementsState()
+        if (didChange) {
+            reconcileEntitlementAccess()
+        }
+    }
 
     private fun resolveProviderNode(root: NavRegion, providerId: String): NavRegion? =
         root.subRegions.firstOrNull { it.id == providerRegionId(providerId) }
@@ -326,6 +394,7 @@ class MapViewModel(
         if (current.baseMapStyles.isNotEmpty() && current.rootNavRegion != null) return
         if (bootstrapFetchJob?.isActive == true) return
         bootstrapFetchJob = viewModelScope.launch {
+            refreshEntitlements(force = false)
             fetchServerData(force = false)
         }
     }
@@ -335,6 +404,7 @@ class MapViewModel(
             bootstrapFetchJob?.cancel()
         }
         bootstrapFetchJob = viewModelScope.launch {
+            refreshEntitlements(force = true)
             fetchServerData(force = true)
         }
     }
@@ -417,6 +487,7 @@ class MapViewModel(
                 },
             )
         }
+        reconcileEntitlementAccess()
     }
 
     private fun applyAvailableRegionProviders(providers: List<MapRegionProvider>) {
@@ -448,6 +519,7 @@ class MapViewModel(
                 error = null,
             )
         }
+        reconcileEntitlementAccess()
     }
 
     fun onSelectedMainTabChange(tab: String) {
@@ -460,10 +532,31 @@ class MapViewModel(
         _uiState.update { it.copy(mapReturnTab = tab) }
     }
 
+    fun canAccessRegion(region: NavRegion): Boolean =
+        EntitlementPolicy.canOpenRegion(region, _uiState.value.entitlements)
+
+    fun isRegionLocked(region: NavRegion): Boolean =
+        EntitlementPolicy.isRegionLocked(region, _uiState.value.entitlements)
+
+    fun canAccessOfflineRegion(region: OfflineRegionItem): Boolean {
+        val sourceRegionId = region.sourceRegionId ?: return true
+        val sourceRegion = _uiState.value.rootNavRegion
+            ?.let(::flattenRegions)
+            ?.firstOrNull { it.id == sourceRegionId }
+            ?: return true
+        return canAccessRegion(sourceRegion)
+    }
+
+    fun canAccessLayerGroup(group: LayerGroup): Boolean =
+        EntitlementPolicy.canAccess(group, _uiState.value.entitlements)
+
     fun onRootProviderRegionClicked(
         providerId: String,
         region: NavRegion,
     ): Boolean {
+        if (!canAccessRegion(region)) {
+            return false
+        }
         val root = _uiState.value.rootNavRegion ?: return false
         val providerRegion = resolveProviderNode(root, providerId) ?: return false
         return when (resolveOnlineRegionClickAction(region)) {
@@ -507,6 +600,9 @@ class MapViewModel(
     }
 
     fun onOnlineRegionClicked(region: NavRegion): Boolean {
+        if (!canAccessRegion(region)) {
+            return false
+        }
         return when (resolveOnlineRegionClickAction(region)) {
             OnlineRegionClickAction.Ignore -> {
                 if (!region.available) {
@@ -550,6 +646,9 @@ class MapViewModel(
     }
 
     fun onOfflineRegionClicked(region: OfflineRegionItem) {
+        if (!canAccessOfflineRegion(region)) {
+            return
+        }
         val offlineRegionId = region.offlineRegion.id
         savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = offlineRegionId
         savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
@@ -595,8 +694,54 @@ class MapViewModel(
             ?.offlineRegion
     }
 
+    internal fun makePlanRegionResolver(): PlanRegionResolver {
+        val state = _uiState.value
+        val onlineRegions = state.rootNavRegion?.let(::flattenRegions).orEmpty()
+        val exactRegionIds = linkedMapOf<String, String>()
+        onlineRegions.forEach { region ->
+            if (region.id.isNotBlank() && canAccessRegion(region)) {
+                exactRegionIds[region.id] = region.id
+            }
+        }
+        state.offlineRegions.forEach { region ->
+            val sourceRegionId = region.sourceRegionId
+            if (
+                !sourceRegionId.isNullOrBlank() &&
+                sourceRegionId !in exactRegionIds &&
+                canAccessOfflineRegion(region)
+            ) {
+                exactRegionIds[sourceRegionId] = sourceRegionId
+            }
+        }
+        val candidates = onlineRegions
+            .filter { region ->
+                region.subRegions.isEmpty() &&
+                        region.id.isNotBlank() &&
+                        region.available &&
+                        canAccessRegion(region)
+            }
+            .mapNotNull { region ->
+                region.bounds?.let { bounds ->
+                    MapRegionBoundsCandidate(region.id, bounds)
+                }
+            }
+        return PlanRegionResolver(
+            exactRegionIds = exactRegionIds,
+            candidates = candidates,
+        )
+    }
+
+    internal fun resolvePlanOpenRegionId(
+        storedRegionId: String,
+        drawings: List<MapDrawing>,
+    ): String? = makePlanRegionResolver().resolve(storedRegionId, drawings)
+
     internal fun canOpenRegionById(regionId: String): Boolean {
-        return resolveRegionOpenTarget(regionId, _uiState.value) != null
+        return when (val target = resolveRegionOpenTarget(regionId, _uiState.value)) {
+            null -> false
+            is ResolvedRegionOpenTarget.Online -> canAccessRegion(target.region)
+            is ResolvedRegionOpenTarget.Offline -> canAccessOfflineRegion(target.region)
+        }
     }
 
     internal fun openRegionById(regionId: String): RegionOpenByIdResult {
@@ -604,6 +749,9 @@ class MapViewModel(
         return when (val target = resolveRegionOpenTarget(regionId, currentState)) {
             null -> RegionOpenByIdResult.Unresolved
             is ResolvedRegionOpenTarget.Online -> {
+                if (!canAccessRegion(target.region)) {
+                    return RegionOpenByIdResult.Unresolved
+                }
                 val changed =
                     currentState.selectedOnlineRegionRef?.regionId != target.region.id ||
                             currentState.regionHistoryNames != target.targetHistoryNames ||
@@ -637,6 +785,9 @@ class MapViewModel(
             }
 
             is ResolvedRegionOpenTarget.Offline -> {
+                if (!canAccessOfflineRegion(target.region)) {
+                    return RegionOpenByIdResult.Unresolved
+                }
                 val changed =
                     currentState.selectedOfflineRegionRef?.offlineRegionId !=
                             target.region.offlineRegion.id ||
@@ -688,6 +839,30 @@ class MapViewModel(
         return state.offlineRegions
             .firstOrNull { it.sourceRegionId == regionId }
             ?.let(ResolvedRegionOpenTarget::Offline)
+    }
+
+    private fun reconcileEntitlementAccess() {
+        val state = _uiState.value
+        val shouldClearOnline = resolveSelectedOnlineRegion()?.let(::canAccessRegion) == false
+        val selectedOfflineRegion =
+            state.selectedOfflineRegionRef?.offlineRegionId?.let { offlineRegionId ->
+                state.offlineRegions.firstOrNull { it.offlineRegion.id == offlineRegionId }
+            }
+        val shouldClearOffline = selectedOfflineRegion?.let(::canAccessOfflineRegion) == false
+
+        if (!shouldClearOnline && !shouldClearOffline) {
+            return
+        }
+
+        savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
+        savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
+        _uiState.update {
+            it.copy(
+                selectedOnlineRegionRef = null,
+                selectedOfflineRegionRef = null,
+                regionNavigationNonce = it.regionNavigationNonce + 1,
+            )
+        }
     }
 
     fun createOfflineRegion(
@@ -1011,8 +1186,8 @@ class MapViewModel(
             return decoded
         }
 
-        private suspend fun fetchBaseMapStylesJson(httpClient: OkHttpClient): String {
-            val stylesRequest = Request.Builder().url(getBaseStylesURL("")).build()
+        private fun fetchBaseMapStylesJson(httpClient: OkHttpClient): String {
+            val stylesRequest = Request.Builder().url(getBaseStylesURL()).build()
             return httpClient.newCall(stylesRequest).execute().use { response ->
                 if (!response.isSuccessful) {
                     throw Exception("Failed to fetch base map styles: ${response.code}")
@@ -1021,7 +1196,7 @@ class MapViewModel(
             }
         }
 
-        private suspend fun fetchAvailableRegionsJson(httpClient: OkHttpClient): String {
+        private fun fetchAvailableRegionsJson(httpClient: OkHttpClient): String {
             val regionsRequest = Request.Builder().url(getAvailableRegionsURL()).build()
             return httpClient.newCall(regionsRequest).execute().use { response ->
                 if (!response.isSuccessful) {

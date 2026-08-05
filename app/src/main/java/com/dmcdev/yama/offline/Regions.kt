@@ -1,7 +1,6 @@
 package com.dmcdev.yama.offline
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Parcelable
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -59,8 +58,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.dmcdev.yama.ConnectionStatusBanner
 import com.dmcdev.yama.R
+import com.dmcdev.yama.subscriptions.EntitlementAccessLevel
 import kotlinx.parcelize.Parcelize
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLngBounds
@@ -92,6 +93,7 @@ data class NavRegion(
     val availableStyleIds: List<String> = emptyList(),
     val defaultStyleId: String? = null,
     val info: NavRegionInfo? = null,
+    val access: EntitlementAccessLevel = EntitlementAccessLevel.FREE,
 ) : Parcelable
 
 // Helper function to flatten the region hierarchy for save/restore
@@ -155,6 +157,9 @@ fun parseNavRegion(json: JSONObject): NavRegion? {
         availableStyleIds = availableStyleIds,
         defaultStyleId = defaultStyleId,
         info = info,
+        access = EntitlementAccessLevel.fromServerValue(
+            if (json.isNull("access")) null else json.optString("access")
+        ),
     )
 }
 
@@ -206,6 +211,8 @@ fun RegionNavigationList(
     onRootProviderRegionClick: (String, NavRegion) -> Unit = { _, _ -> },
     onInfoClick: (NavRegion) -> Unit = {},
     onBackClick: () -> Unit = {},
+    isRegionEnabled: (NavRegion) -> Boolean = { it.available },
+    isRegionLocked: (NavRegion) -> Boolean = { false },
     showTopBar: Boolean = true,
 ) {
     val displayRegion = currentRegion ?: rootNavRegion
@@ -226,6 +233,8 @@ fun RegionNavigationList(
             onRootProviderRegionClick = onRootProviderRegionClick,
             onInfoClick = onInfoClick,
             onBackClick = onBackClick,
+            isRegionEnabled = isRegionEnabled,
+            isRegionLocked = isRegionLocked,
             showInlineHeader = !showTopBar,
         )
     }
@@ -267,6 +276,8 @@ private fun RegionNavigationContent(
     onRootProviderRegionClick: (String, NavRegion) -> Unit = { _, _ -> },
     onInfoClick: (NavRegion) -> Unit = {},
     onBackClick: () -> Unit = {},
+    isRegionEnabled: (NavRegion) -> Boolean = { it.available },
+    isRegionLocked: (NavRegion) -> Boolean = { false },
     showInlineHeader: Boolean = false,
 ) {
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -365,6 +376,8 @@ private fun RegionNavigationContent(
                                 ProviderRegionSection(
                                     modifier = Modifier.padding(vertical = 12.dp),
                                     provider = provider,
+                                    isRegionEnabled = isRegionEnabled,
+                                    isRegionLocked = isRegionLocked,
                                     onRegionClick = { region ->
                                         onRootProviderRegionClick(provider.id, region)
                                     },
@@ -375,6 +388,8 @@ private fun RegionNavigationContent(
                             items(visibleRegions) { region ->
                                 NavRegionItem(
                                     region = region,
+                                    isEnabled = isRegionEnabled(region),
+                                    isLocked = isRegionLocked(region),
                                     onClick = onRegionClick,
                                     onInfoClick = onInfoClick,
                                 )
@@ -415,6 +430,8 @@ private fun RegionNavigationInlineHeader(
 private fun ProviderRegionSection(
     modifier: Modifier = Modifier,
     provider: MapRegionProvider,
+    isRegionEnabled: (NavRegion) -> Boolean,
+    isRegionLocked: (NavRegion) -> Boolean,
     onRegionClick: (NavRegion) -> Unit,
     onInfoClick: (NavRegion) -> Unit,
 ) {
@@ -433,6 +450,8 @@ private fun ProviderRegionSection(
             provider.navRegions.forEach { region ->
                 NavRegionItem(
                     region = region,
+                    isEnabled = isRegionEnabled(region),
+                    isLocked = isRegionLocked(region),
                     onClick = onRegionClick,
                     onInfoClick = onInfoClick,
                 )
@@ -444,44 +463,68 @@ private fun ProviderRegionSection(
 @Composable
 fun NavRegionItem(
     region: NavRegion,
+    isEnabled: Boolean,
+    isLocked: Boolean,
     onClick: (NavRegion) -> Unit,
     onInfoClick: (NavRegion) -> Unit,
 ) {
-    val isEnabled = region.available
-    val showInfoButton = region.subRegions.isEmpty() && isEnabled
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (isEnabled) 1f else 0.6f)
-            .clickable(enabled = isEnabled) { onClick(region) },
-    ) {
-        Row(
+    val showInfoButton = region.subRegions.isEmpty() && region.available
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .alpha(if (isEnabled) 1f else 0.6f),
         ) {
-            Column(
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(16.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = region.available) { onClick(region) }
+                    .padding(
+                        start = 16.dp,
+                        top = 24.dp,
+                        end = if (showInfoButton) 60.dp else 16.dp,
+                        bottom = 24.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = region.name,
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-            }
-            if (showInfoButton) {
-                IconButton(onClick = { onInfoClick(region) }) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = "Region info",
-                        modifier = Modifier.requiredSize(24.dp)
+                if (!region.available) {
+                    Text(
+                        text = "Coming soon",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                } else if (isLocked) {
+                    Text(
+                        text = "Pro",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 8.dp)
                     )
                 }
+            }
+        }
+        if (showInfoButton) {
+            IconButton(
+                onClick = { onInfoClick(region) },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = "Region info",
+                    modifier = Modifier.requiredSize(24.dp)
+                )
             }
         }
     }
@@ -538,7 +581,7 @@ fun RegionInfoDialog(
                                 .clickable {
                                     runCatching {
                                         context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(report.url))
+                                            Intent(Intent.ACTION_VIEW, report.url.toUri())
                                         )
                                     }
                                 },

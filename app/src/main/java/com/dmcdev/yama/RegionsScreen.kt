@@ -56,6 +56,8 @@ internal fun RegionsScreen(
     onDeleteOfflineRegion: (OfflineRegionItem) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isRegionEnabled: (NavRegion) -> Boolean = { it.available },
+    isRegionLocked: (NavRegion) -> Boolean = { false },
 ) {
     val coroutineScope = rememberCoroutineScope()
     var pendingOfflineRegionRename by remember {
@@ -97,6 +99,8 @@ internal fun RegionsScreen(
                     onRootProviderRegionClick = onRootProviderRegionClicked,
                     onInfoClick = { selectedRegionInfo = it },
                     onBackClick = onBackClick,
+                    isRegionEnabled = isRegionEnabled,
+                    isRegionLocked = isRegionLocked,
                     showTopBar = false,
                 )
                 selectedRegionInfo?.let { region ->

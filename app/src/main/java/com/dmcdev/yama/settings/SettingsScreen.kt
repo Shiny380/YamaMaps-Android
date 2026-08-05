@@ -1,7 +1,6 @@
 package com.dmcdev.yama.settings
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +77,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.core.net.toUri
 import com.dmcdev.yama.BuildConfig
 import com.dmcdev.yama.R
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
@@ -153,7 +153,7 @@ fun SettingsScreen(
                     onClick = {
                         runCatching {
                             context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(BUY_ME_A_COFFEE_URL))
+                                Intent(Intent.ACTION_VIEW, BUY_ME_A_COFFEE_URL.toUri())
                             )
                         }
                     },
@@ -192,7 +192,7 @@ fun SettingsScreen(
                         headlineContent = { Text("Main action button position") },
                         trailingContent = {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 FabPositionOption(
@@ -540,7 +540,7 @@ private fun FeedbackDialog(
                             .weight(1f, fill = false)
                             .verticalScroll(scrollState)
                             .padding(horizontal = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = spacedBy(8.dp),
                     ) {
                         Text("This feedback will go directly to developers. Please share anything: pros, cons, issues, feature requests, tweaks.")
                         OutlinedTextField(
@@ -648,7 +648,7 @@ private fun FabPositionOption(
             .clickable(onClick = onClick)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = spacedBy(2.dp),
     ) {
         RadioButton(
             selected = selected,

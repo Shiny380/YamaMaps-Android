@@ -1,5 +1,6 @@
 package com.dmcdev.yama.map.screen
 
+import com.dmcdev.yama.LayerGroup
 import com.dmcdev.yama.draw.DrawingCanvasState
 import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
@@ -64,6 +65,22 @@ class MapScreenEventBuilderTest {
 
         assertFalse(nextVisibility!!)
         assertFalse(cleared)
+    }
+
+    @Test
+    fun lockedLayerClick_forwardsSelectedGroup() {
+        var selectedGroup: LayerGroup? = null
+        val events = buildMapScreenEvents(
+            onStyleLoaded = {},
+            onDownloadRegionSave = {},
+            state = baseState(),
+            callbacks = baseCallbacks(onLockedLayerClick = { selectedGroup = it }),
+        )
+        val group = LayerGroup(id = "satellite", label = "Satellite", layers = mutableListOf())
+
+        events.onLockedLayerClick(group)
+
+        assertEquals(group, selectedGroup)
     }
 
     @Test
@@ -144,12 +161,35 @@ class MapScreenEventBuilderTest {
             onStyleLoaded = {},
             onDownloadRegionSave = {},
             state = baseState(selectedDrawingForSheet = drawing),
-            callbacks = baseCallbacks(openSelectedDrawingStats = { openedDrawing = it }),
+            callbacks = baseCallbacks(openSelectedDrawingStats = { drawing, _ ->
+                openedDrawing = drawing
+            }),
         )
 
         events.onShowSelectedDrawingStats()
 
         assertEquals(drawing, openedDrawing)
+    }
+
+    @Test
+    fun editSelectedDrawingTitle_opensEditableSheetWithTitleFocus() {
+        val drawing = lineDrawing(id = "8")
+        var openedDrawing: MapDrawing? = null
+        var focusTitleOnOpen = false
+        val events = buildMapScreenEvents(
+            onStyleLoaded = {},
+            onDownloadRegionSave = {},
+            state = baseState(selectedDrawingForSheet = drawing),
+            callbacks = baseCallbacks(openSelectedDrawingStats = { selectedDrawing, focusTitle ->
+                openedDrawing = selectedDrawing
+                focusTitleOnOpen = focusTitle
+            }),
+        )
+
+        events.onEditSelectedDrawingTitle()
+
+        assertEquals(drawing, openedDrawing)
+        assertTrue(focusTitleOnOpen)
     }
 
     @Test
@@ -159,7 +199,7 @@ class MapScreenEventBuilderTest {
             onStyleLoaded = {},
             onDownloadRegionSave = {},
             state = baseState(),
-            callbacks = baseCallbacks(openSelectedDrawingStats = { called = true }),
+            callbacks = baseCallbacks(openSelectedDrawingStats = { _, _ -> called = true }),
         )
 
         events.onShowSelectedDrawingStats()
@@ -225,9 +265,10 @@ class MapScreenEventBuilderTest {
         setOverlayVisibility: (Boolean) -> Unit = {},
         clearDisplayedSavedRoute: () -> Unit = {},
         openDisplayedSavedRouteInfoEditor: () -> Unit = {},
-        openSelectedDrawingStats: (MapDrawing) -> Unit = {},
+        openSelectedDrawingStats: (MapDrawing, Boolean) -> Unit = { _, _ -> },
         startLineTracking: (MapDrawing) -> Unit = {},
         stopLineTracking: () -> Unit = {},
+        onLockedLayerClick: (LayerGroup) -> Unit = {},
     ) = MapScreenEventBuilderCallbacks(
         setActionDockExpanded = {},
         requestNavigateBackToMainMenu = requestNavigateBackToMainMenu,
@@ -255,6 +296,7 @@ class MapScreenEventBuilderTest {
         updateExclusiveLayerVisibility = { _, _ -> },
         updateLayerOpacity = { _, _ -> },
         updateAllowLayering = {},
+        onLockedLayerClick = onLockedLayerClick,
         requestOnlineBaseMap = {},
         toggleBearingBoxExpanded = {},
         showRecordingCancelDialog = {},

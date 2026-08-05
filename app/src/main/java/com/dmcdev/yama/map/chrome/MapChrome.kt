@@ -8,6 +8,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.location.Location
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -93,6 +95,7 @@ fun BearingBox(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val clipboardManager = remember(context) {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     }
@@ -168,7 +171,8 @@ fun BearingBox(
                             clipboardManager.setPrimaryClip(
                                 ClipData.newPlainText("map_coordinates", copyText),
                             )
-                            Toast.makeText(context, "Copied map coordinates", Toast.LENGTH_SHORT)
+                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                            Toast.makeText(context, "Copied map coordinates", Toast.LENGTH_LONG)
                                 .show()
                         }
                     },
@@ -183,10 +187,11 @@ fun BearingBox(
                             clipboardManager.setPrimaryClip(
                                 ClipData.newPlainText("location_coordinates", copyText),
                             )
+                            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                             Toast.makeText(
                                 context,
                                 "Copied location coordinates",
-                                Toast.LENGTH_SHORT,
+                                Toast.LENGTH_LONG,
                             ).show()
                         }
                     },

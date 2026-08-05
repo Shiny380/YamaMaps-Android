@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val COMMUNITY_PAGE_SIZE = 15
+internal const val COMMUNITY_DEFAULT_USE_REGION_FILTER = false
 private const val COMMUNITY_PREFETCH_DISTANCE = 2
 private const val COMMUNITY_TITLE_QUERY_KEY = "community_title_query"
 private const val COMMUNITY_USE_REGION_FILTER_KEY = "community_use_region_filter"
@@ -89,7 +90,10 @@ internal class CommunityViewModel(
 
     val titleQuery: StateFlow<String> = savedStateHandle.getStateFlow(COMMUNITY_TITLE_QUERY_KEY, "")
     val useRegionFilter: StateFlow<Boolean> =
-        savedStateHandle.getStateFlow(COMMUNITY_USE_REGION_FILTER_KEY, true)
+        savedStateHandle.getStateFlow(
+            COMMUNITY_USE_REGION_FILTER_KEY,
+            COMMUNITY_DEFAULT_USE_REGION_FILTER,
+        )
     val isSearchFiltersExpanded: StateFlow<Boolean> =
         savedStateHandle.getStateFlow(COMMUNITY_SEARCH_FILTERS_EXPANDED_KEY, false)
     val infoSheetState: StateFlow<CommunityInfoSheetState?> = _infoSheetState.asStateFlow()
@@ -176,10 +180,6 @@ internal class CommunityViewModel(
 
     fun collapseSearchFilters() {
         savedStateHandle[COMMUNITY_SEARCH_FILTERS_EXPANDED_KEY] = false
-    }
-
-    fun toggleSearchFilters() {
-        savedStateHandle[COMMUNITY_SEARCH_FILTERS_EXPANDED_KEY] = !isSearchFiltersExpanded.value
     }
 
     fun openInfoSheet(slug: String) {

@@ -40,13 +40,8 @@ object RouteRecordingCapturePolicy {
         }
 
         val distanceMeters = distanceMeters(previousPoint, candidatePoint)
-        if (distanceMeters < MIN_POINT_DISTANCE_METERS &&
-            timeDeltaMillis < MIN_POINT_INTERVAL_MILLIS
-        ) {
-            return false
-        }
-
-        return true
+        return !(distanceMeters < MIN_POINT_DISTANCE_METERS &&
+                timeDeltaMillis < MIN_POINT_INTERVAL_MILLIS)
     }
 
     internal fun distanceMeters(

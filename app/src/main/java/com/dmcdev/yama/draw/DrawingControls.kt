@@ -60,7 +60,7 @@ private val DrawingPaletteOverflowToggleAndCloseWidth = 68.dp
 private data class DrawingPaletteActionSpec(
     val contentDescription: String,
     val iconVector: ImageVector? = null,
-    @DrawableRes val iconResId: Int? = null,
+    @param:DrawableRes val iconResId: Int? = null,
     val enabled: Boolean = true,
     val selected: Boolean = false,
     val containerColor: Color? = null,
@@ -103,6 +103,7 @@ fun DrawingPalette(
     onCompleteActiveShape: () -> Unit,
     onPathSnapEnabledChange: (Boolean) -> Unit,
     onDeselectSelectedDrawing: () -> Unit,
+    onEditSelectedDrawingTitle: () -> Unit,
     onShowSelectedDrawingStats: () -> Unit,
     onTrackSelectedLine: () -> Unit,
     onClose: () -> Unit,
@@ -214,6 +215,7 @@ fun DrawingPalette(
                         canTrackSelectedLine = canTrackSelectedLine,
                         isTrackingSelectedLine = isTrackingSelectedLine,
                         onDeselect = onDeselectSelectedDrawing,
+                        onEditTitle = onEditSelectedDrawingTitle,
                         onShowStats = onShowSelectedDrawingStats,
                         onTrackSelectedLine = onTrackSelectedLine,
                     )

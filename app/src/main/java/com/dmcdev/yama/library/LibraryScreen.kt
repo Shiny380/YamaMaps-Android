@@ -21,12 +21,12 @@ import com.dmcdev.yama.ui.TextTabbedSwitch
 import com.dmcdev.yama.ui.resolveSavedEnumEntry
 
 internal enum class LibraryTab(val label: String) {
-    Activities("Activities"),
     Canvases("Plans"),
+    Activities("Activities"),
 }
 
 internal fun resolveLibraryTab(savedKey: String?): LibraryTab =
-    resolveSavedEnumEntry(savedKey, LibraryTab.Activities)
+    resolveSavedEnumEntry(savedKey, LibraryTab.Canvases)
 
 internal data class LibraryScreenState(
     val selectedTab: LibraryTab,

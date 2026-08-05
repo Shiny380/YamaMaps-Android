@@ -2,6 +2,7 @@ package com.dmcdev.yama
 
 
 import android.os.Parcelable
+import com.dmcdev.yama.subscriptions.EntitlementAccessLevel
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
@@ -30,7 +31,19 @@ data class LayerGroup(
     var visible: Boolean = true,
     var opacity: Float = 0.6f,
     val avoidOverlap: Boolean = false,
-) : Parcelable
+    val access: EntitlementAccessLevel = EntitlementAccessLevel.FREE,
+    val displayOrder: Int = DEFAULT_DISPLAY_ORDER,
+) : Parcelable {
+    companion object {
+        const val DEFAULT_DISPLAY_ORDER = Int.MAX_VALUE
+    }
+}
+
+fun orderedLayerGroups(layerGroups: Map<String, LayerGroup>): List<LayerGroup> =
+    layerGroups.values.sortedWith(
+        compareBy<LayerGroup> { it.displayOrder }
+            .thenBy { it.id }
+    )
 
 @Parcelize
 data class LayerProps(

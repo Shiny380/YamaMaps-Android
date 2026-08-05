@@ -1,5 +1,6 @@
 package com.dmcdev.yama.map.layer
 
+import com.dmcdev.yama.subscriptions.EntitlementAccessLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -51,6 +52,43 @@ class MapLayerRuntimeTest {
 
         assertTrue(parsedGroups.getValue("slope-angle").avoidOverlap)
         assertFalse(parsedGroups.getValue("aspect").avoidOverlap)
+    }
+
+    @Test
+    fun parseStyleJson_ordersLayerGroupsByDisplayOrder() {
+        val styleJson = """
+            {
+              "version": 8,
+              "sources": {},
+              "layer-groups": {
+                "zulu": {
+                  "label": "Zulu",
+                  "layers": []
+                },
+                "charlie": {
+                  "label": "Charlie",
+                  "display_order": 2,
+                  "layers": []
+                },
+                "alpha": {
+                  "label": "Alpha",
+                  "display_order": 1,
+                  "layers": []
+                },
+                "bravo": {
+                  "label": "Bravo",
+                  "display_order": 2,
+                  "layers": []
+                }
+              },
+              "layers": []
+            }
+        """.trimIndent()
+
+        val parsedGroups = parseStyleJson(styleJson).second
+
+        assertEquals(listOf("alpha", "bravo", "charlie", "zulu"), parsedGroups.keys.toList())
+        assertEquals(1, parsedGroups.getValue("alpha").displayOrder)
     }
 
     @Test
@@ -152,5 +190,44 @@ class MapLayerRuntimeTest {
         val parsedSources = parseStyleJson(styleJson).first
 
         assertEquals("mapbox", parsedSources.getValue("mapbox-satellite").provider)
+    }
+
+    @Test
+    fun parseStyleJson_preservesLockedGroupMetadataWhenLayersAreFilteredOut() {
+        val styleJson = """
+            {
+              "version": 8,
+              "sources": {
+                "base": {
+                  "type": "vector"
+                }
+              },
+              "layer-groups": {
+                "free": {
+                  "label": "Free",
+                  "layers": ["free-fill"]
+                },
+                "satellite": {
+                  "label": "Satellite",
+                  "access": "pro",
+                  "layers": ["satellite-fill"]
+                }
+              },
+              "layers": [
+                {
+                  "id": "free-fill",
+                  "type": "fill",
+                  "source": "base"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsedGroups = parseStyleJson(styleJson).second
+
+        assertTrue(parsedGroups.containsKey("satellite"))
+        assertEquals(EntitlementAccessLevel.PRO, parsedGroups.getValue("satellite").access)
+        assertTrue(parsedGroups.getValue("satellite").layers.isEmpty())
+        assertFalse(parsedGroups.getValue("satellite").visible)
     }
 }

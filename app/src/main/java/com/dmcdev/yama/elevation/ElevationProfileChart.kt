@@ -92,7 +92,7 @@ fun ElevationProfileChart(
             thickness = 1.dp,
         ),
     )
-    val line = LineCartesianLayer.Companion.rememberLine(
+    val line = LineCartesianLayer.rememberLine(
         fill = LineFill.single(Fill(primaryColor)),
         areaFill = LineCartesianLayer.AreaFill.single(
             Fill(
@@ -134,7 +134,7 @@ fun ElevationProfileChart(
             fontSize = 8.sp,
         ),
     )
-    val startAxis = VerticalAxis.Companion.rememberStart(
+    val startAxis = VerticalAxis.rememberStart(
         label = axisLabel,
         valueFormatter = elevationAxisValueFormatter(),
         guideline = null,
@@ -145,7 +145,7 @@ fun ElevationProfileChart(
         startAxis = startAxis,
         marker = marker,
         getXStep = { 1.0 },
-        markerController = CartesianMarkerController.Companion.rememberShowOnPress(
+        markerController = CartesianMarkerController.rememberShowOnPress(
             consumeMoveEvents = true,
         ),
     )
@@ -234,7 +234,7 @@ internal fun sanitizeChartXValue(x: Double): Double =
 @Composable
 private fun rememberElevationItemPlacer(): VerticalAxis.ItemPlacer {
     val delegate = remember {
-        VerticalAxis.ItemPlacer.Companion.count({ 4 }, false)
+        VerticalAxis.ItemPlacer.count({ 4 }, false)
     }
     return remember(delegate) {
         object : VerticalAxis.ItemPlacer {

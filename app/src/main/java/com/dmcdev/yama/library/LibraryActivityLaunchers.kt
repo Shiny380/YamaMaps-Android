@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.PlanRegionResolver
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DocumentUriIo
 import com.dmcdev.yama.draw.DrawingExportFormat
@@ -44,6 +45,7 @@ internal fun rememberLibraryActivityLaunchers(
     routeGpxRepository: RouteGpxRepository,
     currentUserId: String?,
     availableRegionsRoot: NavRegion?,
+    planRegionResolver: PlanRegionResolver,
     consumePendingCanvasExportRequest: () -> PendingDrawingExportRequest?,
     consumePendingRecordingExportRequest: () -> LibraryPendingRecordingExportRequest?,
     onCanvasImported: (SharedGeoJsonImportResult) -> Unit,
@@ -59,6 +61,7 @@ internal fun rememberLibraryActivityLaunchers(
                 canvasRepository = canvasRepository,
                 currentUserId = currentUserId,
                 activeCanvasRegionId = null,
+                planRegionResolver = planRegionResolver,
             )
         }
 

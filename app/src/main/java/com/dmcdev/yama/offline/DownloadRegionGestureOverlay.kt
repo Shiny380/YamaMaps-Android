@@ -82,7 +82,7 @@ private fun handleDownloadRegionDragGesture(
         MotionEvent.ACTION_DOWN -> {
             gestureState.reset()
             gestureState.pendingStroke =
-                projectDownloadRegionPoint(map, event.x, event.y)?.let { point ->
+                projectDownloadRegionPoint(map, event.x, event.y).let { point ->
                     PendingStroke(
                         screenX = event.x,
                         screenY = event.y,
@@ -99,7 +99,7 @@ private fun handleDownloadRegionDragGesture(
 
                 event.pointerCount == 1 && !gestureState.ignoreSinglePointerUntilUp -> {
                     val pendingStroke = gestureState.pendingStroke ?: return true
-                    val newPoint = projectDownloadRegionPoint(map, event.x, event.y) ?: return true
+                    val newPoint = projectDownloadRegionPoint(map, event.x, event.y)
                     if (hasDraggedBeyondTouchSlop(
                             pendingStroke = pendingStroke,
                             x = event.x,
@@ -224,4 +224,4 @@ private fun projectDownloadRegionPoint(
     map: MapLibreMap,
     x: Float,
     y: Float,
-): GeoPoint? = map.projection.fromScreenLocation(PointF(x, y)).let(GeoPoint::fromLatLng)
+): GeoPoint = map.projection.fromScreenLocation(PointF(x, y)).let(GeoPoint::fromLatLng)

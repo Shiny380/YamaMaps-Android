@@ -4,6 +4,7 @@ import com.dmcdev.yama.LayerGroup
 import com.dmcdev.yama.MapViewModel
 import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.map.featureTypel.MapMode
+import com.dmcdev.yama.orderedLayerGroups
 import org.maplibre.android.maps.MapView
 
 internal data class MapScreenLayerController(
@@ -35,12 +36,21 @@ internal fun createMapScreenLayerController(
         MapMode.OFFLINE -> currentOfflineStyleState().layerGroups
     }
 
+    fun canMutateLayerGroup(groupId: String): Boolean {
+        val currentGroup = currentLayerGroups()[groupId] ?: return false
+        return mapViewModel.canAccessLayerGroup(currentGroup)
+    }
+
     fun updateRenderedLayerGroup(
         groupId: String,
         transform: (LayerGroup) -> LayerGroup,
     ): Map<String, LayerGroup> {
         val currentGroups = currentLayerGroups()
-        val updatedGroups = updateLayerGroups(currentGroups, groupId, transform)
+        val updatedGroups = updateLayerGroups(
+            currentGroups = currentGroups,
+            groupId = groupId,
+            transform = transform,
+        )
         if (updatedGroups === currentGroups) return currentGroups
 
         when (activeMode) {
@@ -87,42 +97,52 @@ internal fun createMapScreenLayerController(
             applyLayerSettings(currentLayerGroups(), mapView)
         },
         updateLayerVisibility = { groupId, isVisible ->
-            val updatedGroups = updateRenderedLayerGroup(groupId) { it.copy(visible = isVisible) }
-            persistLayerGroupOverride(groupId = groupId, visible = isVisible)
-            applyLayerSettings(updatedGroups, mapView)
+            if (canMutateLayerGroup(groupId)) {
+                val updatedGroups =
+                    updateRenderedLayerGroup(groupId) { it.copy(visible = isVisible) }
+                persistLayerGroupOverride(groupId = groupId, visible = isVisible)
+                applyLayerSettings(updatedGroups, mapView)
+            }
         },
         updateExclusiveLayerVisibility = { groupId, isVisible ->
-            val update = if (isVisible) {
-                selectExclusiveLayerGroup(currentLayerGroups(), groupId)
-            } else {
-                LayerGroupVisibilityUpdate(
-                    groups = updateLayerGroups(currentLayerGroups(), groupId) {
-                        it.copy(visible = false)
-                    },
-                    changedGroupIds = setOf(groupId),
-                )
-            }
-            when (activeMode) {
-                MapMode.ONLINE -> onOnlineStyleStateChange(
-                    currentStyleState().copy(layerGroups = update.groups)
-                )
+            if (canMutateLayerGroup(groupId)) {
+                val currentGroups = currentLayerGroups()
+                val update = if (isVisible) {
+                    selectExclusiveLayerGroup(currentGroups, groupId)
+                } else {
+                    LayerGroupVisibilityUpdate(
+                        groups = updateLayerGroups(
+                            currentGroups = currentGroups,
+                            groupId = groupId,
+                            transform = { it.copy(visible = false) },
+                        ),
+                        changedGroupIds = setOf(groupId),
+                    )
+                }
+                when (activeMode) {
+                    MapMode.ONLINE -> onOnlineStyleStateChange(
+                        currentStyleState().copy(layerGroups = update.groups)
+                    )
 
-                MapMode.OFFLINE -> onOfflineStyleStateChange(
-                    currentStyleState().copy(layerGroups = update.groups)
-                )
+                    MapMode.OFFLINE -> onOfflineStyleStateChange(
+                        currentStyleState().copy(layerGroups = update.groups)
+                    )
+                }
+                update.changedGroupIds.forEach { changedGroupId ->
+                    persistLayerGroupOverride(
+                        groupId = changedGroupId,
+                        visible = update.groups.getValue(changedGroupId).visible,
+                    )
+                }
+                applyLayerSettings(update.groups, mapView)
             }
-            update.changedGroupIds.forEach { changedGroupId ->
-                persistLayerGroupOverride(
-                    groupId = changedGroupId,
-                    visible = update.groups.getValue(changedGroupId).visible,
-                )
-            }
-            applyLayerSettings(update.groups, mapView)
         },
         updateLayerOpacity = { groupId, opacity ->
-            val updatedGroups = updateRenderedLayerGroup(groupId) { it.copy(opacity = opacity) }
-            persistLayerGroupOverride(groupId = groupId, opacity = opacity)
-            applyLayerSettings(updatedGroups, mapView)
+            if (canMutateLayerGroup(groupId)) {
+                val updatedGroups = updateRenderedLayerGroup(groupId) { it.copy(opacity = opacity) }
+                persistLayerGroupOverride(groupId = groupId, opacity = opacity)
+                applyLayerSettings(updatedGroups, mapView)
+            }
         },
         updateAllowLayering = { allowLayering ->
             persistAllowLayeringOverride(allowLayering)
@@ -159,7 +179,14 @@ internal data class LayerGroupVisibilityUpdate(
 internal fun selectExclusiveLayerGroup(
     currentGroups: Map<String, LayerGroup>,
     selectedGroupId: String,
+    canAccessLayerGroup: (LayerGroup) -> Boolean = { true },
 ): LayerGroupVisibilityUpdate {
+    val selectedGroup = currentGroups[selectedGroupId]
+        ?: return LayerGroupVisibilityUpdate(currentGroups, emptySet())
+    if (!canAccessLayerGroup(selectedGroup)) {
+        return LayerGroupVisibilityUpdate(currentGroups, emptySet())
+    }
+
     val changedGroupIds = mutableSetOf<String>()
     val updatedGroups = currentGroups.mapValues { (groupId, group) ->
         if (!group.avoidOverlap) {
@@ -183,7 +210,7 @@ internal fun selectExclusiveLayerGroup(
 internal fun normalizeExclusiveLayerGroups(
     currentGroups: Map<String, LayerGroup>,
 ): LayerGroupVisibilityUpdate {
-    val firstVisibleGroupId = currentGroups.values
+    val firstVisibleGroupId = orderedLayerGroups(currentGroups)
         .firstOrNull { it.avoidOverlap && it.visible }
         ?.id
         ?: return LayerGroupVisibilityUpdate(currentGroups, emptySet())
@@ -194,9 +221,13 @@ internal fun normalizeExclusiveLayerGroups(
 internal fun updateLayerGroups(
     currentGroups: Map<String, LayerGroup>,
     groupId: String,
+    canAccessLayerGroup: (LayerGroup) -> Boolean = { true },
     transform: (LayerGroup) -> LayerGroup,
 ): Map<String, LayerGroup> {
     val currentGroup = currentGroups[groupId] ?: return currentGroups
+    if (!canAccessLayerGroup(currentGroup)) {
+        return currentGroups
+    }
     val updatedGroup = transform(
         currentGroup.copy(
             layers = currentGroup.layers.toMutableList(),

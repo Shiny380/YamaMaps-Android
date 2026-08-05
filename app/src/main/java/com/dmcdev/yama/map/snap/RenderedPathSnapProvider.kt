@@ -146,7 +146,7 @@ private class MapLibreSnapLayerMetadataResolver(
 private class MapLibreScreenProjector(
     private val map: MapLibreMap,
 ) : ScreenProjector {
-    override fun project(point: GeoPoint): ScreenPoint? = map.projection.toScreenLocation(
+    override fun project(point: GeoPoint): ScreenPoint = map.projection.toScreenLocation(
         point.toLatLng()
     ).let { projected ->
         ScreenPoint(projected.x, projected.y)

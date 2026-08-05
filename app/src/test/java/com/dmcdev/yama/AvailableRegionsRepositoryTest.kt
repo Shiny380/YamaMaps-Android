@@ -36,6 +36,26 @@ class AvailableRegionsRepositoryTest {
     }
 
     @Test
+    fun loadCachedRegions_parsesProAccessFlag() = runBlocking {
+        val rawJson = providersJson(access = "pro")
+        val snapshot = AvailableRegionsCacheSnapshot(
+            rawJson = rawJson,
+            contentHash = AvailableRegionsStore.hashPayload(rawJson),
+            updatedAtEpochMs = 123L,
+        )
+        val repository = AvailableRegionsRepository(
+            store = FakeAvailableRegionsStore(snapshot),
+            fetchAvailableRegionsJson = { error("unused") },
+        )
+
+        val cachedProviders = repository.loadCachedRegions()
+        val cachedRegion = cachedProviders?.singleOrNull()?.navRegions?.singleOrNull()
+
+        assertNotNull(cachedRegion)
+        assertEquals(com.dmcdev.yama.subscriptions.EntitlementAccessLevel.PRO, cachedRegion?.access)
+    }
+
+    @Test
     fun loadCachedRegions_parsesExplicitUnavailableFlag() = runBlocking {
         val rawJson =
             providersJson(regionName = "Coming Soon", available = false, includeBounds = false)
@@ -117,9 +137,14 @@ class AvailableRegionsRepositoryTest {
         regionName: String = "Root",
         available: Boolean? = null,
         includeBounds: Boolean = true,
+        access: String? = null,
     ): String {
         val availableLine = available?.let {
             """                "available": $it,
+"""
+        }.orEmpty()
+        val accessLine = access?.let {
+            """                "access": "$it",
 """
         }.orEmpty()
         val boundsBlock = if (includeBounds) {
@@ -142,7 +167,7 @@ class AvailableRegionsRepositoryTest {
               {
                 "tile_id": "region-1",
                 "name": "$regionName",
-$availableLine$boundsBlock                "subRegions": []
+$availableLine$accessLine$boundsBlock                "subRegions": []
               }
             ]
           }

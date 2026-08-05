@@ -8,11 +8,17 @@ import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedVisibility
 import com.dmcdev.yama.offline.NavRegion
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.maplibre.android.geometry.LatLngBounds
 
 class CommunityModelsTest {
+    @Test
+    fun communityRegionFilter_startsDisabledByDefault() {
+        assertFalse(COMMUNITY_DEFAULT_USE_REGION_FILTER)
+    }
+
     @Test
     fun resolveCommunityRegionFilter_prefersOnlineRegionBounds() {
         val filter = resolveCommunityRegionFilter(

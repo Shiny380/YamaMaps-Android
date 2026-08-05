@@ -13,6 +13,10 @@ or `normal mode`.
 
 App was renamed from MapApp (example.mapapp) to Yama (dmcdev.yama)
 
+A very core, critical, fundamental requirement of this app is that is **NEEDS** to always function
+in offline mode/use which is the primary state and that it will only sometimes be able to connect to
+the server. This is an offline maps oriented app.
+
 Main code lives in `app/src/main/java/com/dmcdev/yama`:
 
 - root package holds app entry points, map screen orchestration, offline region flows, style/layer

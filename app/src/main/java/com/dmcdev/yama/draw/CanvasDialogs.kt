@@ -17,9 +17,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.library.LibraryCanvasPublishSection
@@ -101,13 +110,29 @@ fun CanvasSaveDialog(
     onConfirm: () -> Unit,
 ) {
     val trimmedName = canvasName.trim()
+    var canvasNameValue by remember {
+        mutableStateOf(TextFieldValue(canvasName, selection = TextRange(canvasName.length)))
+    }
+    LaunchedEffect(canvasName) {
+        if (canvasNameValue.text != canvasName) {
+            canvasNameValue = TextFieldValue(canvasName, selection = TextRange(canvasName.length))
+        }
+    }
+    val nameFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        nameFocusRequester.requestFocus()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Save canvas") },
         text = {
             OutlinedTextField(
-                value = canvasName,
-                onValueChange = onCanvasNameChange,
+                value = canvasNameValue,
+                onValueChange = { value ->
+                    canvasNameValue = value
+                    onCanvasNameChange(value.text)
+                },
+                modifier = Modifier.focusRequester(nameFocusRequester),
                 singleLine = true,
                 label = { Text("Canvas name") },
                 supportingText = {
@@ -150,6 +175,19 @@ fun CanvasExportDialog(
     onConfirm: () -> Unit,
 ) {
     val trimmedFileName = exportFileName.trim()
+    var exportFileNameValue by remember {
+        mutableStateOf(TextFieldValue(exportFileName, selection = TextRange(exportFileName.length)))
+    }
+    LaunchedEffect(exportFileName) {
+        if (exportFileNameValue.text != exportFileName) {
+            exportFileNameValue =
+                TextFieldValue(exportFileName, selection = TextRange(exportFileName.length))
+        }
+    }
+    val fileNameFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        fileNameFocusRequester.requestFocus()
+    }
     val canConfirm = trimmedFileName.isNotEmpty() &&
             exportScope in availableScopes &&
             !hasActiveStroke &&
@@ -197,8 +235,12 @@ fun CanvasExportDialog(
                     }
                 }
                 OutlinedTextField(
-                    value = exportFileName,
-                    onValueChange = onExportFileNameChange,
+                    value = exportFileNameValue,
+                    onValueChange = { value ->
+                        exportFileNameValue = value
+                        onExportFileNameChange(value.text)
+                    },
+                    modifier = Modifier.focusRequester(fileNameFocusRequester),
                     singleLine = true,
                     label = { Text("File name") },
                     supportingText = {

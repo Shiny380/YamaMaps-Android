@@ -210,6 +210,8 @@ internal fun MapScreenDialogs(
                 editContentDescription = "Edit activity info",
                 stopEditingContentDescription = "Stop editing activity info",
             ),
+            initiallyEditing = true,
+            focusTitleWhenEditing = true,
             footerContent = {
                 RecordingInfoStatsFooter(
                     state = state.recordingInfoStatsState,
@@ -325,6 +327,7 @@ internal fun MapScreenDialogs(
             notes = sheetState.notes,
             requireNonBlankTitle = sheetState.editor.editorConfig.requiresNonBlankTitle,
             canEdit = sheetState.isEditable,
+            focusTitleOnOpen = sheetState.focusTitleOnOpen,
             lineElevationState = sheetState.lineElevationState,
             onTitleChange = events.onDrawingInfoTitleChange,
             onNotesChange = events.onDrawingInfoNotesChange,

@@ -227,10 +227,10 @@ internal data class MapScreenDrawingCallbacks(
         drawings: List<com.dmcdev.yama.draw.MapDrawing>,
         metadata: com.dmcdev.yama.draw.ExportableCanvasMetadata,
         selectedDrawingId: String?,
-        availableScopes: List<com.dmcdev.yama.draw.ExportScope>,
+        availableScopes: List<ExportScope>,
         hasSelectedDrawing: Boolean,
         hasActiveStroke: Boolean,
-        initialScope: com.dmcdev.yama.draw.ExportScope,
+        initialScope: ExportScope,
     ) -> Unit,
     val detachDeletedCanvasFromDrafts: (String, String) -> Unit,
     val syncSavedCanvasToDrafts: (String, com.dmcdev.yama.draw.SavedCanvas) -> Unit,
@@ -243,14 +243,14 @@ internal data class MapScreenRecordingCallbacks(
     val resolveCurrentRecordingRegionMetadata: () -> com.dmcdev.yama.record.RecordingRegionMetadata?,
     val continuePendingRouteRecordingAction: () -> Unit,
     val enterRecordSession: () -> Unit,
-    val beginRouteRecordingForActiveRegion: (com.dmcdev.yama.record.RouteRecordingSessionSnapshot) -> Unit,
-    val startOrResumeRouteRecording: (com.dmcdev.yama.record.RouteRecordingSessionSnapshot) -> Unit,
+    val beginRouteRecordingForActiveRegion: (RouteRecordingSessionSnapshot) -> Unit,
+    val startOrResumeRouteRecording: (RouteRecordingSessionSnapshot) -> Unit,
     val pauseRouteRecording: () -> Unit,
     val navigateBackToMainMenu: () -> Unit,
     val applyRouteRecordingExit: (com.dmcdev.yama.record.RouteRecordingExitTrigger) -> Unit,
     val discardRecordedRoute: () -> Unit,
     val exitRouteRecordingMode: () -> Unit,
-    val showSaveRouteDialog: (com.dmcdev.yama.record.RouteRecordingSessionSnapshot) -> Unit,
+    val showSaveRouteDialog: (RouteRecordingSessionSnapshot) -> Unit,
 )
 
 internal data class MapScreenRouteCallbacks(
@@ -304,7 +304,6 @@ internal fun rememberMapScreenEnvironment(
 internal fun rememberMapScreenRuntimeState(
     mapViewModel: MapViewModel,
     env: MapScreenEnvironment,
-    routeDisplay: MapRouteDisplayState,
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
@@ -978,9 +977,9 @@ internal fun MapScreenRenderHost(
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
-    regionNavigationNonce: Int,
     backNavigationEnabled: Boolean,
     mapUiPreferences: MapUiPreferences,
+    onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit,
     modifier: androidx.compose.ui.Modifier,
 ) {
     BackHandler(enabled = backNavigationEnabled) {
@@ -1142,6 +1141,7 @@ internal fun MapScreenRenderHost(
         sheetState = ui.layersSheetState,
         layerGroups = runtime.layerGroups,
         allowLayering = mapViewModel.getAllowLayeringForKey(runtime.activeLayerOverrideKey),
+        entitlements = env.uiState.entitlements,
         baseMaps = availableBaseMaps,
         selectedBaseMap = runtime.currentMapStyle,
         baseMapSelectionEnabled = baseMapSelectionEnabled,
@@ -1237,6 +1237,10 @@ internal fun MapScreenRenderHost(
             updateExclusiveLayerVisibility = layerController.updateExclusiveLayerVisibility,
             updateLayerOpacity = layerController.updateLayerOpacity,
             updateAllowLayering = layerController.updateAllowLayering,
+            onLockedLayerClick = { group ->
+                ui.showLayersSheet.value = false
+                onLockedLayerClick(group)
+            },
             requestOnlineBaseMap = { selection ->
                 runtime.onlineStyleState.value =
                     runtime.onlineStyleState.value.withRequestedStyle(selection)
@@ -1262,11 +1266,12 @@ internal fun MapScreenRenderHost(
                     )
                 }
             },
-            openSelectedDrawingStats = { drawing ->
+            openSelectedDrawingStats = { drawing, focusTitleOnOpen ->
                 ui.updateDrawingStatsSheet(
                     openDrawingStatsSheet(
                         drawing,
                         isEditable = ui.activityState.value == MapActivityState.DRAW,
+                        focusTitleOnOpen = focusTitleOnOpen,
                     )
                 )
             },

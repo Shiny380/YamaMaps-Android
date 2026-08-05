@@ -1,5 +1,6 @@
 package com.dmcdev.yama.library
 
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -15,6 +16,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import com.dmcdev.yama.PlanRegionResolver
 import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasRepository
@@ -58,6 +61,7 @@ internal fun LibraryRoute(
     userId: String?,
     availableRegionsRoot: NavRegion?,
     offlineRegions: List<OfflineRegionItem>,
+    planRegionResolver: PlanRegionResolver,
     selectedTab: LibraryTab,
     onSelectedTabChange: (LibraryTab) -> Unit,
     onCanvasOpenRequested: (LibraryCanvasRow) -> Unit,
@@ -69,6 +73,7 @@ internal fun LibraryRoute(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val coroutineScope = rememberCoroutineScope()
     val routeGpxRepository = remember(context.applicationContext) {
         RouteGpxRepository(context.applicationContext)
@@ -124,8 +129,19 @@ internal fun LibraryRoute(
         libraryViewModel.refreshLibrary()
     }
 
-    fun showShortToast(message: String) {
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    fun showToast(message: String, feedback: LibraryToastFeedback? = null) {
+        feedback?.let {
+            val feedbackConstant = when (it) {
+                LibraryToastFeedback.SyncSuccess -> HapticFeedbackConstants.CONFIRM
+                LibraryToastFeedback.SyncError -> HapticFeedbackConstants.REJECT
+            }
+            view.performHapticFeedback(feedbackConstant)
+        }
+        Toast.makeText(
+            context,
+            message,
+            if (feedback == null) Toast.LENGTH_SHORT else Toast.LENGTH_LONG,
+        ).show()
     }
 
     LaunchedEffect(userId, availableRegionsRoot, offlineRegions) {
@@ -139,7 +155,7 @@ internal fun LibraryRoute(
     LaunchedEffect(libraryViewModel) {
         libraryViewModel.events.collect { event ->
             when (event) {
-                is LibraryUiEvent.ShowToast -> showShortToast(event.message)
+                is LibraryUiEvent.ShowToast -> showToast(event.message, event.feedback)
                 LibraryUiEvent.DismissCanvasInfoEditor -> {
                     dismissCanvasInfoEditorState()
                     pendingInfoDismissTarget = null
@@ -159,6 +175,7 @@ internal fun LibraryRoute(
         routeGpxRepository = routeGpxRepository,
         currentUserId = userId,
         availableRegionsRoot = availableRegionsRoot,
+        planRegionResolver = planRegionResolver,
         consumePendingCanvasExportRequest = {
             pendingCanvasExportRequest.also { pendingCanvasExportRequest = null }
         },

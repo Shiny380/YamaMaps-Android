@@ -18,6 +18,12 @@ class MapScreenDrawingStatsSheetEffectTest {
     }
 
     @Test
+    fun openDrawingStatsSheet_storesTitleFocusIntent() {
+        assertFalse(openDrawingStatsSheet(lineDrawing()).focusTitleOnOpen)
+        assertTrue(openDrawingStatsSheet(lineDrawing(), focusTitleOnOpen = true).focusTitleOnOpen)
+    }
+
+    @Test
     fun shouldLoadDrawingStatsLineElevation_returnsFalseForNonLineSheet() {
         assertFalse(
             shouldLoadDrawingStatsLineElevation(
