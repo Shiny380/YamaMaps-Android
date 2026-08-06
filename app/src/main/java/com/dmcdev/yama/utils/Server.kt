@@ -73,6 +73,10 @@ fun getFilteredStyleURL(
     return "$baseUrl?$query"
 }
 
+fun getEntitlementsURL(): String = buildOnlineUrl(
+    pathSegments = listOf("be", "me", "entitlements"),
+)
+
 fun getGeoJsonPrivateListURL(): String = buildOnlineUrl(
     pathSegments = listOf("be", "geojson", "list"),
 )

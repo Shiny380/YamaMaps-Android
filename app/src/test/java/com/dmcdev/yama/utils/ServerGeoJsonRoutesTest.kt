@@ -9,6 +9,10 @@ class ServerGeoJsonRoutesTest {
         setDebugServerBaseUrlOverride("https://maps.example.com/root/")
         try {
             assertEquals(
+                "https://maps.example.com/root/v1/be/me/entitlements",
+                getEntitlementsURL(),
+            )
+            assertEquals(
                 "https://maps.example.com/root/v1/be/geojson/list",
                 getGeoJsonPrivateListURL(),
             )

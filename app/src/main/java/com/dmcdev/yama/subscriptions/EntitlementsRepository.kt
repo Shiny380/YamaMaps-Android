@@ -1,17 +1,28 @@
 package com.dmcdev.yama.subscriptions
 
-import com.dmcdev.yama.auth.SupabaseClientProvider
-import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.postgrest.postgrest
-import org.json.JSONArray
+import com.dmcdev.yama.utils.getEntitlementsURL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
+import java.io.IOException
 
 class EntitlementsRepository(
-    private val requireClient: () -> SupabaseClient = { SupabaseClientProvider.requireClient() },
+    private val httpClient: OkHttpClient,
+    private val entitlementsUrl: () -> String = ::getEntitlementsURL,
 ) {
-    suspend fun fetchCurrentUserEntitlements(): UserEntitlements {
-        val result = requireClient().postgrest.rpc("get_my_entitlements")
-        return parseUserEntitlementsPayload(result.data)
+    suspend fun fetchCurrentUserEntitlements(): UserEntitlements = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(entitlementsUrl())
+            .get()
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("Failed to fetch entitlements: ${response.code}")
+            }
+            parseUserEntitlementsPayload(response.body.string())
+        }
     }
 }
 
@@ -21,12 +32,7 @@ internal fun parseUserEntitlementsPayload(payload: String): UserEntitlements {
         return UserEntitlements.Free
     }
 
-    val row = when {
-        trimmed.startsWith("[") -> JSONArray(trimmed).optJSONObject(0)
-        trimmed.startsWith("{") -> JSONObject(trimmed)
-        else -> null
-    } ?: return UserEntitlements.Free
-
+    val row = JSONObject(trimmed)
     return UserEntitlements(
         isPro = row.optBoolean("is_pro", false),
         expiresAt = parseInstantOrNull(

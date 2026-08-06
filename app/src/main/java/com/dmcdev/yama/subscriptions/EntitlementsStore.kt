@@ -18,7 +18,7 @@ class EntitlementsStore(
         private set
 
     constructor(
-        repository: EntitlementsRepository = EntitlementsRepository(),
+        repository: EntitlementsRepository,
         refreshIntervalMs: Long = 300_000L,
         now: () -> Long = { System.currentTimeMillis() },
     ) : this(

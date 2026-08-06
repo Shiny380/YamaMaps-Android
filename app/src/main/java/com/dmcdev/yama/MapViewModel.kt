@@ -25,6 +25,7 @@ import com.dmcdev.yama.offline.providerRegionId
 import com.dmcdev.yama.record.RouteRecordingRuntime
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.subscriptions.EntitlementPolicy
+import com.dmcdev.yama.subscriptions.EntitlementsRepository
 import com.dmcdev.yama.subscriptions.EntitlementsStore
 import com.dmcdev.yama.subscriptions.UserEntitlements
 import com.dmcdev.yama.utils.AvailableRegionsStore
@@ -261,7 +262,9 @@ class MapViewModel(
         },
     )
     private val mapSessionStore = MapSessionStore(application.applicationContext)
-    private val entitlementsStore = EntitlementsStore()
+    private val entitlementsStore = EntitlementsStore(
+        repository = EntitlementsRepository(httpClient),
+    )
 
     private val _uiState = MutableStateFlow(
         MapUiState(
