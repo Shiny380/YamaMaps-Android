@@ -92,7 +92,6 @@ class CanvasPersistenceTest {
                         lastSyncAttemptAtEpochMs = 210,
                         lastSyncSucceededAtEpochMs = 150,
                         deleteState = SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
-                        restorableCloudDocumentId = "document-9",
                         deletedAtEpochMs = 220,
                     ),
                     publish = SavedCanvasPublishState(
@@ -125,8 +124,6 @@ class CanvasPersistenceTest {
             SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
             decoded.cloud.deleteState,
         )
-        assertEquals("document-9", decoded.cloud.restorableCloudDocumentId)
-        assertTrue(decoded.cloud.canRestoreDeletedCloudDocument)
         assertEquals("published-9", decoded.publish.publishedDocumentId)
         assertEquals("cloud-doc-a1", decoded.publish.publishedSlug)
         assertEquals(listOf(1.0, 2.0, 3.0, 4.0), decoded.publish.publishedBbox)

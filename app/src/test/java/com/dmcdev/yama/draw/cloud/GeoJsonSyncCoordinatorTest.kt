@@ -303,7 +303,7 @@ class GeoJsonSyncCoordinatorTest {
     }
 
     @Test
-    fun disableSync_forPublishedDocKeepsRestorableDocumentId() = runBlocking {
+    fun disableSync_forPublishedDocClearsPublishState() = runBlocking {
         val store = FakeSavedCanvasStore()
         store.saveCanvas(
             sampleCanvas(
@@ -331,13 +331,40 @@ class GeoJsonSyncCoordinatorTest {
         val updated = coordinator.disableSync("user-1", "region-1", "doc-7")
 
         assertTrue(api.deletedDocumentIds.contains("doc-7"))
-        assertEquals(
-            SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
-            updated?.cloud?.deleteState
-        )
-        assertEquals("doc-7", updated?.cloud?.restorableCloudDocumentId)
+        assertEquals(SavedCanvasCloudDeleteState.NONE, updated?.cloud?.deleteState)
         assertFalse(updated?.cloud?.syncEnabled ?: true)
-        assertTrue(updated?.publish?.isPublished ?: false)
+        assertFalse(updated?.publish?.isPublished ?: true)
+    }
+
+    @Test
+    fun reconcileLibraryCanvases_clearsLegacySoftDeletedPublishedState() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "legacy-doc",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = false,
+                    deleteState = SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
+                    syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
+                ),
+                publish = com.dmcdev.yama.draw.SavedCanvasPublishState(
+                    publishedDocumentId = "legacy-publication",
+                    publishedSlug = "legacy-plan",
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = FakeGeoJsonPrivateCloudDataSource(),
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        coordinator.reconcileLibraryCanvases("user-1")
+
+        val normalized = store.loadCanvas("user-1", "region-1", "legacy-doc")
+        assertEquals(SavedCanvasCloudDeleteState.NONE, normalized?.cloud?.deleteState)
+        assertFalse(normalized?.publish?.isPublished ?: true)
     }
 
     private fun sampleCanvas(
@@ -431,7 +458,7 @@ private class FakeGeoJsonPrivateCloudDataSource(
     override suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse =
         createResponse
 
-    override suspend fun updateOrRestorePrivateDocument(
+    override suspend fun updatePrivateDocument(
         documentId: String,
         geoJson: String,
     ): GeoJsonPrivateDocumentUpsertResponse = GeoJsonPrivateDocumentUpsertResponse(

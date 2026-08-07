@@ -75,9 +75,7 @@ fun LibraryCanvasPublishSection(
     onCanvasUpdated: (SavedCanvas) -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val canManagePublish = canvas.syncEnabled ||
-            canvas.cloud.canRestoreDeletedCloudDocument ||
-            canvas.publish.isPublished
+    val canManagePublish = canvas.syncEnabled || canvas.publish.isPublished
     val shouldAutoRefreshPublishState = shouldAutoRefreshPublishState(canvas)
     var sectionState by remember(canvas.id, publishController) {
         mutableStateOf(
@@ -132,7 +130,6 @@ fun LibraryCanvasPublishSection(
         canvas.id,
         canvas.syncEnabled,
         canvas.cloud.cloudDocumentId,
-        canvas.cloud.restorableCloudDocumentId,
         canvas.publish.publishedDocumentId,
         canvas.publish.publishedSlug,
         publishController,
@@ -317,7 +314,7 @@ private fun PublishSectionStatus(
 }
 
 internal fun shouldAutoRefreshPublishState(canvas: SavedCanvas): Boolean =
-    canvas.publish.isPublished || canvas.cloud.canRestoreDeletedCloudDocument
+    canvas.publish.isPublished
 
 private fun buildPublishSectionMessage(
     sectionState: PublishSectionState,

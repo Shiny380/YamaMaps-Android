@@ -32,7 +32,7 @@ class CanvasPublishController(
                     latest,
                     metadata.toSavedCanvasPublishState(),
                 )
-            } catch (error: GeoJsonCloudException.NotFound) {
+            } catch (_: GeoJsonCloudException.NotFound) {
                 clearPublishState(latest)
             }
         } ?: clearPublishState(requireLatestCanvas(savedCanvas))
@@ -124,7 +124,6 @@ class CanvasPublishController(
 
 private fun SavedCanvas.publishDocumentIdOrNull(): String? =
     cloud.cloudDocumentId?.takeIf(String::isNotBlank)
-        ?: cloud.restorableCloudDocumentId?.takeIf(String::isNotBlank)
 
 private fun GeoJsonPublishMetadata.toSavedCanvasPublishState(): SavedCanvasPublishState =
     SavedCanvasPublishState(

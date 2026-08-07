@@ -211,7 +211,7 @@ internal class LibraryViewModel(
                 refreshLibrary()
                 _events.emit(
                     LibraryUiEvent.ShowToast(
-                        message = buildSavedCanvasEnableSyncSuccessMessage(savedCanvas),
+                        message = buildSavedCanvasEnableSyncSuccessMessage(),
                         feedback = LibraryToastFeedback.SyncSuccess,
                     ),
                 )

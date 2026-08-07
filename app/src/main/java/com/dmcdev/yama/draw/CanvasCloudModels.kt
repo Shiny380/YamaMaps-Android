@@ -38,15 +38,10 @@ data class SavedCanvasCloudState(
     val lastSyncAttemptAtEpochMs: Long? = null,
     val lastSyncSucceededAtEpochMs: Long? = null,
     val deleteState: SavedCanvasCloudDeleteState = SavedCanvasCloudDeleteState.NONE,
-    val restorableCloudDocumentId: String? = null,
     val deletedAtEpochMs: Long? = null,
 ) {
     val hasCloudLinkage: Boolean
-        get() = !cloudDocumentId.isNullOrBlank() || !restorableCloudDocumentId.isNullOrBlank()
-
-    val canRestoreDeletedCloudDocument: Boolean
-        get() = deleteState == SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED &&
-                !restorableCloudDocumentId.isNullOrBlank()
+        get() = !cloudDocumentId.isNullOrBlank()
 }
 
 data class SavedCanvasPublishState(

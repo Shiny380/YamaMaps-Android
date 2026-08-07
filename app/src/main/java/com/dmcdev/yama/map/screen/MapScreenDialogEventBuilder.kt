@@ -282,7 +282,7 @@ internal fun buildMapScreenDialogEvents(
                 callbacks.refreshSavedCanvases(savedCanvas.regionId)
                 showShortToast(
                     state.context,
-                    buildSavedCanvasEnableSyncSuccessMessage(savedCanvas),
+                    buildSavedCanvasEnableSyncSuccessMessage(),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to enable canvas sync.", error)

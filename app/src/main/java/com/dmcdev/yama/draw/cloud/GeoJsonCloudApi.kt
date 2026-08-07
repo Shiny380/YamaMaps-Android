@@ -46,7 +46,7 @@ class GeoJsonCloudApi(
         return parseGeoJsonPrivateDocumentUpsertResponse(response.body)
     }
 
-    override suspend fun updateOrRestorePrivateDocument(
+    override suspend fun updatePrivateDocument(
         documentId: String,
         geoJson: String,
     ): GeoJsonPrivateDocumentUpsertResponse {
@@ -134,7 +134,7 @@ internal suspend fun executeGeoJsonRequest(
 ): GeoJsonHttpResponse = withContext(Dispatchers.IO) {
     try {
         httpClient.newCall(request).execute().use { response ->
-            val body = response.body.string().orEmpty()
+            val body = response.body.string()
             if (!response.isSuccessful) {
                 throw mapGeoJsonCloudException(
                     statusCode = response.code,

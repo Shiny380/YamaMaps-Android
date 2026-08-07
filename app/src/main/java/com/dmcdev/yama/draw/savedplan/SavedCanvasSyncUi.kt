@@ -124,17 +124,10 @@ fun LibraryCanvasSyncSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (canvas.publish.isPublished && !canvas.syncEnabled) {
-            Text(
-                text = "Published copy may still be live.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         if (!canvas.syncEnabled) {
             onEnableSyncRequested?.let { callback ->
                 LibraryCanvasSyncActionButton(
-                    label = enableSyncActionLabel(canvas),
+                    label = "Enable sync",
                     emphasized = true,
                     onClick = callback,
                 )
@@ -143,6 +136,7 @@ fun LibraryCanvasSyncSection(
             onDisableSyncRequested?.let { callback ->
                 LibraryCanvasSyncActionButton(
                     label = "Disable sync",
+                    destructive = true,
                     onClick = callback,
                 )
             }
@@ -229,30 +223,30 @@ fun GeoJsonSyncConflictDialog(
 private fun LibraryCanvasSyncActionButton(
     label: String,
     emphasized: Boolean = false,
+    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     OutlinedButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        colors = if (emphasized) {
-            ButtonDefaults.outlinedButtonColors(
+        colors = when {
+            destructive -> ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                disabledContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
+                disabledContentColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.6f),
+            )
+
+            emphasized -> ButtonDefaults.outlinedButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
-        } else {
-            ButtonDefaults.outlinedButtonColors()
+
+            else -> ButtonDefaults.outlinedButtonColors()
         },
     ) {
         Text(label)
     }
-}
-
-private fun enableSyncActionLabel(canvas: SavedCanvas): String = if (
-    canvas.cloud.canRestoreDeletedCloudDocument
-) {
-    "Restore sync"
-} else {
-    "Enable sync"
 }
 
 private fun retrySyncActionLabel(sync: LibraryCanvasSyncUiState): String = if (

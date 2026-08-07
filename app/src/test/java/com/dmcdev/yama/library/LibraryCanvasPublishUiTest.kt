@@ -39,16 +39,15 @@ class LibraryCanvasPublishUiTest {
     }
 
     @Test
-    fun shouldAutoRefreshPublishState_returnsTrueForRestorablePublishedPlan() {
+    fun shouldAutoRefreshPublishState_returnsFalseForLegacySoftDeletedPlan() {
         val canvas = savedCanvas(
             cloud = SavedCanvasCloudState(
                 syncEnabled = false,
                 deleteState = SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
-                restorableCloudDocumentId = "doc-1",
             ),
         )
 
-        assertTrue(shouldAutoRefreshPublishState(canvas))
+        assertFalse(shouldAutoRefreshPublishState(canvas))
     }
 }
 

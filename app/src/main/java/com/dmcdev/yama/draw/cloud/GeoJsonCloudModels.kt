@@ -67,16 +67,6 @@ enum class GeoJsonPublishedReportReason(val wireValue: String) {
     OTHER("other"),
 }
 
-enum class GeoJsonPrivateDeleteMode {
-    FULL_DELETE,
-    SOFT_DELETE_PUBLISHED,
-}
-
-data class GeoJsonPrivateDeleteResolution(
-    val documentId: String,
-    val mode: GeoJsonPrivateDeleteMode,
-)
-
 data class GeoJsonPrivateDocumentListItem(
     val documentId: String,
     val name: String,
@@ -376,18 +366,6 @@ internal fun parseGeoJsonPublishedReportResponse(body: String): GeoJsonPublished
             reportCount = json.requireInt("reportCount"),
         )
     }
-
-internal fun resolveGeoJsonPrivateDeleteResolution(
-    documentId: String,
-    hasPublishedSnapshot: Boolean,
-): GeoJsonPrivateDeleteResolution = GeoJsonPrivateDeleteResolution(
-    documentId = documentId,
-    mode = if (hasPublishedSnapshot) {
-        GeoJsonPrivateDeleteMode.SOFT_DELETE_PUBLISHED
-    } else {
-        GeoJsonPrivateDeleteMode.FULL_DELETE
-    },
-)
 
 internal fun mapGeoJsonCloudException(
     statusCode: Int,

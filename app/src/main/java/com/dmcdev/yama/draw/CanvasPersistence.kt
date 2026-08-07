@@ -42,9 +42,6 @@ data class SavedCanvas(
     val syncEnabled: Boolean
         get() = cloud.syncEnabled
 
-    val cloudSyncDirty: Boolean
-        get() = cloud.cloudSyncDirty
-
     val cloudVersion: Int?
         get() = cloud.cloudVersion
 }
@@ -90,7 +87,6 @@ private data class StoredCanvasCloudState(
     val lastSyncAttemptAtEpochMs: Long? = null,
     val lastSyncSucceededAtEpochMs: Long? = null,
     val deleteState: SavedCanvasCloudDeleteState? = null,
-    val restorableCloudDocumentId: String? = null,
     val deletedAtEpochMs: Long? = null,
 ) {
     fun toSavedCanvasCloudState(): SavedCanvasCloudState = SavedCanvasCloudState(
@@ -105,7 +101,6 @@ private data class StoredCanvasCloudState(
         lastSyncAttemptAtEpochMs = lastSyncAttemptAtEpochMs,
         lastSyncSucceededAtEpochMs = lastSyncSucceededAtEpochMs,
         deleteState = deleteState ?: SavedCanvasCloudDeleteState.NONE,
-        restorableCloudDocumentId = restorableCloudDocumentId,
         deletedAtEpochMs = deletedAtEpochMs,
     )
 }
@@ -167,7 +162,6 @@ internal fun encodeSavedCanvases(
                 lastSyncAttemptAtEpochMs = canvas.cloud.lastSyncAttemptAtEpochMs,
                 lastSyncSucceededAtEpochMs = canvas.cloud.lastSyncSucceededAtEpochMs,
                 deleteState = canvas.cloud.deleteState,
-                restorableCloudDocumentId = canvas.cloud.restorableCloudDocumentId,
                 deletedAtEpochMs = canvas.cloud.deletedAtEpochMs,
             ),
             publish = StoredCanvasPublishState(

@@ -123,7 +123,7 @@ interface GeoJsonPrivateCloudDataSource {
 
     suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse
 
-    suspend fun updateOrRestorePrivateDocument(
+    suspend fun updatePrivateDocument(
         documentId: String,
         geoJson: String,
     ): GeoJsonPrivateDocumentUpsertResponse
@@ -286,6 +286,8 @@ class GeoJsonSyncCoordinator(
         if (canvas.cloud.syncEnabled && canvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.CLEAN) {
             return canvas
         }
+        val wasLegacySoftDeleted =
+            canvas.cloud.deleteState == SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED
         val updated = canvas.withCloudState {
             copy(
                 syncEnabled = true,
@@ -293,7 +295,14 @@ class GeoJsonSyncCoordinator(
                 syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
                 syncErrorCode = null,
                 syncErrorMessage = null,
+                deleteState = SavedCanvasCloudDeleteState.NONE,
             )
+        }.let { normalized ->
+            if (wasLegacySoftDeleted) {
+                normalized.copy(publish = SavedCanvasPublishState())
+            } else {
+                normalized
+            }
         }
         persistCanvas(updated)
         return syncCanvas(userId, regionId, updated.id) ?: updated
@@ -305,7 +314,7 @@ class GeoJsonSyncCoordinator(
         canvasId: String,
     ): SavedCanvas? {
         val canvas = canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return null
-        val documentId = canvas.cloud.cloudDocumentId ?: canvas.cloud.restorableCloudDocumentId
+        val documentId = canvas.cloud.cloudDocumentId
         if (documentId.isNullOrBlank()) {
             return persistAndReturn(normalizeLocalOnlyCanvas(canvas))
         }
@@ -314,29 +323,15 @@ class GeoJsonSyncCoordinator(
         return lock.withLock {
             val latest =
                 canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return@withLock null
-            val latestDocumentId =
-                latest.cloud.cloudDocumentId ?: latest.cloud.restorableCloudDocumentId
+            val latestDocumentId = latest.cloud.cloudDocumentId
                 ?: return@withLock persistAndReturn(normalizeLocalOnlyCanvas(latest))
-            val deleteResolution = resolveGeoJsonPrivateDeleteResolution(
-                documentId = latestDocumentId,
-                hasPublishedSnapshot = latest.publish.isPublished,
-            )
             try {
                 cloudApi.deletePrivateDocument(latestDocumentId)
-                val updated = when (deleteResolution.mode) {
-                    GeoJsonPrivateDeleteMode.FULL_DELETE -> normalizeLocalOnlyCanvas(
-                        latest.withCloudState {
-                            copy(deletedAtEpochMs = nowProvider())
-                        },
-                    )
-
-                    GeoJsonPrivateDeleteMode.SOFT_DELETE_PUBLISHED -> latest.copy(
-                        cloud = buildSoftDeletedPublishedCloudState(
-                            latest = latest,
-                            restorableDocumentId = latestDocumentId,
-                        ),
-                    )
-                }
+                val updated = normalizeLocalOnlyCanvas(
+                    latest.withCloudState {
+                        copy(deletedAtEpochMs = nowProvider())
+                    },
+                ).copy(publish = SavedCanvasPublishState())
                 persistAndReturn(updated)
             } catch (error: Exception) {
                 persistCanvas(
@@ -429,9 +424,7 @@ class GeoJsonSyncCoordinator(
         ignoreRemoteVersionConflict: Boolean = false,
     ): SavedCanvas? {
         val canvas = canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return null
-        val lock = mutexFor(
-            canvas.cloud.cloudDocumentId ?: canvas.cloud.restorableCloudDocumentId ?: canvas.id
-        )
+        val lock = mutexFor(canvas.cloud.cloudDocumentId ?: canvas.id)
         return lock.withLock {
             val latestCanvas =
                 canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return@withLock null
@@ -439,11 +432,6 @@ class GeoJsonSyncCoordinator(
                 return@withLock latestCanvas
             }
             when {
-                latestCanvas.cloud.cloudDocumentId.isNullOrBlank() &&
-                        latestCanvas.cloud.canRestoreDeletedCloudDocument -> syncRestoredCanvas(
-                    latestCanvas
-                )
-
                 latestCanvas.cloud.cloudDocumentId.isNullOrBlank() -> syncNewCanvas(latestCanvas)
                 else -> syncExistingCanvas(
                     canvas = latestCanvas,
@@ -461,23 +449,6 @@ class GeoJsonSyncCoordinator(
         replaceCanvasSourceId = true,
         bumpBeforeReschedule = true,
     )
-
-    private suspend fun syncRestoredCanvas(canvas: SavedCanvas): SavedCanvas {
-        val documentId = requireNotNull(canvas.cloud.restorableCloudDocumentId)
-        return performCloudUpsert(
-            canvas = canvas,
-            executeRequest = { payload ->
-                cloudApi.updateOrRestorePrivateDocument(
-                    documentId,
-                    payload
-                )
-            },
-            updateCanvasId = true,
-            persistWithPreviousCanvasId = true,
-            replaceCanvasSourceId = false,
-            bumpBeforeReschedule = false,
-        )
-    }
 
     private suspend fun syncExistingCanvas(
         canvas: SavedCanvas,
@@ -503,7 +474,7 @@ class GeoJsonSyncCoordinator(
         return performCloudUpsert(
             canvas = canvas,
             executeRequest = { payload ->
-                cloudApi.updateOrRestorePrivateDocument(
+                cloudApi.updatePrivateDocument(
                     documentId,
                     payload
                 )
@@ -586,7 +557,6 @@ class GeoJsonSyncCoordinator(
             syncErrorMessage = null,
             lastSyncSucceededAtEpochMs = nowProvider(),
             deleteState = SavedCanvasCloudDeleteState.NONE,
-            restorableCloudDocumentId = null,
             deletedAtEpochMs = null,
         ),
     )
@@ -715,24 +685,31 @@ class GeoJsonSyncCoordinator(
             normalizeLocalOnlyCanvas(canvas)
         }
 
-    private fun normalizeLocalOnlyCanvas(canvas: SavedCanvas): SavedCanvas = canvas.withCloudState {
-        copy(
-            syncEnabled = false,
-            cloudDocumentId = null,
-            cloudVersion = null,
-            cloudSizeBytes = null,
-            cloudSyncDirty = false,
-            syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
-            syncErrorCode = null,
-            syncErrorMessage = null,
-            restorableCloudDocumentId = if (
-                deleteState == SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED
-            ) {
-                restorableCloudDocumentId
-            } else {
-                null
-            },
-        )
+    private fun normalizeLocalOnlyCanvas(canvas: SavedCanvas): SavedCanvas {
+        val wasLegacySoftDeleted =
+            canvas.cloud.deleteState == SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED
+        val normalized = canvas.withCloudState {
+            copy(
+                syncEnabled = false,
+                cloudDocumentId = null,
+                cloudVersion = null,
+                cloudSizeBytes = null,
+                cloudSyncDirty = false,
+                syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
+                syncErrorCode = null,
+                syncErrorMessage = null,
+                deleteState = if (wasLegacySoftDeleted) {
+                    SavedCanvasCloudDeleteState.NONE
+                } else {
+                    deleteState
+                },
+            )
+        }
+        return if (wasLegacySoftDeleted) {
+            normalized.copy(publish = SavedCanvasPublishState())
+        } else {
+            normalized
+        }
     }
 
     private fun convertToRemoteMissingLocalCanvas(canvas: SavedCanvas): SavedCanvas = canvas.copy(
@@ -792,25 +769,6 @@ class GeoJsonSyncCoordinator(
         )
     }
 
-    private fun buildSoftDeletedPublishedCloudState(
-        latest: SavedCanvas,
-        restorableDocumentId: String,
-    ): SavedCanvasCloudState = SavedCanvasCloudState(
-        syncEnabled = false,
-        cloudDocumentId = null,
-        cloudVersion = null,
-        cloudSizeBytes = null,
-        cloudSyncDirty = false,
-        syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
-        syncErrorCode = null,
-        syncErrorMessage = null,
-        lastSyncAttemptAtEpochMs = latest.cloud.lastSyncAttemptAtEpochMs,
-        lastSyncSucceededAtEpochMs = latest.cloud.lastSyncSucceededAtEpochMs,
-        deleteState = SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
-        restorableCloudDocumentId = restorableDocumentId,
-        deletedAtEpochMs = nowProvider(),
-    )
-
     private fun buildRemoteMissingCloudState(canvas: SavedCanvas): SavedCanvasCloudState =
         SavedCanvasCloudState(
             syncEnabled = false,
@@ -824,7 +782,6 @@ class GeoJsonSyncCoordinator(
             lastSyncAttemptAtEpochMs = canvas.cloud.lastSyncAttemptAtEpochMs,
             lastSyncSucceededAtEpochMs = canvas.cloud.lastSyncSucceededAtEpochMs,
             deleteState = SavedCanvasCloudDeleteState.REMOTE_MISSING,
-            restorableCloudDocumentId = null,
             deletedAtEpochMs = nowProvider(),
         )
 

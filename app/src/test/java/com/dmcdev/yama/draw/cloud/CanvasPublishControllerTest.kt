@@ -2,7 +2,6 @@ package com.dmcdev.yama.draw.cloud
 
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.SavedCanvas
-import com.dmcdev.yama.draw.SavedCanvasCloudDeleteState
 import com.dmcdev.yama.draw.SavedCanvasCloudState
 import com.dmcdev.yama.draw.SavedCanvasPublishState
 import com.dmcdev.yama.draw.SavedCanvasStore
@@ -24,10 +23,7 @@ class CanvasPublishControllerTest {
         val store = CanvasPublishFakeSavedCanvasStore(canvas)
         val dataSource = FakePublishDataSource(
             publishMetadataByDocumentId = mapOf(
-                "doc-1" to publishMetadata(
-                    sourceDocumentId = "doc-1",
-                    slug = "ridge-line",
-                ),
+                "doc-1" to publishMetadata(),
             ),
         )
 
@@ -66,40 +62,6 @@ class CanvasPublishControllerTest {
         assertNull(updatedCanvas.publish.publishedDocumentId)
         assertNull(updatedCanvas.publish.publishedSlug)
         assertTrue(store.requireCanvas(canvas.id).publish.publishedDocumentId == null)
-    }
-
-    @Test
-    fun publishDocument_usesRestorableCloudDocumentIdForSoftDeletedPlans() = runTest {
-        val canvas = savedCanvas(
-            cloud = SavedCanvasCloudState(
-                syncEnabled = false,
-                deleteState = SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
-                restorableCloudDocumentId = "doc-restorable",
-            ),
-        )
-        val store = CanvasPublishFakeSavedCanvasStore(canvas)
-        val dataSource = FakePublishDataSource(
-            publishMetadataByDocumentId = mapOf(
-                "doc-restorable" to publishMetadata(
-                    sourceDocumentId = "doc-restorable",
-                    slug = "restored-publish",
-                ),
-            ),
-        )
-        val controller = CanvasPublishController(store, dataSource)
-
-        val updatedCanvas = controller.publishDocument(
-            savedCanvas = canvas,
-            request = GeoJsonPublishUpsertRequest(
-                title = "Published",
-                description = "Notes",
-                visibility = GeoJsonPublishedVisibility.UNLISTED,
-            ),
-        )
-
-        assertEquals("doc-restorable", dataSource.lastPublishedDocumentId)
-        assertEquals("restored-publish", updatedCanvas.publish.publishedSlug)
-        assertEquals("unlisted", dataSource.lastPublishRequest?.visibility?.wireValue)
     }
 
     @Test
@@ -210,17 +172,14 @@ private fun savedCanvas(
     publish = publish,
 )
 
-private fun publishMetadata(
-    sourceDocumentId: String,
-    slug: String,
-): GeoJsonPublishMetadata = GeoJsonPublishMetadata(
+private fun publishMetadata(): GeoJsonPublishMetadata = GeoJsonPublishMetadata(
     id = "pub-1",
-    sourceDocumentId = sourceDocumentId,
+    sourceDocumentId = "doc-1",
     sourceVersion = 3,
     userId = "user-1",
     title = "Published",
     description = "Desc",
-    slug = slug,
+    slug = "ridge-line",
     sizeBytes = 42,
     bbox = null,
     centroid = null,

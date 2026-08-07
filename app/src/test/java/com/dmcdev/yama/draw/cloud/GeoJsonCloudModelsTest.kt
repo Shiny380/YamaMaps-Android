@@ -163,14 +163,4 @@ class GeoJsonCloudModelsTest {
         assertEquals("too big", exception.responseBody)
     }
 
-    @Test
-    fun resolveGeoJsonPrivateDeleteResolution_marksPublishedDeleteAsSoftDelete() {
-        val resolution = resolveGeoJsonPrivateDeleteResolution(
-            documentId = "doc-9",
-            hasPublishedSnapshot = true,
-        )
-
-        assertEquals(GeoJsonPrivateDeleteMode.SOFT_DELETE_PUBLISHED, resolution.mode)
-        assertEquals("doc-9", resolution.documentId)
-    }
 }

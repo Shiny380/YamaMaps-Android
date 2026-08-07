@@ -164,7 +164,7 @@ class LibraryModelsTest {
     }
 
     @Test
-    fun buildLibraryDeleteCanvasDialogCopy_warnsWhenPublishedCopyMayRemain() {
+    fun buildLibraryDeleteCanvasDialogCopy_statesPublishedListingIsDeleted() {
         val dialogCopy = buildLibraryDeleteCanvasDialogCopy(
             savedCanvas(
                 id = "published-1",
@@ -183,7 +183,7 @@ class LibraryModelsTest {
         )
 
         assertEquals("Delete synced plan?", dialogCopy.title)
-        assertEquals(true, dialogCopy.message.contains("published copy may still stay live"))
+        assertEquals(true, dialogCopy.message.contains("published listing"))
         assertEquals("Delete plan", dialogCopy.confirmLabel)
     }
 

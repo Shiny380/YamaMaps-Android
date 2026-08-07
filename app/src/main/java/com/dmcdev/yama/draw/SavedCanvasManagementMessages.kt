@@ -2,18 +2,12 @@ package com.dmcdev.yama.draw
 
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 
-fun buildSavedCanvasEnableSyncSuccessMessage(
-    canvas: SavedCanvas,
-): String = if (canvas.cloud.canRestoreDeletedCloudDocument) {
-    "Private sync restored. Uploading latest plan."
-} else {
-    "Sync enabled. Uploading latest plan."
-}
+fun buildSavedCanvasEnableSyncSuccessMessage(): String = "Sync enabled. Uploading latest plan."
 
 fun buildSavedCanvasDisableSyncSuccessMessage(
     canvas: SavedCanvas,
 ): String = if (canvas.publish.isPublished) {
-    "Private sync disabled. Published copy may still be live."
+    "Sync disabled. Private and published cloud copies deleted."
 } else {
     "Sync disabled. Plan kept local only."
 }
@@ -22,10 +16,9 @@ fun buildSavedCanvasDeleteSuccessMessage(
     canvas: SavedCanvas,
 ): String = when {
     canvas.syncEnabled && canvas.publish.isPublished ->
-        "Plan deleted. Published copy may still be live."
+        "Plan deleted from device, private cloud, and published listing."
 
     canvas.syncEnabled -> "Plan deleted from device and cloud."
-    canvas.publish.isPublished -> "Local plan deleted. Published copy may still be live."
     else -> "Plan deleted."
 }
 

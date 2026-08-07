@@ -34,7 +34,7 @@ fun buildLibraryCanvasSyncUiState(canvas: SavedCanvas): LibraryCanvasSyncUiState
     when (canvas.cloud.syncStatus) {
         SavedCanvasCloudSyncStatus.LOCAL_ONLY -> LibraryCanvasSyncUiState(
             badge = LibraryCanvasSyncBadge.LOCAL_ONLY,
-            label = if (canvas.cloud.canRestoreDeletedCloudDocument) "Sync disabled" else "Local only",
+            label = "Local only",
             retryAvailable = false,
         )
 
@@ -77,7 +77,6 @@ fun buildLibraryCanvasSyncUiState(canvas: SavedCanvas): LibraryCanvasSyncUiState
 fun buildLibraryCanvasSyncDetailMessage(canvas: SavedCanvas): String =
     when (canvas.cloud.syncStatus) {
         SavedCanvasCloudSyncStatus.LOCAL_ONLY -> when {
-            canvas.cloud.canRestoreDeletedCloudDocument -> "Private sync is off. You can restore the same cloud plan later."
             canvas.cloud.deleteState == SavedCanvasCloudDeleteState.REMOTE_MISSING ->
                 canvas.cloud.syncErrorMessage?.trim().orEmpty()
                     .ifBlank { "The cloud copy disappeared. This plan was kept locally only." }
@@ -108,7 +107,7 @@ fun buildLibraryDisableSyncDialogCopy(canvas: SavedCanvas): LibraryCanvasActionD
     LibraryCanvasActionDialogCopy(
         title = "Disable sync?",
         message = if (canvas.publish.isPublished) {
-            "This removes the private cloud copy for this plan and keeps the local copy here. Its published copy may still stay live. You can restore private sync later."
+            "This deletes private cloud copy and published listing for this plan. Local copy stays here."
         } else {
             "This removes the private cloud copy for this plan and keeps the local copy on this device only."
         },
@@ -118,7 +117,7 @@ fun buildLibraryDisableSyncDialogCopy(canvas: SavedCanvas): LibraryCanvasActionD
 fun buildLibraryDeleteCanvasDialogCopy(canvas: SavedCanvas): LibraryCanvasActionDialogCopy = when {
     canvas.syncEnabled && canvas.publish.isPublished -> LibraryCanvasActionDialogCopy(
         "Delete synced plan?",
-        "This deletes the local copy and removes private sync. Its published copy may still stay live.",
+        "This deletes local copy, private cloud copy, and published listing.",
         "Delete plan"
     )
 
@@ -130,7 +129,7 @@ fun buildLibraryDeleteCanvasDialogCopy(canvas: SavedCanvas): LibraryCanvasAction
 
     canvas.publish.isPublished -> LibraryCanvasActionDialogCopy(
         "Delete local plan?",
-        "This deletes only the local copy. Its published copy may still stay live.",
+        "This deletes local copy. Cloud copies were deleted when sync was disabled.",
         "Delete local copy"
     )
 
