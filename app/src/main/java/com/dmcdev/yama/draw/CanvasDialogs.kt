@@ -31,10 +31,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
-import com.dmcdev.yama.library.LibraryCanvasPublishSection
-import com.dmcdev.yama.library.LibraryCanvasSyncSection
-import com.dmcdev.yama.library.SavedCanvasList
-import com.dmcdev.yama.library.buildLibraryCanvasSyncUiState
+import com.dmcdev.yama.draw.savedplan.LibraryCanvasPublishSection
+import com.dmcdev.yama.draw.savedplan.LibraryCanvasSyncSection
+import com.dmcdev.yama.draw.savedplan.SavedCanvasList
+import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
 import com.dmcdev.yama.ui.DialogStatItem
 import com.dmcdev.yama.ui.DialogStatsGrid
 import com.dmcdev.yama.ui.DialogStatsSection
@@ -315,6 +315,7 @@ internal fun CanvasInfoDialog(
             stopEditingContentDescription = "Stop editing canvas info",
         ),
         canEdit = canEdit,
+        exitEditModeAfterConfirm = true,
         footerContent = {
             DialogStatsSection(title = "Stats") {
                 DialogStatsGrid(

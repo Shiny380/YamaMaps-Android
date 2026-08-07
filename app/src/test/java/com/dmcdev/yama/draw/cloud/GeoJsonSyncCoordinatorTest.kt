@@ -1,3 +1,5 @@
+@file:Suppress("SameParameterValue")
+
 package com.dmcdev.yama.draw.cloud
 
 import com.dmcdev.yama.draw.CanvasInfo
@@ -61,6 +63,35 @@ class GeoJsonSyncCoordinatorTest {
         assertEquals(SavedCanvasCloudSyncStatus.CLEAN, saved?.cloud?.syncStatus)
         assertEquals("server-1", session.currentCanvasSourceId)
         assertEquals("server-1", session.wipCanvasesByRegion["region-1"]?.sourceCanvasId)
+    }
+
+    @Test
+    fun enableSync_returnsTerminalCloudStateInsteadOfPendingState() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "local-1",
+                cloud = SavedCanvasCloudState(),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = FakeGeoJsonPrivateCloudDataSource(
+                createResponse = GeoJsonPrivateDocumentUpsertResponse(
+                    documentId = "server-1",
+                    version = 0,
+                    created = true,
+                ),
+            ),
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val updated = coordinator.enableSync("user-1", "region-1", "local-1")
+
+        assertEquals("server-1", updated?.id)
+        assertEquals(SavedCanvasCloudSyncStatus.CLEAN, updated?.cloud?.syncStatus)
+        assertFalse(updated?.cloud?.cloudSyncDirty ?: true)
     }
 
     @Test

@@ -1,9 +1,8 @@
-package com.dmcdev.yama.library
+package com.dmcdev.yama.draw
 
-import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 
-fun buildLibraryEnableSyncSuccessMessage(
+fun buildSavedCanvasEnableSyncSuccessMessage(
     canvas: SavedCanvas,
 ): String = if (canvas.cloud.canRestoreDeletedCloudDocument) {
     "Private sync restored. Uploading latest plan."
@@ -11,7 +10,7 @@ fun buildLibraryEnableSyncSuccessMessage(
     "Sync enabled. Uploading latest plan."
 }
 
-fun buildLibraryDisableSyncSuccessMessage(
+fun buildSavedCanvasDisableSyncSuccessMessage(
     canvas: SavedCanvas,
 ): String = if (canvas.publish.isPublished) {
     "Private sync disabled. Published copy may still be live."
@@ -19,7 +18,7 @@ fun buildLibraryDisableSyncSuccessMessage(
     "Sync disabled. Plan kept local only."
 }
 
-fun buildLibraryDeleteCanvasSuccessMessage(
+fun buildSavedCanvasDeleteSuccessMessage(
     canvas: SavedCanvas,
 ): String = when {
     canvas.syncEnabled && canvas.publish.isPublished ->
@@ -30,7 +29,7 @@ fun buildLibraryDeleteCanvasSuccessMessage(
     else -> "Plan deleted."
 }
 
-fun buildLibraryConflictResolutionSuccessMessage(
+fun buildSavedCanvasConflictResolutionSuccessMessage(
     action: GeoJsonSyncConflictAction,
 ): String = when (action) {
     GeoJsonSyncConflictAction.SYNC_LOCAL -> "Local plan replaced with cloud version."
@@ -39,4 +38,4 @@ fun buildLibraryConflictResolutionSuccessMessage(
     GeoJsonSyncConflictAction.OVERWRITE_CLOUD -> "Cloud version overwritten with local plan."
 }
 
-fun buildLibraryRetrySyncSuccessMessage(): String = "Plan sync finished."
+fun buildSavedCanvasRetrySyncSuccessMessage(): String = "Plan sync finished."

@@ -10,9 +10,15 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.buildSavedCanvasConflictResolutionSuccessMessage
+import com.dmcdev.yama.draw.buildSavedCanvasDeleteSuccessMessage
+import com.dmcdev.yama.draw.buildSavedCanvasDisableSyncSuccessMessage
+import com.dmcdev.yama.draw.buildSavedCanvasEnableSyncSuccessMessage
+import com.dmcdev.yama.draw.buildSavedCanvasRetrySyncSuccessMessage
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncReconcileResult
+import com.dmcdev.yama.draw.requireManagedSavedCanvas
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RouteGpxRepository
@@ -50,6 +56,11 @@ internal sealed interface LibraryUiEvent {
     data class ShowToast(
         val message: String,
         val feedback: LibraryToastFeedback? = null,
+    ) : LibraryUiEvent
+
+    data class CanvasManaged(
+        val previousCanvas: SavedCanvas,
+        val updatedCanvas: SavedCanvas,
     ) : LibraryUiEvent
 
     data object DismissCanvasInfoEditor : LibraryUiEvent
@@ -130,8 +141,13 @@ internal class LibraryViewModel(
                     notes = requestedNotes,
                     drawings = savedCanvas.drawings,
                 )
-            }.onSuccess {
-                _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
+            }.onSuccess { updatedCanvas ->
+                _events.emit(
+                    LibraryUiEvent.CanvasManaged(
+                        previousCanvas = savedCanvas,
+                        updatedCanvas = updatedCanvas,
+                    ),
+                )
                 refreshLibrary()
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to update library canvas info.", error)
@@ -178,17 +194,24 @@ internal class LibraryViewModel(
         val resolvedUserId = latestArgs?.userId ?: return
         viewModelScope.launch {
             runCatching {
-                geoJsonSyncCoordinator.enableSync(
-                    userId = resolvedUserId,
-                    regionId = savedCanvas.regionId,
-                    canvasId = savedCanvas.id,
+                requireManagedSavedCanvas(
+                    geoJsonSyncCoordinator.enableSync(
+                        userId = resolvedUserId,
+                        regionId = savedCanvas.regionId,
+                        canvasId = savedCanvas.id,
+                    ),
                 )
-            }.onSuccess {
-                _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
+            }.onSuccess { updatedCanvas ->
+                _events.emit(
+                    LibraryUiEvent.CanvasManaged(
+                        previousCanvas = savedCanvas,
+                        updatedCanvas = updatedCanvas,
+                    ),
+                )
                 refreshLibrary()
                 _events.emit(
                     LibraryUiEvent.ShowToast(
-                        message = buildLibraryEnableSyncSuccessMessage(savedCanvas),
+                        message = buildSavedCanvasEnableSyncSuccessMessage(savedCanvas),
                         feedback = LibraryToastFeedback.SyncSuccess,
                     ),
                 )
@@ -208,17 +231,24 @@ internal class LibraryViewModel(
         val resolvedUserId = latestArgs?.userId ?: return
         viewModelScope.launch {
             runCatching {
-                geoJsonSyncCoordinator.disableSync(
-                    userId = resolvedUserId,
-                    regionId = savedCanvas.regionId,
-                    canvasId = savedCanvas.id,
+                requireManagedSavedCanvas(
+                    geoJsonSyncCoordinator.disableSync(
+                        userId = resolvedUserId,
+                        regionId = savedCanvas.regionId,
+                        canvasId = savedCanvas.id,
+                    ),
                 )
-            }.onSuccess {
-                _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
+            }.onSuccess { updatedCanvas ->
+                _events.emit(
+                    LibraryUiEvent.CanvasManaged(
+                        previousCanvas = savedCanvas,
+                        updatedCanvas = updatedCanvas,
+                    ),
+                )
                 refreshLibrary()
                 _events.emit(
                     LibraryUiEvent.ShowToast(
-                        message = buildLibraryDisableSyncSuccessMessage(savedCanvas),
+                        message = buildSavedCanvasDisableSyncSuccessMessage(savedCanvas),
                         feedback = LibraryToastFeedback.SyncSuccess,
                     ),
                 )
@@ -238,17 +268,24 @@ internal class LibraryViewModel(
         val resolvedUserId = latestArgs?.userId ?: return
         viewModelScope.launch {
             runCatching {
-                geoJsonSyncCoordinator.retrySync(
-                    userId = resolvedUserId,
-                    regionId = savedCanvas.regionId,
-                    canvasId = savedCanvas.id,
+                requireManagedSavedCanvas(
+                    geoJsonSyncCoordinator.retrySync(
+                        userId = resolvedUserId,
+                        regionId = savedCanvas.regionId,
+                        canvasId = savedCanvas.id,
+                    ),
                 )
-            }.onSuccess {
-                _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
+            }.onSuccess { updatedCanvas ->
+                _events.emit(
+                    LibraryUiEvent.CanvasManaged(
+                        previousCanvas = savedCanvas,
+                        updatedCanvas = updatedCanvas,
+                    ),
+                )
                 refreshLibrary()
                 _events.emit(
                     LibraryUiEvent.ShowToast(
-                        message = buildLibraryRetrySyncSuccessMessage(),
+                        message = buildSavedCanvasRetrySyncSuccessMessage(),
                         feedback = LibraryToastFeedback.SyncSuccess,
                     ),
                 )
@@ -271,18 +308,25 @@ internal class LibraryViewModel(
         val resolvedUserId = latestArgs?.userId ?: return
         viewModelScope.launch {
             runCatching {
-                geoJsonSyncCoordinator.resolveConflict(
-                    userId = resolvedUserId,
-                    regionId = savedCanvas.regionId,
-                    canvasId = savedCanvas.id,
-                    action = action,
+                requireManagedSavedCanvas(
+                    geoJsonSyncCoordinator.resolveConflict(
+                        userId = resolvedUserId,
+                        regionId = savedCanvas.regionId,
+                        canvasId = savedCanvas.id,
+                        action = action,
+                    ),
                 )
-            }.onSuccess {
-                _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
+            }.onSuccess { updatedCanvas ->
+                _events.emit(
+                    LibraryUiEvent.CanvasManaged(
+                        previousCanvas = savedCanvas,
+                        updatedCanvas = updatedCanvas,
+                    ),
+                )
                 refreshLibrary()
                 _events.emit(
                     LibraryUiEvent.ShowToast(
-                        message = buildLibraryConflictResolutionSuccessMessage(action),
+                        message = buildSavedCanvasConflictResolutionSuccessMessage(action),
                         feedback = LibraryToastFeedback.SyncSuccess,
                     ),
                 )
@@ -318,7 +362,7 @@ internal class LibraryViewModel(
                 _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
                 refreshLibrary()
                 _events.emit(
-                    LibraryUiEvent.ShowToast(buildLibraryDeleteCanvasSuccessMessage(savedCanvas)),
+                    LibraryUiEvent.ShowToast(buildSavedCanvasDeleteSuccessMessage(savedCanvas)),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to delete library canvas.", error)

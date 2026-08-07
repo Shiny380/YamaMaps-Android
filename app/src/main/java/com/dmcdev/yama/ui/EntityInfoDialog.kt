@@ -69,6 +69,7 @@ fun EntityInfoSheet(
     canEdit: Boolean = true,
     initiallyEditing: Boolean = false,
     focusTitleWhenEditing: Boolean = false,
+    exitEditModeAfterConfirm: Boolean = false,
     footerContent: (@Composable () -> Unit)? = null,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
@@ -98,6 +99,11 @@ fun EntityInfoSheet(
     val confirmWithFocusClear = {
         focusManager.clearFocus(force = true)
         onConfirm()
+    }
+    LaunchedEffect(confirmLabel, exitEditModeAfterConfirm) {
+        if (exitEditModeAfterConfirm && confirmLabel == "Close") {
+            isEditing.value = false
+        }
     }
 
     ModalBottomSheet(
@@ -168,6 +174,7 @@ fun EntityInfoDialog(
     canEdit: Boolean = true,
     initiallyEditing: Boolean = false,
     focusTitleWhenEditing: Boolean = false,
+    exitEditModeAfterConfirm: Boolean = false,
     footerContent: (@Composable () -> Unit)? = null,
     onTitleChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
@@ -182,6 +189,7 @@ fun EntityInfoDialog(
     canEdit = canEdit,
     initiallyEditing = initiallyEditing,
     focusTitleWhenEditing = focusTitleWhenEditing,
+    exitEditModeAfterConfirm = exitEditModeAfterConfirm,
     footerContent = footerContent,
     onTitleChange = onTitleChange,
     onNotesChange = onNotesChange,

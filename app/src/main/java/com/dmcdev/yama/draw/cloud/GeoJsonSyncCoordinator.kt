@@ -296,8 +296,7 @@ class GeoJsonSyncCoordinator(
             )
         }
         persistCanvas(updated)
-        scheduleSync(userId, regionId, updated.id)
-        return updated
+        return syncCanvas(userId, regionId, updated.id) ?: updated
     }
 
     suspend fun disableSync(
@@ -537,7 +536,6 @@ class GeoJsonSyncCoordinator(
             ) ?: syncingCanvas
             val changedDuringUpload = latestLocal.updatedAtEpochMs != syncingCanvas.updatedAtEpochMs
             val merged = buildSuccessfulUpsertCanvas(
-                syncingCanvas = syncingCanvas,
                 latestLocal = latestLocal,
                 response = response,
                 changedDuringUpload = changedDuringUpload,
@@ -567,7 +565,6 @@ class GeoJsonSyncCoordinator(
     }
 
     private fun buildSuccessfulUpsertCanvas(
-        syncingCanvas: SavedCanvas,
         latestLocal: SavedCanvas,
         response: GeoJsonPrivateDocumentUpsertResponse,
         changedDuringUpload: Boolean,

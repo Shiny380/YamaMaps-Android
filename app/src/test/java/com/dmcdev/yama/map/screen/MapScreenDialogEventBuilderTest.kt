@@ -1,3 +1,5 @@
+@file:Suppress("SameParameterValue")
+
 package com.dmcdev.yama.map.screen
 
 import com.dmcdev.yama.draw.CanvasInfo
@@ -576,7 +578,7 @@ class MapScreenDialogEventBuilderTest {
         setShowCollabPlanDialog = { _ -> },
         setCanvasInfoTitle = { _ -> },
         setCanvasInfoNotes = { _ -> },
-        updateCanvasInfoSavedCanvas = { _ -> },
+        updateCanvasInfoSavedCanvas = { _, _ -> },
         setRecordingInfoTitle = { _ -> },
         setRecordingInfoNotes = { _ -> },
         setRecordingInfoStatsState = { _ -> },

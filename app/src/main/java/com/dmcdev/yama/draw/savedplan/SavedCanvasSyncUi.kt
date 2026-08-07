@@ -1,4 +1,4 @@
-package com.dmcdev.yama.library
+package com.dmcdev.yama.draw.savedplan
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -272,9 +272,9 @@ private fun buildLibraryCanvasSyncMetaLine(canvas: SavedCanvas): String? {
             add(sizeLabel)
         }
         canvas.cloud.lastSyncSucceededAtEpochMs?.let { syncedAt ->
-            add("Last synced ${formatLibraryDateTime(syncedAt)}")
+            add("Last synced ${formatSavedCanvasDateTime(syncedAt)}")
         } ?: canvas.cloud.lastSyncAttemptAtEpochMs?.let { attemptedAt ->
-            add("Last tried ${formatLibraryDateTime(attemptedAt)}")
+            add("Last tried ${formatSavedCanvasDateTime(attemptedAt)}")
         }
     }
     return metaParts.takeIf { it.isNotEmpty() }?.joinToString(" • ")

@@ -1,4 +1,4 @@
-package com.dmcdev.yama.library
+package com.dmcdev.yama.draw.savedplan
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -786,7 +786,7 @@ private fun buildPublishedVersionSummary(
     else -> null
 }
 
-private fun String?.toDialogDateTime(): String? = this?.toLibraryDateTime()
+private fun String?.toDialogDateTime(): String? = this?.toSavedCanvasDateTime()
 
 private fun String?.toPublishVisibilityOrDefault(): GeoJsonPublishedVisibility = when (this) {
     GeoJsonPublishedVisibility.UNLISTED.wireValue -> GeoJsonPublishedVisibility.UNLISTED

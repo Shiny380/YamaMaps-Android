@@ -24,8 +24,14 @@ import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.findMatchingSavedCanvas
 import com.dmcdev.yama.draw.normalizeDrawingExportFileName
 import com.dmcdev.yama.draw.savedCanvasExportScopes
+import com.dmcdev.yama.draw.savedplan.GeoJsonSyncConflictDialog
+import com.dmcdev.yama.draw.savedplan.LibraryCanvasActionConfirmationDialog
+import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
+import com.dmcdev.yama.draw.savedplan.buildLibraryDeleteCanvasDialogCopy
+import com.dmcdev.yama.draw.savedplan.buildLibraryDisableSyncDialogCopy
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
 import com.dmcdev.yama.map.screen.CanvasInfoEditorSession
 import com.dmcdev.yama.map.screen.ExportDialogContext
@@ -156,6 +162,15 @@ internal fun LibraryRoute(
         libraryViewModel.events.collect { event ->
             when (event) {
                 is LibraryUiEvent.ShowToast -> showToast(event.message, event.feedback)
+                is LibraryUiEvent.CanvasManaged -> {
+                    val currentEditor = canvasInfoEditor
+                    if (currentEditor?.savedCanvas?.id == event.previousCanvas.id &&
+                        currentEditor.savedCanvas.regionId == event.previousCanvas.regionId
+                    ) {
+                        canvasInfoEditor = currentEditor.copy(savedCanvas = event.updatedCanvas)
+                    }
+                }
+
                 LibraryUiEvent.DismissCanvasInfoEditor -> {
                     dismissCanvasInfoEditorState()
                     pendingInfoDismissTarget = null
@@ -166,6 +181,18 @@ internal fun LibraryRoute(
                     pendingInfoDismissTarget = null
                 }
             }
+        }
+    }
+    LaunchedEffect(uiState.content.canvasGroups, canvasInfoEditor?.savedCanvas) {
+        val currentEditor = canvasInfoEditor ?: return@LaunchedEffect
+        val currentCanvas = currentEditor.savedCanvas ?: return@LaunchedEffect
+        val refreshedCanvas = uiState.content.canvasGroups
+            .flatMap { group -> group.items }
+            .map { row -> row.canvas }
+            .findMatchingSavedCanvas(currentCanvas)
+            ?: return@LaunchedEffect
+        if (refreshedCanvas != currentCanvas) {
+            canvasInfoEditor = currentEditor.copy(savedCanvas = refreshedCanvas)
         }
     }
 

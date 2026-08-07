@@ -19,11 +19,11 @@ import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
-import com.dmcdev.yama.library.GeoJsonSyncConflictDialog
-import com.dmcdev.yama.library.LibraryCanvasActionConfirmationDialog
-import com.dmcdev.yama.library.buildLibraryCanvasSyncUiState
-import com.dmcdev.yama.library.buildLibraryDeleteCanvasDialogCopy
-import com.dmcdev.yama.library.buildLibraryDisableSyncDialogCopy
+import com.dmcdev.yama.draw.savedplan.GeoJsonSyncConflictDialog
+import com.dmcdev.yama.draw.savedplan.LibraryCanvasActionConfirmationDialog
+import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
+import com.dmcdev.yama.draw.savedplan.buildLibraryDeleteCanvasDialogCopy
+import com.dmcdev.yama.draw.savedplan.buildLibraryDisableSyncDialogCopy
 import com.dmcdev.yama.record.RecordingCancelDialog
 import com.dmcdev.yama.record.RecordingPickerSheet
 import com.dmcdev.yama.record.RecordingSaveDialog

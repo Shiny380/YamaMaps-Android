@@ -3,6 +3,7 @@ package com.dmcdev.yama.map.screen
 import androidx.compose.runtime.saveable.Saver
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.replaceManagedSavedCanvas
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.record.SavedRouteRecording
 
@@ -125,6 +126,11 @@ internal fun restoreCanvasInfoEditor(
     }
 }
 
+internal fun retainOpenCanvasInfoEditor(
+    currentEditor: CanvasInfoEditorSession?,
+    restoredEditor: CanvasInfoEditorSession?,
+): CanvasInfoEditorSession? = restoredEditor ?: currentEditor
+
 internal fun restoreRecordingInfoEditor(
     restoreState: RecordingInfoEditorRestoreState?,
     displayedSavedRoute: DisplayedSavedRoute?,
@@ -158,6 +164,22 @@ internal fun MapScreenUiState.updateCanvasInfoEditorSession(
 ) {
     canvasInfoEditor.value = editor
     canvasInfoEditorRestoreState.value = editor?.toRestoreState()
+}
+
+internal fun MapScreenUiState.applyManagedSavedCanvas(
+    previousCanvas: SavedCanvas,
+    updatedCanvas: SavedCanvas,
+) {
+    savedCanvases.value = savedCanvases.value.replaceManagedSavedCanvas(
+        previousCanvas = previousCanvas,
+        updatedCanvas = updatedCanvas,
+    )
+    val currentEditor = canvasInfoEditor.value
+    if (currentEditor?.savedCanvas?.id == previousCanvas.id &&
+        currentEditor.savedCanvas.regionId == previousCanvas.regionId
+    ) {
+        updateCanvasInfoEditorSession(currentEditor.copy(savedCanvas = updatedCanvas))
+    }
 }
 
 internal fun MapScreenUiState.updateRecordingInfoEditorSession(

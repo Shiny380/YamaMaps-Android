@@ -1,11 +1,8 @@
 package com.dmcdev.yama.library
 
 import com.dmcdev.yama.draw.SavedCanvas
-import com.dmcdev.yama.draw.SavedCanvasCloudDeleteState
-import com.dmcdev.yama.draw.SavedCanvasCloudErrorCode
-import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
-import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictPrompt
-import com.dmcdev.yama.draw.cloud.toGeoJsonSyncConflictPrompt
+import com.dmcdev.yama.draw.savedplan.LibraryCanvasSyncUiState
+import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.offline.flattenRegions
@@ -16,23 +13,6 @@ data class LibraryOfflineRegionSource(
     val regionId: String? = null,
     val sourceRegionId: String? = null,
     val sourceRegionName: String? = null,
-)
-
-enum class LibraryCanvasSyncBadge {
-    LOCAL_ONLY,
-    CLEAN,
-    DIRTY,
-    SYNCING,
-    OUT_OF_DATE,
-    CONFLICT,
-    ERROR,
-}
-
-data class LibraryCanvasSyncUiState(
-    val badge: LibraryCanvasSyncBadge,
-    val label: String,
-    val retryAvailable: Boolean,
-    val conflictPrompt: GeoJsonSyncConflictPrompt? = null,
 )
 
 data class LibraryCanvasRow(
@@ -171,154 +151,6 @@ private inline fun <T, R> buildLibraryRegionGroups(
             { it.regionDisplayLabel.lowercase() },
             { it.regionId.lowercase() },
         )
-    )
-}
-
-fun buildLibraryCanvasSyncUiState(
-    canvas: SavedCanvas,
-): LibraryCanvasSyncUiState = when (canvas.cloud.syncStatus) {
-    SavedCanvasCloudSyncStatus.LOCAL_ONLY -> LibraryCanvasSyncUiState(
-        badge = LibraryCanvasSyncBadge.LOCAL_ONLY,
-        label = if (canvas.cloud.canRestoreDeletedCloudDocument) {
-            "Sync disabled"
-        } else {
-            "Local only"
-        },
-        retryAvailable = false,
-    )
-
-    SavedCanvasCloudSyncStatus.CLEAN -> LibraryCanvasSyncUiState(
-        badge = LibraryCanvasSyncBadge.CLEAN,
-        label = "Synced",
-        retryAvailable = false,
-    )
-
-    SavedCanvasCloudSyncStatus.DIRTY -> LibraryCanvasSyncUiState(
-        badge = LibraryCanvasSyncBadge.DIRTY,
-        label = "Sync pending",
-        retryAvailable = true,
-    )
-
-    SavedCanvasCloudSyncStatus.SYNCING -> LibraryCanvasSyncUiState(
-        badge = LibraryCanvasSyncBadge.SYNCING,
-        label = "Syncing",
-        retryAvailable = false,
-    )
-
-    SavedCanvasCloudSyncStatus.OUT_OF_DATE -> LibraryCanvasSyncUiState(
-        badge = LibraryCanvasSyncBadge.OUT_OF_DATE,
-        label = "Cloud newer",
-        retryAvailable = false,
-        conflictPrompt = canvas.toGeoJsonSyncConflictPrompt(),
-    )
-
-    SavedCanvasCloudSyncStatus.CONFLICT -> LibraryCanvasSyncUiState(
-        badge = LibraryCanvasSyncBadge.CONFLICT,
-        label = "Conflict",
-        retryAvailable = false,
-        conflictPrompt = canvas.toGeoJsonSyncConflictPrompt(),
-    )
-
-    SavedCanvasCloudSyncStatus.ERROR -> LibraryCanvasSyncUiState(
-        badge = LibraryCanvasSyncBadge.ERROR,
-        label = "Sync error",
-        retryAvailable = true,
-    )
-}
-
-data class LibraryCanvasActionDialogCopy(
-    val title: String,
-    val message: String,
-    val confirmLabel: String,
-)
-
-fun buildLibraryCanvasSyncDetailMessage(canvas: SavedCanvas): String =
-    when (canvas.cloud.syncStatus) {
-        SavedCanvasCloudSyncStatus.LOCAL_ONLY -> when {
-            canvas.cloud.canRestoreDeletedCloudDocument ->
-                "Private sync is off. You can restore the same cloud plan later."
-
-            canvas.cloud.deleteState == SavedCanvasCloudDeleteState.REMOTE_MISSING ->
-                canvas.cloud.syncErrorMessage?.trim().orEmpty().ifBlank {
-                    "The cloud copy disappeared. This plan was kept locally only."
-                }
-
-            else -> "This plan only exists on this device until you enable sync."
-        }
-
-        SavedCanvasCloudSyncStatus.CLEAN -> "Cloud is up to date."
-        SavedCanvasCloudSyncStatus.DIRTY -> "Local changes are waiting to sync."
-        SavedCanvasCloudSyncStatus.SYNCING -> "Syncing..."
-        SavedCanvasCloudSyncStatus.OUT_OF_DATE ->
-            "A newer private cloud version is available. Review sync options before editing further."
-
-        SavedCanvasCloudSyncStatus.CONFLICT ->
-            "This plan changed both locally and in the cloud. Choose how to resolve the conflict."
-
-        SavedCanvasCloudSyncStatus.ERROR -> canvas.cloud.syncErrorMessage?.trim().orEmpty()
-            .ifBlank {
-                when (canvas.cloud.syncErrorCode) {
-                    SavedCanvasCloudErrorCode.UNAUTHORIZED ->
-                        "Your session expired. Sign in again, then retry sync."
-
-                    SavedCanvasCloudErrorCode.INVALID_REQUEST ->
-                        "The plan could not be synced because the server rejected it."
-
-                    SavedCanvasCloudErrorCode.NOT_FOUND ->
-                        "The cloud plan could not be found. Review sync options before continuing."
-
-                    SavedCanvasCloudErrorCode.TOO_LARGE ->
-                        "This plan is too large for cloud sync. Reduce it, then retry."
-
-                    SavedCanvasCloudErrorCode.SERVER_ERROR ->
-                        "The server failed while syncing this plan. Try again later."
-
-                    SavedCanvasCloudErrorCode.NETWORK_ERROR ->
-                        "Network error while syncing this plan. Check your connection and retry."
-
-                    SavedCanvasCloudErrorCode.UNKNOWN, null ->
-                        "This plan could not be synced right now. Retry when ready."
-                }
-            }
-    }
-
-fun buildLibraryDisableSyncDialogCopy(
-    canvas: SavedCanvas,
-): LibraryCanvasActionDialogCopy = LibraryCanvasActionDialogCopy(
-    title = "Disable sync?",
-    message = if (canvas.publish.isPublished) {
-        "This removes the private cloud copy for this plan and keeps the local copy here. Its published copy may still stay live. You can restore private sync later."
-    } else {
-        "This removes the private cloud copy for this plan and keeps the local copy on this device only."
-    },
-    confirmLabel = "Disable sync",
-)
-
-fun buildLibraryDeleteCanvasDialogCopy(
-    canvas: SavedCanvas,
-): LibraryCanvasActionDialogCopy = when {
-    canvas.syncEnabled && canvas.publish.isPublished -> LibraryCanvasActionDialogCopy(
-        title = "Delete synced plan?",
-        message = "This deletes the local copy and removes private sync. Its published copy may still stay live.",
-        confirmLabel = "Delete plan",
-    )
-
-    canvas.syncEnabled -> LibraryCanvasActionDialogCopy(
-        title = "Delete synced plan?",
-        message = "This deletes the local copy and the private cloud copy for this plan.",
-        confirmLabel = "Delete plan",
-    )
-
-    canvas.publish.isPublished -> LibraryCanvasActionDialogCopy(
-        title = "Delete local plan?",
-        message = "This deletes only the local copy. Its published copy may still stay live.",
-        confirmLabel = "Delete local copy",
-    )
-
-    else -> LibraryCanvasActionDialogCopy(
-        title = "Delete local plan?",
-        message = "This deletes the local copy from this device.",
-        confirmLabel = "Delete plan",
     )
 }
 

@@ -36,6 +36,35 @@ internal fun openDraftCanvasInfoEditor(
     setCanvasInfoNotes(drawingCanvasSession.currentCanvasNotes)
 }
 
+internal fun openCurrentCanvasInfoEditor(
+    drawingCanvasSession: DrawingCanvasSessionState,
+    savedCanvases: List<SavedCanvas>,
+    setCanvasInfoEditor: (CanvasInfoEditorSession?) -> Unit,
+    setCanvasInfoTitle: (String) -> Unit,
+    setCanvasInfoNotes: (String) -> Unit,
+    isDraftEditable: Boolean,
+) {
+    val savedCanvas = drawingCanvasSession.currentCanvasSourceId?.let { sourceId ->
+        savedCanvases.firstOrNull { it.id == sourceId }
+    }
+    if (savedCanvas != null) {
+        openSavedCanvasInfoEditor(
+            savedCanvas = savedCanvas,
+            setCanvasInfoEditor = setCanvasInfoEditor,
+            setCanvasInfoTitle = setCanvasInfoTitle,
+            setCanvasInfoNotes = setCanvasInfoNotes,
+        )
+    } else {
+        openDraftCanvasInfoEditor(
+            drawingCanvasSession = drawingCanvasSession,
+            setCanvasInfoEditor = setCanvasInfoEditor,
+            setCanvasInfoTitle = setCanvasInfoTitle,
+            setCanvasInfoNotes = setCanvasInfoNotes,
+            isEditable = isDraftEditable,
+        )
+    }
+}
+
 internal fun openSavedCanvasInfoEditor(
     savedCanvas: SavedCanvas,
     setCanvasInfoEditor: (CanvasInfoEditorSession?) -> Unit,

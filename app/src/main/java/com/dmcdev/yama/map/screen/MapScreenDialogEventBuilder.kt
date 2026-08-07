@@ -15,16 +15,17 @@ import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.buildDrawingExportFileName
+import com.dmcdev.yama.draw.buildSavedCanvasConflictResolutionSuccessMessage
+import com.dmcdev.yama.draw.buildSavedCanvasDeleteSuccessMessage
+import com.dmcdev.yama.draw.buildSavedCanvasDisableSyncSuccessMessage
+import com.dmcdev.yama.draw.buildSavedCanvasEnableSyncSuccessMessage
+import com.dmcdev.yama.draw.buildSavedCanvasRetrySyncSuccessMessage
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.normalizeDrawingExportFileName
+import com.dmcdev.yama.draw.requireManagedSavedCanvas
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
 import com.dmcdev.yama.draw.savedCanvasExportScopes
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
-import com.dmcdev.yama.library.buildLibraryConflictResolutionSuccessMessage
-import com.dmcdev.yama.library.buildLibraryDeleteCanvasSuccessMessage
-import com.dmcdev.yama.library.buildLibraryDisableSyncSuccessMessage
-import com.dmcdev.yama.library.buildLibraryEnableSyncSuccessMessage
-import com.dmcdev.yama.library.buildLibraryRetrySyncSuccessMessage
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.PendingRouteDisplayRequest
 import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
@@ -114,7 +115,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val syncSavedCanvasToDrafts: (String, SavedCanvas) -> Unit,
     val snapshotCurrentDraft: (String?, String?) -> CanvasDraft,
     val openSavedCanvasInfoEditor: (SavedCanvas) -> Unit,
-    val updateCanvasInfoSavedCanvas: (SavedCanvas) -> Unit,
+    val updateCanvasInfoSavedCanvas: (SavedCanvas, SavedCanvas) -> Unit,
     val dismissCanvasInfoEditor: () -> Unit,
     // Live getters avoid stale composition snapshots during fast text-entry + dismiss flows.
     val getCanvasInfoEditor: () -> CanvasInfoEditorSession? = { null },
@@ -252,7 +253,7 @@ internal fun buildMapScreenDialogEvents(
                 callbacks.refreshSavedCanvases(savedCanvas.regionId)
                 showShortToast(
                     state.context,
-                    buildLibraryDeleteCanvasSuccessMessage(savedCanvas),
+                    buildSavedCanvasDeleteSuccessMessage(savedCanvas),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to delete canvas.", error)
@@ -267,18 +268,21 @@ internal fun buildMapScreenDialogEvents(
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
         state.coroutineScope.launch {
             val syncResult = runCatching {
-                state.geoJsonSyncCoordinator.enableSync(
-                    userId = userId,
-                    regionId = savedCanvas.regionId,
-                    canvasId = savedCanvas.id,
+                requireManagedSavedCanvas(
+                    state.geoJsonSyncCoordinator.enableSync(
+                        userId = userId,
+                        regionId = savedCanvas.regionId,
+                        canvasId = savedCanvas.id,
+                    ),
                 )
             }
-            syncResult.onSuccess {
-                callbacks.dismissCanvasInfoEditor()
+            syncResult.onSuccess { updatedCanvas ->
+                callbacks.updateCanvasInfoSavedCanvas(savedCanvas, updatedCanvas)
+                callbacks.syncSavedCanvasToDrafts(savedCanvas.regionId, updatedCanvas)
                 callbacks.refreshSavedCanvases(savedCanvas.regionId)
                 showShortToast(
                     state.context,
-                    buildLibraryEnableSyncSuccessMessage(savedCanvas),
+                    buildSavedCanvasEnableSyncSuccessMessage(savedCanvas),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to enable canvas sync.", error)
@@ -293,19 +297,21 @@ internal fun buildMapScreenDialogEvents(
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
         state.coroutineScope.launch {
             val syncResult = runCatching {
-                state.geoJsonSyncCoordinator.disableSync(
-                    userId = userId,
-                    regionId = savedCanvas.regionId,
-                    canvasId = savedCanvas.id,
+                requireManagedSavedCanvas(
+                    state.geoJsonSyncCoordinator.disableSync(
+                        userId = userId,
+                        regionId = savedCanvas.regionId,
+                        canvasId = savedCanvas.id,
+                    ),
                 )
             }
             syncResult.onSuccess { updatedCanvas ->
-                updatedCanvas?.let { callbacks.syncSavedCanvasToDrafts(savedCanvas.regionId, it) }
-                callbacks.dismissCanvasInfoEditor()
+                callbacks.updateCanvasInfoSavedCanvas(savedCanvas, updatedCanvas)
+                callbacks.syncSavedCanvasToDrafts(savedCanvas.regionId, updatedCanvas)
                 callbacks.refreshSavedCanvases(savedCanvas.regionId)
                 showShortToast(
                     state.context,
-                    buildLibraryDisableSyncSuccessMessage(savedCanvas),
+                    buildSavedCanvasDisableSyncSuccessMessage(savedCanvas),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to disable canvas sync.", error)
@@ -320,19 +326,21 @@ internal fun buildMapScreenDialogEvents(
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
         state.coroutineScope.launch {
             val syncResult = runCatching {
-                state.geoJsonSyncCoordinator.retrySync(
-                    userId = userId,
-                    regionId = savedCanvas.regionId,
-                    canvasId = savedCanvas.id,
+                requireManagedSavedCanvas(
+                    state.geoJsonSyncCoordinator.retrySync(
+                        userId = userId,
+                        regionId = savedCanvas.regionId,
+                        canvasId = savedCanvas.id,
+                    ),
                 )
             }
             syncResult.onSuccess { updatedCanvas ->
-                updatedCanvas?.let { callbacks.syncSavedCanvasToDrafts(savedCanvas.regionId, it) }
-                callbacks.dismissCanvasInfoEditor()
+                callbacks.updateCanvasInfoSavedCanvas(savedCanvas, updatedCanvas)
+                callbacks.syncSavedCanvasToDrafts(savedCanvas.regionId, updatedCanvas)
                 callbacks.refreshSavedCanvases(savedCanvas.regionId)
                 showShortToast(
                     state.context,
-                    buildLibraryRetrySyncSuccessMessage(),
+                    buildSavedCanvasRetrySyncSuccessMessage(),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to retry canvas sync.", error)
@@ -347,20 +355,22 @@ internal fun buildMapScreenDialogEvents(
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
         state.coroutineScope.launch {
             val syncResult = runCatching {
-                state.geoJsonSyncCoordinator.resolveConflict(
-                    userId = userId,
-                    regionId = savedCanvas.regionId,
-                    canvasId = savedCanvas.id,
-                    action = action,
+                requireManagedSavedCanvas(
+                    state.geoJsonSyncCoordinator.resolveConflict(
+                        userId = userId,
+                        regionId = savedCanvas.regionId,
+                        canvasId = savedCanvas.id,
+                        action = action,
+                    ),
                 )
             }
             syncResult.onSuccess { updatedCanvas ->
-                updatedCanvas?.let { callbacks.syncSavedCanvasToDrafts(savedCanvas.regionId, it) }
-                callbacks.dismissCanvasInfoEditor()
+                callbacks.updateCanvasInfoSavedCanvas(savedCanvas, updatedCanvas)
+                callbacks.syncSavedCanvasToDrafts(savedCanvas.regionId, updatedCanvas)
                 callbacks.refreshSavedCanvases(savedCanvas.regionId)
                 showShortToast(
                     state.context,
-                    buildLibraryConflictResolutionSuccessMessage(action),
+                    buildSavedCanvasConflictResolutionSuccessMessage(action),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to resolve canvas sync conflict.", error)
@@ -425,7 +435,8 @@ internal fun buildMapScreenDialogEvents(
     onCanvasInfoTitleChange = callbacks.setCanvasInfoTitle,
     onCanvasInfoNotesChange = callbacks.setCanvasInfoNotes,
     onCanvasInfoSavedCanvasUpdated = { updatedCanvas ->
-        callbacks.updateCanvasInfoSavedCanvas(updatedCanvas)
+        val previousCanvas = callbacks.getCanvasInfoEditor()?.savedCanvas ?: updatedCanvas
+        callbacks.updateCanvasInfoSavedCanvas(previousCanvas, updatedCanvas)
         callbacks.syncSavedCanvasToDrafts(updatedCanvas.regionId, updatedCanvas)
         state.coroutineScope.launch {
             callbacks.refreshSavedCanvases(updatedCanvas.regionId)
@@ -465,7 +476,7 @@ internal fun buildMapScreenDialogEvents(
             callbacks.setRecordingInfoStatsState(loadedState)
         }
     },
-    onDismissRecordingInfo = { requestRecordingInfoDismiss(state, callbacks) },
+    onDismissRecordingInfo = { requestRecordingInfoDismiss(callbacks) },
     onConfirmRecordingInfo = {
         confirmRecordingInfo(
             state = state,
@@ -733,7 +744,6 @@ internal fun dismissDrawingInfoSheet(
 }
 
 private fun requestRecordingInfoDismiss(
-    state: MapScreenDialogEventBuilderState,
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ) {
     val editor = callbacks.getRecordingInfoEditor()
@@ -855,9 +865,9 @@ private fun confirmCanvasInfo(
                             notes = notes,
                             drawings = savedCanvas.drawings,
                         )
+                        callbacks.updateCanvasInfoSavedCanvas(savedCanvas, updatedCanvas)
                         callbacks.syncSavedCanvasToDrafts(regionId, updatedCanvas)
                         callbacks.refreshSavedCanvases(regionId)
-                        callbacks.dismissCanvasInfoEditor()
                     }
                 }
             }

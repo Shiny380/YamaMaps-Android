@@ -400,13 +400,14 @@ internal fun MapScreen(
                     setShowCanvasPicker = { ui.showCanvasPicker.value = it },
                 )
             },
-            openDraftCanvasInfoEditor = {
-                openDraftCanvasInfoEditor(
+            openCanvasInfoEditor = {
+                openCurrentCanvasInfoEditor(
                     drawingCanvasSession = env.drawingCanvasSession,
+                    savedCanvases = ui.savedCanvases.value,
                     setCanvasInfoEditor = { ui.updateCanvasInfoEditorSession(it) },
                     setCanvasInfoTitle = { ui.canvasInfoTitle.value = it },
                     setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
-                    isEditable = ui.activityState.value == MapActivityState.DRAW,
+                    isDraftEditable = ui.activityState.value == MapActivityState.DRAW,
                 )
             },
             openExportDialog = { drawings,

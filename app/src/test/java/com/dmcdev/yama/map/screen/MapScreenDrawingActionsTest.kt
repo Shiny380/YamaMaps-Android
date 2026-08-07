@@ -40,6 +40,63 @@ class MapScreenDrawingActionsTest {
     }
 
     @Test
+    fun openCurrentCanvasInfoEditor_opensSavedCanvasWhenSourceMatches() {
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "canvas-1"
+            currentCanvasName = "Draft title"
+            currentCanvasNotes = "Draft notes"
+        }
+        val savedCanvas = SavedCanvas(
+            id = "canvas-1",
+            userId = "user-1",
+            regionId = "region-1",
+            info = CanvasInfo(title = "Saved title", notes = "Saved notes"),
+            createdAtEpochMs = 1L,
+            updatedAtEpochMs = 2L,
+            drawings = emptyList(),
+        )
+        var editor: CanvasInfoEditorSession? = null
+        var title = ""
+        var notes = ""
+
+        openCurrentCanvasInfoEditor(
+            drawingCanvasSession = session,
+            savedCanvases = listOf(savedCanvas),
+            setCanvasInfoEditor = { editor = it },
+            setCanvasInfoTitle = { title = it },
+            setCanvasInfoNotes = { notes = it },
+            isDraftEditable = false,
+        )
+
+        assertEquals(CanvasInfoEditorTarget.SavedCanvas, editor?.target)
+        assertEquals(savedCanvas, editor?.savedCanvas)
+        assertEquals("Saved title", title)
+        assertEquals("Saved notes", notes)
+    }
+
+    @Test
+    fun openCurrentCanvasInfoEditor_fallsBackToReadOnlyDraftWhenSourceMissing() {
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "missing-canvas"
+            currentCanvasName = "Draft title"
+            currentCanvasNotes = "Draft notes"
+        }
+        var editor: CanvasInfoEditorSession? = null
+
+        openCurrentCanvasInfoEditor(
+            drawingCanvasSession = session,
+            savedCanvases = emptyList(),
+            setCanvasInfoEditor = { editor = it },
+            setCanvasInfoTitle = {},
+            setCanvasInfoNotes = {},
+            isDraftEditable = false,
+        )
+
+        assertEquals(CanvasInfoEditorTarget.Draft, editor?.target)
+        assertEquals(false, editor?.isEditable)
+    }
+
+    @Test
     fun openSaveCanvasDialog_prefillsLatestDraftTitleAndShowsDialog() {
         var saveCanvasName = "old"
         var showDialog = false

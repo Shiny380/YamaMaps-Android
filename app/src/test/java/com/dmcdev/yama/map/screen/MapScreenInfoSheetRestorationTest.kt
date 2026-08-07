@@ -1,3 +1,5 @@
+@file:Suppress("SameParameterValue")
+
 package com.dmcdev.yama.map.screen
 
 import com.dmcdev.yama.draw.CanvasInfo
@@ -5,6 +7,7 @@ import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.replaceManagedSavedCanvas
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.SavedRouteRecording
 import org.junit.Assert.assertEquals
@@ -44,6 +47,19 @@ class MapScreenInfoSheetRestorationTest {
         )
 
         assertNull(restored)
+    }
+
+    @Test
+    fun replaceManagedSavedCanvas_replacesLocalIdWithCloudId() {
+        val localCanvas = savedCanvas(id = "local-id", regionId = "region-a")
+        val syncedCanvas = savedCanvas(id = "cloud-id", regionId = "region-a")
+
+        val updatedCanvases = listOf(localCanvas).replaceManagedSavedCanvas(
+            previousCanvas = localCanvas,
+            updatedCanvas = syncedCanvas,
+        )
+
+        assertEquals(listOf(syncedCanvas), updatedCanvases)
     }
 
     @Test

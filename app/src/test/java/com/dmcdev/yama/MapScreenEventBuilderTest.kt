@@ -273,7 +273,7 @@ class MapScreenEventBuilderTest {
         setActionDockExpanded = {},
         requestNavigateBackToMainMenu = requestNavigateBackToMainMenu,
         openCanvasPicker = {},
-        openDraftCanvasInfoEditor = {},
+        openCanvasInfoEditor = {},
         openRecordingPicker = {},
         beginDrawingForActiveRegion = {},
         openCollabPlanDialog = {},

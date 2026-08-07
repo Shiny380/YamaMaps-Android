@@ -222,7 +222,7 @@ internal data class MapScreenDrawingCallbacks(
     val beginDrawingForActiveRegion: () -> Unit,
     val resetDrawingSessionForRegionOpen: (Boolean) -> Unit,
     val openCanvasPicker: () -> Unit,
-    val openDraftCanvasInfoEditor: () -> Unit,
+    val openCanvasInfoEditor: () -> Unit,
     val openExportDialog: (
         drawings: List<com.dmcdev.yama.draw.MapDrawing>,
         metadata: com.dmcdev.yama.draw.ExportableCanvasMetadata,
@@ -735,9 +735,15 @@ internal fun MapScreenEffectsHost(
         when (val restoreState = ui.canvasInfoEditorRestoreState.value) {
             null -> ui.canvasInfoEditor.value = null
             else -> {
-                ui.canvasInfoEditor.value = restoreCanvasInfoEditor(
+                val restoredEditor = restoreCanvasInfoEditor(
                     restoreState = restoreState,
                     savedCanvases = ui.savedCanvases.value,
+                )
+                ui.updateCanvasInfoEditorSession(
+                    retainOpenCanvasInfoEditor(
+                        currentEditor = ui.canvasInfoEditor.value,
+                        restoredEditor = restoredEditor,
+                    )
                 )
             }
         }
@@ -1172,7 +1178,7 @@ internal fun MapScreenRenderHost(
                 )
             },
             openCanvasPicker = drawingCallbacks.openCanvasPicker,
-            openDraftCanvasInfoEditor = drawingCallbacks.openDraftCanvasInfoEditor,
+            openCanvasInfoEditor = drawingCallbacks.openCanvasInfoEditor,
             openRecordingPicker = routeCallbacks.openRecordingPicker,
             beginDrawingForActiveRegion = drawingCallbacks.beginDrawingForActiveRegion,
             openCollabPlanDialog = { ui.showCollabPlanDialog.value = true },
@@ -1428,11 +1434,7 @@ internal fun MapScreenRenderHost(
                     setCanvasInfoNotes = { ui.canvasInfoNotes.value = it },
                 )
             },
-            updateCanvasInfoSavedCanvas = { savedCanvas ->
-                ui.updateCanvasInfoEditorSession(
-                    ui.canvasInfoEditor.value?.copy(savedCanvas = savedCanvas)
-                )
-            },
+            updateCanvasInfoSavedCanvas = ui::applyManagedSavedCanvas,
             dismissCanvasInfoEditor = {
                 dismissCanvasInfoEditor(
                     setCanvasInfoEditor = { ui.updateCanvasInfoEditorSession(it) },
