@@ -1,6 +1,7 @@
 package com.dmcdev.yama.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -46,7 +47,7 @@ fun MaplibreComposeTheme(
     val onActiveColor = if (activeColor.luminance() > 0.5f) Color.Black else Color.White
     val colorScheme =
         when {
-            dynamicColor -> {
+            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 val context = LocalContext.current
                 if (darkTheme) {
                     dynamicDarkColorScheme(context).copy(

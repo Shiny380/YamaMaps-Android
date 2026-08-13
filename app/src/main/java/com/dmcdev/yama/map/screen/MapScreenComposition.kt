@@ -47,6 +47,7 @@ import com.dmcdev.yama.map.featureTypel.MapUiPreferences
 import com.dmcdev.yama.map.featureTypel.resolveLayerOverrideKey
 import com.dmcdev.yama.map.layer.createMapScreenLayerController
 import com.dmcdev.yama.map.location.MapScreenLocationController
+import com.dmcdev.yama.map.location.PendingLocationAction
 import com.dmcdev.yama.map.location.centerMapOnDrawings
 import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
 import com.dmcdev.yama.map.location.resolveActiveRegionBounds
@@ -143,7 +144,10 @@ internal data class MapScreenRuntimeState(
     val isPassiveLocationHealthy: MutableState<Boolean>,
     val passiveLocationRestartToken: MutableIntState,
     val hasShownPassiveLocationUnavailableNotice: MutableState<Boolean>,
-    val isLocationTrackingEnabled: MutableState<Boolean>,
+    val pendingLocationAction: MutableState<PendingLocationAction?>,
+    val pendingLocationRequestId: MutableIntState,
+    val isLocationComponentReady: MutableState<Boolean>,
+    val locationStyleGeneration: MutableIntState,
     val cameraPosition: CameraPositionState,
     val observedCameraPosition: MutableState<CameraPosition>,
     val bearingBoxCameraPosition: MutableState<CameraPosition>,
@@ -387,7 +391,10 @@ internal fun rememberMapScreenRuntimeState(
     val hasShownPassiveLocationUnavailableNotice = rememberSaveable {
         mutableStateOf(false)
     }
-    val isLocationTrackingEnabled = rememberSaveable { mutableStateOf(false) }
+    val pendingLocationAction = rememberSaveable { mutableStateOf<PendingLocationAction?>(null) }
+    val pendingLocationRequestId = rememberSaveable { mutableIntStateOf(0) }
+    val isLocationComponentReady = remember { mutableStateOf(false) }
+    val locationStyleGeneration = remember { mutableIntStateOf(0) }
     val defaultCameraPosition = savedCameraForCurrentMap?.toRamaniCameraPosition()
         ?: CameraPosition(
             target = LatLng(
@@ -415,7 +422,6 @@ internal fun rememberMapScreenRuntimeState(
     )
     val locationController = MapScreenLocationController(
         context = env.context,
-        mapView = mapView,
         locationClient = locationClient,
         userLocation = userLocation,
         activeRegionBounds = activeRegionBounds,
@@ -427,7 +433,8 @@ internal fun rememberMapScreenRuntimeState(
         isPassiveLocationHealthy = isPassiveLocationHealthy,
         passiveLocationRestartToken = passiveLocationRestartToken,
         hasShownPassiveLocationUnavailableNotice = hasShownPassiveLocationUnavailableNotice,
-        isLocationTrackingEnabled = isLocationTrackingEnabled,
+        pendingLocationAction = pendingLocationAction,
+        pendingLocationRequestId = pendingLocationRequestId,
     )
     val compassBearing by rememberCompassBearing()
     val downloadRegionSelection = remember { mutableStateOf(RememberRegionSelection()) }
@@ -473,7 +480,10 @@ internal fun rememberMapScreenRuntimeState(
         isPassiveLocationHealthy = isPassiveLocationHealthy,
         passiveLocationRestartToken = passiveLocationRestartToken,
         hasShownPassiveLocationUnavailableNotice = hasShownPassiveLocationUnavailableNotice,
-        isLocationTrackingEnabled = isLocationTrackingEnabled,
+        pendingLocationAction = pendingLocationAction,
+        pendingLocationRequestId = pendingLocationRequestId,
+        isLocationComponentReady = isLocationComponentReady,
+        locationStyleGeneration = locationStyleGeneration,
         cameraPosition = cameraPosition,
         observedCameraPosition = observedCameraPosition,
         bearingBoxCameraPosition = bearingBoxCameraPosition,
@@ -643,8 +653,25 @@ internal fun MapScreenEffectsHost(
         rasterDemSourceId = runtime.rasterDemSourceId,
         rasterDemElevationMeters = runtime.rasterDemElevationMeters,
         cameraModeCustom = runtime.cameraModeCustom,
-        userLocation = runtime.userLocation,
         onTrackingReset = runtime.locationController::resetLocationTracking,
+    )
+    MapScreenLocationComponentEffect(
+        context = env.context,
+        hasLocationPermission = runtime.hasLocationPermission.value,
+        mapLibreMap = runtime.mapLibreMap.value,
+        loadedStyleUri = runtime.activeStyleState.loadedStyleUri
+            ?.takeIf { it == runtime.currentStyleUri },
+        styleGeneration = runtime.locationStyleGeneration.intValue,
+        cameraMode = runtime.cameraMode.intValue,
+        renderMode = runtime.renderMode.intValue,
+        onReadyChange = { runtime.isLocationComponentReady.value = it },
+    )
+    MapScreenPendingLocationTrackingEffect(
+        pendingAction = runtime.pendingLocationAction.value,
+        requestId = runtime.pendingLocationRequestId.intValue,
+        userLocation = runtime.userLocation.value,
+        onTryComplete = runtime.locationController::completePendingLocationTracking,
+        onTimeout = runtime.locationController::timeoutPendingLocationTracking,
     )
     MapScreenPassiveLocationEffect(
         hasLocationPermission = runtime.hasLocationPermission.value,
@@ -1021,6 +1048,10 @@ internal fun MapScreenRenderHost(
         onOfflineStyleStateChange = { runtime.offlineStyleState.value = it },
         onRasterDemSourceIdChange = { runtime.rasterDemSourceId.value = it },
         onRasterDemElevationChange = { runtime.rasterDemElevationMeters.value = it },
+        onLocationStyleLoaded = {
+            runtime.isLocationComponentReady.value = false
+            runtime.locationStyleGeneration.intValue += 1
+        },
     )
     val onDownloadRegionSave = createMapScreenDownloadRegionSave(
         onlineRegion = onlineRegion,
@@ -1083,7 +1114,6 @@ internal fun MapScreenRenderHost(
         cameraPosition = runtime.cameraPosition,
         locationRequestProperties = runtime.locationRequestProperties.value,
         locationStyling = runtime.locationStyling,
-        userLocation = runtime.userLocation,
         cameraMode = runtime.cameraMode,
         renderMode = runtime.renderMode.intValue,
         drawUiSettings = runtime.drawUiSettings,

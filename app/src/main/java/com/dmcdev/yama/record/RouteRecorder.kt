@@ -23,6 +23,7 @@ interface RouteRecorder {
     fun pause()
     fun stop()
     fun syncWithSession()
+    fun checkLocationHealth()
 }
 
 class AndroidRouteRecorder internal constructor(
@@ -35,6 +36,10 @@ class AndroidRouteRecorder internal constructor(
     private val lock = Any()
     private var locationSubscription: AppLocationSubscription? = null
     private var activationToken = 0L
+    private var locationSubscriptionGeneration = 0L
+    private var lastLocationCallbackElapsedRealtimeMillis: Long? = null
+    private var consecutiveSilentStallRestartCount = 0
+    private var nextLocationRestartAllowedElapsedRealtimeMillis = 0L
 
     constructor(
         context: Context,
@@ -78,6 +83,31 @@ class AndroidRouteRecorder internal constructor(
             } else {
                 stopLocationUpdatesLocked()
             }
+        }
+    }
+
+    override fun checkLocationHealth() {
+        synchronized(lock) {
+            if (session.currentState().status != RouteRecordingStatus.RECORDING ||
+                locationSubscription == null
+            ) {
+                return
+            }
+
+            val now = elapsedRealtimeMillis()
+            val lastCallback = lastLocationCallbackElapsedRealtimeMillis ?: return
+            if (now - lastCallback < LOCATION_CALLBACK_STALL_THRESHOLD_MILLIS ||
+                now < nextLocationRestartAllowedElapsedRealtimeMillis
+            ) {
+                return
+            }
+
+            stopLocationUpdatesLocked()
+            consecutiveSilentStallRestartCount += 1
+            nextLocationRestartAllowedElapsedRealtimeMillis = now + restartBackoffMillis(
+                consecutiveSilentStallRestartCount
+            )
+            ensureLocationUpdatesLocked()
         }
     }
 
@@ -160,14 +190,22 @@ class AndroidRouteRecorder internal constructor(
             return
         }
 
+        val generation = locationSubscriptionGeneration + 1
         try {
             locationSubscription = locationClient.requestLocationUpdates(
                 request = buildLocationRequest(),
                 looper = null,
-                onLocationResult = ::handleLiveLocationResult,
-                onLocationAvailabilityChanged = ::handleLocationAvailability,
+                onLocationResult = { locationResult ->
+                    handleLiveLocationResult(generation, locationResult)
+                },
+                onLocationAvailabilityChanged = { locationAvailability ->
+                    handleLocationAvailability(generation, locationAvailability)
+                },
                 onFailure = {
                     synchronized(lock) {
+                        if (generation != locationSubscriptionGeneration) {
+                            return@synchronized
+                        }
                         pauseForInterruptionLocked(
                             RouteRecordingInterruptionReason.LOCATION_REQUEST_FAILED,
                             R.string.route_recording_interruption_location_request_failed,
@@ -175,6 +213,8 @@ class AndroidRouteRecorder internal constructor(
                     }
                 },
             )
+            locationSubscriptionGeneration = generation
+            lastLocationCallbackElapsedRealtimeMillis = elapsedRealtimeMillis()
         } catch (_: SecurityException) {
             pauseForInterruptionLocked(
                 RouteRecordingInterruptionReason.PERMISSION_LOST,
@@ -188,10 +228,12 @@ class AndroidRouteRecorder internal constructor(
         }
     }
 
-    private fun handleLiveLocationResult(locationResult: LocationResult) {
+    private fun handleLiveLocationResult(generation: Long, locationResult: LocationResult) {
         try {
-            session.clearRecordingWarning()
-            locationResult.locations.forEach(::handleLocation)
+            handleRecordedLocationResult(
+                generation = generation,
+                candidatePoints = locationResult.locations.map(Location::toRecordedTrackPoint),
+            )
         } catch (_: RuntimeException) {
             synchronized(lock) {
                 pauseForInterruptionLocked(
@@ -202,7 +244,43 @@ class AndroidRouteRecorder internal constructor(
         }
     }
 
-    private fun handleLocationAvailability(locationAvailability: LocationAvailability) {
+    internal fun handleRecordedLocationResult(candidatePoints: List<RecordedTrackPoint>) {
+        handleRecordedLocationResult(generation = null, candidatePoints = candidatePoints)
+    }
+
+    private fun handleRecordedLocationResult(
+        generation: Long?,
+        candidatePoints: List<RecordedTrackPoint>,
+    ) = synchronized(lock) {
+        if (generation != null && generation != locationSubscriptionGeneration) {
+            return@synchronized
+        }
+        lastLocationCallbackElapsedRealtimeMillis = elapsedRealtimeMillis()
+        consecutiveSilentStallRestartCount = 0
+        nextLocationRestartAllowedElapsedRealtimeMillis = 0L
+        var acceptedPoint = false
+        candidatePoints.forEach { candidatePoint ->
+            if (handleLocation(candidatePoint)) {
+                acceptedPoint = true
+            }
+        }
+        when {
+            acceptedPoint -> session.clearRecordingWarning()
+            candidatePoints.lastOrNull()?.hasUnusableHorizontalAccuracy() == true -> {
+                session.setRecordingWarning(R.string.route_recording_warning_poor_gps_accuracy)
+            }
+
+            else -> session.clearRecordingWarning()
+        }
+    }
+
+    private fun handleLocationAvailability(
+        generation: Long,
+        locationAvailability: LocationAvailability,
+    ) = synchronized(lock) {
+        if (generation != locationSubscriptionGeneration) {
+            return@synchronized
+        }
         if (locationAvailability.isLocationAvailable) {
             session.clearRecordingWarning()
         } else {
@@ -212,8 +290,7 @@ class AndroidRouteRecorder internal constructor(
         }
     }
 
-    private fun handleLocation(location: Location) {
-        val candidatePoint = location.toRecordedTrackPoint()
+    private fun handleLocation(candidatePoint: RecordedTrackPoint): Boolean {
         val previousPoint = session.currentState().points.lastOrNull()
         if (
             RouteRecordingCapturePolicy.shouldRecordPoint(
@@ -223,7 +300,9 @@ class AndroidRouteRecorder internal constructor(
             )
         ) {
             session.appendPoint(candidatePoint)
+            return true
         }
+        return false
     }
 
     private fun pauseForInterruptionLocked(
@@ -241,6 +320,7 @@ class AndroidRouteRecorder internal constructor(
     }
 
     private fun stopLocationUpdatesLocked() {
+        locationSubscriptionGeneration += 1
         locationSubscription?.stop()
         locationSubscription = null
     }
@@ -249,6 +329,24 @@ class AndroidRouteRecorder internal constructor(
         intervalMillis = SHARED_LOCATION_UPDATE_INTERVAL_MILLIS,
         minUpdateDistanceMeters = SHARED_LOCATION_MIN_UPDATE_DISTANCE_METERS,
     )
+
+    private fun restartBackoffMillis(restartCount: Int): Long = when (restartCount) {
+        1 -> INITIAL_LOCATION_RESTART_BACKOFF_MILLIS
+        2 -> SECOND_LOCATION_RESTART_BACKOFF_MILLIS
+        else -> MAX_LOCATION_RESTART_BACKOFF_MILLIS
+    }
+
+    private fun RecordedTrackPoint.hasUnusableHorizontalAccuracy(): Boolean =
+        horizontalAccuracyMeters?.let {
+            !it.isFinite() || it > RouteRecordingCapturePolicy.MAX_HORIZONTAL_ACCURACY_METERS
+        } ?: true
+
+    private companion object {
+        const val LOCATION_CALLBACK_STALL_THRESHOLD_MILLIS = 30_000L
+        const val INITIAL_LOCATION_RESTART_BACKOFF_MILLIS = 30_000L
+        const val SECOND_LOCATION_RESTART_BACKOFF_MILLIS = 60_000L
+        const val MAX_LOCATION_RESTART_BACKOFF_MILLIS = 120_000L
+    }
 }
 
 private fun hasLocationPermission(context: Context): Boolean =

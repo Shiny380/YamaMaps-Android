@@ -33,3 +33,4 @@ GEMINI.md
 error.log
 *.pem
 app/release/
+*.jks

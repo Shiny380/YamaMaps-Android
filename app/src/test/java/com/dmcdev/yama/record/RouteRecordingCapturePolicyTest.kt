@@ -57,9 +57,49 @@ class RouteRecordingCapturePolicyTest {
                     latitude = -36.0,
                     longitude = 148.0002,
                     timeEpochMillis = 3_000L,
-                    horizontalAccuracyMeters = 80.0,
+                    horizontalAccuracyMeters = 120.0,
                 ),
                 nowEpochMillis = 5_000L,
+            )
+        )
+    }
+
+    @Test
+    fun capturePolicyAcceptsAccuracyUpTo100Meters() {
+        assertTrue(
+            RouteRecordingCapturePolicy.shouldRecordPoint(
+                previousPoint = null,
+                candidatePoint = RecordedTrackPoint(
+                    latitude = -36.0,
+                    longitude = 148.0,
+                    timeEpochMillis = 1_000L,
+                    horizontalAccuracyMeters = 75.0,
+                ),
+                nowEpochMillis = 2_000L,
+            )
+        )
+        assertTrue(
+            RouteRecordingCapturePolicy.shouldRecordPoint(
+                previousPoint = null,
+                candidatePoint = RecordedTrackPoint(
+                    latitude = -36.0,
+                    longitude = 148.0,
+                    timeEpochMillis = 1_000L,
+                    horizontalAccuracyMeters = 100.0,
+                ),
+                nowEpochMillis = 2_000L,
+            )
+        )
+        assertFalse(
+            RouteRecordingCapturePolicy.shouldRecordPoint(
+                previousPoint = null,
+                candidatePoint = RecordedTrackPoint(
+                    latitude = -36.0,
+                    longitude = 148.0,
+                    timeEpochMillis = 1_000L,
+                    horizontalAccuracyMeters = 100.1,
+                ),
+                nowEpochMillis = 2_000L,
             )
         )
     }

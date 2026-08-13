@@ -94,6 +94,116 @@ class MapLocationPolicyTest {
     }
 
     @Test
+    fun cachedLocationForInitialTrackingRequiresValidCoordinates() {
+        assertTrue(
+            isUsableCachedLocationForInitialTracking(
+                locationProvider = "fused",
+                latitude = -36.4560494,
+                longitude = 148.2636783,
+            ),
+        )
+        assertFalse(
+            isUsableCachedLocationForInitialTracking(
+                locationProvider = "fused",
+                latitude = Double.NaN,
+                longitude = 148.2636783,
+            ),
+        )
+        assertFalse(
+            isUsableCachedLocationForInitialTracking(
+                locationProvider = null,
+                latitude = -36.4560494,
+                longitude = 148.2636783,
+            ),
+        )
+    }
+
+    @Test
+    fun pendingTrackingWaitsWithoutCachedLocation() {
+        assertEquals(
+            PendingLocationActionResolution.WAIT,
+            resolvePendingLocationAction(
+                pendingAction = PendingLocationAction.ENABLE_TRACKING,
+                hasLocationPermission = true,
+                hasUsableCachedLocation = false,
+                isUserInsideActiveRegion = true,
+            ),
+        )
+    }
+
+    @Test
+    fun pendingTrackingCompletesWithUsableCachedLocation() {
+        assertEquals(
+            PendingLocationActionResolution.COMPLETE_TRACKING,
+            resolvePendingLocationAction(
+                pendingAction = PendingLocationAction.ENABLE_TRACKING,
+                hasLocationPermission = true,
+                hasUsableCachedLocation = true,
+                isUserInsideActiveRegion = true,
+            ),
+        )
+    }
+
+    @Test
+    fun pendingTrackingCancelsWhenFirstFixIsOutsideRegion() {
+        assertEquals(
+            PendingLocationActionResolution.CANCEL_OUTSIDE_REGION,
+            resolvePendingLocationAction(
+                pendingAction = PendingLocationAction.ENABLE_TRACKING,
+                hasLocationPermission = true,
+                hasUsableCachedLocation = true,
+                isUserInsideActiveRegion = false,
+            ),
+        )
+    }
+
+    @Test
+    fun pendingTrackingCancelsWhenPermissionLost() {
+        assertEquals(
+            PendingLocationActionResolution.CANCEL_PERMISSION_LOST,
+            resolvePendingLocationAction(
+                pendingAction = PendingLocationAction.ENABLE_TRACKING,
+                hasLocationPermission = false,
+                hasUsableCachedLocation = true,
+                isUserInsideActiveRegion = true,
+            ),
+        )
+    }
+
+    @Test
+    fun pendingLocationTimeoutRejectsSupersededRequest() {
+        assertFalse(
+            shouldTimeoutPendingLocationAction(
+                pendingAction = PendingLocationAction.ENABLE_TRACKING,
+                activeRequestId = 2,
+                timeoutRequestId = 1,
+            ),
+        )
+    }
+
+    @Test
+    fun pendingLocationTimeoutAcceptsCurrentRequest() {
+        assertTrue(
+            shouldTimeoutPendingLocationAction(
+                pendingAction = PendingLocationAction.ENABLE_TRACKING,
+                activeRequestId = 2,
+                timeoutRequestId = 2,
+            ),
+        )
+    }
+
+    @Test
+    fun pendingLocationTimeoutIgnoresClearedAction() {
+        assertFalse(
+            shouldTimeoutPendingLocationAction(
+                pendingAction = null,
+                activeRequestId = 2,
+                timeoutRequestId = 2,
+            ),
+        )
+    }
+
+    @Test
     fun passiveTrackingUpdateResetsAndNotifiesOnFirstOutsideTransition() {
         val decision = resolvePassiveTrackingUpdateDecision(
             isTrackingActive = true,

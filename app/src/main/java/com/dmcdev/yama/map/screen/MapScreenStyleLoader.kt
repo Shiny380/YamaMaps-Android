@@ -29,6 +29,7 @@ internal fun createMapScreenStyleLoadedCallback(
     onOfflineStyleStateChange: (StyleStateBucket) -> Unit,
     onRasterDemSourceIdChange: (String?) -> Unit,
     onRasterDemElevationChange: (Double?) -> Unit,
+    onLocationStyleLoaded: () -> Unit,
 ): (Style) -> Unit = onStyleLoaded@{ loadedStyle ->
     val styleUri = runCatching { loadedStyle.uri }
         .onFailure { exception ->
@@ -132,6 +133,7 @@ internal fun createMapScreenStyleLoadedCallback(
     if (mergedLayerGroups.isNotEmpty()) {
         applyLayerSettings(mergedLayerGroups, mapView)
     }
+    onLocationStyleLoaded()
 }
 
 internal fun resolveRasterDemSourceId(tileSources: Map<String, TileSource>): String? =

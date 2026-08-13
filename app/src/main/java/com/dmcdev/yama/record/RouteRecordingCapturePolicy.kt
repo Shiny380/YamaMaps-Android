@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 private const val EARTH_RADIUS_METERS = 6_371_000.0
 
 object RouteRecordingCapturePolicy {
-    private const val MAX_HORIZONTAL_ACCURACY_METERS = 50.0
+    internal const val MAX_HORIZONTAL_ACCURACY_METERS = 100.0
     private const val MIN_POINT_INTERVAL_MILLIS = 1_000L
     private const val MIN_POINT_DISTANCE_METERS = 3.0
     private const val MAX_POINT_AGE_MILLIS = 15_000L

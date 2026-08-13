@@ -21,8 +21,8 @@ android {
         applicationId = "com.dmcdev.yama"
         minSdk = 30
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.3.1"
+        versionCode = 12
+        versionName = "0.3.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -130,4 +130,5 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.10.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("com.android.billingclient:billing:9.1.0")
 }

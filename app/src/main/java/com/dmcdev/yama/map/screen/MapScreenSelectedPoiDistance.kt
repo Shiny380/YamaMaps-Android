@@ -1,5 +1,6 @@
 package com.dmcdev.yama.map.screen
 
+import android.annotation.SuppressLint
 import android.location.Location
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
@@ -62,6 +63,7 @@ internal suspend fun resolveSelectedPoiDistanceDisplay(
     )
 }
 
+@SuppressLint("MissingPermission")
 internal suspend fun awaitLastKnownLocationFix(
     locationClient: AppLocationClient,
 ): PoiDistanceLocationFix? = suspendCancellableCoroutine { continuation ->

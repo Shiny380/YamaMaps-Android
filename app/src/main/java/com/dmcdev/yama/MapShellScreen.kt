@@ -471,10 +471,12 @@ internal fun MainScreen(
                         offlineRegions = uiState.offlineRegions,
                         hasServerConnectionIssue = uiState.hasServerConnectionIssue,
                         isLoadingInitial = uiState.isLoadingInitial,
+                        isEntitlementsLoading = uiState.isEntitlementsLoading,
                         isRefreshingRegions = uiState.isRefreshingRegions,
                         onRefreshPulled = { mapViewModel.refreshServerData() },
                         onOnlineRegionClicked = { region ->
                             selectedRegionsTabKey = RegionsTab.Online.name
+                            if (uiState.isEntitlementsLoading) return@MainMenuScreen
                             if (mapViewModel.isRegionLocked(region)) {
                                 proFeaturePrompt = ProFeaturePrompt.Region(region.name)
                                 return@MainMenuScreen
@@ -489,6 +491,7 @@ internal fun MainScreen(
                         },
                         onRootProviderRegionClicked = { providerId, region ->
                             selectedRegionsTabKey = RegionsTab.Online.name
+                            if (uiState.isEntitlementsLoading) return@MainMenuScreen
                             if (mapViewModel.isRegionLocked(region)) {
                                 proFeaturePrompt = ProFeaturePrompt.Region(region.name)
                                 return@MainMenuScreen
@@ -955,6 +958,7 @@ private fun MainMenuScreen(
     offlineRegions: List<OfflineRegionItem>,
     hasServerConnectionIssue: Boolean,
     isLoadingInitial: Boolean,
+    isEntitlementsLoading: Boolean,
     isRefreshingRegions: Boolean,
     onRefreshPulled: suspend () -> Unit,
     onOnlineRegionClicked: (NavRegion) -> Unit,
@@ -1049,6 +1053,7 @@ private fun MainMenuScreen(
                     offlineRegions = offlineRegions,
                     hasServerConnectionIssue = hasServerConnectionIssue,
                     isLoadingInitial = isLoadingInitial,
+                    isEntitlementsLoading = isEntitlementsLoading,
                     isRefreshingRegions = isRefreshingRegions,
                     onRefreshPulled = onRefreshPulled,
                     onOnlineRegionClicked = onOnlineRegionClicked,
@@ -1057,8 +1062,12 @@ private fun MainMenuScreen(
                     onRenameOfflineRegion = onRenameOfflineRegion,
                     onDeleteOfflineRegion = onDeleteOfflineRegion,
                     onBackClick = onBackClick,
-                    isRegionEnabled = mapViewModel::canAccessRegion,
-                    isRegionLocked = mapViewModel::isRegionLocked,
+                    isRegionEnabled = { region ->
+                        isEntitlementsLoading || mapViewModel.canAccessRegion(region)
+                    },
+                    isRegionLocked = { region ->
+                        !isEntitlementsLoading && mapViewModel.isRegionLocked(region)
+                    },
                 )
             }
 

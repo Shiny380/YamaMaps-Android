@@ -1,5 +1,6 @@
 package com.dmcdev.yama.map.screen
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
 import android.os.SystemClock
@@ -56,12 +57,13 @@ import com.dmcdev.yama.utils.checkLocationPermissions
 import com.dmcdev.yama.withRequestedStyle
 import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
-import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.gestures.MoveGestureDetector
+import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
@@ -77,7 +79,6 @@ internal fun MapScreenCameraListenersEffect(
     rasterDemSourceId: MutableState<String?>,
     rasterDemElevationMeters: MutableState<Double?>,
     cameraModeCustom: MutableState<CameraModeCustom>,
-    userLocation: MutableState<Location>,
     onTrackingReset: () -> Unit,
 ) {
     DisposableEffect(mapView, currentMapOpenKey) {
@@ -121,11 +122,6 @@ internal fun MapScreenCameraListenersEffect(
                             "DEM elevation source=${rasterDemSourceId.value} target=$target elevation=$elevation"
                         }
                     )
-                }
-                if (cameraModeCustom.value == CameraModeCustom.TRACKING &&
-                    !isCameraTargetFollowingUserLocation(target, userLocation.value)
-                ) {
-                    onTrackingReset()
                 }
             }
         }
@@ -209,6 +205,7 @@ internal fun MapScreenBrowseDrawingSelectionEffect(
     }
 }
 
+@SuppressLint("MissingPermission")
 @Composable
 internal fun MapScreenPassiveLocationEffect(
     hasLocationPermission: Boolean,
@@ -276,6 +273,75 @@ internal fun MapScreenPassiveLocationEffect(
         onDispose {
             subscription?.stop()
         }
+    }
+}
+
+@SuppressLint("MissingPermission")
+@Composable
+internal fun MapScreenLocationComponentEffect(
+    context: Context,
+    hasLocationPermission: Boolean,
+    mapLibreMap: MapLibreMap?,
+    loadedStyleUri: String?,
+    styleGeneration: Int,
+    cameraMode: Int,
+    renderMode: Int,
+    onReadyChange: (Boolean) -> Unit,
+) {
+    LaunchedEffect(
+        hasLocationPermission,
+        mapLibreMap,
+        loadedStyleUri,
+        styleGeneration,
+        cameraMode,
+        renderMode,
+    ) {
+        val map = mapLibreMap
+        if (!hasLocationPermission || !checkLocationPermissions(context) || map == null || loadedStyleUri == null) {
+            onReadyChange(false)
+            return@LaunchedEffect
+        }
+        runCatching {
+            map.getStyle { style ->
+                runCatching {
+                    // Ignore callback from replaced style.
+                    if (map.style !== style) return@getStyle
+                    val component = map.locationComponent
+                    if (!component.isLocationComponentActivated) {
+                        component.activateLocationComponent(
+                            LocationComponentActivationOptions.builder(context, style).build()
+                        )
+                    }
+                    component.isLocationComponentEnabled = true
+                    component.cameraMode = cameraMode
+                    component.renderMode = renderMode
+                    onReadyChange(true)
+                }.onFailure {
+                    onReadyChange(false)
+                }
+            }
+        }.onFailure {
+            onReadyChange(false)
+        }
+    }
+}
+
+@Composable
+internal fun MapScreenPendingLocationTrackingEffect(
+    pendingAction: com.dmcdev.yama.map.location.PendingLocationAction?,
+    requestId: Int,
+    userLocation: Location,
+    onTryComplete: () -> Unit,
+    onTimeout: (Int) -> Unit,
+) {
+    LaunchedEffect(pendingAction, userLocation) {
+        if (pendingAction == null) return@LaunchedEffect
+        onTryComplete()
+    }
+    LaunchedEffect(pendingAction, requestId) {
+        if (pendingAction == null) return@LaunchedEffect
+        delay(INITIAL_LOCATION_FIX_TIMEOUT_MILLIS.milliseconds)
+        onTimeout(requestId)
     }
 }
 
@@ -438,17 +504,7 @@ internal fun MapScreenOnlineStyleSyncEffect(
     }
 }
 
-private fun isCameraTargetFollowingUserLocation(
-    target: LatLng,
-    userLocation: Location,
-): Boolean {
-    val latitudeDelta = kotlin.math.abs(target.latitude - userLocation.latitude)
-    val longitudeDelta = kotlin.math.abs(target.longitude - userLocation.longitude)
-    return latitudeDelta < CAMERA_TRACKING_LOCATION_EPSILON &&
-            longitudeDelta < CAMERA_TRACKING_LOCATION_EPSILON
-}
-
-private const val CAMERA_TRACKING_LOCATION_EPSILON = 0.000001
+private const val INITIAL_LOCATION_FIX_TIMEOUT_MILLIS = 15_000L
 
 @Composable
 internal fun MapScreenCanvasDraftCacheDisposeEffect(

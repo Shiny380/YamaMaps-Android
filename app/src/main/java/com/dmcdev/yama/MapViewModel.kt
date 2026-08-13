@@ -136,6 +136,7 @@ data class MapUiState(
     val offlineRegions: List<OfflineRegionItem> = emptyList(),
     val mapSessionState: MapSessionState = MapSessionState(),
     val entitlements: UserEntitlements = UserEntitlements.Free,
+    val isEntitlementsLoading: Boolean = false,
     val hasServerConnectionIssue: Boolean = false,
     val isLoadingInitial: Boolean = false,
     val isRefreshingRegions: Boolean = false,
@@ -303,6 +304,8 @@ class MapViewModel(
     val uiState: StateFlow<MapUiState> = _uiState.asStateFlow()
 
     private var bootstrapFetchJob: Job? = null
+    private var entitlementRefreshJob: Job? = null
+    private var entitlementRefreshGeneration = 0L
     private var activeAuthenticatedUserId: String? = null
 
     init {
@@ -330,15 +333,21 @@ class MapViewModel(
 
     fun onAuthenticatedUserChanged(userId: String?) {
         if (activeAuthenticatedUserId == userId) return
+        entitlementRefreshJob?.cancel()
+        entitlementRefreshGeneration += 1
+        val refreshGeneration = entitlementRefreshGeneration
         activeAuthenticatedUserId = userId
         resetAuthenticatedUserState()
         if (userId == null) return
-        val state = _uiState.value
-        if (state.rootNavRegion == null && state.baseMapStyles.isEmpty()) {
-            return
-        }
-        viewModelScope.launch {
-            refreshEntitlements(force = true)
+        _uiState.update { it.copy(isEntitlementsLoading = true) }
+        entitlementRefreshJob = viewModelScope.launch {
+            try {
+                refreshEntitlements(force = true)
+            } finally {
+                if (entitlementRefreshGeneration == refreshGeneration) {
+                    _uiState.update { it.copy(isEntitlementsLoading = false) }
+                }
+            }
         }
     }
 
@@ -368,6 +377,7 @@ class MapViewModel(
                 selectedOnlineRegionRef = null,
                 selectedOfflineRegionRef = null,
                 entitlements = UserEntitlements.Free,
+                isEntitlementsLoading = false,
                 error = null,
             )
         }
@@ -397,7 +407,6 @@ class MapViewModel(
         if (current.baseMapStyles.isNotEmpty() && current.rootNavRegion != null) return
         if (bootstrapFetchJob?.isActive == true) return
         bootstrapFetchJob = viewModelScope.launch {
-            refreshEntitlements(force = false)
             fetchServerData(force = false)
         }
     }

@@ -38,6 +38,7 @@
     <string name="route_recording_interruption_notification_permission_required">Notification permission is required for background recording.</string>
     <string name="route_recording_interruption_location_unavailable">Unable to get your current location. Recording paused.</string>
     <string name="route_recording_warning_location_temporarily_unavailable">Location temporarily unavailable. Recording will continue when it returns.</string>
+    <string name="route_recording_warning_poor_gps_accuracy">Poor GPS accuracy. Waiting for a better signal.</string>
     <string name="route_recording_interruption_provider_interrupted">Location provider failed. Recording paused.</string>
     <string name="route_recording_interruption_provider_callback_failed">Location callback failed. Recording paused.</string>
     <string name="route_recording_interruption_location_request_failed">Failed to start location updates. Recording paused.</string>

@@ -155,25 +155,11 @@ internal fun MapScreen(
     }
     val permissionLauncher = rememberLocationPermissionLauncher(
         onAccess = {
-            runtime.hasLocationPermission.value = true
-            runtime.locationController.resolveCurrentLocationForTracking(
-                onResolvedInsideRegion = {
-                    runtime.hasShownPassiveLocationUnavailableNotice.value = false
-                    runtime.locationController.handlePermissionGrantedForTracking()
-                },
-                onResolvedOutsideRegion = {
-                    runtime.hasShownPassiveLocationUnavailableNotice.value = false
-                    notifyLocationOutsideRegion(env.context)
-                    runtime.locationController.resetLocationTracking()
-                },
-                onLocationUnavailable = {
-                    runtime.locationController.resetLocationTracking()
-                    runtime.locationController.notifyLocationUnavailableOnce()
-                },
-            )
+            runtime.locationController.syncLocationPermissionState(true)
+            runtime.locationController.requestPendingLocationTracking()
         },
         onFailed = {
-            runtime.hasLocationPermission.value = false
+            runtime.locationController.syncLocationPermissionState(false)
         },
     )
     val recordingPermissionLauncher = rememberLocationPermissionLauncher(

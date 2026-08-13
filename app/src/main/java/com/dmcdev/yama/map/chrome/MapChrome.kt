@@ -102,6 +102,7 @@ fun BearingBox(
     val mapLine = formatMapLine(cameraPosition)
     val mapElevationLine = formatElevationLine(elevationMeters)
     val locationLine = formatLocationLine(hasUserLocationFix, userLocation)
+    val locationAccuracy = formatLocationAccuracy(hasUserLocationFix, userLocation)
     val locationElevationLine = formatLocationElevationLine(hasUserLocationFix, userLocation)
 
     val secondaryContentColor = MaterialTheme.colorScheme.onSecondary
@@ -180,6 +181,7 @@ fun BearingBox(
                 BearingInfoRow(
                     label = "loc:",
                     primaryLine = locationLine,
+                    primarySuffix = locationAccuracy,
                     secondaryLine = locationElevationLine,
                     contentColor = secondaryContentColor,
                     onPrimaryClick = {
@@ -304,6 +306,26 @@ private fun formatLocationLine(
     )
 }
 
+private fun formatLocationAccuracy(
+    hasUserLocationFix: Boolean,
+    userLocation: Location,
+): String? = formatLocationAccuracyMeters(
+    hasUserLocationFix = hasUserLocationFix && userLocation.provider != null,
+    hasAccuracy = userLocation.hasAccuracy(),
+    accuracyMeters = userLocation.accuracy,
+)
+
+internal fun formatLocationAccuracyMeters(
+    hasUserLocationFix: Boolean,
+    hasAccuracy: Boolean,
+    accuracyMeters: Float,
+): String? {
+    if (!hasUserLocationFix || !hasAccuracy || !accuracyMeters.isFinite() || accuracyMeters < 0f) {
+        return null
+    }
+    return "±%.0fm".format(accuracyMeters)
+}
+
 private fun formatLocationElevationLine(
     hasUserLocationFix: Boolean,
     userLocation: Location,
@@ -324,6 +346,7 @@ private fun formatElevationLine(elevationMeters: Double?): String =
 private fun BearingInfoRow(
     label: String,
     primaryLine: CopyableAnnotatedLine,
+    primarySuffix: String? = null,
     secondaryLine: String,
     contentColor: Color,
     onPrimaryClick: () -> Unit,
@@ -340,15 +363,27 @@ private fun BearingInfoRow(
                 fontSize = 12.sp,
                 modifier = Modifier.width(labelWidth),
             )
-            Text(
-                text = primaryLine.annotatedText,
-                color = contentColor,
-                fontSize = 12.sp,
-                modifier = Modifier.clickable(
-                    enabled = primaryLine.copyText != null,
-                    onClick = onPrimaryClick
-                ),
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = primaryLine.annotatedText,
+                    color = contentColor,
+                    fontSize = 12.sp,
+                    modifier = Modifier.clickable(
+                        enabled = primaryLine.copyText != null,
+                        onClick = onPrimaryClick
+                    ),
+                )
+                primarySuffix?.let { suffix ->
+                    Text(
+                        text = suffix,
+                        color = contentColor,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
         }
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),

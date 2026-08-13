@@ -1,5 +1,6 @@
 package com.dmcdev.yama.record
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,8 +18,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 class RouteRecordingForegroundService : Service() {
     private val session = RouteRecordingRuntime.session
@@ -26,6 +30,7 @@ class RouteRecordingForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var isForegroundRunning = false
 
+    @SuppressLint("MissingPermission")
     override fun onCreate() {
         super.onCreate()
         recorder = RouteRecordingRuntime.recorder(this)
@@ -36,6 +41,12 @@ class RouteRecordingForegroundService : Service() {
                     NotificationManagerCompat.from(this@RouteRecordingForegroundService)
                         .notify(NOTIFICATION_ID, buildNotification(snapshot))
                 }
+            }
+        }
+        serviceScope.launch {
+            while (isActive) {
+                delay(LOCATION_HEALTH_CHECK_INTERVAL_MILLIS.milliseconds)
+                recorder.checkLocationHealth()
             }
         }
     }
@@ -195,5 +206,6 @@ class RouteRecordingForegroundService : Service() {
     companion object {
         private const val CHANNEL_ID = "route_recording"
         private const val NOTIFICATION_ID = 9001
+        private const val LOCATION_HEALTH_CHECK_INTERVAL_MILLIS = 10_000L
     }
 }

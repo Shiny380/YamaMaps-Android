@@ -3,6 +3,7 @@ package com.dmcdev.yama
 import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.offline.MapRegionProvider
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
@@ -47,6 +49,7 @@ internal fun RegionsScreen(
     offlineRegions: List<OfflineRegionItem>,
     hasServerConnectionIssue: Boolean,
     isLoadingInitial: Boolean,
+    isEntitlementsLoading: Boolean,
     isRefreshingRegions: Boolean,
     onRefreshPulled: suspend () -> Unit,
     onOnlineRegionClicked: (NavRegion) -> Unit,
@@ -82,6 +85,13 @@ internal fun RegionsScreen(
             },
             onValueSelected = onSelectedTabChange,
         )
+        if (isEntitlementsLoading) {
+            Text(
+                text = "Verifying subscription…",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
 
         when (selectedTab) {
             RegionsTab.Online -> {

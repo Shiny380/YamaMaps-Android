@@ -1,5 +1,9 @@
 package com.dmcdev.yama.subscriptions
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
+
 class EntitlementsStore(
     private val fetchCurrentUserEntitlements: suspend () -> UserEntitlements,
     private val refreshIntervalMs: Long = 300_000L,
@@ -17,6 +21,9 @@ class EntitlementsStore(
     var lastFetchedAt: Long? = null
         private set
 
+    private val refreshMutex = Mutex()
+    private val generation = AtomicLong(0L)
+
     constructor(
         repository: EntitlementsRepository,
         refreshIntervalMs: Long = 300_000L,
@@ -27,35 +34,45 @@ class EntitlementsStore(
         now = now,
     )
 
-    suspend fun refresh(): Boolean {
-        if (isLoading) return false
+    suspend fun refresh(): Boolean = refreshMutex.withLock {
+        refreshLocked()
+    }
 
+    suspend fun refreshIfNeeded(): Boolean = refreshMutex.withLock {
+        if (!shouldRefresh()) return@withLock false
+        refreshLocked()
+    }
+
+    fun clear() {
+        generation.incrementAndGet()
+        current = UserEntitlements.Free
+        isLoading = false
+        lastErrorMessage = null
+        lastFetchedAt = null
+    }
+
+    private suspend fun refreshLocked(): Boolean {
+        val requestGeneration = generation.get()
         isLoading = true
         lastErrorMessage = null
         return try {
             val next = fetchCurrentUserEntitlements()
+            if (generation.get() != requestGeneration) return false
+
             val didChange = current != next
             current = next
             lastFetchedAt = now()
             didChange
         } catch (error: Exception) {
-            lastErrorMessage = resolveEntitlementsErrorMessage(error)
+            if (generation.get() == requestGeneration) {
+                lastErrorMessage = resolveEntitlementsErrorMessage(error)
+            }
             false
         } finally {
-            isLoading = false
+            if (generation.get() == requestGeneration) {
+                isLoading = false
+            }
         }
-    }
-
-    suspend fun refreshIfNeeded(): Boolean {
-        if (!shouldRefresh()) return false
-        return refresh()
-    }
-
-    fun clear() {
-        current = UserEntitlements.Free
-        isLoading = false
-        lastErrorMessage = null
-        lastFetchedAt = null
     }
 
     private fun shouldRefresh(): Boolean {

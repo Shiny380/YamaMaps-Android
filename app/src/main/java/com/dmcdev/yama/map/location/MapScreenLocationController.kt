@@ -1,5 +1,6 @@
 package com.dmcdev.yama.map.location
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
 import android.os.SystemClock
@@ -19,16 +20,13 @@ import com.dmcdev.yama.utils.AppLocationClient
 import com.dmcdev.yama.utils.checkLocationPermissions
 import com.dmcdev.yama.utils.isCoordinateInsideBounds
 import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
-import org.maplibre.android.maps.MapView
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
 import java.util.concurrent.TimeUnit
 
 internal class MapScreenLocationController(
     private val context: Context,
-    private val mapView: MapView,
     private val locationClient: AppLocationClient,
     private val userLocation: MutableState<Location>,
     private val activeRegionBounds: LatLngBounds?,
@@ -40,13 +38,14 @@ internal class MapScreenLocationController(
     private val isPassiveLocationHealthy: MutableState<Boolean>,
     private val passiveLocationRestartToken: MutableIntState,
     private val hasShownPassiveLocationUnavailableNotice: MutableState<Boolean>,
-    private val isLocationTrackingEnabled: MutableState<Boolean>,
+    private val pendingLocationAction: MutableState<PendingLocationAction?>,
+    private val pendingLocationRequestId: MutableIntState,
 ) {
     fun resetLocationTracking() {
+        pendingLocationAction.value = null
         resetLocationTrackingState(
             cameraModeCustom = cameraModeCustom,
             cameraMode = cameraMode,
-            onLocationTrackingEnabledChange = { isLocationTrackingEnabled.value = it },
         )
     }
 
@@ -59,6 +58,7 @@ internal class MapScreenLocationController(
         hasLocationPermission.value = hasPermission
         if (!hasPermission) {
             isPassiveLocationHealthy.value = false
+            pendingLocationAction.value = null
         }
     }
 
@@ -102,17 +102,56 @@ internal class MapScreenLocationController(
         activeRegionBounds = activeRegionBounds,
     )
 
-    fun handlePermissionGrantedForTracking() {
-        handleLocationPermissionGranted(
-            context = context,
-            mapView = mapView,
-            cameraModeCustom = cameraModeCustom,
-            cameraMode = cameraMode,
-            cameraPosition = cameraPosition,
-            observedCameraPosition = observedCameraPosition,
-            userLocation = userLocation,
-            onLocationTrackingEnabledChange = { isLocationTrackingEnabled.value = it },
-        )
+    fun requestPendingLocationTracking() {
+        pendingLocationRequestId.intValue += 1
+        pendingLocationAction.value = PendingLocationAction.ENABLE_TRACKING
+        hasShownPassiveLocationUnavailableNotice.value = false
+        requestPassiveLocationRetry()
+    }
+
+    fun timeoutPendingLocationTracking(requestId: Int) {
+        if (!shouldTimeoutPendingLocationAction(
+                pendingAction = pendingLocationAction.value,
+                activeRequestId = pendingLocationRequestId.intValue,
+                timeoutRequestId = requestId,
+            )
+        ) return
+        resetLocationTracking()
+        notifyLocationUnavailableOnce()
+    }
+
+    fun completePendingLocationTracking() {
+        when (
+            resolvePendingLocationAction(
+                pendingAction = pendingLocationAction.value,
+                hasLocationPermission = hasLocationPermission.value,
+                hasUsableCachedLocation = hasUsableCachedLocationForInitialTracking(
+                    userLocation.value,
+                ),
+                isUserInsideActiveRegion = userInsideActiveRegion(userLocation.value),
+            )
+        ) {
+            PendingLocationActionResolution.WAIT -> return
+            PendingLocationActionResolution.CANCEL_PERMISSION_LOST -> resetLocationTracking()
+
+            PendingLocationActionResolution.CANCEL_OUTSIDE_REGION -> {
+                hasShownPassiveLocationUnavailableNotice.value = false
+                notifyLocationOutsideRegion(context)
+                resetLocationTracking()
+            }
+
+            PendingLocationActionResolution.COMPLETE_TRACKING -> {
+                pendingLocationAction.value = null
+                hasShownPassiveLocationUnavailableNotice.value = false
+                setNextCameraMode(
+                    cameraModeCustom,
+                    cameraMode,
+                    cameraPosition,
+                    observedCameraPosition.value,
+                    userLocation.value,
+                )
+            }
+        }
     }
 
     fun resolveCurrentLocationForTracking(
@@ -186,28 +225,7 @@ internal class MapScreenLocationController(
 
             LocationButtonAction.RESOLVE_CURRENT_LOCATION -> {
                 hasLocationPermission.value = true
-                resolveCurrentLocationForTracking(
-                    onResolvedInsideRegion = {
-                        hasShownPassiveLocationUnavailableNotice.value = false
-                        val nextMode = setNextCameraMode(
-                            cameraModeCustom,
-                            cameraMode,
-                            cameraPosition,
-                            observedCameraPosition.value,
-                            userLocation.value,
-                        )
-                        isLocationTrackingEnabled.value = nextMode != CameraModeCustom.NONE
-                    },
-                    onResolvedOutsideRegion = {
-                        hasShownPassiveLocationUnavailableNotice.value = false
-                        notifyLocationOutsideRegion(context)
-                        resetLocationTracking()
-                    },
-                    onLocationUnavailable = {
-                        resetLocationTracking()
-                        notifyLocationUnavailableOnce()
-                    },
-                )
+                requestPendingLocationTracking()
             }
 
             LocationButtonAction.NOTIFY_OUTSIDE_REGION -> {
@@ -217,14 +235,13 @@ internal class MapScreenLocationController(
 
             LocationButtonAction.TOGGLE_TRACKING -> {
                 hasLocationPermission.value = true
-                val nextMode = setNextCameraMode(
+                setNextCameraMode(
                     cameraModeCustom,
                     cameraMode,
                     cameraPosition,
                     observedCameraPosition.value,
                     userLocation.value,
                 )
-                isLocationTrackingEnabled.value = nextMode != CameraModeCustom.NONE
             }
         }
     }
@@ -233,11 +250,9 @@ internal class MapScreenLocationController(
 internal fun resetLocationTrackingState(
     cameraModeCustom: MutableState<CameraModeCustom>,
     cameraMode: MutableIntState,
-    onLocationTrackingEnabledChange: (Boolean) -> Unit,
 ) {
     cameraModeCustom.value = CameraModeCustom.NONE
     cameraMode.intValue = CameraMode.NONE
-    onLocationTrackingEnabledChange(false)
 }
 
 internal fun resolveActiveRegionBounds(
@@ -269,12 +284,57 @@ internal fun notifyLocationUnavailable(context: Context) {
     ).show()
 }
 
+internal enum class PendingLocationAction {
+    ENABLE_TRACKING,
+}
+
+internal fun shouldTimeoutPendingLocationAction(
+    pendingAction: PendingLocationAction?,
+    activeRequestId: Int,
+    timeoutRequestId: Int,
+): Boolean = pendingAction != null && activeRequestId == timeoutRequestId
+
+internal enum class PendingLocationActionResolution {
+    WAIT,
+    COMPLETE_TRACKING,
+    CANCEL_OUTSIDE_REGION,
+    CANCEL_PERMISSION_LOST,
+}
+
+internal fun resolvePendingLocationAction(
+    pendingAction: PendingLocationAction?,
+    hasLocationPermission: Boolean,
+    hasUsableCachedLocation: Boolean,
+    isUserInsideActiveRegion: Boolean,
+): PendingLocationActionResolution = when {
+    pendingAction == null -> PendingLocationActionResolution.WAIT
+    !hasLocationPermission -> PendingLocationActionResolution.CANCEL_PERMISSION_LOST
+    !hasUsableCachedLocation -> PendingLocationActionResolution.WAIT
+    !isUserInsideActiveRegion -> PendingLocationActionResolution.CANCEL_OUTSIDE_REGION
+    else -> PendingLocationActionResolution.COMPLETE_TRACKING
+}
+
 internal enum class LocationButtonAction {
     REQUEST_PERMISSION,
     RESOLVE_CURRENT_LOCATION,
     NOTIFY_OUTSIDE_REGION,
     TOGGLE_TRACKING,
 }
+
+internal fun hasUsableCachedLocationForInitialTracking(location: Location): Boolean =
+    isUsableCachedLocationForInitialTracking(
+        locationProvider = location.provider,
+        latitude = location.latitude,
+        longitude = location.longitude,
+    )
+
+internal fun isUsableCachedLocationForInitialTracking(
+    locationProvider: String?,
+    latitude: Double,
+    longitude: Double,
+): Boolean = locationProvider != null &&
+        latitude.isFinite() && latitude in -90.0..90.0 &&
+        longitude.isFinite() && longitude in -180.0..180.0
 
 internal fun hasFreshResolvedUserLocation(
     location: Location,
@@ -369,6 +429,7 @@ internal fun resolvePassiveLocationFailureDecision(
 internal fun isTrackingActive(cameraModeCustom: CameraModeCustom): Boolean =
     cameraModeCustom != CameraModeCustom.NONE
 
+@SuppressLint("MissingPermission")
 internal fun resolveCurrentLocationForActiveRegion(
     locationClient: AppLocationClient,
     userLocation: MutableState<Location>,
@@ -409,47 +470,6 @@ internal fun resolveCurrentLocationForActiveRegion(
             onLocationUnavailable()
         },
     )
-}
-
-internal fun handleLocationPermissionGranted(
-    context: Context,
-    mapView: MapView,
-    cameraModeCustom: MutableState<CameraModeCustom>,
-    cameraMode: MutableIntState,
-    cameraPosition: CameraPositionState,
-    observedCameraPosition: MutableState<CameraPosition>,
-    userLocation: MutableState<Location>,
-    onLocationTrackingEnabledChange: (Boolean) -> Unit,
-) {
-    val nextMode = setNextCameraMode(
-        cameraModeCustom = cameraModeCustom,
-        cameraMode = cameraMode,
-        cameraPosition = cameraPosition,
-        currentCameraPosition = observedCameraPosition.value,
-        userLocation = userLocation.value,
-    )
-    onLocationTrackingEnabledChange(nextMode != CameraModeCustom.NONE)
-
-    mapView.getMapAsync { map ->
-        Log.d(MAP_SCREEN_TAG, "Checking Location Cmp Activated")
-        if (map.style == null) return@getMapAsync
-
-        map.getStyle { style ->
-            val locationComponent = map.locationComponent
-            if (!locationComponent.isLocationComponentActivated) {
-                val options = LocationComponentActivationOptions.builder(
-                    context,
-                    style,
-                ).build()
-                locationComponent.activateLocationComponent(options)
-                Log.d(MAP_SCREEN_TAG, "Setting Location Cmp Activated")
-            }
-
-            Log.d(MAP_SCREEN_TAG, "End Location Cmp Activated")
-            locationComponent.isLocationComponentEnabled = true
-            locationComponent.cameraMode = CameraMode.TRACKING
-        }
-    }
 }
 
 internal const val MAX_USER_LOCATION_AGE_MILLIS = 15_000L

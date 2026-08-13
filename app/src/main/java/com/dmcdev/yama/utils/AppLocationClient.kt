@@ -18,11 +18,13 @@ internal fun interface AppLocationSubscription {
 }
 
 internal interface AppLocationClient {
+    @RequiresPermission(anyOf = [android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION])
     fun getLastKnownLocation(
         onSuccess: (Location?) -> Unit,
         onFailure: (Exception) -> Unit,
     )
 
+    @RequiresPermission(anyOf = [android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION])
     fun requestLocationUpdates(
         request: LocationRequest,
         looper: Looper?,
@@ -38,6 +40,7 @@ internal class PlayServicesAppLocationClient(
     private val fusedLocationClient: FusedLocationProviderClient =
         LocationServices.getFusedLocationProviderClient(context)
 
+    @RequiresPermission(anyOf = [android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION])
     override fun getLastKnownLocation(
         onSuccess: (Location?) -> Unit,
         onFailure: (Exception) -> Unit,
@@ -49,6 +52,7 @@ internal class PlayServicesAppLocationClient(
         )
     }
 
+    @RequiresPermission(anyOf = [android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION])
     override fun requestLocationUpdates(
         request: LocationRequest,
         looper: Looper?,
@@ -87,8 +91,8 @@ internal fun buildSharedHighAccuracyLocationRequest(
         .setMinUpdateDistanceMeters(minUpdateDistanceMeters)
         .build()
 
-internal const val SHARED_LOCATION_UPDATE_INTERVAL_MILLIS = 750L
-internal const val SHARED_LOCATION_MIN_UPDATE_DISTANCE_METERS = 2f
+internal const val SHARED_LOCATION_UPDATE_INTERVAL_MILLIS = 1_000L
+internal const val SHARED_LOCATION_MIN_UPDATE_DISTANCE_METERS = 0f
 
 @RequiresPermission(anyOf = [android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION])
 @Throws(SecurityException::class)
