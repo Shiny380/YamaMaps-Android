@@ -201,6 +201,14 @@ internal fun MainScreen(
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
 
+    LaunchedEffect(currentRoute, uiState.selectedMainMenuTab) {
+        if (currentRoute == Destination.MAIN_MENU.route &&
+            uiState.selectedMainMenuTab == MAIN_MENU_TAB_LIBRARY
+        ) {
+            libraryViewModel.refreshLibrary()
+        }
+    }
+
     val currentRegion = mapViewModel.resolveCurrentRegion()
     val selectedOnlineRegion = mapViewModel.resolveSelectedOnlineRegion()
     val selectedOfflineRegion = mapViewModel.resolveSelectedOfflineRegion()

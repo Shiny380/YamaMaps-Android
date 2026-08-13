@@ -267,6 +267,7 @@ internal fun MapScreenContent(
                         RouteRecordingOverlay(
                             points = savedRoute.points,
                             isTracked = sceneState.trackedSavedRouteRecordingId == savedRoute.recordingId,
+                            showEndPoint = true,
                         )
                     }
                 }

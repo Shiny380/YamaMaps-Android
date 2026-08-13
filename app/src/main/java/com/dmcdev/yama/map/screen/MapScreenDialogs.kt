@@ -210,8 +210,7 @@ internal fun MapScreenDialogs(
                 editContentDescription = "Edit activity info",
                 stopEditingContentDescription = "Stop editing activity info",
             ),
-            initiallyEditing = true,
-            focusTitleWhenEditing = true,
+            initiallyEditing = false,
             footerContent = {
                 RecordingInfoStatsFooter(
                     state = state.recordingInfoStatsState,

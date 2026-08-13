@@ -283,7 +283,12 @@ fun RecordingSaveDialog(
     onConfirm: () -> Unit,
 ) {
     var recordingTitleValue by remember {
-        mutableStateOf(TextFieldValue(recordingTitle, selection = TextRange(0, recordingTitle.length)))
+        mutableStateOf(
+            TextFieldValue(
+                recordingTitle,
+                selection = TextRange(0, recordingTitle.length)
+            )
+        )
     }
     LaunchedEffect(recordingTitle) {
         if (recordingTitleValue.text != recordingTitle) {
@@ -356,6 +361,7 @@ fun RecordingCancelDialog(
 fun RouteRecordingOverlay(
     points: List<RecordedTrackPoint>,
     isTracked: Boolean = false,
+    showEndPoint: Boolean = false,
 ) {
     val mapPoints = points.map { LatLng(it.latitude, it.longitude) }
     key(mapPoints, isTracked) {
@@ -381,7 +387,7 @@ fun RouteRecordingOverlay(
             color = TRACKED_LINE_START_POINT_COLOR,
         )
     }
-    if (isTracked) {
+    if (showEndPoint) {
         mapPoints.lastOrNull()?.let { endPoint ->
             Circle(
                 centerState = CenterState(endPoint),
