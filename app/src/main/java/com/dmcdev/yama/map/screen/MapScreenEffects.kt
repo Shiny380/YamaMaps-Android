@@ -29,7 +29,6 @@ import com.dmcdev.yama.draw.handleBrowseDrawingTap
 import com.dmcdev.yama.map.featureTypel.CameraModeCustom
 import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.map.featureTypel.SavedMapCamera
-import com.dmcdev.yama.map.featureTypel.shouldRestoreSavedCamera
 import com.dmcdev.yama.map.location.awaitPostedMapViewTask
 import com.dmcdev.yama.map.location.isTrackingActive
 import com.dmcdev.yama.map.location.resolvePassiveTrackingUpdateDecision
@@ -522,7 +521,6 @@ internal fun MapScreenCanvasDraftCacheDisposeEffect(
 internal fun MapScreenOnlineRegionOpenEffect(
     onlineRegion: NavRegion?,
     regionNavigationNonce: Int,
-    uiLastMapOpenKey: String?,
     mapViewModel: MapViewModel,
     drawingCanvasSession: com.dmcdev.yama.draw.DrawingCanvasSessionState,
     mapView: MapView,
@@ -551,19 +549,12 @@ internal fun MapScreenOnlineRegionOpenEffect(
                 ),
                 region.name,
             )
-            if (shouldRestoreSavedCamera(
-                    previousMapOpenKey = uiLastMapOpenKey,
-                    nextMapOpenKey = nextMapOpenKey,
+            if (savedCamera != null) {
+                restoreSavedCamera(
+                    mapView = mapView,
                     savedCamera = savedCamera,
+                    cameraPosition = cameraPosition,
                 )
-            ) {
-                savedCamera?.let { resolvedSavedCamera ->
-                    restoreSavedCamera(
-                        mapView = mapView,
-                        savedCamera = resolvedSavedCamera,
-                        cameraPosition = cameraPosition,
-                    )
-                }
             } else if (region.bounds != null) {
                 setMapToRegion(
                     mapView = mapView,
@@ -587,7 +578,6 @@ internal fun MapScreenOfflineRegionOpenEffect(
     offlineMetadataJson: String?,
     offlineMetadata: OfflineRegionMetadata?,
     regionNavigationNonce: Int,
-    uiLastMapOpenKey: String?,
     mapViewModel: MapViewModel,
     drawingCanvasSession: com.dmcdev.yama.draw.DrawingCanvasSessionState,
     mapView: MapView,
@@ -638,19 +628,12 @@ internal fun MapScreenOfflineRegionOpenEffect(
                 map.setOfflineRegionDefinition(region.definition)
                 map.setMaxZoomPreference(25.5)
                 region.definition.bounds?.let { bounds ->
-                    if (shouldRestoreSavedCamera(
-                            previousMapOpenKey = uiLastMapOpenKey,
-                            nextMapOpenKey = nextMapOpenKey,
+                    if (savedCamera != null) {
+                        restoreSavedCamera(
+                            mapView = mapView,
                             savedCamera = savedCamera,
+                            cameraPosition = cameraPosition,
                         )
-                    ) {
-                        savedCamera?.let { resolvedSavedCamera ->
-                            restoreSavedCamera(
-                                mapView = mapView,
-                                savedCamera = resolvedSavedCamera,
-                                cameraPosition = cameraPosition,
-                            )
-                        }
                     } else {
                         setMapToRegion(
                             mapView = mapView,

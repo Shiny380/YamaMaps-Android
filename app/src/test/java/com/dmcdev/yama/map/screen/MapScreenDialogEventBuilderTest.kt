@@ -590,7 +590,7 @@ class MapScreenDialogEventBuilderTest {
         showRoute = { _ -> },
         setPendingRouteDisplayRequest = { _ -> },
         setShowSaveRouteDialog = { _ -> },
-        setRouteFileName = { _ -> },
+        setRecordingTitle = { _ -> },
         setShowRecordingCancelDialog = { _ -> },
         setDrawingStatsSheetState = setDrawingStatsSheetState,
         setExportScope = { _ -> },

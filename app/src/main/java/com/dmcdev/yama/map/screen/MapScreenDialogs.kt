@@ -56,7 +56,7 @@ internal data class MapScreenDialogState(
     val showSaveCanvasDialog: Boolean,
     val saveCanvasName: String,
     val showSaveRouteDialog: Boolean,
-    val routeFileName: String,
+    val recordingTitle: String,
     val showRecordingCancelDialog: Boolean,
     val drawingStatsSheetState: DrawingStatsSheetState?,
     val exportDialogContext: ExportDialogContext?,
@@ -105,7 +105,7 @@ internal data class MapScreenDialogEvents(
     val onSaveCanvasNameChange: (String) -> Unit,
     val onDismissSaveCanvas: () -> Unit,
     val onConfirmSaveCanvas: () -> Unit,
-    val onRouteFileNameChange: (String) -> Unit,
+    val onRecordingTitleChange: (String) -> Unit,
     val onDismissSaveRoute: () -> Unit,
     val onConfirmSaveRoute: () -> Unit,
     val onDismissRecordingCancel: () -> Unit,
@@ -308,8 +308,8 @@ internal fun MapScreenDialogs(
     }
     if (state.showSaveRouteDialog) {
         RecordingSaveDialog(
-            routeFileName = state.routeFileName,
-            onRouteFileNameChange = events.onRouteFileNameChange,
+            recordingTitle = state.recordingTitle,
+            onRecordingTitleChange = events.onRecordingTitleChange,
             onDismiss = events.onDismissSaveRoute,
             onConfirm = events.onConfirmSaveRoute,
         )

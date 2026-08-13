@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -35,6 +36,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
@@ -275,43 +277,47 @@ fun RouteStatsGrid(
 
 @Composable
 fun RecordingSaveDialog(
-    routeFileName: String,
-    onRouteFileNameChange: (String) -> Unit,
+    recordingTitle: String,
+    onRecordingTitleChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    var routeFileNameValue by remember {
-        mutableStateOf(TextFieldValue(routeFileName, selection = TextRange(routeFileName.length)))
+    var recordingTitleValue by remember {
+        mutableStateOf(TextFieldValue(recordingTitle, selection = TextRange(0, recordingTitle.length)))
     }
-    LaunchedEffect(routeFileName) {
-        if (routeFileNameValue.text != routeFileName) {
-            routeFileNameValue =
-                TextFieldValue(routeFileName, selection = TextRange(routeFileName.length))
+    LaunchedEffect(recordingTitle) {
+        if (recordingTitleValue.text != recordingTitle) {
+            recordingTitleValue =
+                TextFieldValue(recordingTitle, selection = TextRange(0, recordingTitle.length))
         }
     }
-    val fileNameFocusRequester = remember { FocusRequester() }
+    val titleFocusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        fileNameFocusRequester.requestFocus()
+        titleFocusRequester.requestFocus()
+        recordingTitleValue =
+            TextFieldValue(recordingTitle, selection = TextRange(0, recordingTitle.length))
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.route_recording_save_dialog_title)) },
         text = {
             OutlinedTextField(
-                value = routeFileNameValue,
+                value = recordingTitleValue,
                 onValueChange = { value ->
-                    routeFileNameValue = value
-                    onRouteFileNameChange(value.text)
+                    recordingTitleValue = value
+                    onRecordingTitleChange(value.text)
                 },
-                modifier = Modifier.focusRequester(fileNameFocusRequester),
-                label = { Text(stringResource(R.string.route_recording_file_name_label)) },
+                modifier = Modifier.focusRequester(titleFocusRequester),
+                label = { Text(stringResource(R.string.route_recording_title_label)) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                ),
             )
         },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
-                enabled = routeFileName.trim().isNotEmpty(),
             ) {
                 Text(stringResource(R.string.route_recording_save_action))
             }

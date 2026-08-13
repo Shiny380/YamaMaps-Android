@@ -24,7 +24,7 @@
     <string name="route_recording_save_description">Save route</string>
     <string name="route_recording_close_description">Close recording tools</string>
     <string name="route_recording_save_dialog_title">Save route</string>
-    <string name="route_recording_file_name_label">File name</string>
+    <string name="route_recording_title_label">Activity title</string>
     <string name="route_recording_save_action">Save</string>
     <string name="route_recording_cancel_action">Cancel</string>
     <string name="route_recording_discard_dialog_title">Discard recorded route?</string>

@@ -647,7 +647,10 @@ internal fun MapScreen(
                 showSaveRouteDialog(
                     routeGpxRepository = env.routeGpxRepository,
                     recordingSnapshot = recordingSnapshot,
-                    setRouteFileName = { ui.routeFileName.value = it },
+                    setRecordingTitle = { ui.recordingTitle.value = it },
+                    setRecordingSaveStartedAtEpochMillis = {
+                        ui.recordingSaveStartedAtEpochMillis.value = it
+                    },
                     setShowSaveRouteDialog = { ui.showSaveRouteDialog.value = it },
                 )
             },

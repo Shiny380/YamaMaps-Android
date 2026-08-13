@@ -194,7 +194,8 @@ internal data class MapScreenUiState(
     val pendingExportRequest: MutableState<PendingDrawingExportRequest?>,
     val pendingRecordingExportRequest: MutableState<PendingRecordingExportRequest?>,
     val showSaveRouteDialog: MutableState<Boolean>,
-    val routeFileName: MutableState<String>,
+    val recordingTitle: MutableState<String>,
+    val recordingSaveStartedAtEpochMillis: MutableState<Long?>,
     val recordingInfoEditor: MutableState<RecordingInfoEditorSession?>,
     val recordingInfoEditorRestoreState: MutableState<RecordingInfoEditorRestoreState?>,
     val recordingInfoStatsState: MutableState<RecordingInfoStatsState>,
@@ -560,7 +561,8 @@ internal fun rememberMapScreenUiState(
             mutableStateOf<PendingRecordingExportRequest?>(null)
         },
         showSaveRouteDialog = rememberSaveable { mutableStateOf(false) },
-        routeFileName = rememberSaveable { mutableStateOf("") },
+        recordingTitle = rememberSaveable { mutableStateOf("") },
+        recordingSaveStartedAtEpochMillis = rememberSaveable { mutableStateOf(null) },
         recordingInfoEditor = remember {
             mutableStateOf<RecordingInfoEditorSession?>(null)
         },
@@ -841,7 +843,6 @@ internal fun MapScreenEffectsHost(
     MapScreenOnlineRegionOpenEffect(
         onlineRegion = onlineRegion,
         regionNavigationNonce = regionNavigationNonce,
-        uiLastMapOpenKey = env.uiState.mapSessionState.lastMapOpenKey,
         mapViewModel = mapViewModel,
         drawingCanvasSession = env.drawingCanvasSession,
         mapView = runtime.mapView,
@@ -860,7 +861,6 @@ internal fun MapScreenEffectsHost(
         offlineMetadataJson = runtime.offlineMetadataJson,
         offlineMetadata = runtime.offlineMetadata,
         regionNavigationNonce = regionNavigationNonce,
-        uiLastMapOpenKey = env.uiState.mapSessionState.lastMapOpenKey,
         mapViewModel = mapViewModel,
         drawingCanvasSession = env.drawingCanvasSession,
         mapView = runtime.mapView,
@@ -1375,7 +1375,7 @@ internal fun MapScreenRenderHost(
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
         showSaveRouteDialog = ui.showSaveRouteDialog.value,
-        routeFileName = ui.routeFileName.value,
+        recordingTitle = ui.recordingTitle.value,
         showRecordingCancelDialog = ui.showRecordingCancelDialog.value,
         drawingStatsSheetState = ui.drawingStatsSheetState.value,
         exportDialogContext = ui.exportDialogContext.value,
@@ -1411,7 +1411,8 @@ internal fun MapScreenRenderHost(
             recordingInfoNotes = ui.recordingInfoNotes.value,
             pendingInfoDismissTarget = ui.pendingInfoDismissTarget.value,
             saveCanvasName = ui.saveCanvasName.value,
-            routeFileName = ui.routeFileName.value,
+            recordingTitle = ui.recordingTitle.value,
+            recordingSaveStartedAtEpochMillis = ui.recordingSaveStartedAtEpochMillis.value,
             exportDialogContext = ui.exportDialogContext.value,
             exportScope = ui.exportScope.value,
             exportFormat = ui.exportFormat.value,
@@ -1517,7 +1518,7 @@ internal fun MapScreenRenderHost(
                 ui.routeDisplay.pendingRouteDisplayRequest.value = it
             },
             setShowSaveRouteDialog = { ui.showSaveRouteDialog.value = it },
-            setRouteFileName = { ui.routeFileName.value = it },
+            setRecordingTitle = { ui.recordingTitle.value = it },
             setShowRecordingCancelDialog = {
                 ui.showRecordingCancelDialog.value = it
             },

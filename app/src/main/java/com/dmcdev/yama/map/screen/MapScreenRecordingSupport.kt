@@ -248,14 +248,17 @@ internal fun applyRouteRecordingExit(
 internal fun showSaveRouteDialog(
     routeGpxRepository: RouteGpxRepository,
     recordingSnapshot: RouteRecordingSessionSnapshot,
-    setRouteFileName: (String) -> Unit,
+    setRecordingTitle: (String) -> Unit,
+    setRecordingSaveStartedAtEpochMillis: (Long) -> Unit,
     setShowSaveRouteDialog: (Boolean) -> Unit,
 ) {
     if (!recordingSnapshot.canSave) return
-    setRouteFileName(
-        routeGpxRepository.buildDefaultFileName(
-            exportedAtEpochMillis = System.currentTimeMillis(),
-            regionSlug = recordingSnapshot.regionMetadata?.regionSlug,
+    val startedAtEpochMillis = System.currentTimeMillis()
+    setRecordingSaveStartedAtEpochMillis(startedAtEpochMillis)
+    setRecordingTitle(
+        routeGpxRepository.buildDefaultRouteTitle(
+            exportedAtEpochMillis = startedAtEpochMillis,
+            regionName = recordingSnapshot.regionMetadata?.regionName,
         ),
     )
     setShowSaveRouteDialog(true)

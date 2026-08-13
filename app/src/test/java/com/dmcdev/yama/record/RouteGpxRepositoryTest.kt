@@ -165,11 +165,42 @@ class RouteGpxRepositoryTest {
         val repository =
             RouteGpxRepository(Files.createTempDirectory("route-gpx-name-test").toFile())
 
+        val exportedAt = Instant.parse("2024-03-09T16:00:00Z").toEpochMilli()
         assertEquals(
-            "20240309_160000_snowy_mountains",
-            repository.buildDefaultFileName(
-                exportedAtEpochMillis = Instant.parse("2024-03-09T16:00:00Z").toEpochMilli(),
-                regionSlug = "Snowy Mountains",
+            "09-03-2024_16:00 Snowy Mountains Recording",
+            repository.buildDefaultRouteTitle(
+                exportedAtEpochMillis = exportedAt,
+                regionName = "Snowy Mountains",
+            ),
+        )
+        assertEquals(
+            "09-03-2024_16:00 Region Recording",
+            repository.buildDefaultRouteTitle(
+                exportedAtEpochMillis = exportedAt,
+                regionName = null,
+            ),
+        )
+        assertEquals(
+            "20240309_160000_snowy_mountains_recording",
+            repository.buildFileName(
+                exportedAtEpochMillis = exportedAt,
+                title = "Snowy Mountains Recording",
+            ),
+        )
+        assertEquals(
+            "09-03-2024_16:00 Snowy Mountains Recording",
+            repository.resolveRouteTitle(
+                requestedTitle = "   ",
+                exportedAtEpochMillis = exportedAt,
+                regionName = "Snowy Mountains",
+            ),
+        )
+        assertEquals(
+            "Morning Ride",
+            repository.resolveRouteTitle(
+                requestedTitle = " Morning Ride ",
+                exportedAtEpochMillis = exportedAt,
+                regionName = "Snowy Mountains",
             ),
         )
         assertEquals("route.gpx", repository.sanitizeRouteFileName("   "))
@@ -412,20 +443,21 @@ class RouteGpxRepositoryTest {
         val reparsedRoute = repository.loadSavedRoute(renamedRecording)
         val renamedGpx = renamedRecording.backingFile.readText()
 
-        assertEquals("scenic_route_01.gpx", renamedRecording.backingFile.name)
-        assertEquals("scenic_route_01", renamedRecording.name)
+        assertEquals("20270115_080000_scenic_route_01.gpx", renamedRecording.backingFile.name)
+        assertEquals("Scenic Route 01", renamedRecording.name)
         assertEquals("Water near creek", renamedRecording.notes)
         assertFalse(originalRecording.backingFile.exists())
         assertTrue(renamedRecording.backingFile.exists())
         assertNotNull(reparsedRoute)
-        assertEquals("scenic_route_01", reparsedRoute!!.name)
+        assertEquals("Scenic Route 01", reparsedRoute!!.name)
+        assertTrue(renamedGpx.contains("<name>Scenic Route 01</name>"))
         assertEquals("Water near creek", reparsedRoute.notes)
         assertTrue(renamedGpx.contains("<desc>Water near creek</desc>"))
         assertFalse(renamedGpx.contains("yama:exportedAt"))
         assertFalse(renamedGpx.contains("recordedDurationMillis"))
         assertFalse(renamedGpx.contains("<yama:bounds>"))
         assertEquals(
-            listOf("scenic_route_01"),
+            listOf("Scenic Route 01"),
             repository.listSavedRecordings(userId, "region-1").map(SavedRouteRecording::name),
         )
     }
@@ -487,18 +519,18 @@ class RouteGpxRepositoryTest {
         )
         val rewrittenGpx = updatedRecording.backingFile.readText()
 
-        assertEquals("summit_push.gpx", updatedRecording.backingFile.name)
-        assertEquals("summit_push", updatedRecording.name)
+        assertEquals("20240309_160000_summit_push.gpx", updatedRecording.backingFile.name)
+        assertEquals("Summit Push", updatedRecording.name)
         assertEquals("", updatedRecording.notes)
         assertFalse(originalFile.exists())
         assertTrue(updatedRecording.backingFile.exists())
         assertTrue(rewrittenGpx.contains("<metadata>"))
-        assertTrue(rewrittenGpx.contains("<name>summit_push</name>"))
+        assertTrue(rewrittenGpx.contains("<name>Summit Push</name>"))
         assertTrue(rewrittenGpx.contains("<desc>Keep metadata summary</desc>"))
         assertFalse(rewrittenGpx.contains("<desc>Old note 1</desc>"))
         assertFalse(rewrittenGpx.contains("<desc>Old note 2</desc>"))
         assertEquals(1, "<desc>".toRegex().findAll(rewrittenGpx).count())
-        assertEquals(3, "<name>summit_push</name>".toRegex().findAll(rewrittenGpx).count())
+        assertEquals(3, "<name>Summit Push</name>".toRegex().findAll(rewrittenGpx).count())
     }
 
     @Test

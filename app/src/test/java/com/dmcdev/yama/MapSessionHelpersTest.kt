@@ -1,11 +1,11 @@
-package com.dmcdev.yama.map.featureTypel
+package com.dmcdev.yama
 
-import com.dmcdev.yama.LayerGroup
-import com.dmcdev.yama.LayerProps
-import com.dmcdev.yama.MapViewModel
+import com.dmcdev.yama.map.featureTypel.LayerGroupOverride
+import com.dmcdev.yama.map.featureTypel.SavedMapCamera
+import com.dmcdev.yama.map.featureTypel.mergeLayerGroupOverrides
+import com.dmcdev.yama.map.featureTypel.resolveLayerOverrideKey
 import com.dmcdev.yama.map.layer.updateLayerGroups
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -52,39 +52,6 @@ class MapSessionHelpersTest {
                 mapOpenKey = "online:kosciuszko",
                 styleId = null,
                 styleUri = null,
-            )
-        )
-    }
-
-    @Test
-    fun shouldRestoreSavedCamera_onlyRestoresForSameMapWithSavedCamera() {
-        val savedCamera = SavedMapCamera(
-            latitude = -36.5,
-            longitude = 148.2,
-            zoom = 10.5,
-            bearing = 25.0,
-            tilt = 15.0,
-        )
-
-        assertTrue(
-            shouldRestoreSavedCamera(
-                previousMapOpenKey = "online:kosciuszko",
-                nextMapOpenKey = "online:kosciuszko",
-                savedCamera = savedCamera,
-            )
-        )
-        assertFalse(
-            shouldRestoreSavedCamera(
-                previousMapOpenKey = "online:kosciuszko",
-                nextMapOpenKey = "offline:download-1",
-                savedCamera = savedCamera,
-            )
-        )
-        assertFalse(
-            shouldRestoreSavedCamera(
-                previousMapOpenKey = "online:kosciuszko",
-                nextMapOpenKey = "online:kosciuszko",
-                savedCamera = null,
             )
         )
     }

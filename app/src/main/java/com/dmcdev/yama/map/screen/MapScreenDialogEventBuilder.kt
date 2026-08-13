@@ -39,7 +39,6 @@ import com.dmcdev.yama.record.RouteRecordingExitTrigger
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.record.canConfirmSaveRecordedRoute
-import com.dmcdev.yama.utils.stripOptionalFileExtension
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,7 +75,8 @@ internal data class MapScreenDialogEventBuilderState(
     val recordingInfoNotes: String,
     val pendingInfoDismissTarget: PendingInfoDismissTarget?,
     val saveCanvasName: String,
-    val routeFileName: String,
+    val recordingTitle: String,
+    val recordingSaveStartedAtEpochMillis: Long?,
     val exportDialogContext: ExportDialogContext?,
     val exportScope: ExportScope,
     val exportFormat: DrawingExportFormat,
@@ -143,7 +143,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val showRoute: (RouteDisplayPayload) -> Unit,
     val setPendingRouteDisplayRequest: (PendingRouteDisplayRequest?) -> Unit,
     val setShowSaveRouteDialog: (Boolean) -> Unit,
-    val setRouteFileName: (String) -> Unit,
+    val setRecordingTitle: (String) -> Unit,
     val setShowRecordingCancelDialog: (Boolean) -> Unit,
     val setDrawingStatsSheetState: (DrawingStatsSheetState?) -> Unit,
     val getDrawingStatsSheetState: () -> DrawingStatsSheetState? = { null },
@@ -572,12 +572,22 @@ internal fun buildMapScreenDialogEvents(
             }
         }
     },
-    onRouteFileNameChange = callbacks.setRouteFileName,
+    onRecordingTitleChange = callbacks.setRecordingTitle,
     onDismissSaveRoute = { callbacks.setShowSaveRouteDialog(false) },
     onConfirmSaveRoute = {
-        val requestedFileName = state.routeFileName.trim()
         val currentSnapshot = state.routeRecordingSession.currentState()
-        if (!canConfirmSaveRecordedRoute(currentSnapshot, requestedFileName)) {
+        val exportedAtEpochMillis = state.recordingSaveStartedAtEpochMillis
+            ?: System.currentTimeMillis()
+        val title = state.routeGpxRepository.resolveRouteTitle(
+            requestedTitle = state.recordingTitle,
+            exportedAtEpochMillis = exportedAtEpochMillis,
+            regionName = currentSnapshot.regionMetadata?.regionName,
+        )
+        val fileName = state.routeGpxRepository.buildFileName(
+            exportedAtEpochMillis = exportedAtEpochMillis,
+            title = title,
+        )
+        if (!canConfirmSaveRecordedRoute(currentSnapshot, fileName)) {
             Toast.makeText(
                 state.context,
                 state.context.getString(R.string.route_recording_pause_before_saving),
@@ -585,8 +595,6 @@ internal fun buildMapScreenDialogEvents(
             ).show()
         } else {
             state.coroutineScope.launch {
-                val sanitizedFileName =
-                    state.routeGpxRepository.sanitizeRouteFileName(requestedFileName)
                 val userId = state.currentUserId
                 if (userId == null) {
                     Toast.makeText(
@@ -601,11 +609,11 @@ internal fun buildMapScreenDialogEvents(
                         state.routeGpxRepository.saveRoute(
                             userId = userId,
                             route = state.routeRecordingSession.snapshotRoute(
-                                name = stripOptionalFileExtension(sanitizedFileName, ".gpx"),
-                                exportedAtEpochMillis = System.currentTimeMillis(),
+                                name = title,
+                                exportedAtEpochMillis = exportedAtEpochMillis,
                                 nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
                             ),
-                            requestedFileName = requestedFileName,
+                            requestedFileName = fileName,
                         )
                     }
                 }

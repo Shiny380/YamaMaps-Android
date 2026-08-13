@@ -88,8 +88,11 @@ class RouteGpxRepository(private val filesDir: File) {
         requestedNotes: String,
     ): SavedRouteRecording {
         requireRecordingWritableByUser(userId, recording)
-        val sanitizedFileName = sanitizeRouteFileName(requestedName)
-        val renamedRouteName = stripOptionalFileExtension(sanitizedFileName, ".gpx")
+        val renamedRouteName = requestedName.trim()
+        require(renamedRouteName.isNotEmpty()) { "Activity title must not be blank." }
+        val sanitizedFileName = sanitizeRouteFileName(
+            buildFileName(recording.savedAtEpochMs, renamedRouteName)
+        )
         val normalizedNotes = requestedNotes.takeUnless(String::isBlank).orEmpty()
         val targetFile =
             File(recording.backingFile.parentFile ?: routesDirectory(), sanitizedFileName)
@@ -124,14 +127,33 @@ class RouteGpxRepository(private val filesDir: File) {
         )
     }
 
-    fun buildDefaultFileName(
+    fun buildDefaultRouteTitle(
         exportedAtEpochMillis: Long,
-        regionSlug: String?,
+        regionName: String?,
+    ): String {
+        val timestamp = ROUTE_TITLE_TIME_FORMATTER.format(
+            Instant.ofEpochMilli(exportedAtEpochMillis).atOffset(ZoneOffset.UTC)
+        )
+        val region = regionName?.trim().takeUnless { it.isNullOrEmpty() } ?: "Region"
+        return "$timestamp $region Recording"
+    }
+
+    fun resolveRouteTitle(
+        requestedTitle: String,
+        exportedAtEpochMillis: Long,
+        regionName: String?,
+    ): String = requestedTitle.trim().ifEmpty {
+        buildDefaultRouteTitle(exportedAtEpochMillis, regionName)
+    }
+
+    fun buildFileName(
+        exportedAtEpochMillis: Long,
+        title: String,
     ): String {
         val timestamp = FILE_NAME_TIME_FORMATTER.format(
             Instant.ofEpochMilli(exportedAtEpochMillis).atOffset(ZoneOffset.UTC)
         )
-        val suffix = sanitizeRouteFileStem(regionSlug).ifBlank { "route" }
+        val suffix = sanitizeRouteFileStem(title).ifBlank { "recording" }
         return "${timestamp}_${suffix}"
     }
 
@@ -589,6 +611,7 @@ class RouteGpxRepository(private val filesDir: File) {
         private val INVALID_ROUTE_FILE_NAME_CHARS = Regex("[^a-z0-9_-]+")
         private val DUPLICATE_UNDERSCORES = Regex("_+")
         private val FILE_NAME_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
+        private val ROUTE_TITLE_TIME_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy_HH:mm")
     }
 }
 

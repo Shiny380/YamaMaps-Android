@@ -27,14 +27,6 @@ fun resolveLayerOverrideKey(
     return "$resolvedMapKey|$resolvedStyleKey"
 }
 
-fun shouldRestoreSavedCamera(
-    previousMapOpenKey: String?,
-    nextMapOpenKey: String?,
-    savedCamera: SavedMapCamera?,
-): Boolean = previousMapOpenKey != null &&
-        previousMapOpenKey == nextMapOpenKey &&
-        savedCamera != null
-
 fun mergeLayerGroupOverrides(
     parsedLayerGroups: Map<String, LayerGroup>,
     overrides: Map<String, LayerGroupOverride>,
