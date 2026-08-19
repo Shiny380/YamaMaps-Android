@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.time.Instant
 
 class EntitlementsStoreTest {
@@ -130,6 +131,51 @@ class EntitlementsStoreTest {
     }
 
     @Test
+    fun cachedProSurvivesOfflineRefreshAfterRestart() = runBlocking {
+        val pro = UserEntitlements(
+            isPro = true,
+            expiresAt = Instant.ofEpochMilli(1_001L),
+            productId = "pro",
+        )
+        val cache = InMemoryEntitlementsCacheStore().apply {
+            save(pro, userId = "user-1")
+        }
+        val store = EntitlementsStore(
+            fetchCurrentUserEntitlements = { throw IOException("offline") },
+            cacheStore = cache,
+            now = { 1_000L },
+        )
+
+        store.restoreCachedEntitlements("user-1")
+        assertEquals(pro, store.current)
+        store.refresh()
+
+        assertEquals(pro, store.current)
+        assertEquals("offline", store.lastErrorMessage)
+    }
+
+    @Test
+    fun successfulRefreshPersistsEntitlementsForActiveUser() = runBlocking {
+        val pro = UserEntitlements(
+            isPro = true,
+            expiresAt = Instant.ofEpochMilli(1_001L),
+            productId = "pro",
+        )
+        val cache = InMemoryEntitlementsCacheStore()
+        val store = EntitlementsStore(
+            fetchCurrentUserEntitlements = { pro },
+            cacheStore = cache,
+            now = { 1_000L },
+        )
+
+        store.restoreCachedEntitlements("user-1")
+        store.refresh()
+
+        assertEquals(pro, cache.load("user-1", Instant.ofEpochMilli(1_000L)))
+        assertEquals(UserEntitlements.Free, cache.load("user-2", Instant.ofEpochMilli(1_000L)))
+    }
+
+    @Test
     fun clearResetsStateToFree() = runBlocking {
         val store = EntitlementsStore(
             fetchCurrentUserEntitlements = {
@@ -148,5 +194,17 @@ class EntitlementsStoreTest {
         assertNull(store.lastFetchedAt)
         assertNull(store.lastErrorMessage)
         assertEquals(false, store.isLoading)
+    }
+}
+
+private class InMemoryEntitlementsCacheStore : EntitlementsCacheStore {
+    private val snapshots = mutableMapOf<String, UserEntitlements>()
+
+    override suspend fun load(userId: String, now: Instant): UserEntitlements =
+        snapshots[normalizedEntitlementUserIdOrNull(userId)]?.takeIf { it.hasActivePro(at = now) }
+            ?: UserEntitlements.Free
+
+    override suspend fun save(entitlements: UserEntitlements, userId: String) {
+        normalizedEntitlementUserIdOrNull(userId)?.let { snapshots[it] = entitlements }
     }
 }

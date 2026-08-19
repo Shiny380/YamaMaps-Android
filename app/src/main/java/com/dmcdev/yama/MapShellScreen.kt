@@ -47,7 +47,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.dmcdev.yama.auth.AuthSessionHealth
 import com.dmcdev.yama.auth.User
+import com.dmcdev.yama.auth.didRecoverSession
 import com.dmcdev.yama.community.CommunityRoute
 import com.dmcdev.yama.community.CommunityViewModel
 import com.dmcdev.yama.community.PendingCommunityMapOpenRequest
@@ -113,7 +115,8 @@ private data class PendingCanvasNavigation(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MainScreen(
-    user: User?,
+    user: User,
+    sessionHealth: AuthSessionHealth,
     onSignOut: () -> Unit,
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
 ) {
@@ -167,8 +170,15 @@ internal fun MainScreen(
     val navController = rememberNavController()
     val startDestination = Destination.MAIN_MENU
 
-    LaunchedEffect(user?.id) {
-        mapViewModel.onAuthenticatedUserChanged(user?.id)
+    LaunchedEffect(user.id) {
+        mapViewModel.onAuthenticatedUserChanged(user.id)
+    }
+    var previousSessionHealth by remember(user.id) { mutableStateOf(sessionHealth) }
+    LaunchedEffect(sessionHealth) {
+        if (didRecoverSession(previousSessionHealth, sessionHealth)) {
+            mapViewModel.onSessionRecovered()
+        }
+        previousSessionHealth = sessionHealth
     }
     DisposableEffect(mapViewModel) {
         onDispose {

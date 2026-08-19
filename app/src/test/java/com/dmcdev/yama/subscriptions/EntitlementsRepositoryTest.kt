@@ -28,6 +28,7 @@ class EntitlementsRepositoryTest {
                 },
             ),
             entitlementsUrl = { "https://example.com/v1/be/me/entitlements" },
+            now = { Instant.parse("2026-07-01T00:00:00Z") },
         )
 
         val entitlements = repository.fetchCurrentUserEntitlements()
@@ -37,6 +38,31 @@ class EntitlementsRepositoryTest {
         assertEquals(true, entitlements.isPro)
         assertEquals(Instant.parse("2026-08-01T12:00:00Z"), entitlements.expiresAt)
         assertEquals("pro", entitlements.productId)
+    }
+
+    @Test
+    fun fetchCurrentUserEntitlements_treatsProWithoutExpiryAsFree() = runBlocking {
+        val repository = EntitlementsRepository(
+            httpClient = responseClient(
+                body = """{"is_pro":true,"expires_at":null,"product_id":"pro"}""",
+                onRequest = {},
+            ),
+        )
+
+        assertEquals(UserEntitlements.Free, repository.fetchCurrentUserEntitlements())
+    }
+
+    @Test
+    fun fetchCurrentUserEntitlements_treatsExpiredProAsFree() = runBlocking {
+        val repository = EntitlementsRepository(
+            httpClient = responseClient(
+                body = """{"is_pro":true,"expires_at":"2026-08-01T12:00:00Z","product_id":"pro"}""",
+                onRequest = {},
+            ),
+            now = { Instant.parse("2026-09-01T00:00:00Z") },
+        )
+
+        assertEquals(UserEntitlements.Free, repository.fetchCurrentUserEntitlements())
     }
 
     @Test

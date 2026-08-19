@@ -35,6 +35,7 @@ import com.dmcdev.yama.auth.clearGoogleCredentialState
 import com.dmcdev.yama.auth.currentUserOrNull
 import com.dmcdev.yama.auth.getGoogleIdToken
 import com.dmcdev.yama.auth.isBootstrapping
+import com.dmcdev.yama.auth.sessionHealth
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.files.isUnsupportedExternalFileOpenIntent
 import com.dmcdev.yama.files.parseExternalFileOpenRequest
@@ -98,8 +99,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val displayedUser = authState.currentUserOrNull()
-                val isAuthInitializing = authState.isBootstrapping()
+                val currentAuthState = authState
+                val displayedUser = currentAuthState.currentUserOrNull()
+                val sessionHealth = currentAuthState.sessionHealth()
+                val isAuthInitializing = currentAuthState.isBootstrapping()
 
                 val signOut: () -> Unit = {
                     isLoggingOut = true
@@ -225,6 +228,7 @@ class MainActivity : ComponentActivity() {
                         displayedUser != null -> {
                             MainScreen(
                                 user = displayedUser,
+                                sessionHealth = sessionHealth,
                                 onSignOut = signOut,
                                 pendingExternalFileOpenRequest = pendingExternalFileOpenRequestState.value,
                             )

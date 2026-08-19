@@ -24,6 +24,7 @@ import com.dmcdev.yama.offline.flattenRegions
 import com.dmcdev.yama.offline.providerRegionId
 import com.dmcdev.yama.record.RouteRecordingRuntime
 import com.dmcdev.yama.record.RouteRecordingSessionState
+import com.dmcdev.yama.subscriptions.DataStoreEntitlementsCacheStore
 import com.dmcdev.yama.subscriptions.EntitlementPolicy
 import com.dmcdev.yama.subscriptions.EntitlementsRepository
 import com.dmcdev.yama.subscriptions.EntitlementsStore
@@ -265,6 +266,7 @@ class MapViewModel(
     private val mapSessionStore = MapSessionStore(application.applicationContext)
     private val entitlementsStore = EntitlementsStore(
         repository = EntitlementsRepository(httpClient),
+        cacheStore = DataStoreEntitlementsCacheStore(application.applicationContext),
     )
 
     private val _uiState = MutableStateFlow(
@@ -342,6 +344,9 @@ class MapViewModel(
         _uiState.update { it.copy(isEntitlementsLoading = true) }
         entitlementRefreshJob = viewModelScope.launch {
             try {
+                entitlementsStore.restoreCachedEntitlements(userId)
+                syncEntitlementsState()
+                reconcileEntitlementAccess()
                 refreshEntitlements(force = true)
             } finally {
                 if (entitlementRefreshGeneration == refreshGeneration) {
@@ -351,6 +356,10 @@ class MapViewModel(
         }
     }
 
+    fun onSessionRecovered() {
+        refreshEntitlementsForActiveUser()
+    }
+
     fun onAppForegrounded() {
         viewModelScope.launch {
             val state = _uiState.value
@@ -358,6 +367,13 @@ class MapViewModel(
                 return@launch
             }
             refreshEntitlements(force = false)
+        }
+    }
+
+    private fun refreshEntitlementsForActiveUser() {
+        if (activeAuthenticatedUserId == null) return
+        viewModelScope.launch {
+            refreshEntitlements(force = true)
         }
     }
 

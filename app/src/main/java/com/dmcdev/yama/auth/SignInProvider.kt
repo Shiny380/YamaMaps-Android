@@ -21,6 +21,17 @@ sealed interface AuthSessionHealth {
     object ReauthenticationRequired : AuthSessionHealth
 }
 
+internal fun didRecoverSession(
+    previous: AuthSessionHealth,
+    current: AuthSessionHealth,
+): Boolean = previous !is AuthSessionHealth.Healthy && current is AuthSessionHealth.Healthy
+
+fun AuthUiState.sessionHealth(): AuthSessionHealth = when (this) {
+    is AuthUiState.Starting -> sessionHealth
+    is AuthUiState.Authenticated -> sessionHealth
+    AuthUiState.SignedOut -> AuthSessionHealth.Initializing
+}
+
 sealed interface AuthUiState {
     data class Starting(
         val cachedUser: User?,

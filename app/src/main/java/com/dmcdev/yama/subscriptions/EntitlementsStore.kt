@@ -1,11 +1,15 @@
 package com.dmcdev.yama.subscriptions
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 
 class EntitlementsStore(
     private val fetchCurrentUserEntitlements: suspend () -> UserEntitlements,
+    private val cacheStore: EntitlementsCacheStore? = null,
     private val refreshIntervalMs: Long = 300_000L,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) {
@@ -23,13 +27,16 @@ class EntitlementsStore(
 
     private val refreshMutex = Mutex()
     private val generation = AtomicLong(0L)
+    private var activeUserId: String? = null
 
     constructor(
         repository: EntitlementsRepository,
+        cacheStore: EntitlementsCacheStore? = null,
         refreshIntervalMs: Long = 300_000L,
         now: () -> Long = { System.currentTimeMillis() },
     ) : this(
         fetchCurrentUserEntitlements = repository::fetchCurrentUserEntitlements,
+        cacheStore = cacheStore,
         refreshIntervalMs = refreshIntervalMs,
         now = now,
     )
@@ -43,8 +50,19 @@ class EntitlementsStore(
         refreshLocked()
     }
 
+    suspend fun restoreCachedEntitlements(userId: String) = refreshMutex.withLock {
+        generation.incrementAndGet()
+        activeUserId = normalizedEntitlementUserIdOrNull(userId)
+        current = activeUserId?.let { cacheStore?.load(it, Instant.ofEpochMilli(now())) }
+            ?: UserEntitlements.Free
+        isLoading = false
+        lastErrorMessage = null
+        lastFetchedAt = null
+    }
+
     fun clear() {
         generation.incrementAndGet()
+        activeUserId = null
         current = UserEntitlements.Free
         isLoading = false
         lastErrorMessage = null
@@ -53,6 +71,7 @@ class EntitlementsStore(
 
     private suspend fun refreshLocked(): Boolean {
         val requestGeneration = generation.get()
+        val requestUserId = activeUserId
         isLoading = true
         lastErrorMessage = null
         return try {
@@ -61,7 +80,9 @@ class EntitlementsStore(
 
             val didChange = current != next
             current = next
-            lastFetchedAt = now()
+            val fetchedAt = now()
+            lastFetchedAt = fetchedAt
+            persist(next, requestUserId)
             didChange
         } catch (error: Exception) {
             if (generation.get() == requestGeneration) {
@@ -72,6 +93,19 @@ class EntitlementsStore(
             if (generation.get() == requestGeneration) {
                 isLoading = false
             }
+        }
+    }
+
+    private suspend fun persist(
+        entitlements: UserEntitlements,
+        userId: String?,
+    ) {
+        val resolvedUserId = userId ?: return
+        try {
+            cacheStore?.save(entitlements, resolvedUserId)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            Log.w("EntitlementsStore", "Failed to cache entitlements.", error)
         }
     }
 

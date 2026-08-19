@@ -7,10 +7,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
+import java.time.Instant
 
 class EntitlementsRepository(
     private val httpClient: OkHttpClient,
     private val entitlementsUrl: () -> String = ::getEntitlementsURL,
+    private val now: () -> Instant = Instant::now,
 ) {
     suspend fun fetchCurrentUserEntitlements(): UserEntitlements = withContext(Dispatchers.IO) {
         val request = Request.Builder()
@@ -22,6 +24,8 @@ class EntitlementsRepository(
                 throw IOException("Failed to fetch entitlements: ${response.code}")
             }
             parseUserEntitlementsPayload(response.body.string())
+                .takeIf { it.hasActivePro(now()) }
+                ?: UserEntitlements.Free
         }
     }
 }

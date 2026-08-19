@@ -21,6 +21,9 @@ data class UserEntitlements(
     val hasActivePro: Boolean
         get() = isPro
 
+    fun hasActivePro(at: Instant): Boolean =
+        isPro && (expiresAt?.isAfter(at) == true)
+
     fun allows(accessLevel: EntitlementAccessLevel): Boolean = when (accessLevel) {
         EntitlementAccessLevel.FREE -> true
         EntitlementAccessLevel.PRO -> hasActivePro
