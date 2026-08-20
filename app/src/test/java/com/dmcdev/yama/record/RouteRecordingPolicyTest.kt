@@ -4,6 +4,7 @@ import com.dmcdev.yama.R
 import com.dmcdev.yama.map.featureTypel.MapActivityState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,36 +29,12 @@ class RouteRecordingPolicyTest {
     }
 
     @Test
-    fun pauseCanCarryNotificationPermissionInterruptionState() {
-        val session = RouteRecordingSessionState()
-        session.ensureDraft(null)
-        session.pause(
-            nowElapsedRealtimeMillis = 1_000L,
-            interruptionReason = RouteRecordingInterruptionReason.NOTIFICATION_PERMISSION_REQUIRED,
-            interruptionMessageRes = R.string.route_recording_interruption_notification_permission_required,
-        )
-
-        val snapshot = session.currentState()
-        assertEquals(RouteRecordingStatus.PAUSED, snapshot.status)
-        assertEquals(
-            RouteRecordingInterruptionReason.NOTIFICATION_PERMISSION_REQUIRED,
-            snapshot.interruptionReason,
-        )
-        assertEquals(
-            R.string.route_recording_interruption_notification_permission_required,
-            snapshot.interruptionMessageRes,
-        )
-    }
-
-    @Test
     fun serviceRestartSyncsOnlyForRecordingSessions() {
         val recording = resolveServiceRestart(
             snapshot = RouteRecordingSessionSnapshot(status = RouteRecordingStatus.RECORDING),
-            hasNotificationPermission = true,
         )
         val paused = resolveServiceRestart(
             snapshot = RouteRecordingSessionSnapshot(status = RouteRecordingStatus.PAUSED),
-            hasNotificationPermission = true,
         )
 
         assertTrue(recording.shouldEnterForeground)
@@ -69,20 +46,13 @@ class RouteRecordingPolicyTest {
     }
 
     @Test
-    fun serviceRestartStopsWhenPermissionMissingOrDraftAbsent() {
+    fun serviceRestartStopsWhenDraftAbsent() {
         val noDraft = resolveServiceRestart(
             snapshot = RouteRecordingSessionSnapshot(status = RouteRecordingStatus.IDLE),
-            hasNotificationPermission = true,
-        )
-        val missingNotificationPermission = resolveServiceRestart(
-            snapshot = RouteRecordingSessionSnapshot(status = RouteRecordingStatus.RECORDING),
-            hasNotificationPermission = false,
         )
 
         assertTrue(noDraft.shouldStopSelf)
         assertFalse(noDraft.shouldEnterForeground)
-        assertTrue(missingNotificationPermission.shouldStopSelf)
-        assertFalse(missingNotificationPermission.shouldEnterForeground)
     }
 
     @Test
@@ -131,6 +101,127 @@ class RouteRecordingPolicyTest {
         assertEquals(
             RouteRecordingPrimaryAction.PAUSE,
             resolveRouteRecordingPrimaryAction(recording)
+        )
+    }
+
+    @Test
+    fun notificationUpdateKeyIgnoresPointChanges() {
+        val recording = RouteRecordingSessionSnapshot(status = RouteRecordingStatus.RECORDING)
+        val recordingWithPoint = recording.copy(
+            points = listOf(
+                RecordedTrackPoint(
+                    latitude = -36.0,
+                    longitude = 148.0,
+                    timeEpochMillis = 1_000L,
+                )
+            ),
+        )
+
+        assertEquals(
+            routeRecordingNotificationUpdateKey(recording),
+            routeRecordingNotificationUpdateKey(recordingWithPoint),
+        )
+    }
+
+    @Test
+    fun notificationStatPolicyUpdatesAtConfiguredThresholds() {
+        val displayed = RecordedRouteStats(
+            totalDistanceMeters = 100.0,
+            totalAscentMeters = 50.0,
+            totalDescentMeters = 25.0,
+            averagePaceMillisPerKm = 300_000L,
+        )
+
+        assertFalse(
+            shouldUpdateRouteRecordingNotificationStats(
+                displayed,
+                displayed.copy(
+                    totalDistanceMeters = 124.9,
+                    totalAscentMeters = 74.9,
+                    totalDescentMeters = 49.9,
+                    averagePaceMillisPerKm = 324_999L,
+                ),
+            )
+        )
+        assertTrue(
+            shouldUpdateRouteRecordingNotificationStats(
+                displayed,
+                displayed.copy(totalDistanceMeters = 125.0),
+            )
+        )
+        assertTrue(
+            shouldUpdateRouteRecordingNotificationStats(
+                displayed,
+                displayed.copy(totalAscentMeters = 75.0),
+            )
+        )
+        assertTrue(
+            shouldUpdateRouteRecordingNotificationStats(
+                displayed,
+                displayed.copy(totalDescentMeters = 50.0),
+            )
+        )
+        assertTrue(
+            shouldUpdateRouteRecordingNotificationStats(
+                displayed,
+                displayed.copy(averagePaceMillisPerKm = 325_000L),
+            )
+        )
+    }
+
+    @Test
+    fun notificationStatPolicyUpdatesWhenStatsFirstAppearOrPaceAppears() {
+        val statsWithoutPace = RecordedRouteStats(
+            totalDistanceMeters = 100.0,
+            totalAscentMeters = 50.0,
+            totalDescentMeters = 25.0,
+            averagePaceMillisPerKm = null,
+        )
+
+        assertTrue(shouldUpdateRouteRecordingNotificationStats(null, statsWithoutPace))
+        assertTrue(
+            shouldUpdateRouteRecordingNotificationStats(
+                statsWithoutPace,
+                statsWithoutPace.copy(averagePaceMillisPerKm = 300_000L),
+            )
+        )
+    }
+
+    @Test
+    fun notificationUpdateKeyChangesForVisibleContentAndActionChanges() {
+        val recording = RouteRecordingSessionSnapshot(status = RouteRecordingStatus.RECORDING)
+        val recordingWithWarning = recording.copy(
+            recordingWarningMessageRes = R.string.route_recording_warning_poor_gps_accuracy,
+        )
+        val pausedWithoutPoints = recording.copy(status = RouteRecordingStatus.PAUSED)
+        val pausedWithPoints = pausedWithoutPoints.copy(
+            points = listOf(
+                RecordedTrackPoint(
+                    latitude = -36.0,
+                    longitude = 148.0,
+                    timeEpochMillis = 1_000L,
+                )
+            ),
+        )
+        val pausedWithInterruption = pausedWithPoints.copy(
+            interruptionMessageRes = R.string.route_recording_interruption_provider_interrupted,
+        )
+
+        assertNotEquals(
+            routeRecordingNotificationUpdateKey(recording),
+            routeRecordingNotificationUpdateKey(recordingWithWarning),
+        )
+        assertNotEquals(
+            routeRecordingNotificationUpdateKey(recording),
+            routeRecordingNotificationUpdateKey(pausedWithoutPoints),
+        )
+        assertNotEquals(
+            routeRecordingNotificationUpdateKey(pausedWithoutPoints),
+            routeRecordingNotificationUpdateKey(pausedWithPoints),
+        )
+        assertNotEquals(
+            routeRecordingNotificationUpdateKey(pausedWithPoints),
+            routeRecordingNotificationUpdateKey(pausedWithInterruption),
         )
     }
 

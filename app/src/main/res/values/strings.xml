@@ -35,14 +35,14 @@
     <string name="route_recording_interruption_location_permission_required_to_record">Location permission is required to record a route.</string>
     <string name="route_recording_interruption_location_permission_required_to_continue">Location permission is required to continue recording.</string>
     <string name="route_recording_interruption_location_permission_revoked">Location permission was revoked. Recording paused.</string>
-    <string name="route_recording_interruption_notification_permission_required">Notification permission is required for background recording.</string>
     <string name="route_recording_interruption_location_unavailable">Unable to get your current location. Recording paused.</string>
     <string name="route_recording_warning_location_temporarily_unavailable">Location temporarily unavailable. Recording will continue when it returns.</string>
+    <string name="route_recording_warning_waiting_for_location_update">Waiting for an accurate location update.</string>
     <string name="route_recording_warning_poor_gps_accuracy">Poor GPS accuracy. Waiting for a better signal.</string>
     <string name="route_recording_interruption_provider_interrupted">Location provider failed. Recording paused.</string>
     <string name="route_recording_interruption_provider_callback_failed">Location callback failed. Recording paused.</string>
     <string name="route_recording_interruption_location_request_failed">Failed to start location updates. Recording paused.</string>
-    <string name="route_recording_notification_permission_required_toast">Background recording requires notification permission.</string>
+    <string name="route_recording_notification_permission_denied_toast">Recording will be visible in Android Task Manager, not notification drawer.</string>
     <string name="route_recording_save_success">Saved %1$s.</string>
     <string name="route_recording_save_failed">GPX save failed.</string>
     <string name="route_stats_label_time">Time</string>

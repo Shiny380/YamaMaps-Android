@@ -397,12 +397,10 @@ internal fun MapScreenRecordingClockEffect(
     onTick: (Long) -> Unit,
 ) {
     LaunchedEffect(recordingStatus) {
-        if (recordingStatus == RouteRecordingStatus.RECORDING) {
-            while (routeRecordingSession.currentState().status == RouteRecordingStatus.RECORDING) {
-                onTick(SystemClock.elapsedRealtime())
-                delay(1.seconds)
-            }
-        } else {
+        if (recordingStatus != RouteRecordingStatus.RECORDING) return@LaunchedEffect
+
+        while (routeRecordingSession.currentState().status == RouteRecordingStatus.RECORDING) {
+            delay(1.seconds)
             onTick(SystemClock.elapsedRealtime())
         }
     }

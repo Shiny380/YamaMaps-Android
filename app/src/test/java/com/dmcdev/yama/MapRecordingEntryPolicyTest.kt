@@ -27,9 +27,9 @@ class MapRecordingEntryPolicyTest {
     }
 
     @Test
-    fun routeRecordingEntryRequiresFreshLocationCheckForNewDraft() {
+    fun routeRecordingEntryAllowsNewDraftWithoutLocationCheck() {
         assertEquals(
-            RouteRecordingEntryGuardResult.REQUIRES_LOCATION_CHECK,
+            RouteRecordingEntryGuardResult.ALLOW_NEW_DRAFT,
             resolveRouteRecordingEntryGuard(
                 hasActiveRegion = true,
                 hasRecordingDraft = false,

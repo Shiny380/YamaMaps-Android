@@ -1,7 +1,6 @@
 package com.dmcdev.yama.map.screen
 
 import android.location.Location
-import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetState
@@ -70,12 +69,14 @@ import com.dmcdev.yama.map.screen.route.stopLineTracking
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.RememberRegionSelection
 import com.dmcdev.yama.parseOfflineRegionMetadata
+import com.dmcdev.yama.record.LiveRouteRecordingStats
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.RouteRecordingSessionSnapshot
 import com.dmcdev.yama.record.RouteRecordingSessionState
+import com.dmcdev.yama.record.RouteRecordingStatus
 import com.dmcdev.yama.record.SavedRouteRecording
-import com.dmcdev.yama.record.calculateRecordedRouteStats
+import com.dmcdev.yama.record.calculateLiveRouteRecordingStats
 import com.dmcdev.yama.resolveAvailableBaseMapStyles
 import com.dmcdev.yama.resolveBaseMapChoice
 import com.dmcdev.yama.resolveOfflineMapOpenKey
@@ -206,7 +207,7 @@ internal data class MapScreenUiState(
     val drawingStatsSheetRestoreState: MutableState<DrawingStatsSheetRestoreState?>,
     val drawingStatsLineElevationState: MutableState<DrawingStatsLineElevationState>,
     val pendingRouteRecordingPrimaryAction: MutableState<String?>,
-    val recordingClockElapsedRealtime: MutableState<Long>,
+    val liveRecordingStats: MutableState<LiveRouteRecordingStats?>,
     val selectedPoiDistanceDisplay: MutableState<String?>,
     val activityState: MutableState<MapActivityState>,
     val layersSheetState: SheetState,
@@ -591,8 +592,8 @@ internal fun rememberMapScreenUiState(
         pendingRouteRecordingPrimaryAction = rememberSaveable {
             mutableStateOf<String?>(null)
         },
-        recordingClockElapsedRealtime = remember {
-            mutableStateOf(SystemClock.elapsedRealtime())
+        liveRecordingStats = remember {
+            mutableStateOf<LiveRouteRecordingStats?>(null)
         },
         selectedPoiDistanceDisplay = rememberSaveable { mutableStateOf<String?>(null) },
         activityState = rememberSaveable {
@@ -706,8 +707,24 @@ internal fun MapScreenEffectsHost(
     MapScreenRecordingClockEffect(
         recordingStatus = env.recordingSnapshot.status,
         routeRecordingSession = env.routeRecordingSession,
-        onTick = { ui.recordingClockElapsedRealtime.value = it },
+        onTick = { nowElapsedRealtimeMillis ->
+            val snapshot = env.routeRecordingSession.currentState()
+            if (snapshot.status == RouteRecordingStatus.RECORDING) {
+                ui.liveRecordingStats.value = calculateLiveRouteRecordingStats(
+                    hasPoints = snapshot.points.isNotEmpty(),
+                    totals = snapshot.totals,
+                    recordedDurationMillis = env.routeRecordingSession.recordedDurationMillis(
+                        nowElapsedRealtimeMillis,
+                    ),
+                )
+            }
+        },
     )
+    LaunchedEffect(env.recordingSnapshot.hasDraft) {
+        if (!env.recordingSnapshot.hasDraft) {
+            ui.liveRecordingStats.value = null
+        }
+    }
     val currentRecordingStatus by rememberUpdatedState(env.recordingSnapshot.status)
     MapScreenRecordingLifecyclePauseEffect(
         lifecycleOwner = env.lifecycleOwner,
@@ -1081,18 +1098,11 @@ internal fun MapScreenRenderHost(
         runtime.currentMapStyle?.let(::listOf).orEmpty()
     }
     val recordedDurationMillis = if (env.recordingSnapshot.hasDraft) {
-        env.routeRecordingSession.recordedDurationMillis(
-            ui.recordingClockElapsedRealtime.value
-        )
+        ui.liveRecordingStats.value?.recordedDurationMillis
     } else {
         null
     }
-    val recordingStats: RecordedRouteStats? = recordedDurationMillis?.let { durationMillis ->
-        calculateRecordedRouteStats(
-            points = env.recordingSnapshot.points,
-            recordedDurationMillis = durationMillis,
-        )
-    }
+    val recordingStats: RecordedRouteStats? = ui.liveRecordingStats.value?.routeStats
     val canvasRegionName = if (onlineRegion != null) {
         ui.activeRegionName.value ?: onlineRegion.name
     } else {

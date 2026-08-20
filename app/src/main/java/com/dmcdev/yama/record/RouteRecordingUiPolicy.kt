@@ -69,6 +69,53 @@ fun routeRecordingNotificationContentTextRes(snapshot: RouteRecordingSessionSnap
         RouteRecordingStatus.IDLE -> R.string.route_recording_notification_ready
     }
 
+internal data class RouteRecordingNotificationUpdateKey(
+    @param:StringRes val contentTextRes: Int,
+    val primaryAction: RouteRecordingPrimaryAction,
+)
+
+internal fun routeRecordingNotificationUpdateKey(
+    snapshot: RouteRecordingSessionSnapshot,
+): RouteRecordingNotificationUpdateKey = RouteRecordingNotificationUpdateKey(
+    contentTextRes = routeRecordingNotificationContentTextRes(snapshot),
+    primaryAction = resolveRouteRecordingPrimaryAction(snapshot),
+)
+
+internal fun routeRecordingNotificationStats(
+    snapshot: RouteRecordingSessionSnapshot,
+    recordedDurationMillis: Long,
+): RecordedRouteStats? = calculateLiveRouteRecordingStats(
+    hasPoints = snapshot.points.isNotEmpty(),
+    totals = snapshot.totals,
+    recordedDurationMillis = recordedDurationMillis,
+).routeStats
+
+internal fun shouldUpdateRouteRecordingNotificationStats(
+    previous: RecordedRouteStats?,
+    current: RecordedRouteStats?,
+): Boolean {
+    if (previous == null || current == null) return previous != current
+    return kotlin.math.abs(current.totalDistanceMeters - previous.totalDistanceMeters) >=
+            NOTIFICATION_STAT_DELTA_METERS ||
+            kotlin.math.abs(current.totalAscentMeters - previous.totalAscentMeters) >=
+            NOTIFICATION_STAT_DELTA_METERS ||
+            kotlin.math.abs(current.totalDescentMeters - previous.totalDescentMeters) >=
+            NOTIFICATION_STAT_DELTA_METERS ||
+            shouldUpdateRouteRecordingPace(
+                previous.averagePaceMillisPerKm,
+                current.averagePaceMillisPerKm,
+            )
+}
+
+private fun shouldUpdateRouteRecordingPace(previous: Long?, current: Long?): Boolean =
+    when {
+        previous == null || current == null -> previous != current
+        else -> kotlin.math.abs(current - previous) >= NOTIFICATION_PACE_DELTA_MILLIS_PER_KM
+    }
+
+private const val NOTIFICATION_STAT_DELTA_METERS = 25.0
+private const val NOTIFICATION_PACE_DELTA_MILLIS_PER_KM = 25_000L
+
 fun shouldShowRouteRecordingStatusIndicator(snapshot: RouteRecordingSessionSnapshot): Boolean =
     snapshot.hasStartedRecording
 

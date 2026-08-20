@@ -8,16 +8,8 @@ data class ServiceRestartResolution(
 
 fun resolveServiceRestart(
     snapshot: RouteRecordingSessionSnapshot,
-    hasNotificationPermission: Boolean,
 ): ServiceRestartResolution {
     if (!snapshot.hasDraft) {
-        return ServiceRestartResolution(
-            shouldEnterForeground = false,
-            shouldSyncWithSession = false,
-            shouldStopSelf = true,
-        )
-    }
-    if (!hasNotificationPermission) {
         return ServiceRestartResolution(
             shouldEnterForeground = false,
             shouldSyncWithSession = false,

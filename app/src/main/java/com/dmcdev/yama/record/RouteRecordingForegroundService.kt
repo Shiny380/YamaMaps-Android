@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.dmcdev.yama.MainActivity
@@ -19,7 +20,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -29,6 +29,8 @@ class RouteRecordingForegroundService : Service() {
     private lateinit var recorder: RouteRecorder
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var isForegroundRunning = false
+    private var publishedUpdateKey: RouteRecordingNotificationUpdateKey? = null
+    private var publishedStats: RecordedRouteStats? = null
 
     @SuppressLint("MissingPermission")
     override fun onCreate() {
@@ -36,10 +38,18 @@ class RouteRecordingForegroundService : Service() {
         recorder = RouteRecordingRuntime.recorder(this)
         createNotificationChannel()
         serviceScope.launch {
-            session.state.collectLatest { snapshot ->
-                if (isForegroundRunning && hasRouteRecordingNotificationPermission(this@RouteRecordingForegroundService)) {
-                    NotificationManagerCompat.from(this@RouteRecordingForegroundService)
-                        .notify(NOTIFICATION_ID, buildNotification(snapshot))
+            session.state.collect { snapshot ->
+                val recordedDurationMillis =
+                    session.recordedDurationMillis(SystemClock.elapsedRealtime())
+                val stats = routeRecordingNotificationStats(snapshot, recordedDurationMillis)
+                val updateKey = routeRecordingNotificationUpdateKey(snapshot)
+                val shouldPost = updateKey != publishedUpdateKey ||
+                        shouldUpdateRouteRecordingNotificationStats(publishedStats, stats)
+                if (isForegroundRunning &&
+                    canPostRouteRecordingNotifications(this@RouteRecordingForegroundService) &&
+                    shouldPost
+                ) {
+                    postNotification(snapshot, recordedDurationMillis, stats)
                 }
             }
         }
@@ -56,10 +66,9 @@ class RouteRecordingForegroundService : Service() {
         if (intent?.action == null) {
             val restartResolution = resolveServiceRestart(
                 snapshot = snapshot,
-                hasNotificationPermission = hasRouteRecordingNotificationPermission(this),
             )
             if (restartResolution.shouldEnterForeground) {
-                startForegroundCompat(buildNotification(snapshot))
+                startForegroundCompat(snapshot)
             }
             if (restartResolution.shouldSyncWithSession) {
                 recorder.syncWithSession()
@@ -85,27 +94,14 @@ class RouteRecordingForegroundService : Service() {
             RouteRecordingServiceController.ACTION_PAUSE -> {
                 recorder.pause()
                 val pausedSnapshot = session.currentState()
-                if (pausedSnapshot.hasDraft && hasRouteRecordingNotificationPermission(this)) {
-                    startForegroundCompat(buildNotification(pausedSnapshot))
+                if (pausedSnapshot.hasDraft) {
+                    startForegroundCompat(pausedSnapshot)
                 }
                 return START_STICKY
             }
         }
 
-        if (!hasRouteRecordingNotificationPermission(this)) {
-            recorder.pause()
-            session.pause(
-                nowElapsedRealtimeMillis = android.os.SystemClock.elapsedRealtime(),
-                interruptionReason = RouteRecordingInterruptionReason.NOTIFICATION_PERMISSION_REQUIRED,
-                interruptionMessageRes = R.string.route_recording_interruption_notification_permission_required,
-            )
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            isForegroundRunning = false
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        startForegroundCompat(buildNotification(snapshot))
+        startForegroundCompat(snapshot)
 
         when (intent.action) {
             RouteRecordingServiceController.ACTION_START -> recorder.start()
@@ -123,7 +119,41 @@ class RouteRecordingForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun buildNotification(snapshot: RouteRecordingSessionSnapshot): Notification {
+    private fun startForegroundCompat(snapshot: RouteRecordingSessionSnapshot) {
+        val recordedDurationMillis = session.recordedDurationMillis(SystemClock.elapsedRealtime())
+        val stats = routeRecordingNotificationStats(snapshot, recordedDurationMillis)
+        val notification = buildNotification(snapshot, recordedDurationMillis, stats)
+        publishedUpdateKey = routeRecordingNotificationUpdateKey(snapshot)
+        publishedStats = stats
+        isForegroundRunning = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    @SuppressLint("MissingPermission") // Caller verifies POST_NOTIFICATIONS before notifying.
+    private fun postNotification(
+        snapshot: RouteRecordingSessionSnapshot,
+        recordedDurationMillis: Long,
+        stats: RecordedRouteStats?,
+    ) {
+        NotificationManagerCompat.from(this)
+            .notify(NOTIFICATION_ID, buildNotification(snapshot, recordedDurationMillis, stats))
+        publishedUpdateKey = routeRecordingNotificationUpdateKey(snapshot)
+        publishedStats = stats
+    }
+
+    private fun buildNotification(
+        snapshot: RouteRecordingSessionSnapshot,
+        recordedDurationMillis: Long,
+        stats: RecordedRouteStats?,
+    ): Notification {
         val openAppIntent = PendingIntent.getActivity(
             this,
             0,
@@ -132,7 +162,6 @@ class RouteRecordingForegroundService : Service() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-
         val pauseIntent = PendingIntent.getService(
             this,
             1,
@@ -153,10 +182,22 @@ class RouteRecordingForegroundService : Service() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val statusText = getString(routeRecordingNotificationContentTextRes(snapshot))
+        val compactStats = stats?.let {
+            formatCompactStats(
+                stats = it,
+                recordedDurationMillis = recordedDurationMillis,
+                showDuration = snapshot.status == RouteRecordingStatus.PAUSED,
+            )
+        } ?: statusText
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.iconrecord)
-            .setContentTitle(getString(R.string.route_recording_notification_title))
-            .setContentText(getString(routeRecordingNotificationContentTextRes(snapshot)))
+            .setContentText(compactStats)
+            .setSubText(statusText)
+            .setWhen(System.currentTimeMillis() - recordedDurationMillis)
+            .setShowWhen(true)
+            .setUsesChronometer(snapshot.status == RouteRecordingStatus.RECORDING)
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -178,18 +219,17 @@ class RouteRecordingForegroundService : Service() {
             .build()
     }
 
-    private fun startForegroundCompat(notification: Notification) {
-        isForegroundRunning = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-    }
+    private fun formatCompactStats(
+        stats: RecordedRouteStats,
+        recordedDurationMillis: Long,
+        showDuration: Boolean,
+    ): String = buildList {
+        if (showDuration) add(formatRecordedDurationMillis(recordedDurationMillis))
+        add(formatRecordedRouteDistanceMeters(stats.totalDistanceMeters))
+        add("${formatAveragePaceMillisPerKm(stats.averagePaceMillisPerKm)} / km")
+        add("↑ ${formatRecordedRouteElevationMeters(stats.totalAscentMeters)}")
+        add("↓ ${formatRecordedRouteElevationMeters(stats.totalDescentMeters)}")
+    }.joinToString(" · ")
 
     private fun createNotificationChannel() {
         val notificationManager = getSystemService(NotificationManager::class.java)

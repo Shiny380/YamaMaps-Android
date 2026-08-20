@@ -10,6 +10,17 @@ data class RecordedRouteStats(
     val averagePaceMillisPerKm: Long?,
 )
 
+data class LiveRouteRecordingStats(
+    val recordedDurationMillis: Long,
+    val routeStats: RecordedRouteStats?,
+)
+
+data class RouteRecordingTotals(
+    val totalDistanceMeters: Double = 0.0,
+    val totalAscentMeters: Double = 0.0,
+    val totalDescentMeters: Double = 0.0,
+)
+
 fun calculateRecordedRouteStats(route: RecordedRoute): RecordedRouteStats =
     calculateRecordedRouteStats(
         points = route.points,
@@ -17,31 +28,58 @@ fun calculateRecordedRouteStats(route: RecordedRoute): RecordedRouteStats =
     )
 
 fun calculateRecordedRouteDistanceMeters(points: List<RecordedTrackPoint>): Double =
-    points.zipWithNext().sumOf { (start, end) -> recordedTrackPointDistanceMeters(start, end) }
+    calculateRouteRecordingTotals(points).totalDistanceMeters
+
+internal fun calculateRouteRecordingTotals(
+    points: List<RecordedTrackPoint>,
+): RouteRecordingTotals =
+    points.zipWithNext().fold(RouteRecordingTotals()) { totals, (start, end) ->
+        totals.addSegment(start, end)
+    }
+
+internal fun RouteRecordingTotals.addSegment(
+    start: RecordedTrackPoint,
+    end: RecordedTrackPoint,
+): RouteRecordingTotals {
+    val elevationDelta = start.elevationMeters?.let { startElevation ->
+        end.elevationMeters?.minus(startElevation)
+    }
+    return copy(
+        totalDistanceMeters = totalDistanceMeters + recordedTrackPointDistanceMeters(start, end),
+        totalAscentMeters = totalAscentMeters + (elevationDelta?.coerceAtLeast(0.0) ?: 0.0),
+        totalDescentMeters = totalDescentMeters + (elevationDelta?.let { -it }?.coerceAtLeast(0.0)
+            ?: 0.0),
+    )
+}
+
+fun calculateLiveRouteRecordingStats(
+    hasPoints: Boolean,
+    totals: RouteRecordingTotals,
+    recordedDurationMillis: Long,
+): LiveRouteRecordingStats = LiveRouteRecordingStats(
+    recordedDurationMillis = recordedDurationMillis,
+    routeStats = totals.takeIf { hasPoints }?.toRecordedRouteStats(
+        recordedDurationMillis = recordedDurationMillis,
+        minimumPaceDistanceMeters = RouteRecordingCapturePolicy.MINIMUM_LIVE_PACE_DISTANCE_METERS,
+    ),
+)
 
 fun calculateRecordedRouteStats(
     points: List<RecordedTrackPoint>,
     recordedDurationMillis: Long?,
+    minimumPaceDistanceMeters: Double = 0.0,
 ): RecordedRouteStats {
-    val totalDistanceMeters = calculateRecordedRouteDistanceMeters(points)
-    val (totalAscentMeters, totalDescentMeters) = calculateElevationChangeMeters(points)
-    val averagePaceMillisPerKm = calculateAveragePaceMillisPerKm(
-        totalDistanceMeters = totalDistanceMeters,
+    return calculateRouteRecordingTotals(points).toRecordedRouteStats(
         recordedDurationMillis = recordedDurationMillis,
-    )
-    return RecordedRouteStats(
-        totalDistanceMeters = totalDistanceMeters,
-        totalAscentMeters = totalAscentMeters,
-        totalDescentMeters = totalDescentMeters,
-        averagePaceMillisPerKm = averagePaceMillisPerKm,
+        minimumPaceDistanceMeters = minimumPaceDistanceMeters,
     )
 }
 
 fun formatSavedRouteDurationMillis(durationMillis: Long?): String =
     durationMillis?.let(::formatRecordedDurationMillis) ?: "--:--"
 
-fun formatRecordedRouteDistance(points: List<RecordedTrackPoint>): String =
-    formatMeasurementDistance(calculateRecordedRouteDistanceMeters(points))
+fun formatRecordedRouteDistanceMeters(distanceMeters: Double): String =
+    formatMeasurementDistance(distanceMeters)
 
 fun formatRecordedRouteElevationMeters(elevationMeters: Double): String =
     formatMeasurementDistance(elevationMeters)
@@ -49,20 +87,22 @@ fun formatRecordedRouteElevationMeters(elevationMeters: Double): String =
 fun formatAveragePaceMillisPerKm(averagePaceMillisPerKm: Long?): String =
     averagePaceMillisPerKm?.let(::formatRecordedDurationMillis) ?: "--:--"
 
-private fun calculateElevationChangeMeters(points: List<RecordedTrackPoint>): Pair<Double, Double> {
-    var ascentMeters = 0.0
-    var descentMeters = 0.0
-    points.zipWithNext().forEach { (start, end) ->
-        val startElevation = start.elevationMeters ?: return@forEach
-        val endElevation = end.elevationMeters ?: return@forEach
-        val delta = endElevation - startElevation
-        when {
-            delta > 0.0 -> ascentMeters += delta
-            delta < 0.0 -> descentMeters += -delta
-        }
-    }
-    return ascentMeters to descentMeters
-}
+private fun RouteRecordingTotals.toRecordedRouteStats(
+    recordedDurationMillis: Long?,
+    minimumPaceDistanceMeters: Double,
+): RecordedRouteStats = RecordedRouteStats(
+    totalDistanceMeters = totalDistanceMeters,
+    totalAscentMeters = totalAscentMeters,
+    totalDescentMeters = totalDescentMeters,
+    averagePaceMillisPerKm = if (totalDistanceMeters >= minimumPaceDistanceMeters) {
+        calculateAveragePaceMillisPerKm(
+            totalDistanceMeters = totalDistanceMeters,
+            recordedDurationMillis = recordedDurationMillis,
+        )
+    } else {
+        null
+    },
+)
 
 private fun calculateAveragePaceMillisPerKm(
     totalDistanceMeters: Double,

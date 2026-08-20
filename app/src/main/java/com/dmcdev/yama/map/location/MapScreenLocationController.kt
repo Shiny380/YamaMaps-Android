@@ -188,7 +188,7 @@ internal class MapScreenLocationController(
                 return
             }
 
-            RouteRecordingEntryGuardResult.REQUIRES_LOCATION_CHECK -> Unit
+            RouteRecordingEntryGuardResult.ALLOW_NEW_DRAFT -> Unit
         }
         if (!checkLocationPermissions(context)) {
             hasLocationPermission.value = false
@@ -196,11 +196,7 @@ internal class MapScreenLocationController(
             return
         }
         hasLocationPermission.value = true
-        resolveCurrentLocationForTracking(
-            onResolvedInsideRegion = { enterRecordSession() },
-            onResolvedOutsideRegion = { notifyLocationOutsideRegion(context) },
-            onLocationUnavailable = { notifyLocationUnavailableOnce() },
-        )
+        enterRecordSession()
     }
 
     fun handleLocationButtonClick(

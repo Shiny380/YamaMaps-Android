@@ -12,21 +12,25 @@ import org.junit.Test
 
 class RouteRecorderTest {
     @Test
-    fun startPausesDraftWhenLastKnownLocationUnavailable() {
+    fun startWaitsForFirstAcceptedLocationUpdate() {
         val session = RouteRecordingSessionState().apply { ensureDraft(null) }
-        val recorder = recorder(session, FakeAppLocationClient()) { 1_000L }
+        val client = FakeAppLocationClient()
+        val recorder = recorder(session, client) { 1_000L }
 
         recorder.start()
 
-        assertEquals(RouteRecordingStatus.PAUSED, session.currentState().status)
+        assertEquals(RouteRecordingStatus.RECORDING, session.currentState().status)
         assertEquals(
-            RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
-            session.currentState().interruptionReason,
+            R.string.route_recording_warning_waiting_for_location_update,
+            session.currentState().recordingWarningMessageRes,
         )
-        assertEquals(
-            R.string.route_recording_interruption_location_unavailable,
-            session.currentState().interruptionMessageRes,
-        )
+        assertEquals(1, client.requestLocationUpdatesCallCount)
+        assertTrue(client.subscriptionActive)
+
+        recorder.handleRecordedLocationResult(listOf(point(75.0, 2_000L)))
+
+        assertEquals(1, session.currentState().points.size)
+        assertNull(session.currentState().recordingWarningMessageRes)
     }
 
     @Test

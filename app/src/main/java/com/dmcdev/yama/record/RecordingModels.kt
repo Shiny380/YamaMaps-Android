@@ -8,7 +8,6 @@ enum class RouteRecordingStatus {
 
 enum class RouteRecordingInterruptionReason {
     PERMISSION_LOST,
-    NOTIFICATION_PERMISSION_REQUIRED,
     LOCATION_UNAVAILABLE,
     PROVIDER_INTERRUPTED,
     PROVIDER_CALLBACK_FAILED,

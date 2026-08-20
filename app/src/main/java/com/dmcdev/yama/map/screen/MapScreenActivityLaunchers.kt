@@ -3,7 +3,6 @@ package com.dmcdev.yama.map.screen
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,8 +21,6 @@ import com.dmcdev.yama.files.ExternalFileOpenKind
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.RouteGpxRepository
-import com.dmcdev.yama.record.RouteRecordingInterruptionReason
-import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.utils.checkLocationPermissions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,7 +43,6 @@ internal val GPX_IMPORT_DOCUMENT_MIME_TYPES =
 @Composable
 internal fun rememberMapScreenActivityLaunchers(
     context: Context,
-    routeRecordingSession: RouteRecordingSessionState,
     routeGpxRepository: RouteGpxRepository,
     canvasRepository: CanvasRepository,
     currentUserId: String?,
@@ -58,7 +54,6 @@ internal fun rememberMapScreenActivityLaunchers(
     resolveCurrentRecordingRegionId: () -> String?,
     continuePendingRouteRecordingAction: () -> Unit,
     launchRecordingPermissionRequest: () -> Unit,
-    onPendingRouteRecordingPrimaryActionCleared: () -> Unit,
     onCanvasImportSavedCanvasesLoaded: (List<com.dmcdev.yama.draw.SavedCanvas>) -> Unit,
     onRecordingImportSavedRecordingsLoaded: (List<com.dmcdev.yama.record.SavedRouteRecording>) -> Unit,
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
@@ -141,24 +136,17 @@ internal fun rememberMapScreenActivityLaunchers(
     val recordingNotificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
-            if (!checkLocationPermissions(context)) {
-                launchRecordingPermissionRequest()
-            } else {
-                continuePendingRouteRecordingAction()
-            }
-        } else {
-            onPendingRouteRecordingPrimaryActionCleared()
-            routeRecordingSession.pause(
-                nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
-                interruptionReason = RouteRecordingInterruptionReason.NOTIFICATION_PERMISSION_REQUIRED,
-                interruptionMessageRes = R.string.route_recording_interruption_notification_permission_required,
-            )
+        if (!granted) {
             Toast.makeText(
                 context,
-                context.getString(R.string.route_recording_notification_permission_required_toast),
+                R.string.route_recording_notification_permission_denied_toast,
                 Toast.LENGTH_SHORT,
             ).show()
+        }
+        if (!checkLocationPermissions(context)) {
+            launchRecordingPermissionRequest()
+        } else {
+            continuePendingRouteRecordingAction()
         }
     }
     val exportGeoJsonDocumentLauncher = rememberLauncherForActivityResult(

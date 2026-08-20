@@ -150,6 +150,7 @@ class MapStylePolicyTest {
         assertEquals(setOf("roads-src"), selected)
     }
 
+    @Test
     fun resolveRouteRecordingEntryGuard_matchesExpectedStates() {
         assertEquals(
             RouteRecordingEntryGuardResult.NO_ACTIVE_REGION,
@@ -166,7 +167,7 @@ class MapStylePolicyTest {
             ),
         )
         assertEquals(
-            RouteRecordingEntryGuardResult.REQUIRES_LOCATION_CHECK,
+            RouteRecordingEntryGuardResult.ALLOW_NEW_DRAFT,
             resolveRouteRecordingEntryGuard(
                 hasActiveRegion = true,
                 hasRecordingDraft = false,

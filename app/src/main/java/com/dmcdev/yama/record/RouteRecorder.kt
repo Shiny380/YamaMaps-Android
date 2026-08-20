@@ -35,7 +35,7 @@ class AndroidRouteRecorder internal constructor(
 ) : RouteRecorder {
     private val lock = Any()
     private var locationSubscription: AppLocationSubscription? = null
-    private var activationToken = 0L
+    private var isAwaitingFirstAcceptedLocation = false
     private var locationSubscriptionGeneration = 0L
     private var lastLocationCallbackElapsedRealtimeMillis: Long? = null
     private var consecutiveSilentStallRestartCount = 0
@@ -62,7 +62,7 @@ class AndroidRouteRecorder internal constructor(
 
     override fun pause() {
         synchronized(lock) {
-            activationToken += 1
+            isAwaitingFirstAcceptedLocation = false
             session.pause(elapsedRealtimeMillis())
             stopLocationUpdatesLocked()
         }
@@ -70,7 +70,7 @@ class AndroidRouteRecorder internal constructor(
 
     override fun stop() {
         synchronized(lock) {
-            activationToken += 1
+            isAwaitingFirstAcceptedLocation = false
             session.pause(elapsedRealtimeMillis())
             stopLocationUpdatesLocked()
         }
@@ -111,78 +111,21 @@ class AndroidRouteRecorder internal constructor(
         }
     }
 
-    private fun activateRecording(onRecordingActivated: (Long) -> Unit) {
-        val currentActivationToken = synchronized(lock) {
-            activationToken += 1
-            if (!hasLocationPermission()) {
-                pauseForInterruptionLocked(
-                    RouteRecordingInterruptionReason.PERMISSION_LOST,
-                    R.string.route_recording_interruption_location_permission_required_to_continue,
-                )
-                return
-            }
-            activationToken
-        }
-
-        try {
-            locationClient.getLastKnownLocation(
-                onSuccess = { location ->
-                    synchronized(lock) {
-                        if (activationToken != currentActivationToken) {
-                            return@synchronized
-                        }
-                        if (!hasLocationPermission()) {
-                            pauseForInterruptionLocked(
-                                RouteRecordingInterruptionReason.PERMISSION_LOST,
-                                R.string.route_recording_interruption_location_permission_revoked,
-                            )
-                            return@synchronized
-                        }
-                        if (location == null) {
-                            pauseForInterruptionLocked(
-                                RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
-                                R.string.route_recording_interruption_location_unavailable,
-                            )
-                            return@synchronized
-                        }
-
-                        onRecordingActivated(elapsedRealtimeMillis())
-                        ensureLocationUpdatesLocked()
-                    }
-                },
-                onFailure = {
-                    synchronized(lock) {
-                        if (activationToken != currentActivationToken) {
-                            return@synchronized
-                        }
-                        pauseForInterruptionLocked(
-                            RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
-                            R.string.route_recording_interruption_location_unavailable,
-                        )
-                    }
-                },
+    private fun activateRecording(onRecordingActivated: (Long) -> Unit) = synchronized(lock) {
+        if (!hasLocationPermission()) {
+            pauseForInterruptionLocked(
+                RouteRecordingInterruptionReason.PERMISSION_LOST,
+                R.string.route_recording_interruption_location_permission_required_to_continue,
             )
-        } catch (_: SecurityException) {
-            synchronized(lock) {
-                if (activationToken != currentActivationToken) {
-                    return
-                }
-                pauseForInterruptionLocked(
-                    RouteRecordingInterruptionReason.PERMISSION_LOST,
-                    R.string.route_recording_interruption_location_permission_revoked,
-                )
-            }
-        } catch (_: RuntimeException) {
-            synchronized(lock) {
-                if (activationToken != currentActivationToken) {
-                    return
-                }
-                pauseForInterruptionLocked(
-                    RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
-                    R.string.route_recording_interruption_location_unavailable,
-                )
-            }
+            return@synchronized
         }
+
+        isAwaitingFirstAcceptedLocation = session.currentState().points.isEmpty()
+        onRecordingActivated(elapsedRealtimeMillis())
+        if (isAwaitingFirstAcceptedLocation) {
+            session.setRecordingWarning(R.string.route_recording_warning_waiting_for_location_update)
+        }
+        ensureLocationUpdatesLocked()
     }
 
     private fun ensureLocationUpdatesLocked() {
@@ -255,7 +198,8 @@ class AndroidRouteRecorder internal constructor(
         if (generation != null && generation != locationSubscriptionGeneration) {
             return@synchronized
         }
-        lastLocationCallbackElapsedRealtimeMillis = elapsedRealtimeMillis()
+        val nowElapsedRealtimeMillis = elapsedRealtimeMillis()
+        lastLocationCallbackElapsedRealtimeMillis = nowElapsedRealtimeMillis
         consecutiveSilentStallRestartCount = 0
         nextLocationRestartAllowedElapsedRealtimeMillis = 0L
         var acceptedPoint = false
@@ -265,9 +209,17 @@ class AndroidRouteRecorder internal constructor(
             }
         }
         when {
-            acceptedPoint -> session.clearRecordingWarning()
+            acceptedPoint -> {
+                isAwaitingFirstAcceptedLocation = false
+                session.clearRecordingWarning()
+            }
+
             candidatePoints.lastOrNull()?.hasUnusableHorizontalAccuracy() == true -> {
                 session.setRecordingWarning(R.string.route_recording_warning_poor_gps_accuracy)
+            }
+
+            isAwaitingFirstAcceptedLocation -> {
+                session.setRecordingWarning(R.string.route_recording_warning_waiting_for_location_update)
             }
 
             else -> session.clearRecordingWarning()
@@ -281,7 +233,9 @@ class AndroidRouteRecorder internal constructor(
         if (generation != locationSubscriptionGeneration) {
             return@synchronized
         }
-        if (locationAvailability.isLocationAvailable) {
+        if (locationAvailability.isLocationAvailable && isAwaitingFirstAcceptedLocation) {
+            session.setRecordingWarning(R.string.route_recording_warning_waiting_for_location_update)
+        } else if (locationAvailability.isLocationAvailable) {
             session.clearRecordingWarning()
         } else {
             session.setRecordingWarning(
@@ -309,6 +263,7 @@ class AndroidRouteRecorder internal constructor(
         interruptionReason: RouteRecordingInterruptionReason,
         @StringRes interruptionMessageRes: Int,
     ) {
+        isAwaitingFirstAcceptedLocation = false
         if (session.currentState().status != RouteRecordingStatus.IDLE) {
             session.pause(
                 nowElapsedRealtimeMillis = elapsedRealtimeMillis(),

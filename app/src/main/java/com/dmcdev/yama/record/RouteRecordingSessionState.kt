@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 data class RouteRecordingSessionSnapshot(
     val status: RouteRecordingStatus = RouteRecordingStatus.IDLE,
     val points: List<RecordedTrackPoint> = emptyList(),
+    val totals: RouteRecordingTotals = RouteRecordingTotals(),
     val accumulatedRecordedMillis: Long = 0L,
     val activeRecordingStartedElapsedRealtimeMillis: Long? = null,
     val hasStartedRecording: Boolean = false,
@@ -106,9 +107,11 @@ class RouteRecordingSessionState {
                 } else {
                     0L
                 }
+            val recordedDurationMillis =
+                current.accumulatedRecordedMillis + additionalRecordedMillis
             _state.value = current.copy(
                 status = RouteRecordingStatus.PAUSED,
-                accumulatedRecordedMillis = current.accumulatedRecordedMillis + additionalRecordedMillis,
+                accumulatedRecordedMillis = recordedDurationMillis,
                 activeRecordingStartedElapsedRealtimeMillis = null,
                 recordingWarningMessageRes = null,
                 interruptionReason = interruptionReason,
@@ -129,7 +132,12 @@ class RouteRecordingSessionState {
             if (current.status != RouteRecordingStatus.RECORDING) {
                 return
             }
-            _state.value = current.copy(points = current.points + point)
+            _state.value = current.copy(
+                points = current.points + point,
+                totals = current.points.lastOrNull()?.let { previousPoint ->
+                    current.totals.addSegment(previousPoint, point)
+                } ?: current.totals,
+            )
         }
     }
 

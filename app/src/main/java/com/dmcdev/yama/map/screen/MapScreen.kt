@@ -228,7 +228,6 @@ internal fun MapScreen(
 
     val activityLaunchers = rememberMapScreenActivityLaunchers(
         context = env.context,
-        routeRecordingSession = env.routeRecordingSession,
         routeGpxRepository = env.routeGpxRepository,
         canvasRepository = env.canvasRepository,
         currentUserId = env.currentUserId,
@@ -247,9 +246,6 @@ internal fun MapScreen(
         continuePendingRouteRecordingAction = continuePendingRouteRecordingAction,
         launchRecordingPermissionRequest = {
             recordingPermissionLauncher.launch(com.dmcdev.yama.utils.locationPermissions)
-        },
-        onPendingRouteRecordingPrimaryActionCleared = {
-            ui.pendingRouteRecordingPrimaryAction.value = null
         },
         onCanvasImportSavedCanvasesLoaded = { ui.savedCanvases.value = it },
         onRecordingImportSavedRecordingsLoaded = { ui.savedRecordings.value = it },

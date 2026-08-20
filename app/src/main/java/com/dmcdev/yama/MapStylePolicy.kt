@@ -9,7 +9,6 @@ import org.json.JSONException
 import org.json.JSONObject
 import org.maplibre.android.offline.OfflineRegion
 
-const val MAP_LAYER_NAME_BASE = "base"
 const val DEFAULT_MAP_STYLE = "asset://defaultstyle.json"
 internal const val MAP_SCREEN_TAG = "MapScreen"
 
@@ -100,7 +99,7 @@ fun shouldDiscardWipForRegionOpen(
 internal enum class RouteRecordingEntryGuardResult {
     NO_ACTIVE_REGION,
     ALLOW_EXISTING_DRAFT,
-    REQUIRES_LOCATION_CHECK,
+    ALLOW_NEW_DRAFT,
 }
 
 internal fun resolveRouteRecordingEntryGuard(
@@ -109,7 +108,7 @@ internal fun resolveRouteRecordingEntryGuard(
 ): RouteRecordingEntryGuardResult = when {
     !hasActiveRegion -> RouteRecordingEntryGuardResult.NO_ACTIVE_REGION
     hasRecordingDraft -> RouteRecordingEntryGuardResult.ALLOW_EXISTING_DRAFT
-    else -> RouteRecordingEntryGuardResult.REQUIRES_LOCATION_CHECK
+    else -> RouteRecordingEntryGuardResult.ALLOW_NEW_DRAFT
 }
 
 internal enum class ActiveRegionLocationValidationResult {
@@ -181,11 +180,6 @@ fun resolveOfflineStyleSelection(
         styleUri = resolvedStyleUri,
     )
 }
-
-fun resolveDefaultStyleSelection(): ResolvedStyleSelection = ResolvedStyleSelection(
-    styleId = null,
-    styleUri = DEFAULT_MAP_STYLE,
-)
 
 fun emptyOnlineStyleBucket(): StyleStateBucket = StyleStateBucket(
     requestedStyleUri = null,

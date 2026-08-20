@@ -3,6 +3,7 @@ package com.dmcdev.yama.record
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.maplibre.android.geometry.LatLngBounds
 
@@ -46,6 +47,54 @@ class RouteStatsTest {
         )
 
         assertEquals(28.59, calculateRecordedRouteDistanceMeters(points), 0.2)
+    }
+
+    @Test
+    fun calculateLiveRouteRecordingStats_keepsDurationWithoutRouteStatsBeforeFirstPoint() {
+        val liveStats = calculateLiveRouteRecordingStats(
+            hasPoints = false,
+            totals = RouteRecordingTotals(),
+            recordedDurationMillis = 1_000L,
+        )
+
+        assertEquals(1_000L, liveStats.recordedDurationMillis)
+        assertNull(liveStats.routeStats)
+    }
+
+    @Test
+    fun calculateLiveRouteRecordingStats_buildsAllRouteStatsTogether() {
+        val points = listOf(
+            RecordedTrackPoint(latitude = -36.0, longitude = 148.0, timeEpochMillis = 1L),
+            RecordedTrackPoint(latitude = -35.99101688825, longitude = 148.0, timeEpochMillis = 2L),
+        )
+        val liveStats = calculateLiveRouteRecordingStats(
+            hasPoints = true,
+            totals = calculateRouteRecordingTotals(points),
+            recordedDurationMillis = 300_000L,
+        )
+
+        assertEquals(300_000L, liveStats.recordedDurationMillis)
+        val routeStats = requireNotNull(liveStats.routeStats)
+        assertTrue(
+            routeStats.totalDistanceMeters >=
+                    RouteRecordingCapturePolicy.MINIMUM_LIVE_PACE_DISTANCE_METERS
+        )
+        assertNotNull(routeStats.averagePaceMillisPerKm)
+    }
+
+    @Test
+    fun calculateRecordedRouteStats_hidesPaceBelowMinimumDistance() {
+        val stats = calculateRecordedRouteStats(
+            points = listOf(
+                RecordedTrackPoint(latitude = -36.0, longitude = 148.0, timeEpochMillis = 1L),
+                RecordedTrackPoint(latitude = -36.0001, longitude = 148.0, timeEpochMillis = 2L),
+            ),
+            recordedDurationMillis = 60_000L,
+            minimumPaceDistanceMeters = RouteRecordingCapturePolicy.MINIMUM_LIVE_PACE_DISTANCE_METERS,
+        )
+
+        assertTrue(stats.totalDistanceMeters < RouteRecordingCapturePolicy.MINIMUM_LIVE_PACE_DISTANCE_METERS)
+        assertNull(stats.averagePaceMillisPerKm)
     }
 
     @Test

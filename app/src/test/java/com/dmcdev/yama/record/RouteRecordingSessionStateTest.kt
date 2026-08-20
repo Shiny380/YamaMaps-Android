@@ -74,6 +74,42 @@ class RouteRecordingSessionStateTest {
     }
 
     @Test
+    fun appendPointAccumulatesRouteTotals() {
+        val session = RouteRecordingSessionState()
+        session.ensureDraft(null)
+        session.start(nowElapsedRealtimeMillis = 1_000L)
+        session.appendPoint(
+            RecordedTrackPoint(
+                latitude = -36.0,
+                longitude = 148.0,
+                elevationMeters = 100.0,
+                timeEpochMillis = 1_000L,
+            )
+        )
+        session.appendPoint(
+            RecordedTrackPoint(
+                latitude = -36.0,
+                longitude = 148.001,
+                elevationMeters = 115.0,
+                timeEpochMillis = 2_000L,
+            )
+        )
+        session.appendPoint(
+            RecordedTrackPoint(
+                latitude = -36.0,
+                longitude = 148.002,
+                elevationMeters = 110.0,
+                timeEpochMillis = 3_000L,
+            )
+        )
+
+        val totals = session.currentState().totals
+        assertTrue(totals.totalDistanceMeters > 0.0)
+        assertEquals(15.0, totals.totalAscentMeters, 0.0)
+        assertEquals(5.0, totals.totalDescentMeters, 0.0)
+    }
+
+    @Test
     fun saveVisibilityIsOnlyTrueWhenPausedAndPointsExist() {
         val session = RouteRecordingSessionState()
 
@@ -136,8 +172,14 @@ class RouteRecordingSessionStateTest {
         val snapshot = session.currentState()
         assertEquals(RouteRecordingStatus.PAUSED, snapshot.status)
         assertEquals(1, snapshot.points.size)
-        assertEquals(RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE, snapshot.interruptionReason)
-        assertEquals(R.string.route_recording_interruption_location_unavailable, snapshot.interruptionMessageRes)
+        assertEquals(
+            RouteRecordingInterruptionReason.LOCATION_UNAVAILABLE,
+            snapshot.interruptionReason
+        )
+        assertEquals(
+            R.string.route_recording_interruption_location_unavailable,
+            snapshot.interruptionMessageRes
+        )
         assertNull(snapshot.activeRecordingStartedElapsedRealtimeMillis)
     }
 

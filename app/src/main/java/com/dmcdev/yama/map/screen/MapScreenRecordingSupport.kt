@@ -15,7 +15,7 @@ import com.dmcdev.yama.record.RouteRecordingServiceController
 import com.dmcdev.yama.record.RouteRecordingSessionSnapshot
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.record.RouteRecordingStatus
-import com.dmcdev.yama.record.hasRouteRecordingNotificationPermission
+import com.dmcdev.yama.record.canPostRouteRecordingNotifications
 import com.dmcdev.yama.record.resolveRouteRecordingExit
 import com.dmcdev.yama.resolveRecordingRegionId
 import com.dmcdev.yama.utils.checkLocationPermissions
@@ -202,7 +202,7 @@ private fun performRouteRecordingStartOrResume(
     launchRecordingPermissionRequest: () -> Unit,
     continuePendingRouteRecordingAction: () -> Unit,
 ) {
-    if (!hasRouteRecordingNotificationPermission(context)) {
+    if (!canPostRouteRecordingNotifications(context)) {
         setPendingRouteRecordingPrimaryAction(pendingAction)
         requestRecordingNotificationPermission()
         return

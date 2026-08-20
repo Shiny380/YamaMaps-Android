@@ -363,7 +363,9 @@ fun RouteRecordingOverlay(
     isTracked: Boolean = false,
     showEndPoint: Boolean = false,
 ) {
-    val mapPoints = points.map { LatLng(it.latitude, it.longitude) }
+    val mapPoints = remember(points) {
+        points.map { LatLng(it.latitude, it.longitude) }
+    }
     key(mapPoints, isTracked) {
         if (mapPoints.size >= 2) {
             if (isTracked) {
