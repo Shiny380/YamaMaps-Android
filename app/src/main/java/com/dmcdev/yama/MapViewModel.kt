@@ -1,5 +1,6 @@
 package com.dmcdev.yama
 
+import android.app.Activity
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -25,9 +26,16 @@ import com.dmcdev.yama.offline.providerRegionId
 import com.dmcdev.yama.record.RouteRecordingRuntime
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.subscriptions.DataStoreEntitlementsCacheStore
+import com.dmcdev.yama.subscriptions.EncryptedGoogleSubscriptionQueueStore
 import com.dmcdev.yama.subscriptions.EntitlementPolicy
 import com.dmcdev.yama.subscriptions.EntitlementsRepository
 import com.dmcdev.yama.subscriptions.EntitlementsStore
+import com.dmcdev.yama.subscriptions.GoogleBillingClientAdapter
+import com.dmcdev.yama.subscriptions.GoogleSubscriptionConfiguration
+import com.dmcdev.yama.subscriptions.GoogleSubscriptionCoordinator
+import com.dmcdev.yama.subscriptions.GoogleSubscriptionPurchaseState
+import com.dmcdev.yama.subscriptions.GoogleSubscriptionSyncHandler
+import com.dmcdev.yama.subscriptions.GoogleSubscriptionSyncRepository
 import com.dmcdev.yama.subscriptions.UserEntitlements
 import com.dmcdev.yama.utils.AvailableRegionsStore
 import com.dmcdev.yama.utils.BaseMapStylesStore
@@ -39,6 +47,7 @@ import com.dmcdev.yama.utils.getBaseStylesURL
 import com.dmcdev.yama.utils.getCurrentServerBaseUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,6 +59,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.offline.OfflineRegion
+import kotlin.time.Duration.Companion.milliseconds
 
 
 data class SelectedOnlineRegionRef(val regionId: String)
@@ -142,6 +152,7 @@ data class MapUiState(
     val isLoadingInitial: Boolean = false,
     val isRefreshingRegions: Boolean = false,
     val error: String? = null,
+    val subscriptionPurchaseState: GoogleSubscriptionPurchaseState = GoogleSubscriptionPurchaseState.Idle,
 )
 
 class MapViewModel(
@@ -307,8 +318,15 @@ class MapViewModel(
 
     private var bootstrapFetchJob: Job? = null
     private var entitlementRefreshJob: Job? = null
+    private var entitlementExpiryJob: Job? = null
     private var entitlementRefreshGeneration = 0L
     private var activeAuthenticatedUserId: String? = null
+    private var googleSubscriptionCoordinator: GoogleSubscriptionCoordinator? = null
+    private var subscriptionStateJob: Job? = null
+    private var subscriptionPaywallJob: Job? = null
+
+    val subscriptionsEnabled: Boolean
+        get() = BuildConfig.SUBSCRIPTIONS_ENABLED
 
     init {
         observeServerConnection()
@@ -336,6 +354,14 @@ class MapViewModel(
     fun onAuthenticatedUserChanged(userId: String?) {
         if (activeAuthenticatedUserId == userId) return
         entitlementRefreshJob?.cancel()
+        entitlementExpiryJob?.cancel()
+        entitlementExpiryJob = null
+        googleSubscriptionCoordinator?.close()
+        googleSubscriptionCoordinator = null
+        subscriptionStateJob?.cancel()
+        subscriptionStateJob = null
+        subscriptionPaywallJob?.cancel()
+        subscriptionPaywallJob = null
         entitlementRefreshGeneration += 1
         val refreshGeneration = entitlementRefreshGeneration
         activeAuthenticatedUserId = userId
@@ -362,12 +388,123 @@ class MapViewModel(
 
     fun onAppForegrounded() {
         viewModelScope.launch {
+            googleSubscriptionCoordinator?.start()
+            googleSubscriptionCoordinator?.resumePaywall()
+            googleSubscriptionCoordinator?.retryPendingSyncs()
             val state = _uiState.value
             if (state.rootNavRegion == null && state.baseMapStyles.isEmpty()) {
                 return@launch
             }
             refreshEntitlements(force = false)
         }
+    }
+
+    fun prepareSubscriptionPaywall() {
+        if (!subscriptionsEnabled) return
+        if (entitlementsStore.current.hasActivePro) {
+            _uiState.update {
+                it.copy(subscriptionPurchaseState = GoogleSubscriptionPurchaseState.AlreadyPro)
+            }
+            return
+        }
+        subscriptionPaywallJob?.cancel()
+        subscriptionPaywallJob = viewModelScope.launch {
+            entitlementRefreshJob?.join()
+            val userId = activeAuthenticatedUserId
+            val coordinator = userId?.let(::getOrCreateGoogleSubscriptionCoordinator)
+            if (coordinator == null) {
+                _uiState.update {
+                    it.copy(
+                        subscriptionPurchaseState = GoogleSubscriptionPurchaseState.Unavailable(
+                            "Subscriptions are not configured yet."
+                        )
+                    )
+                }
+                return@launch
+            }
+            coordinator.preparePaywall()
+        }
+    }
+
+    fun purchaseSubscription(activity: Activity) {
+        googleSubscriptionCoordinator?.purchase(activity)
+    }
+
+    fun restoreSubscriptions() {
+        viewModelScope.launch {
+            activeAuthenticatedUserId
+                ?.let(::getOrCreateGoogleSubscriptionCoordinator)
+                ?.restore()
+        }
+    }
+
+    fun retrySubscription() {
+        viewModelScope.launch {
+            val coordinator = googleSubscriptionCoordinator
+                ?: activeAuthenticatedUserId?.let(::getOrCreateGoogleSubscriptionCoordinator)
+                ?: return@launch
+            if (!coordinator.retryPendingSyncs()) {
+                coordinator.preparePaywall()
+            }
+        }
+    }
+
+    fun onAppBackgrounded() {
+        if (googleSubscriptionCoordinator?.isBillingOperationInProgress == true) return
+        subscriptionPaywallJob?.cancel()
+        subscriptionPaywallJob = null
+        googleSubscriptionCoordinator?.pause()
+    }
+
+    fun onSubscriptionPaywallDismissed() {
+        subscriptionPaywallJob?.cancel()
+        subscriptionPaywallJob = null
+        googleSubscriptionCoordinator?.dismissPaywall()
+    }
+
+    private fun getOrCreateGoogleSubscriptionCoordinator(userId: String): GoogleSubscriptionCoordinator? {
+        googleSubscriptionCoordinator?.let { return it }
+        val configuration = GoogleSubscriptionConfiguration.fromBuildConfig()
+        if (!configuration.enabled || !configuration.isConfigured) return null
+        val applicationContext = getApplication<Application>().applicationContext
+        val handler = GoogleSubscriptionSyncHandler(
+            userId = userId,
+            repository = GoogleSubscriptionSyncRepository(httpClient),
+            entitlementsStore = entitlementsStore,
+            queueStore = EncryptedGoogleSubscriptionQueueStore(applicationContext),
+            onEntitlementsChanged = {
+                syncEntitlementsState()
+                reconcileEntitlementAccess()
+            },
+        )
+        val coordinator = GoogleSubscriptionCoordinator(
+            configuration = configuration,
+            userId = userId,
+            billingClient = GoogleBillingClientAdapter(applicationContext),
+            scope = viewModelScope,
+            purchasedTokenHandler = handler,
+        )
+        googleSubscriptionCoordinator = coordinator
+        subscriptionStateJob?.cancel()
+        subscriptionStateJob = viewModelScope.launch {
+            coordinator.state.collect { state ->
+                _uiState.update { it.copy(subscriptionPurchaseState = state) }
+            }
+        }
+        coordinator.start()
+        return coordinator
+    }
+
+    override fun onCleared() {
+        entitlementExpiryJob?.cancel()
+        entitlementExpiryJob = null
+        googleSubscriptionCoordinator?.close()
+        googleSubscriptionCoordinator = null
+        subscriptionStateJob?.cancel()
+        subscriptionStateJob = null
+        subscriptionPaywallJob?.cancel()
+        subscriptionPaywallJob = null
+        super.onCleared()
     }
 
     private fun refreshEntitlementsForActiveUser() {
@@ -393,6 +530,7 @@ class MapViewModel(
                 selectedOnlineRegionRef = null,
                 selectedOfflineRegionRef = null,
                 entitlements = UserEntitlements.Free,
+                subscriptionPurchaseState = GoogleSubscriptionPurchaseState.Idle,
                 isEntitlementsLoading = false,
                 error = null,
             )
@@ -400,7 +538,21 @@ class MapViewModel(
     }
 
     private fun syncEntitlementsState() {
-        _uiState.update { it.copy(entitlements = entitlementsStore.current) }
+        val entitlements = entitlementsStore.current
+        _uiState.update { it.copy(entitlements = entitlements) }
+        scheduleEntitlementExpiryReconciliation(entitlements)
+    }
+
+    private fun scheduleEntitlementExpiryReconciliation(entitlements: UserEntitlements) {
+        entitlementExpiryJob?.cancel()
+        val expiresAt = entitlements.expiresAt ?: return
+        val delayMs = expiresAt.toEpochMilli() - System.currentTimeMillis()
+        if (delayMs <= 0L || !entitlements.hasActivePro) return
+        entitlementExpiryJob = viewModelScope.launch {
+            delay(delayMs.milliseconds)
+            syncEntitlementsState()
+            reconcileEntitlementAccess()
+        }
     }
 
     private suspend fun refreshEntitlements(force: Boolean) {

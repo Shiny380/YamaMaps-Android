@@ -1,0 +1,10 @@
+# Copy required values into untracked local.properties.
+# Google Play subscriptions stay disabled unless explicitly enabled.
+subscriptionsEnabled=false
+
+# Confirm product ID against active Google Play Console subscription before enabling.
+# googleProProductId=com.dmcdev.yama.pro
+# Optional. Leave blank to query one eligible non-promotional base-plan offer.
+# Set base plan ID and optional offer ID to pin a specific Play offer.
+# googleProBasePlanId=
+# googleProOfferId=

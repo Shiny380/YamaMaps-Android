@@ -35,6 +35,18 @@ class EntitlementsStoreTest {
     }
 
     @Test
+    fun refreshNormalizesMissingExpiryToFree() = runBlocking {
+        val store = EntitlementsStore(
+            fetchCurrentUserEntitlements = {
+                UserEntitlements(isPro = true, expiresAt = null, productId = "pro")
+            },
+        )
+
+        assertEquals(false, store.refresh())
+        assertEquals(UserEntitlements.Free, store.current)
+    }
+
+    @Test
     fun refreshIfNeededSkipsFreshSnapshotAndRefreshesAfterInterval() = runBlocking {
         var currentTime = 100L
         var fetchCount = 0
@@ -61,7 +73,11 @@ class EntitlementsStoreTest {
         val firstStarted = CompletableDeferred<Unit>()
         val releaseFirst = CompletableDeferred<Unit>()
         var fetchCount = 0
-        val pro = UserEntitlements(isPro = true, expiresAt = null, productId = "pro")
+        val pro = UserEntitlements(
+            isPro = true,
+            expiresAt = Instant.parse("2999-01-01T00:00:00Z"),
+            productId = "pro",
+        )
         val store = EntitlementsStore(
             fetchCurrentUserEntitlements = {
                 fetchCount += 1
@@ -120,7 +136,11 @@ class EntitlementsStoreTest {
             fetchCurrentUserEntitlements = {
                 fetchCount += 1
                 if (fetchCount == 1) throw IllegalStateException("offline")
-                UserEntitlements(isPro = true, expiresAt = null, productId = "pro")
+                UserEntitlements(
+                    isPro = true,
+                    expiresAt = Instant.parse("2999-01-01T00:00:00Z"),
+                    productId = "pro",
+                )
             },
         )
 

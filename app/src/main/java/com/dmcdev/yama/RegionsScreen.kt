@@ -24,6 +24,8 @@ import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.offline.RegionInfoDialog
 import com.dmcdev.yama.offline.RegionNavigationList
 import com.dmcdev.yama.offline.SavedRegionsScreen
+import com.dmcdev.yama.subscriptions.EntitlementPolicy
+import com.dmcdev.yama.subscriptions.UserEntitlements
 import com.dmcdev.yama.ui.TextTabOption
 import com.dmcdev.yama.ui.TextTabbedSwitch
 import com.dmcdev.yama.ui.resolveSavedEnumEntry
@@ -50,6 +52,7 @@ internal fun RegionsScreen(
     hasServerConnectionIssue: Boolean,
     isLoadingInitial: Boolean,
     isEntitlementsLoading: Boolean,
+    entitlements: UserEntitlements,
     isRefreshingRegions: Boolean,
     onRefreshPulled: suspend () -> Unit,
     onOnlineRegionClicked: (NavRegion) -> Unit,
@@ -59,8 +62,6 @@ internal fun RegionsScreen(
     onDeleteOfflineRegion: (OfflineRegionItem) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isRegionEnabled: (NavRegion) -> Boolean = { it.available },
-    isRegionLocked: (NavRegion) -> Boolean = { false },
 ) {
     val coroutineScope = rememberCoroutineScope()
     var pendingOfflineRegionRename by remember {
@@ -109,8 +110,18 @@ internal fun RegionsScreen(
                     onRootProviderRegionClick = onRootProviderRegionClicked,
                     onInfoClick = { selectedRegionInfo = it },
                     onBackClick = onBackClick,
-                    isRegionEnabled = isRegionEnabled,
-                    isRegionLocked = isRegionLocked,
+                    isRegionEnabled = { region ->
+                        isEntitlementsLoading || EntitlementPolicy.canOpenRegion(
+                            region,
+                            entitlements
+                        )
+                    },
+                    isRegionLocked = { region ->
+                        !isEntitlementsLoading && EntitlementPolicy.isRegionLocked(
+                            region,
+                            entitlements
+                        )
+                    },
                     showTopBar = false,
                 )
                 selectedRegionInfo?.let { region ->

@@ -1,5 +1,8 @@
 package com.dmcdev.yama
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -93,8 +96,12 @@ import com.dmcdev.yama.map.screen.resolveCanvasCloseSaveDecision
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.settings.SettingsScreen
+import com.dmcdev.yama.subscriptions.AndroidGoogleSubscriptionManagementLauncher
+import com.dmcdev.yama.subscriptions.GoogleSubscriptionManagementResult
 import com.dmcdev.yama.subscriptions.ProFeaturePrompt
 import com.dmcdev.yama.subscriptions.ProFeaturePromptSheet
+import com.dmcdev.yama.subscriptions.UserEntitlements
+import com.dmcdev.yama.subscriptions.subscriptionStatusLabel
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
 import com.dmcdev.yama.ui.theme.AppDarkGray
 import com.dmcdev.yama.ui.theme.MaplibreComposeTheme
@@ -105,6 +112,12 @@ import com.dmcdev.yama.utils.setDebugServerBaseUrlOverride
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private data class PendingCanvasNavigation(
     val currentRegionId: String,
@@ -198,8 +211,10 @@ internal fun MainScreen(
 
     DisposableEffect(lifecycleOwner, mapViewModel) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
-                mapViewModel.onAppForegrounded()
+            when (event) {
+                Lifecycle.Event.ON_START -> mapViewModel.onAppForegrounded()
+                Lifecycle.Event.ON_STOP -> mapViewModel.onAppBackgrounded()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -277,10 +292,10 @@ internal fun MainScreen(
     val selectedLibraryTab = resolveLibraryTab(selectedLibraryTabKey)
     val selectedRegionsTab = resolveRegionsTab(selectedRegionsTabKey)
 
-    LaunchedEffect(user?.id) {
+    LaunchedEffect(user.id) {
         showIntroductionDialog = false
         isCompletingIntroduction = false
-        val userId = user?.id ?: return@LaunchedEffect
+        val userId = user.id
         showIntroductionDialog = withContext(Dispatchers.IO) {
             !IntroSeenStore.hasSeenIntro(applicationContext, userId)
         }
@@ -295,12 +310,12 @@ internal fun MainScreen(
 
     LaunchedEffect(
         pendingExternalFileOpenState.pendingRequest?.requestToken,
-        user?.id,
+        user.id,
         uiState.rootNavRegion?.id,
     ) {
         val gateResult = advancePendingExternalFileOpenGate(
             state = pendingExternalFileOpenState,
-            userId = user?.id,
+            userId = user.id,
             hasReadyRootRegion = uiState.rootNavRegion != null,
         )
         pendingExternalFileOpenState = gateResult.state
@@ -490,7 +505,34 @@ internal fun MainScreen(
                         hasServerConnectionIssue = uiState.hasServerConnectionIssue,
                         isLoadingInitial = uiState.isLoadingInitial,
                         isEntitlementsLoading = uiState.isEntitlementsLoading,
+                        entitlements = uiState.entitlements,
                         isRefreshingRegions = uiState.isRefreshingRegions,
+                        subscriptionStatus = if (mapViewModel.subscriptionsEnabled) {
+                            subscriptionStatusLabel(uiState.entitlements)
+                        } else {
+                            null
+                        },
+                        onSubscriptionClick = {
+                            proFeaturePrompt = ProFeaturePrompt.Subscription
+                        },
+                        showManageSubscription = mapViewModel.subscriptionsEnabled &&
+                                uiState.entitlements.hasActivePro,
+                        onManageSubscriptionClick = {
+                            val hostActivity = context.findActivity()
+                            if (hostActivity == null) {
+                                "Subscription management is unavailable right now."
+                            } else {
+                                when (
+                                    val result = AndroidGoogleSubscriptionManagementLauncher.launch(
+                                        hostActivity,
+                                        BuildConfig.GOOGLE_PRO_PRODUCT_ID,
+                                    )
+                                ) {
+                                    GoogleSubscriptionManagementResult.Opened -> null
+                                    is GoogleSubscriptionManagementResult.Failure -> result.message
+                                }
+                            }
+                        },
                         onRefreshPulled = { mapViewModel.refreshServerData() },
                         onOnlineRegionClicked = { region ->
                             selectedRegionsTabKey = RegionsTab.Online.name
@@ -582,8 +624,8 @@ internal fun MainScreen(
                                 }
                             }
                         },
-                        userId = user?.id,
-                        userEmail = user?.email,
+                        userId = user.id,
+                        userEmail = user.email,
                         onSubmitFeedback = { name, email, feedback ->
                             submitFeedback(
                                 name = name,
@@ -603,7 +645,7 @@ internal fun MainScreen(
                             mapViewModel.onServerBaseUrlChanged()
                         },
                         onResetIntroduction = {
-                            val resolvedUserId = checkNotNull(user?.id) { "User not available." }
+                            val resolvedUserId = user.id
                             withContext(Dispatchers.IO) {
                                 IntroSeenStore.resetIntroSeen(applicationContext, resolvedUserId)
                             }
@@ -634,7 +676,7 @@ internal fun MainScreen(
                                 val currentRegionId =
                                     mapViewModel.drawingCanvasSession.loadedCanvasRegionId
                                 val currentSavedCanvases =
-                                    if (user?.id != null && currentRegionId != null) {
+                                    if (currentRegionId != null) {
                                         withContext(Dispatchers.IO) {
                                             canvasRepository.loadCanvases(
                                                 userId = user.id,
@@ -714,7 +756,7 @@ internal fun MainScreen(
                                 val currentRegionId =
                                     mapViewModel.drawingCanvasSession.loadedCanvasRegionId
                                 val currentSavedCanvases =
-                                    if (user?.id != null && currentRegionId != null) {
+                                    if (currentRegionId != null) {
                                         withContext(Dispatchers.IO) {
                                             canvasRepository.loadCanvases(
                                                 userId = user.id,
@@ -766,7 +808,18 @@ internal fun MainScreen(
         proFeaturePrompt?.let { prompt ->
             ProFeaturePromptSheet(
                 prompt = prompt,
-                onDismiss = { proFeaturePrompt = null },
+                subscriptionsEnabled = mapViewModel.subscriptionsEnabled,
+                purchaseState = uiState.subscriptionPurchaseState,
+                activity = context.findActivity(),
+                productId = BuildConfig.GOOGLE_PRO_PRODUCT_ID,
+                onPrepare = mapViewModel::prepareSubscriptionPaywall,
+                onPurchase = { context.findActivity()?.let(mapViewModel::purchaseSubscription) },
+                onRestore = mapViewModel::restoreSubscriptions,
+                onRetry = mapViewModel::retrySubscription,
+                onDismiss = {
+                    mapViewModel.onSubscriptionPaywallDismissed()
+                    proFeaturePrompt = null
+                },
             )
         }
         val activeExternalFileOpenRequest = pendingExternalFileOpenState.pendingRequest
@@ -792,7 +845,6 @@ internal fun MainScreen(
                                 savedCanvases = pending.currentSavedCanvases,
                             )
                             if (
-                                user?.id != null &&
                                 saveDecision.shouldOverwriteCurrent
                             ) {
                                 showLibraryCanvasCloseDialog = false
@@ -855,7 +907,7 @@ internal fun MainScreen(
                 onDismiss = ::dismissPendingCanvasNavigation,
                 onConfirm = {
                     val pending = pendingCanvasNavigation ?: return@CanvasSaveDialog
-                    val resolvedUserId = user?.id ?: return@CanvasSaveDialog
+                    val resolvedUserId = user.id
                     val requestedName = libraryCanvasSaveName.trim()
                     if (requestedName.isEmpty()) return@CanvasSaveDialog
                     coroutineScope.launch {
@@ -897,7 +949,7 @@ internal fun MainScreen(
             IntroductionDialog(
                 isCompleting = isCompletingIntroduction,
                 onDone = {
-                    val resolvedUserId = user?.id ?: return@IntroductionDialog
+                    val resolvedUserId = user.id
                     if (isCompletingIntroduction) return@IntroductionDialog
                     isCompletingIntroduction = true
                     coroutineScope.launch {
@@ -977,7 +1029,12 @@ private fun MainMenuScreen(
     hasServerConnectionIssue: Boolean,
     isLoadingInitial: Boolean,
     isEntitlementsLoading: Boolean,
+    entitlements: UserEntitlements,
     isRefreshingRegions: Boolean,
+    subscriptionStatus: String?,
+    onSubscriptionClick: () -> Unit,
+    showManageSubscription: Boolean,
+    onManageSubscriptionClick: () -> String?,
     onRefreshPulled: suspend () -> Unit,
     onOnlineRegionClicked: (NavRegion) -> Unit,
     onRootProviderRegionClicked: (String, NavRegion) -> Unit,
@@ -1072,6 +1129,7 @@ private fun MainMenuScreen(
                     hasServerConnectionIssue = hasServerConnectionIssue,
                     isLoadingInitial = isLoadingInitial,
                     isEntitlementsLoading = isEntitlementsLoading,
+                    entitlements = entitlements,
                     isRefreshingRegions = isRefreshingRegions,
                     onRefreshPulled = onRefreshPulled,
                     onOnlineRegionClicked = onOnlineRegionClicked,
@@ -1080,12 +1138,6 @@ private fun MainMenuScreen(
                     onRenameOfflineRegion = onRenameOfflineRegion,
                     onDeleteOfflineRegion = onDeleteOfflineRegion,
                     onBackClick = onBackClick,
-                    isRegionEnabled = { region ->
-                        isEntitlementsLoading || mapViewModel.canAccessRegion(region)
-                    },
-                    isRegionLocked = { region ->
-                        !isEntitlementsLoading && mapViewModel.isRegionLocked(region)
-                    },
                 )
             }
 
@@ -1153,6 +1205,10 @@ private fun MainMenuScreen(
                     onResetServerBaseUrl = onResetServerBaseUrl,
                     onResetIntroduction = onResetIntroduction,
                     onSignOut = onSignOut,
+                    subscriptionStatus = subscriptionStatus,
+                    onSubscriptionClick = onSubscriptionClick,
+                    showManageSubscription = showManageSubscription,
+                    onManageSubscriptionClick = onManageSubscriptionClick,
                     modifier = Modifier.padding(innerPadding),
                 )
             }

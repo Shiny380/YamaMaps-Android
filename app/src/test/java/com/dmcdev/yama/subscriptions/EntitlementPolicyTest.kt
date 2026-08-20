@@ -4,6 +4,7 @@ import com.dmcdev.yama.offline.NavRegion
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.maplibre.android.geometry.LatLngBounds
+import java.time.Instant
 
 class EntitlementPolicyTest {
 
@@ -20,7 +21,7 @@ class EntitlementPolicyTest {
         val region = navRegion()
         val entitlements = UserEntitlements(
             isPro = true,
-            expiresAt = null,
+            expiresAt = Instant.parse("2999-01-01T00:00:00Z"),
             productId = "pro",
         )
 

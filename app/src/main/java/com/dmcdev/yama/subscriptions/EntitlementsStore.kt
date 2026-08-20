@@ -69,6 +69,24 @@ class EntitlementsStore(
         lastFetchedAt = null
     }
 
+    /** Returns false when verification belongs to no longer-active user. */
+    suspend fun applyVerifiedEntitlements(
+        userId: String,
+        entitlements: UserEntitlements,
+    ): Boolean = refreshMutex.withLock {
+        val normalizedUserId = normalizedEntitlementUserIdOrNull(userId) ?: return@withLock false
+        if (normalizedUserId != activeUserId) return@withLock false
+
+        val normalizedEntitlements = entitlements
+            .takeIf { it.hasActivePro(Instant.ofEpochMilli(now())) }
+            ?: UserEntitlements.Free
+        current = normalizedEntitlements
+        lastErrorMessage = null
+        lastFetchedAt = now()
+        persist(normalizedEntitlements, normalizedUserId)
+        true
+    }
+
     private suspend fun refreshLocked(): Boolean {
         val requestGeneration = generation.get()
         val requestUserId = activeUserId
@@ -76,6 +94,8 @@ class EntitlementsStore(
         lastErrorMessage = null
         return try {
             val next = fetchCurrentUserEntitlements()
+                .takeIf { it.hasActivePro(Instant.ofEpochMilli(now())) }
+                ?: UserEntitlements.Free
             if (generation.get() != requestGeneration) return false
 
             val didChange = current != next

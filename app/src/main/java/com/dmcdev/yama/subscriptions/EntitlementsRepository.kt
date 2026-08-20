@@ -37,8 +37,10 @@ internal fun parseUserEntitlementsPayload(payload: String): UserEntitlements {
     }
 
     val row = JSONObject(trimmed)
+    val isPro = row.opt("is_pro") as? Boolean ?: return UserEntitlements.Free
+    if (!isPro) return UserEntitlements.Free
     return UserEntitlements(
-        isPro = row.optBoolean("is_pro", false),
+        isPro = true,
         expiresAt = parseInstantOrNull(
             if (row.isNull("expires_at")) null else row.optString("expires_at")
         ),

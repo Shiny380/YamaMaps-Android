@@ -104,6 +104,10 @@ fun SettingsScreen(
     onResetIntroduction: suspend () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    subscriptionStatus: String? = null,
+    onSubscriptionClick: () -> Unit = {},
+    showManageSubscription: Boolean = false,
+    onManageSubscriptionClick: () -> String? = { null },
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -303,6 +307,33 @@ fun SettingsScreen(
                     )
                 }
                 item { HorizontalDivider() }
+                if (subscriptionStatus != null) {
+                    item {
+                        ListItem(
+                            modifier = Modifier.clickable(onClick = onSubscriptionClick),
+                            headlineContent = { Text("Subscription") },
+                            supportingContent = { Text(subscriptionStatus) },
+                            trailingContent = if (showManageSubscription) {
+                                {
+                                    TextButton(
+                                        onClick = {
+                                            onManageSubscriptionClick()?.let { message ->
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar(message)
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        Text("Manage")
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                    item { HorizontalDivider() }
+                }
                 if (BuildConfig.DEBUG_BUILD) {
                     item {
                         ListItem(
@@ -518,7 +549,7 @@ private fun FeedbackDialog(
                 .imePadding(),
             contentAlignment = Alignment.Center,
         ) {
-            val maxDialogHeight = maxHeight * 0.9f
+            val maxDialogHeight = this@BoxWithConstraints.maxHeight * 0.9f
 
             Surface(
                 modifier = Modifier

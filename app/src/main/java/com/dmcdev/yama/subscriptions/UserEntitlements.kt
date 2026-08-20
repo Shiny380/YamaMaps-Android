@@ -19,7 +19,7 @@ data class UserEntitlements(
     val productId: String?,
 ) {
     val hasActivePro: Boolean
-        get() = isPro
+        get() = hasActivePro(Instant.now())
 
     fun hasActivePro(at: Instant): Boolean =
         isPro && (expiresAt?.isAfter(at) == true)

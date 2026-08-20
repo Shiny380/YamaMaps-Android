@@ -13,6 +13,10 @@ class ServerGeoJsonRoutesTest {
                 getEntitlementsURL(),
             )
             assertEquals(
+                "https://maps.example.com/root/v1/be/billing/google/sync",
+                getGoogleSubscriptionSyncURL(),
+            )
+            assertEquals(
                 "https://maps.example.com/root/v1/be/geojson/list",
                 getGeoJsonPrivateListURL(),
             )

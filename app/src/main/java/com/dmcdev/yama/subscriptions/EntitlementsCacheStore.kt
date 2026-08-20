@@ -65,10 +65,11 @@ class DataStoreEntitlementsCacheStore(
                 buildMap {
                     root.keys().forEach { userId ->
                         val snapshot = root.optJSONObject(userId) ?: return@forEach
+                        val isPro = snapshot.opt("is_pro") as? Boolean ?: return@forEach
                         put(
                             userId,
                             UserEntitlements(
-                                isPro = snapshot.optBoolean("is_pro", false),
+                                isPro = isPro,
                                 expiresAt = parseInstantOrNull(
                                     if (snapshot.isNull("expires_at")) {
                                         null

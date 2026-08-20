@@ -73,28 +73,32 @@ fun getFilteredStyleURL(
     return "$baseUrl?$query"
 }
 
-fun getEntitlementsURL(): String = buildOnlineUrl(
-    pathSegments = listOf("be", "me", "entitlements"),
+fun getEntitlementsURL(): String = buildBackendUrl(
+    pathSegments = listOf("me", "entitlements"),
 )
 
-fun getGeoJsonPrivateListURL(): String = buildOnlineUrl(
-    pathSegments = listOf("be", "geojson", "list"),
+fun getGoogleSubscriptionSyncURL(): String = buildBackendUrl(
+    pathSegments = listOf("billing", "google", "sync"),
 )
 
-fun getGeoJsonPrivateCreateURL(): String = buildOnlineUrl(
-    pathSegments = listOf("be", "geojson"),
+fun getGeoJsonPrivateListURL(): String = buildBackendUrl(
+    pathSegments = listOf("geojson", "list"),
 )
 
-fun getGeoJsonPrivateDocumentURL(documentId: String): String = buildOnlineUrl(
-    pathSegments = listOf("be", "geojson", documentId),
+fun getGeoJsonPrivateCreateURL(): String = buildBackendUrl(
+    pathSegments = listOf("geojson"),
 )
 
-fun getGeoJsonPrivateDocumentDownloadURL(documentId: String): String = buildOnlineUrl(
-    pathSegments = listOf("be", "geojson", documentId, "geojson"),
+fun getGeoJsonPrivateDocumentURL(documentId: String): String = buildBackendUrl(
+    pathSegments = listOf("geojson", documentId),
 )
 
-fun getGeoJsonPublishURL(documentId: String): String = buildOnlineUrl(
-    pathSegments = listOf("be", "geojson", documentId, "publish"),
+fun getGeoJsonPrivateDocumentDownloadURL(documentId: String): String = buildBackendUrl(
+    pathSegments = listOf("geojson", documentId, "geojson"),
+)
+
+fun getGeoJsonPublishURL(documentId: String): String = buildBackendUrl(
+    pathSegments = listOf("geojson", documentId, "publish"),
 )
 
 fun getPublishedGeoJsonListURL(
@@ -102,8 +106,8 @@ fun getPublishedGeoJsonListURL(
     bbox: String? = null,
     limit: Int? = null,
     offset: Int? = null,
-): String = buildOnlineUrl(
-    pathSegments = listOf("be", "published", "geojson"),
+): String = buildBackendUrl(
+    pathSegments = listOf("published", "geojson"),
     queryParameters = listOf(
         "title" to title,
         "bbox" to bbox,
@@ -112,16 +116,16 @@ fun getPublishedGeoJsonListURL(
     ),
 )
 
-fun getPublishedGeoJsonDetailURL(slug: String): String = buildOnlineUrl(
-    pathSegments = listOf("be", "published", "geojson", slug),
+fun getPublishedGeoJsonDetailURL(slug: String): String = buildBackendUrl(
+    pathSegments = listOf("published", "geojson", slug),
 )
 
-fun getPublishedGeoJsonDownloadURL(slug: String): String = buildOnlineUrl(
-    pathSegments = listOf("be", "published", "geojson", slug, "geojson"),
+fun getPublishedGeoJsonDownloadURL(slug: String): String = buildBackendUrl(
+    pathSegments = listOf("published", "geojson", slug, "geojson"),
 )
 
-fun getPublishedGeoJsonReportURL(slug: String): String = buildOnlineUrl(
-    pathSegments = listOf("be", "published", "geojson", slug, "report"),
+fun getPublishedGeoJsonReportURL(slug: String): String = buildBackendUrl(
+    pathSegments = listOf("published", "geojson", slug, "report"),
 )
 
 fun getStyleIdFromURL(styleUrl: String?): String? {
@@ -140,6 +144,14 @@ fun getStyleIdFromURL(styleUrl: String?): String? {
 private fun normalizeServerBaseUrl(baseUrl: String): String {
     return baseUrl.trim().trimEnd('/')
 }
+
+private fun buildBackendUrl(
+    pathSegments: List<String>,
+    queryParameters: List<Pair<String, String?>> = emptyList(),
+): String = buildOnlineUrl(
+    pathSegments = listOf("be") + pathSegments,
+    queryParameters = queryParameters,
+)
 
 private fun buildOnlineUrl(
     pathSegments: List<String>,

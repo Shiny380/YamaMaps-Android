@@ -55,6 +55,30 @@ android {
         val debugBuild = localProperties
             .getProperty("debugBuild", "false")
         buildConfigField("boolean", "DEBUG_BUILD", debugBuild)
+        val subscriptionsEnabled = localProperties
+            .getProperty("subscriptionsEnabled", "false")
+            .trim()
+            .equals("true", ignoreCase = true)
+        buildConfigField(
+            "boolean",
+            "SUBSCRIPTIONS_ENABLED",
+            subscriptionsEnabled.toString()
+        )
+        val googleProProductId = localProperties
+            .getProperty("googleProProductId", "")
+            .trim()
+            .replace("\"", "\\\"")
+        buildConfigField("String", "GOOGLE_PRO_PRODUCT_ID", "\"$googleProProductId\"")
+        val googleProBasePlanId = localProperties
+            .getProperty("googleProBasePlanId", "")
+            .trim()
+            .replace("\"", "\\\"")
+        buildConfigField("String", "GOOGLE_PRO_BASE_PLAN_ID", "\"$googleProBasePlanId\"")
+        val googleProOfferId = localProperties
+            .getProperty("googleProOfferId", "")
+            .trim()
+            .replace("\"", "\\\"")
+        buildConfigField("String", "GOOGLE_PRO_OFFER_ID", "\"$googleProOfferId\"")
         val maxOfflineRegionTileCount = localProperties
             .getProperty("maxOfflineRegionTileCount", "5000")
             .trim()

@@ -96,6 +96,15 @@ class EntitlementsRepositoryTest {
     }
 
     @Test
+    fun parseUserEntitlementsPayload_requiresBooleanProFlag() {
+        val entitlements = parseUserEntitlementsPayload(
+            """{"is_pro":"true","expires_at":"2999-01-01T00:00:00Z","product_id":"pro"}"""
+        )
+
+        assertEquals(UserEntitlements.Free, entitlements)
+    }
+
+    @Test
     fun parseUserEntitlementsPayload_defaultsToFreeForEmptyPayload() {
         val entitlements = parseUserEntitlementsPayload("null")
 

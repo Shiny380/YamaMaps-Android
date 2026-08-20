@@ -34,6 +34,15 @@ class EntitlementsCacheStoreTest {
     }
 
     @Test
+    fun decodeSnapshots_ignoresNonBooleanProFlag() {
+        val snapshots = DataStoreEntitlementsCacheStore.decodeSnapshots(
+            """{"user-1":{"is_pro":"true","expires_at":"2999-01-01T00:00:00Z"}}"""
+        )
+
+        assertEquals(emptyMap<String, UserEntitlements>(), snapshots)
+    }
+
+    @Test
     fun cachedProRequiresFutureExpiry() {
         val entitlements = UserEntitlements(isPro = true, expiresAt = null, productId = "pro")
 
