@@ -62,13 +62,13 @@ fun MapDrawing.withUpdatedShape(
 
 internal fun formatMeasurementDistance(meters: Double): String =
     if (meters >= 1_000.0) {
-        String.format(Locale.US, "%.2f km", meters / 1_000.0)
+        String.format(Locale.US, "%.2fkm", meters / 1_000.0)
     } else {
-        String.format(Locale.US, "%.0f m", meters)
+        String.format(Locale.US, "%.0fm", meters)
     }
 
 internal fun formatMeasurementElevation(meters: Double): String =
-    String.format(Locale.US, "%.0f m", meters)
+    String.format(Locale.US, "%.0fm", meters)
 
 internal fun segmentDistanceMeters(first: GeoPoint, second: GeoPoint): Double {
     val latitudeMeters = (second.latitude - first.latitude) * 111_320.0

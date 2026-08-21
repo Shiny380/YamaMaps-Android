@@ -28,7 +28,7 @@ class MapScreenSelectedPoiDistanceTest {
             nowElapsedRealtimeNanos = nowElapsedRealtimeNanos,
         )
 
-        assertEquals("111 m", display)
+        assertEquals("111m", display)
     }
 
     @Test
@@ -51,7 +51,7 @@ class MapScreenSelectedPoiDistanceTest {
             nowElapsedRealtimeNanos = nowElapsedRealtimeNanos,
         )
 
-        assertEquals("111 m", display)
+        assertEquals("111m", display)
     }
 
     @Test

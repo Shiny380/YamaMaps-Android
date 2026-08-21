@@ -449,7 +449,7 @@ internal fun MapScreenRecordingLifecyclePauseEffect(
                 routeRecordingSession.pause(
                     nowElapsedRealtimeMillis = SystemClock.elapsedRealtime(),
                     interruptionReason = RouteRecordingInterruptionReason.PERMISSION_LOST,
-                    interruptionMessageRes = R.string.route_recording_interruption_location_permission_revoked,
+                    interruptionMessageRes = R.string.route_recording_interruption_location_permission_required_to_record,
                 )
                 RouteRecordingServiceController.stop(context)
             }

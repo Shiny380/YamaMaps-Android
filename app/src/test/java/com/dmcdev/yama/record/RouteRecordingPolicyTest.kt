@@ -63,7 +63,7 @@ class RouteRecordingPolicyTest {
         session.pause(
             nowElapsedRealtimeMillis = 200L,
             interruptionReason = RouteRecordingInterruptionReason.PROVIDER_CALLBACK_FAILED,
-            interruptionMessageRes = R.string.route_recording_interruption_provider_callback_failed,
+            interruptionMessageRes = R.string.route_recording_interruption_provider_interrupted,
         )
 
         assertEquals(
@@ -71,7 +71,7 @@ class RouteRecordingPolicyTest {
             session.currentState().interruptionReason,
         )
         assertEquals(
-            R.string.route_recording_interruption_provider_callback_failed,
+            R.string.route_recording_interruption_provider_interrupted,
             session.currentState().interruptionMessageRes,
         )
     }
@@ -191,7 +191,7 @@ class RouteRecordingPolicyTest {
     fun notificationUpdateKeyChangesForVisibleContentAndActionChanges() {
         val recording = RouteRecordingSessionSnapshot(status = RouteRecordingStatus.RECORDING)
         val recordingWithWarning = recording.copy(
-            recordingWarningMessageRes = R.string.route_recording_warning_poor_gps_accuracy,
+            recordingWarningMessageRes = R.string.route_recording_warning_waiting_for_location_update,
         )
         val pausedWithoutPoints = recording.copy(status = RouteRecordingStatus.PAUSED)
         val pausedWithPoints = pausedWithoutPoints.copy(

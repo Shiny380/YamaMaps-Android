@@ -138,7 +138,7 @@ class AndroidRouteRecorder internal constructor(
         if (!hasLocationPermission()) {
             pauseForInterruptionLocked(
                 RouteRecordingInterruptionReason.PERMISSION_LOST,
-                R.string.route_recording_interruption_location_permission_required_to_continue,
+                R.string.route_recording_interruption_location_permission_required_to_record,
             )
             return@synchronized
         }
@@ -175,7 +175,7 @@ class AndroidRouteRecorder internal constructor(
                         }
                         pauseForInterruptionLocked(
                             RouteRecordingInterruptionReason.LOCATION_REQUEST_FAILED,
-                            R.string.route_recording_interruption_location_request_failed,
+                            R.string.route_recording_interruption_provider_interrupted,
                         )
                     }
                 },
@@ -185,7 +185,7 @@ class AndroidRouteRecorder internal constructor(
         } catch (_: SecurityException) {
             pauseForInterruptionLocked(
                 RouteRecordingInterruptionReason.PERMISSION_LOST,
-                R.string.route_recording_interruption_location_permission_revoked,
+                R.string.route_recording_interruption_location_permission_required_to_record,
             )
         } catch (_: RuntimeException) {
             pauseForInterruptionLocked(
@@ -205,7 +205,7 @@ class AndroidRouteRecorder internal constructor(
             synchronized(lock) {
                 pauseForInterruptionLocked(
                     RouteRecordingInterruptionReason.PROVIDER_CALLBACK_FAILED,
-                    R.string.route_recording_interruption_provider_callback_failed,
+                    R.string.route_recording_interruption_provider_interrupted,
                 )
             }
         }
@@ -239,7 +239,7 @@ class AndroidRouteRecorder internal constructor(
             }
 
             candidatePoints.lastOrNull()?.hasUnusableHorizontalAccuracy() == true -> {
-                session.setRecordingWarning(R.string.route_recording_warning_poor_gps_accuracy)
+                session.setRecordingWarning(R.string.route_recording_warning_waiting_for_location_update)
             }
 
             isAwaitingFirstAcceptedLocation -> {
@@ -263,7 +263,7 @@ class AndroidRouteRecorder internal constructor(
             session.clearRecordingWarning()
         } else {
             session.setRecordingWarning(
-                R.string.route_recording_warning_location_temporarily_unavailable
+                R.string.route_recording_warning_waiting_for_location_update
             )
         }
     }

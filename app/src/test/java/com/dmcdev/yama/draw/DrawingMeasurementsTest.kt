@@ -114,7 +114,7 @@ class DrawingMeasurementsTest {
 
     @Test
     fun formatMeasurementDistance_usesMetersAndKilometers() {
-        assertEquals("250 m", formatMeasurementDistance(250.0))
-        assertEquals("1.25 km", formatMeasurementDistance(1_250.0))
+        assertEquals("250m", formatMeasurementDistance(250.0))
+        assertEquals("1.25km", formatMeasurementDistance(1_250.0))
     }
 }

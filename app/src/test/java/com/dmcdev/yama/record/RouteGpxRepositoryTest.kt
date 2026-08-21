@@ -13,6 +13,8 @@ import org.w3c.dom.Element
 import java.io.File
 import java.nio.file.Files
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 class RouteGpxRepositoryTest {
     private val userId = "user-1"
@@ -270,29 +272,29 @@ class RouteGpxRepositoryTest {
             RouteGpxRepository(Files.createTempDirectory("route-gpx-name-test").toFile())
 
         val exportedAt = Instant.parse("2024-03-09T16:00:00Z").toEpochMilli()
+        val localTimestamp = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm").format(
+            Instant.ofEpochMilli(exportedAt).atZone(ZoneId.systemDefault())
+        )
         assertEquals(
-            "09-03-2024_16:00 Snowy Mountains Recording",
+            "$localTimestamp Snowy Mountains",
             repository.buildDefaultRouteTitle(
                 exportedAtEpochMillis = exportedAt,
                 regionName = "Snowy Mountains",
             ),
         )
         assertEquals(
-            "09-03-2024_16:00 Region Recording",
+            "$localTimestamp Region",
             repository.buildDefaultRouteTitle(
                 exportedAtEpochMillis = exportedAt,
                 regionName = null,
             ),
         )
         assertEquals(
-            "20240309_160000_snowy_mountains_recording",
-            repository.buildFileName(
-                exportedAtEpochMillis = exportedAt,
-                title = "Snowy Mountains Recording",
-            ),
+            "snowy_mountains_recording",
+            repository.buildFileName("Snowy Mountains Recording"),
         )
         assertEquals(
-            "09-03-2024_16:00 Snowy Mountains Recording",
+            "$localTimestamp Snowy Mountains",
             repository.resolveRouteTitle(
                 requestedTitle = "   ",
                 exportedAtEpochMillis = exportedAt,
@@ -547,7 +549,7 @@ class RouteGpxRepositoryTest {
         val reparsedRoute = repository.loadSavedRoute(renamedRecording)
         val renamedGpx = renamedRecording.backingFile.readText()
 
-        assertEquals("20270115_080000_scenic_route_01.gpx", renamedRecording.backingFile.name)
+        assertEquals("scenic_route_01.gpx", renamedRecording.backingFile.name)
         assertEquals("Scenic Route 01", renamedRecording.name)
         assertEquals("Water near creek", renamedRecording.notes)
         assertFalse(originalRecording.backingFile.exists())
@@ -623,7 +625,7 @@ class RouteGpxRepositoryTest {
         )
         val rewrittenGpx = updatedRecording.backingFile.readText()
 
-        assertEquals("20240309_160000_summit_push.gpx", updatedRecording.backingFile.name)
+        assertEquals("summit_push.gpx", updatedRecording.backingFile.name)
         assertEquals("Summit Push", updatedRecording.name)
         assertEquals("", updatedRecording.notes)
         assertFalse(originalFile.exists())

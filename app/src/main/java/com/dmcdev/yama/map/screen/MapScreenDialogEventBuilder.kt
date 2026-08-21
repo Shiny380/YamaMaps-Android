@@ -583,10 +583,7 @@ internal fun buildMapScreenDialogEvents(
             exportedAtEpochMillis = exportedAtEpochMillis,
             regionName = currentSnapshot.regionMetadata?.regionName,
         )
-        val fileName = state.routeGpxRepository.buildFileName(
-            exportedAtEpochMillis = exportedAtEpochMillis,
-            title = title,
-        )
+        val fileName = state.routeGpxRepository.buildFileName(title)
         if (!canConfirmSaveRecordedRoute(currentSnapshot, fileName)) {
             Toast.makeText(
                 state.context,

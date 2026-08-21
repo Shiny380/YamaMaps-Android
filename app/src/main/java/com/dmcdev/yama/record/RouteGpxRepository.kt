@@ -25,7 +25,7 @@ import java.io.StringWriter
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.time.Instant
-import java.time.ZoneOffset
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.xml.transform.OutputKeys
 import javax.xml.transform.TransformerFactory
@@ -91,7 +91,7 @@ class RouteGpxRepository(private val filesDir: File) {
         val renamedRouteName = requestedName.trim()
         require(renamedRouteName.isNotEmpty()) { "Activity title must not be blank." }
         val sanitizedFileName = sanitizeRouteFileName(
-            buildFileName(recording.savedAtEpochMs, renamedRouteName)
+            buildFileName(renamedRouteName)
         )
         val normalizedNotes = requestedNotes.takeUnless(String::isBlank).orEmpty()
         val targetFile =
@@ -132,10 +132,10 @@ class RouteGpxRepository(private val filesDir: File) {
         regionName: String?,
     ): String {
         val timestamp = ROUTE_TITLE_TIME_FORMATTER.format(
-            Instant.ofEpochMilli(exportedAtEpochMillis).atOffset(ZoneOffset.UTC)
+            Instant.ofEpochMilli(exportedAtEpochMillis).atZone(ZoneId.systemDefault())
         )
         val region = regionName?.trim().takeUnless { it.isNullOrEmpty() } ?: "Region"
-        return "$timestamp $region Recording"
+        return "$timestamp $region"
     }
 
     fun resolveRouteTitle(
@@ -146,16 +146,8 @@ class RouteGpxRepository(private val filesDir: File) {
         buildDefaultRouteTitle(exportedAtEpochMillis, regionName)
     }
 
-    fun buildFileName(
-        exportedAtEpochMillis: Long,
-        title: String,
-    ): String {
-        val timestamp = FILE_NAME_TIME_FORMATTER.format(
-            Instant.ofEpochMilli(exportedAtEpochMillis).atOffset(ZoneOffset.UTC)
-        )
-        val suffix = sanitizeRouteFileStem(title).ifBlank { "recording" }
-        return "${timestamp}_${suffix}"
-    }
+    fun buildFileName(title: String): String =
+        sanitizeRouteFileStem(title).ifBlank { "recording" }
 
     fun sanitizeRouteFileName(input: String): String {
         val stem = sanitizeRouteFileStem(
@@ -655,8 +647,7 @@ class RouteGpxRepository(private val filesDir: File) {
         internal const val GPX_EXTENSIONS_NAMESPACE_VALUE = GPX_EXTENSIONS_NAMESPACE
         private val INVALID_ROUTE_FILE_NAME_CHARS = Regex("[^a-z0-9_-]+")
         private val DUPLICATE_UNDERSCORES = Regex("_+")
-        private val FILE_NAME_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
-        private val ROUTE_TITLE_TIME_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy_HH:mm")
+        private val ROUTE_TITLE_TIME_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm")
     }
 }
 

@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.record.RecordedRouteStatsContent
 import com.dmcdev.yama.ui.DialogStatsSection
+import com.dmcdev.yama.ui.PaletteTextButton
 
 private val RecordingInfoStatsPlaceholderMinHeight = 160.dp
 
@@ -26,7 +26,7 @@ internal fun RecordingInfoStatsFooter(
         when (state) {
             RecordingInfoStatsState.Unloaded -> {
                 RecordingInfoStatsPlaceholder {
-                    TextButton(onClick = onLoad) {
+                    PaletteTextButton(onClick = onLoad) {
                         Text("Load")
                     }
                 }
@@ -39,7 +39,7 @@ internal fun RecordingInfoStatsFooter(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(
+                    PaletteTextButton(
                         onClick = onLoad,
                         enabled = false,
                     ) {
@@ -63,7 +63,7 @@ internal fun RecordingInfoStatsFooter(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
-                    TextButton(onClick = onLoad) {
+                    PaletteTextButton(onClick = onLoad) {
                         Text("Load")
                     }
                 }

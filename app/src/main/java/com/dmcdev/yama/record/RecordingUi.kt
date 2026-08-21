@@ -50,6 +50,7 @@ import com.dmcdev.yama.ui.DialogStatItem
 import com.dmcdev.yama.ui.DialogStatsGrid
 import com.dmcdev.yama.ui.PaletteCardShape
 import com.dmcdev.yama.ui.PaletteIconButton
+import com.dmcdev.yama.ui.PaletteTextButton
 import com.dmcdev.yama.ui.paletteCardColors
 import com.dmcdev.yama.ui.paletteCardElevation
 import org.maplibre.android.geometry.LatLng
@@ -87,25 +88,19 @@ fun RecordingPalette(
                 recordedDurationMillis = recordedDurationMillis,
                 stats = stats,
             )
-            routeRecordingElevationStatusRes(snapshot.elevationStatus)?.let { messageRes ->
+            val elevationMessageRes = routeRecordingElevationStatusRes(snapshot.elevationStatus)
+            val messageRes = snapshot.interruptionMessageRes
+                ?: snapshot.recordingWarningMessageRes
+                ?: elevationMessageRes
+            messageRes?.let {
                 Text(
-                    text = stringResource(messageRes),
+                    text = stringResource(it),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            snapshot.recordingWarningMessageRes?.let { messageRes ->
-                Text(
-                    text = stringResource(messageRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-            snapshot.interruptionMessageRes?.let { messageRes ->
-                Text(
-                    text = stringResource(messageRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = when {
+                        snapshot.interruptionMessageRes != null -> MaterialTheme.colorScheme.error
+                        snapshot.recordingWarningMessageRes != null -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
             Row(
@@ -204,7 +199,7 @@ fun SavedRoutePalette(
                 ) {
                     Text(
                         text = routeName,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                     RouteStatsGrid(
                         recordedDurationMillis = recordedDurationMillis,
@@ -216,7 +211,7 @@ fun SavedRoutePalette(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.Bottom,
                 ) {
-                    TextButton(
+                    PaletteTextButton(
                         onClick = onTrackRoute,
                         enabled = canTrackRoute && !isTrackingRoute,
                     ) {
@@ -287,20 +282,15 @@ private fun routeRecordingElevationStatusRes(
     status: RecordingElevationStatus,
 ): Int? = when (status) {
     RecordingElevationStatus.NOT_STARTED -> null
-    RecordingElevationStatus.WAITING_FOR_BAROMETER -> R.string.route_recording_elevation_waiting
+    RecordingElevationStatus.WAITING_FOR_BAROMETER,
     RecordingElevationStatus.BAROMETER_UNCALIBRATED ->
-        R.string.route_recording_elevation_barometer_uncalibrated
+        R.string.route_recording_warning_waiting_for_location_update
 
-    RecordingElevationStatus.BAROMETER_DEM -> R.string.route_recording_elevation_barometer_dem
-    RecordingElevationStatus.BAROMETER_GPS -> R.string.route_recording_elevation_barometer_gps
-    RecordingElevationStatus.GPS_FALLBACK_SENSOR_UNAVAILABLE ->
-        R.string.route_recording_elevation_gps_sensor_unavailable
-
-    RecordingElevationStatus.GPS_FALLBACK_STARTUP_TIMEOUT ->
-        R.string.route_recording_elevation_gps_startup_timeout
-
-    RecordingElevationStatus.BAROMETER_UNAVAILABLE ->
-        R.string.route_recording_elevation_barometer_unavailable
+    RecordingElevationStatus.BAROMETER_DEM,
+    RecordingElevationStatus.BAROMETER_GPS,
+    RecordingElevationStatus.GPS_FALLBACK_SENSOR_UNAVAILABLE,
+    RecordingElevationStatus.GPS_FALLBACK_STARTUP_TIMEOUT,
+    RecordingElevationStatus.BAROMETER_UNAVAILABLE -> null
 }
 
 @Composable

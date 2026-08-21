@@ -19,13 +19,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.map.screen.drawingNameDisplayValue
 import com.dmcdev.yama.ui.PaletteCardShape
+import com.dmcdev.yama.ui.PaletteTextButton
 import com.dmcdev.yama.ui.paletteCardColors
 import com.dmcdev.yama.ui.paletteCardElevation
 
@@ -192,15 +192,13 @@ internal fun SelectedDrawingActionText(
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
-    val activeColor = MaterialTheme.colorScheme.primary
-    val disabledColor = activeColor.copy(alpha = 0.38f)
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelLarge,
-        color = if (enabled) activeColor else disabledColor,
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.small)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-    )
+    PaletteTextButton(
+        onClick = onClick,
+        enabled = enabled,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
 }

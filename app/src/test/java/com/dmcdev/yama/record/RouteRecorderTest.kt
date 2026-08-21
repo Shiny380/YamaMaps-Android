@@ -93,7 +93,7 @@ class RouteRecorderTest {
 
         assertEquals(RouteRecordingStatus.RECORDING, session.currentState().status)
         assertEquals(
-            R.string.route_recording_warning_poor_gps_accuracy,
+            R.string.route_recording_warning_waiting_for_location_update,
             session.currentState().recordingWarningMessageRes
         )
 

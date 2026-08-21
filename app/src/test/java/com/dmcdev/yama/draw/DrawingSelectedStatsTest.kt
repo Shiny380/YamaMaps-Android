@@ -190,7 +190,7 @@ class DrawingSelectedStatsTest {
 
         val stats = buildDrawingBasicStats(drawing)
 
-        assertEquals("123 m", stats.first { it.label == "Elevation" }.value)
+        assertEquals("123m", stats.first { it.label == "Elevation" }.value)
     }
 
     @Test
@@ -218,7 +218,7 @@ class DrawingSelectedStatsTest {
 
         val stats = buildDefaultSelectedDrawingStats(
             drawing = drawing,
-            selectedPoiDistanceDisplay = "42 m",
+            selectedPoiDistanceDisplay = "42m",
         )
 
         assertEquals(listOf("Type", "Distance", "Elevation", "Lat/Lng"), stats.map { it.label })
