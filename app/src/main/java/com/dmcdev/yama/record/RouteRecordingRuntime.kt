@@ -8,6 +8,15 @@ object RouteRecordingRuntime {
     @Volatile
     private var recorderInstance: RouteRecorder? = null
 
+    @Volatile
+    private var recordingDemElevationProvider: RecordingDemElevationProvider? = null
+
+    fun setDemElevationProvider(provider: RecordingDemElevationProvider?) {
+        recordingDemElevationProvider = provider
+    }
+
+    fun demElevationProvider(): RecordingDemElevationProvider? = recordingDemElevationProvider
+
     fun recorder(context: Context): RouteRecorder {
         recorderInstance?.let { return it }
         return synchronized(this) {

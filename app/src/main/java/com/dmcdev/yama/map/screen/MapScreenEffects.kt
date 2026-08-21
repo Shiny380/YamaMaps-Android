@@ -39,8 +39,10 @@ import com.dmcdev.yama.map.policy.persistedMapActivityState
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.RememberRegionSelection
+import com.dmcdev.yama.record.RecordingDemElevationProvider
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.RouteRecordingInterruptionReason
+import com.dmcdev.yama.record.RouteRecordingRuntime
 import com.dmcdev.yama.record.RouteRecordingServiceController
 import com.dmcdev.yama.record.RouteRecordingStatus
 import com.dmcdev.yama.resolveCanvasRegionId
@@ -56,6 +58,7 @@ import com.dmcdev.yama.utils.checkLocationPermissions
 import com.dmcdev.yama.withRequestedStyle
 import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
+import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.maps.MapLibreMap
@@ -64,6 +67,30 @@ import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+@Composable
+internal fun MapScreenRecordingDemElevationProviderEffect(
+    mapLibreMap: MapLibreMap?,
+    rasterDemSourceId: String?,
+) {
+    DisposableEffect(mapLibreMap, rasterDemSourceId) {
+        val provider = mapLibreMap?.let { map ->
+            rasterDemSourceId?.let { sourceId ->
+                RecordingDemElevationProvider { latitude, longitude ->
+                    runCatching {
+                        map.queryRasterDEMElevation(sourceId, LatLng(latitude, longitude))
+                    }.getOrNull()?.takeIf(Double::isFinite)
+                }
+            }
+        }
+        RouteRecordingRuntime.setDemElevationProvider(provider)
+        onDispose {
+            if (RouteRecordingRuntime.demElevationProvider() === provider) {
+                RouteRecordingRuntime.setDemElevationProvider(null)
+            }
+        }
+    }
+}
 
 @Composable
 internal fun MapScreenCameraListenersEffect(

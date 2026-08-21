@@ -140,6 +140,79 @@ class RouteStatsTest {
     }
 
     @Test
+    fun calculateRecordedRouteStats_accumulatesGpsFallbackChangesAboveEightMeters() {
+        fun gpsPoint(time: Long, elevation: Double) = RecordedTrackPoint(
+            latitude = -36.0,
+            longitude = 148.0 + time / 1_000_000.0,
+            timeEpochMillis = time,
+            elevationMeters = elevation,
+            elevationSource = RecordedElevationSource.GPS_FALLBACK,
+        )
+
+        val stats = calculateRecordedRouteStats(
+            points = listOf(
+                gpsPoint(1L, 100.0),
+                gpsPoint(2L, 108.0),
+                gpsPoint(3L, 112.0),
+                gpsPoint(4L, 104.0),
+                gpsPoint(5L, 96.0),
+            ),
+            recordedDurationMillis = 60_000L,
+        )
+
+        assertEquals(12.0, stats.totalAscentMeters, 0.0)
+        assertEquals(16.0, stats.totalDescentMeters, 0.0)
+    }
+
+    @Test
+    fun calculateRecordedRouteStats_accumulatesBarometerChangesAtTwoMeters() {
+        fun barometerPoint(time: Long, elevation: Double) = RecordedTrackPoint(
+            latitude = -36.0,
+            longitude = 148.0 + time / 1_000_000.0,
+            timeEpochMillis = time,
+            elevationMeters = elevation,
+            elevationSource = RecordedElevationSource.BAROMETER,
+        )
+
+        val stats = calculateRecordedRouteStats(
+            points = listOf(
+                barometerPoint(1L, 100.0),
+                barometerPoint(2L, 102.0),
+                barometerPoint(3L, 104.0),
+                barometerPoint(4L, 100.0),
+            ),
+            recordedDurationMillis = 60_000L,
+        )
+
+        assertEquals(4.0, stats.totalAscentMeters, 0.0)
+        assertEquals(4.0, stats.totalDescentMeters, 0.0)
+    }
+
+    @Test
+    fun calculateRecordedRouteStats_countsBarometerDeltaAcrossMissingElevation() {
+        fun barometerPoint(time: Long, elevation: Double?) = RecordedTrackPoint(
+            latitude = -36.0,
+            longitude = 148.0 + time / 1_000_000.0,
+            timeEpochMillis = time,
+            elevationMeters = elevation,
+            elevationSource = RecordedElevationSource.BAROMETER,
+        )
+
+        val stats = calculateRecordedRouteStats(
+            points = listOf(
+                barometerPoint(1L, 100.0),
+                barometerPoint(2L, 104.0),
+                barometerPoint(3L, null),
+                barometerPoint(4L, 108.0),
+                barometerPoint(5L, 109.0),
+            ),
+            recordedDurationMillis = 60_000L,
+        )
+
+        assertEquals(9.0, stats.totalAscentMeters, 0.0)
+    }
+
+    @Test
     fun calculateRecordedRouteStats_calculatesAveragePacePerKilometer() {
         val stats = calculateRecordedRouteStats(
             points = listOf(

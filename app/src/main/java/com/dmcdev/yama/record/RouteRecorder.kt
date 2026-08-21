@@ -32,6 +32,8 @@ class AndroidRouteRecorder internal constructor(
     private val locationClient: AppLocationClient,
     private val hasLocationPermission: () -> Boolean,
     private val nowEpochMillis: () -> Long = { System.currentTimeMillis() },
+    private val elevationCaptureController: RecordingElevationCaptureController =
+        RecordingElevationCaptureController(UnsupportedBarometricAltitudeSource, { null }),
 ) : RouteRecorder {
     private val lock = Any()
     private var locationSubscription: AppLocationSubscription? = null
@@ -50,20 +52,35 @@ class AndroidRouteRecorder internal constructor(
         elapsedRealtimeMillis = elapsedRealtimeMillis,
         locationClient = PlayServicesAppLocationClient(context.applicationContext),
         hasLocationPermission = { hasLocationPermission(context.applicationContext) },
+        elevationCaptureController = RecordingElevationCaptureController(
+            barometricAltitudeSource = AndroidBarometricAltitudeSource(context.applicationContext),
+            demElevationProvider = RouteRecordingRuntime::demElevationProvider,
+        ),
     )
 
     override fun start() {
-        activateRecording { now -> session.start(now) }
+        activateRecording(
+            onRecordingActivated = { now -> session.start(now) },
+            onElevationCaptureActivated = {
+                session.setElevationStatus(elevationCaptureController.startNewRecording())
+            },
+        )
     }
 
     override fun resume() {
-        activateRecording { now -> session.resume(now) }
+        activateRecording(
+            onRecordingActivated = { now -> session.resume(now) },
+            onElevationCaptureActivated = {
+                session.setElevationStatus(elevationCaptureController.resume())
+            },
+        )
     }
 
     override fun pause() {
         synchronized(lock) {
             isAwaitingFirstAcceptedLocation = false
             session.pause(elapsedRealtimeMillis())
+            elevationCaptureController.pause()
             stopLocationUpdatesLocked()
         }
     }
@@ -72,6 +89,7 @@ class AndroidRouteRecorder internal constructor(
         synchronized(lock) {
             isAwaitingFirstAcceptedLocation = false
             session.pause(elapsedRealtimeMillis())
+            elevationCaptureController.stop()
             stopLocationUpdatesLocked()
         }
     }
@@ -88,9 +106,11 @@ class AndroidRouteRecorder internal constructor(
 
     override fun checkLocationHealth() {
         synchronized(lock) {
-            if (session.currentState().status != RouteRecordingStatus.RECORDING ||
-                locationSubscription == null
-            ) {
+            if (session.currentState().status != RouteRecordingStatus.RECORDING) {
+                return
+            }
+            session.setElevationStatus(elevationCaptureController.checkHealth())
+            if (locationSubscription == null) {
                 return
             }
 
@@ -111,7 +131,10 @@ class AndroidRouteRecorder internal constructor(
         }
     }
 
-    private fun activateRecording(onRecordingActivated: (Long) -> Unit) = synchronized(lock) {
+    private fun activateRecording(
+        onRecordingActivated: (Long) -> Unit,
+        onElevationCaptureActivated: () -> Unit,
+    ) = synchronized(lock) {
         if (!hasLocationPermission()) {
             pauseForInterruptionLocked(
                 RouteRecordingInterruptionReason.PERMISSION_LOST,
@@ -122,6 +145,7 @@ class AndroidRouteRecorder internal constructor(
 
         isAwaitingFirstAcceptedLocation = session.currentState().points.isEmpty()
         onRecordingActivated(elapsedRealtimeMillis())
+        onElevationCaptureActivated()
         if (isAwaitingFirstAcceptedLocation) {
             session.setRecordingWarning(R.string.route_recording_warning_waiting_for_location_update)
         }
@@ -253,7 +277,10 @@ class AndroidRouteRecorder internal constructor(
                 nowEpochMillis = nowEpochMillis(),
             )
         ) {
-            session.appendPoint(candidatePoint)
+            val elevationResult = elevationCaptureController.capture(candidatePoint)
+            session.setElevationStatus(elevationResult.status)
+            elevationResult.calibration?.let(session::applyBarometricCalibration)
+            session.appendPoint(elevationResult.point)
             return true
         }
         return false
@@ -271,6 +298,7 @@ class AndroidRouteRecorder internal constructor(
                 interruptionMessageRes = interruptionMessageRes,
             )
         }
+        elevationCaptureController.pause()
         stopLocationUpdatesLocked()
     }
 

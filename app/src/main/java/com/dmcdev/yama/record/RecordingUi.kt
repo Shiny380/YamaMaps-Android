@@ -87,6 +87,13 @@ fun RecordingPalette(
                 recordedDurationMillis = recordedDurationMillis,
                 stats = stats,
             )
+            routeRecordingElevationStatusRes(snapshot.elevationStatus)?.let { messageRes ->
+                Text(
+                    text = stringResource(messageRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             snapshot.recordingWarningMessageRes?.let { messageRes ->
                 Text(
                     text = stringResource(messageRes),
@@ -273,6 +280,27 @@ fun RouteStatsGrid(
         columns = 3,
         modifier = modifier,
     )
+}
+
+@androidx.annotation.StringRes
+private fun routeRecordingElevationStatusRes(
+    status: RecordingElevationStatus,
+): Int? = when (status) {
+    RecordingElevationStatus.NOT_STARTED -> null
+    RecordingElevationStatus.WAITING_FOR_BAROMETER -> R.string.route_recording_elevation_waiting
+    RecordingElevationStatus.BAROMETER_UNCALIBRATED ->
+        R.string.route_recording_elevation_barometer_uncalibrated
+
+    RecordingElevationStatus.BAROMETER_DEM -> R.string.route_recording_elevation_barometer_dem
+    RecordingElevationStatus.BAROMETER_GPS -> R.string.route_recording_elevation_barometer_gps
+    RecordingElevationStatus.GPS_FALLBACK_SENSOR_UNAVAILABLE ->
+        R.string.route_recording_elevation_gps_sensor_unavailable
+
+    RecordingElevationStatus.GPS_FALLBACK_STARTUP_TIMEOUT ->
+        R.string.route_recording_elevation_gps_startup_timeout
+
+    RecordingElevationStatus.BAROMETER_UNAVAILABLE ->
+        R.string.route_recording_elevation_barometer_unavailable
 }
 
 @Composable

@@ -34,6 +34,30 @@ class RouteRecorderTest {
     }
 
     @Test
+    fun acceptedLocation_usesFilteredGpsElevationAndRetainsRawTelemetry() {
+        val session = recordingSession()
+        val recorder = recorder(session, FakeAppLocationClient()) { 1_000L }
+
+        recorder.handleRecordedLocationResult(
+            listOf(
+                point(5.0, 2_000L).copy(
+                    rawGpsElevationMeters = 120.0,
+                    verticalAccuracyMeters = 5.0
+                )
+            )
+        )
+
+        val recordedPoint = session.currentState().points.single()
+        assertEquals(120.0, recordedPoint.rawGpsElevationMeters ?: 0.0, 0.0)
+        assertEquals(120.0, recordedPoint.elevationMeters ?: 0.0, 0.0)
+        assertEquals(RecordedElevationSource.GPS_FALLBACK, recordedPoint.elevationSource)
+        assertEquals(
+            RecordingElevationStatus.GPS_FALLBACK_SENSOR_UNAVAILABLE,
+            session.currentState().elevationStatus,
+        )
+    }
+
+    @Test
     fun syncWithRecordingSessionRequestsSharedLiveUpdates() {
         val client = FakeAppLocationClient()
         val recorder = recorder(recordingSession(), client) { 1_000L }

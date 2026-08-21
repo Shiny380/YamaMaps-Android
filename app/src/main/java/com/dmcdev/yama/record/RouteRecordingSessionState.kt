@@ -13,6 +13,8 @@ data class RouteRecordingSessionSnapshot(
     val activeRecordingStartedElapsedRealtimeMillis: Long? = null,
     val hasStartedRecording: Boolean = false,
     val regionMetadata: RecordingRegionMetadata? = null,
+    val barometricCalibration: BarometricCalibration? = null,
+    val elevationStatus: RecordingElevationStatus = RecordingElevationStatus.NOT_STARTED,
     @param:StringRes val recordingWarningMessageRes: Int? = null,
     val interruptionReason: RouteRecordingInterruptionReason? = null,
     @param:StringRes val interruptionMessageRes: Int? = null,
@@ -141,6 +143,36 @@ class RouteRecordingSessionState {
         }
     }
 
+    fun setElevationStatus(status: RecordingElevationStatus) {
+        synchronized(lock) {
+            val current = _state.value
+            if (current.status != RouteRecordingStatus.IDLE && current.elevationStatus != status) {
+                _state.value = current.copy(elevationStatus = status)
+            }
+        }
+    }
+
+    fun applyBarometricCalibration(calibration: BarometricCalibration) {
+        synchronized(lock) {
+            val current = _state.value
+            val points = current.points.map { point ->
+                (point.barometerFilteredRelativeAltitudeMeters
+                    ?: point.barometerRelativeAltitudeMeters)
+                    ?.let { relativeAltitude ->
+                        point.copy(
+                            elevationMeters = calibration.deriveElevationMeters(relativeAltitude),
+                            elevationSource = RecordedElevationSource.BAROMETER,
+                        )
+                    } ?: point
+            }
+            _state.value = current.copy(
+                points = points,
+                totals = calculateRouteRecordingTotals(points),
+                barometricCalibration = calibration,
+            )
+        }
+    }
+
     fun setRecordingWarning(@StringRes warningMessageRes: Int) {
         synchronized(lock) {
             val current = _state.value
@@ -185,5 +217,6 @@ class RouteRecordingSessionState {
         recordedDurationMillis = recordedDurationMillis(nowElapsedRealtimeMillis),
         points = _state.value.points,
         regionMetadata = _state.value.regionMetadata,
+        barometricCalibration = _state.value.barometricCalibration,
     )
 }

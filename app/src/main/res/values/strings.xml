@@ -39,6 +39,13 @@
     <string name="route_recording_warning_location_temporarily_unavailable">Location temporarily unavailable. Recording will continue when it returns.</string>
     <string name="route_recording_warning_waiting_for_location_update">Waiting for an accurate location update.</string>
     <string name="route_recording_warning_poor_gps_accuracy">Poor GPS accuracy. Waiting for a better signal.</string>
+    <string name="route_recording_elevation_waiting">Elevation: waiting for barometer</string>
+    <string name="route_recording_elevation_barometer_dem">Elevation: barometer (DEM baseline)</string>
+    <string name="route_recording_elevation_barometer_gps">Elevation: barometer (GPS baseline)</string>
+    <string name="route_recording_elevation_barometer_uncalibrated">Elevation: barometer awaiting calibration</string>
+    <string name="route_recording_elevation_gps_sensor_unavailable">Elevation: GPS fallback (no barometer)</string>
+    <string name="route_recording_elevation_gps_startup_timeout">Elevation: GPS fallback (barometer unavailable)</string>
+    <string name="route_recording_elevation_barometer_unavailable">Elevation: barometer unavailable</string>
     <string name="route_recording_interruption_provider_interrupted">Location provider failed. Recording paused.</string>
     <string name="route_recording_interruption_provider_callback_failed">Location callback failed. Recording paused.</string>
     <string name="route_recording_interruption_location_request_failed">Failed to start location updates. Recording paused.</string>

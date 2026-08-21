@@ -115,6 +115,7 @@ class RouteRecordingForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        recorder.stop()
         serviceScope.cancel()
         super.onDestroy()
     }

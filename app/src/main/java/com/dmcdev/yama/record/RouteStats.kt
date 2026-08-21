@@ -19,6 +19,7 @@ data class RouteRecordingTotals(
     val totalDistanceMeters: Double = 0.0,
     val totalAscentMeters: Double = 0.0,
     val totalDescentMeters: Double = 0.0,
+    internal val elevationGainAccumulator: ElevationGainAccumulator = ElevationGainAccumulator(),
 )
 
 fun calculateRecordedRouteStats(route: RecordedRoute): RecordedRouteStats =
@@ -41,14 +42,50 @@ internal fun RouteRecordingTotals.addSegment(
     start: RecordedTrackPoint,
     end: RecordedTrackPoint,
 ): RouteRecordingTotals {
+    val distanceMeters = totalDistanceMeters + recordedTrackPointDistanceMeters(start, end)
+    val source = start.elevationSource?.takeIf { it == end.elevationSource }
+    if (source != null) {
+        return addFilteredElevationSegment(
+            start = start,
+            end = end,
+            source = source,
+            totalDistanceMeters = distanceMeters,
+        )
+    }
+
+    if (start.elevationSource != null || end.elevationSource != null) {
+        return copy(
+            totalDistanceMeters = distanceMeters,
+            elevationGainAccumulator = ElevationGainAccumulator(),
+        )
+    }
+
     val elevationDelta = start.elevationMeters?.let { startElevation ->
         end.elevationMeters?.minus(startElevation)
     }
     return copy(
-        totalDistanceMeters = totalDistanceMeters + recordedTrackPointDistanceMeters(start, end),
+        totalDistanceMeters = distanceMeters,
         totalAscentMeters = totalAscentMeters + (elevationDelta?.coerceAtLeast(0.0) ?: 0.0),
         totalDescentMeters = totalDescentMeters + (elevationDelta?.let { -it }?.coerceAtLeast(0.0)
             ?: 0.0),
+        elevationGainAccumulator = ElevationGainAccumulator(),
+    )
+}
+
+private fun RouteRecordingTotals.addFilteredElevationSegment(
+    start: RecordedTrackPoint,
+    end: RecordedTrackPoint,
+    source: RecordedElevationSource,
+    totalDistanceMeters: Double,
+): RouteRecordingTotals {
+    val accumulator = elevationGainAccumulator.takeIf { it.source == source }
+        ?: ElevationGainAccumulator(source = source).add(start.elevationMeters).accumulator
+    val update = accumulator.add(end.elevationMeters)
+    return copy(
+        totalDistanceMeters = totalDistanceMeters,
+        totalAscentMeters = totalAscentMeters + update.ascentMeters,
+        totalDescentMeters = totalDescentMeters + update.descentMeters,
+        elevationGainAccumulator = update.accumulator,
     )
 }
 

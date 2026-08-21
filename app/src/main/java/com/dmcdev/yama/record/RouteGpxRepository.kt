@@ -265,6 +265,7 @@ class RouteGpxRepository(private val filesDir: File) {
                 recordedDurationMillis = deriveRecordedRouteDurationMillis(points),
                 points = points,
                 regionMetadata = resolvedRegionMetadata,
+                barometricCalibration = parsed.recordingBarometricCalibration(),
                 notes = parsed.preferredRouteNotes().orEmpty(),
             ),
             requestedFileName = requestedFileName,
@@ -282,6 +283,7 @@ class RouteGpxRepository(private val filesDir: File) {
             recordedDurationMillis = deriveRecordedRouteDurationMillis(points),
             points = points,
             regionMetadata = parsed.recordingRegionMetadata() ?: recording.regionMetadata,
+            barometricCalibration = parsed.recordingBarometricCalibration(),
             notes = parsed.preferredRouteNotes() ?: recording.notes,
         )
     }.getOrNull()
@@ -431,6 +433,19 @@ class RouteGpxRepository(private val filesDir: File) {
             metadata.mapOpenKey?.let { regionElement.appendTextChild("mapOpenKey", it) }
             routeElement.appendChild(regionElement)
         }
+        route.barometricCalibration?.let { calibration ->
+            val element = document.createMapAppElement("barometricCalibration")
+            element.appendTextChild("source", calibration.source.gpxValue)
+            element.appendTextChild(
+                "absoluteBaselineMeters",
+                calibration.absoluteBaselineMeters.toString()
+            )
+            element.appendTextChild(
+                "firstBarometerRelativeMeters",
+                calibration.firstBarometerRelativeMeters.toString(),
+            )
+            routeElement.appendChild(element)
+        }
         val extensionsElement = metadataElement.directChildElement("extensions")
             ?: document.createExtensionsElement().also(metadataElement::appendChild)
         if (routeElement.childNodes.length > 0) {
@@ -474,6 +489,36 @@ class RouteGpxRepository(private val filesDir: File) {
                 pointExtensions.appendChild(
                     document.createMapAppElement("verticalAccuracyMeters").also { element ->
                         element.textContent = it.toString()
+                    })
+                hasExtensions = true
+            }
+            point.rawGpsElevationMeters?.let {
+                pointExtensions.appendChild(
+                    document.createMapAppElement("rawGpsElevationMeters").also { element ->
+                        element.textContent = it.toString()
+                    })
+                hasExtensions = true
+            }
+            point.barometerRelativeAltitudeMeters?.let {
+                pointExtensions.appendChild(
+                    document.createMapAppElement("barometerRelativeAltitudeMeters")
+                        .also { element ->
+                            element.textContent = it.toString()
+                        })
+                hasExtensions = true
+            }
+            point.barometerFilteredRelativeAltitudeMeters?.let {
+                pointExtensions.appendChild(
+                    document.createMapAppElement("barometerFilteredRelativeAltitudeMeters")
+                        .also { element ->
+                            element.textContent = it.toString()
+                        })
+                hasExtensions = true
+            }
+            point.elevationSource?.let {
+                pointExtensions.appendChild(
+                    document.createMapAppElement("elevationSource").also { element ->
+                        element.textContent = it.gpxValue
                     })
                 hasExtensions = true
             }
@@ -635,10 +680,7 @@ class GpxImportException(
 interface ParsedRouteDocumentView {
     val document: Document
 
-    fun metadataExtension(localName: String): String? = findExtensionText(
-        parentTag = "metadata",
-        localName = localName,
-    )
+    fun metadataExtension(localName: String): String? = findMetadataExtensionText(localName)
 
     fun pointExtension(pointIndex: Int, localName: String): String? {
         val pointElement =
@@ -701,6 +743,14 @@ interface ParsedRouteDocumentView {
                 val rawVerticalAccuracy = extensionsElement.extensionChildText(
                     "verticalAccuracyMeters"
                 )
+                val rawGpsElevation = extensionsElement.extensionChildText("rawGpsElevationMeters")
+                val rawBarometerRelativeAltitude = extensionsElement.extensionChildText(
+                    "barometerRelativeAltitudeMeters"
+                )
+                val rawBarometerFilteredRelativeAltitude = extensionsElement.extensionChildText(
+                    "barometerFilteredRelativeAltitudeMeters"
+                )
+                val rawElevationSource = extensionsElement.extensionChildText("elevationSource")
                 val parsedTime = rawTime
                     ?.let { candidateTime ->
                         runCatching { Instant.parse(candidateTime).toEpochMilli() }
@@ -711,12 +761,21 @@ interface ParsedRouteDocumentView {
                 val parsedBearing = rawBearing?.toDoubleOrNull()
                 val parsedHorizontalAccuracy = rawHorizontalAccuracy?.toDoubleOrNull()
                 val parsedVerticalAccuracy = rawVerticalAccuracy?.toDoubleOrNull()
+                val parsedRawGpsElevation = rawGpsElevation?.toDoubleOrNull()
+                val parsedBarometerRelativeAltitude = rawBarometerRelativeAltitude?.toDoubleOrNull()
+                val parsedBarometerFilteredRelativeAltitude =
+                    rawBarometerFilteredRelativeAltitude?.toDoubleOrNull()
+                val parsedElevationSource = RecordedElevationSource.fromGpxValue(rawElevationSource)
                 add(
                     RecordedTrackPoint(
                         latitude = latitude,
                         longitude = longitude,
                         timeEpochMillis = parsedTime,
                         elevationMeters = parsedElevation,
+                        rawGpsElevationMeters = parsedRawGpsElevation,
+                        barometerRelativeAltitudeMeters = parsedBarometerRelativeAltitude,
+                        barometerFilteredRelativeAltitudeMeters = parsedBarometerFilteredRelativeAltitude,
+                        elevationSource = parsedElevationSource,
                         speedMetersPerSecond = parsedSpeed,
                         bearingDegrees = parsedBearing,
                         horizontalAccuracyMeters = parsedHorizontalAccuracy,
@@ -742,8 +801,26 @@ interface ParsedRouteDocumentView {
         )
     }
 
-    private fun findExtensionText(parentTag: String, localName: String): String? {
-        val parent = document.getElementsByTagName(parentTag).item(0) as? Element ?: return null
+    fun recordingBarometricCalibration(): BarometricCalibration? {
+        val element = routeExtensionElement()
+            ?.directExtensionChild("barometricCalibration")
+            ?: return null
+        val source = BarometricCalibrationSource.fromGpxValue(
+            element.extensionChildText("source")
+        ) ?: return null
+        val absoluteBaseline = element.extensionChildText("absoluteBaselineMeters")
+            ?.toDoubleOrNull()
+            ?.takeIf(Double::isFinite)
+            ?: return null
+        val firstRelative = element.extensionChildText("firstBarometerRelativeMeters")
+            ?.toDoubleOrNull()
+            ?.takeIf(Double::isFinite)
+            ?: return null
+        return BarometricCalibration(source, absoluteBaseline, firstRelative)
+    }
+
+    private fun findMetadataExtensionText(localName: String): String? {
+        val parent = document.getElementsByTagName("metadata").item(0) as? Element ?: return null
         val elements = parent.getElementsByTagNameNS(
             RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE,
             localName,

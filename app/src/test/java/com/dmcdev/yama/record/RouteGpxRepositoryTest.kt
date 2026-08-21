@@ -72,6 +72,110 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
+    fun gpxWriter_roundTripsRawGpsTelemetryWhileWritingDerivedElevation() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-gps-elevation").toFile())
+        val route = RecordedRoute(
+            name = "ridge_walk",
+            exportedAtEpochMillis = 1_710_000_000_000L,
+            recordedDurationMillis = 60_000L,
+            points = listOf(
+                RecordedTrackPoint(
+                    latitude = -36.0,
+                    longitude = 148.0,
+                    timeEpochMillis = 1_710_000_000_000L,
+                    elevationMeters = 105.0,
+                    rawGpsElevationMeters = 100.0,
+                    elevationSource = RecordedElevationSource.GPS_FALLBACK,
+                    verticalAccuracyMeters = 5.0,
+                ),
+            ),
+        )
+
+        val serialized = repository.serializeRoute(route)
+        val document = repository.buildGpxDocument(route)
+        val loaded = repository.loadSavedRoute(
+            SavedRouteRecording(
+                id = "test",
+                name = route.name,
+                savedAtEpochMs = route.exportedAtEpochMillis,
+                updatedAtEpochMs = route.exportedAtEpochMillis,
+                backingFile = repository.saveRoute(userId, route, "gps-elevation"),
+                regionMetadata = RecordingRegionMetadata(null, null, null, "test"),
+            ),
+        )
+
+        assertTrue(serialized.contains("<ele>105"))
+        assertEquals(
+            "100.0", (document.getElementsByTagName("trkpt").item(0) as Element)
+                .getElementsByTagNameNS(
+                    RouteGpxRepository.GPX_EXTENSIONS_NAMESPACE_VALUE,
+                    "rawGpsElevationMeters"
+                )
+                .item(0)
+                .textContent
+        )
+        val point = requireNotNull(loaded).points.single()
+        assertEquals(100.0, point.rawGpsElevationMeters ?: 0.0, 0.0)
+        assertEquals(RecordedElevationSource.GPS_FALLBACK, point.elevationSource)
+
+        val rawOnlyGpx = repository.serializeRoute(
+            route.copy(points = listOf(route.points.single().copy(elevationMeters = null)))
+        )
+        assertFalse(rawOnlyGpx.contains("<ele>"))
+        assertTrue(rawOnlyGpx.contains("<yama:rawGpsElevationMeters>100.0"))
+    }
+
+    @Test
+    fun gpxWriter_roundTripsBarometerTelemetryAndCalibration() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-barometer").toFile())
+        val route = RecordedRoute(
+            name = "ridge_walk",
+            exportedAtEpochMillis = 1_710_000_000_000L,
+            recordedDurationMillis = 60_000L,
+            barometricCalibration = BarometricCalibration(
+                source = BarometricCalibrationSource.DEM,
+                absoluteBaselineMeters = 1_500.0,
+                firstBarometerRelativeMeters = 12.0,
+            ),
+            points = listOf(
+                RecordedTrackPoint(
+                    latitude = -36.0,
+                    longitude = 148.0,
+                    timeEpochMillis = 1_710_000_000_000L,
+                    elevationMeters = 1_503.0,
+                    barometerRelativeAltitudeMeters = 15.0,
+                    barometerFilteredRelativeAltitudeMeters = 14.5,
+                    elevationSource = RecordedElevationSource.BAROMETER,
+                ),
+            ),
+        )
+        val file = repository.saveRoute(userId, route, "barometer")
+        val loaded = requireNotNull(
+            repository.loadSavedRoute(
+                SavedRouteRecording(
+                    id = file.absolutePath,
+                    name = route.name,
+                    savedAtEpochMs = route.exportedAtEpochMillis,
+                    updatedAtEpochMs = route.exportedAtEpochMillis,
+                    backingFile = file,
+                    regionMetadata = RecordingRegionMetadata(null, null, null, "test"),
+                )
+            )
+        )
+
+        assertEquals(BarometricCalibrationSource.DEM, loaded.barometricCalibration?.source)
+        assertEquals(15.0, loaded.points.single().barometerRelativeAltitudeMeters ?: 0.0, 0.0)
+        assertEquals(
+            14.5,
+            loaded.points.single().barometerFilteredRelativeAltitudeMeters ?: 0.0,
+            0.0,
+        )
+        assertEquals(RecordedElevationSource.BAROMETER, loaded.points.single().elevationSource)
+    }
+
+    @Test
     fun serializeRoute_writesStandardMetadataAndOnlySupportedYamaExtensions() {
         val repository =
             RouteGpxRepository(Files.createTempDirectory("route-gpx-metadata-test").toFile())

@@ -658,6 +658,10 @@ internal fun MapScreenEffectsHost(
         cameraModeCustom = runtime.cameraModeCustom,
         onTrackingReset = runtime.locationController::resetLocationTracking,
     )
+    MapScreenRecordingDemElevationProviderEffect(
+        mapLibreMap = runtime.mapLibreMap.value,
+        rasterDemSourceId = runtime.rasterDemSourceId.value,
+    )
     MapScreenLocationComponentEffect(
         context = env.context,
         hasLocationPermission = runtime.hasLocationPermission.value,
