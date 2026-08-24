@@ -30,6 +30,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -90,6 +91,10 @@ import com.dmcdev.yama.record.shouldShowRouteRecordingStatusIndicator
 import com.dmcdev.yama.resolveVisibleSourceLegends
 import com.dmcdev.yama.subscriptions.EntitlementPolicy
 import com.dmcdev.yama.subscriptions.UserEntitlements
+import com.dmcdev.yama.tutorial.LocalTutorialStep
+import com.dmcdev.yama.tutorial.MapTutorials
+import com.dmcdev.yama.tutorial.TutorialTargetId
+import com.dmcdev.yama.tutorial.tutorialTarget
 import okhttp3.OkHttpClient
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
@@ -237,10 +242,30 @@ internal fun MapScreenContent(
     events: MapScreenEvents,
     modifier: Modifier = Modifier,
 ) {
+    val tutorialStep = LocalTutorialStep.current
+    var previousTutorialTargetId by remember { mutableStateOf<TutorialTargetId?>(null) }
+    LaunchedEffect(tutorialStep?.targetId) {
+        if (previousTutorialTargetId == MapTutorials.expandedBearingBoxTarget &&
+            tutorialStep?.targetId == MapTutorials.bearingBoxTarget &&
+            actionState.isBearingBoxExpanded
+        ) {
+            events.onBearingBoxExpandedChange()
+        }
+        previousTutorialTargetId = tutorialStep?.targetId
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         if (sceneState.styleBuilder != null) {
             MapLibre(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (actionState.activityState == MapActivityState.DRAW) {
+                            Modifier.tutorialTarget(MapTutorials.planCanvasTarget)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 mapView = sceneState.mapView,
                 style = sceneState.styleBuilder,
                 cameraPositionState = sceneState.cameraPosition,
@@ -337,6 +362,13 @@ internal fun MapScreenContent(
         CenterMapTargetIndicator()
         BearingBox(
             modifier = Modifier
+                .tutorialTarget(
+                    if (actionState.isBearingBoxExpanded) {
+                        MapTutorials.expandedBearingBoxTarget
+                    } else {
+                        MapTutorials.bearingBoxTarget
+                    },
+                )
                 .padding(
                     top = if (actionState.shouldShowConnectionBanner) 36.dp else 8.dp,
                     start = 8.dp,

@@ -34,6 +34,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
 import com.dmcdev.yama.map.featureTypel.CameraModeCustom
+import com.dmcdev.yama.tutorial.MapTutorials
+import com.dmcdev.yama.tutorial.tutorialTarget
 
 @Composable
 fun MapActionDock(
@@ -72,73 +74,83 @@ fun MapActionDock(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    DockActionButton(
-                        icon = R.drawable.iconsearchlist,
-                        label = "Main menu",
-                        onClick = {
-                            onMainMenuClick()
-                            onExpandedChange(false)
-                        },
-                    )
-                    DockActionButton(
-                        icon = R.drawable.iconcanvasfolder,
-                        label = "Plans",
-                        enabled = canDraw,
-                        onClick = {
-                            onCanvasPickerClick()
-                            onExpandedChange(false)
-                        },
-                    )
-                    DockActionButton(
-                        icon = R.drawable.iconrecord,
-                        label = stringResource(R.string.route_recordings_dock_label),
-                        enabled = canRecord,
-                        onClick = {
-                            if (canRecord) {
-                                onRecordingsClick()
-                            }
-                            onExpandedChange(false)
-                        },
-                    )
+                    Column(
+                        modifier = Modifier.tutorialTarget(MapTutorials.mapMenuViewTarget),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        DockActionButton(
+                            icon = R.drawable.iconsearchlist,
+                            label = "Main menu",
+                            onClick = {
+                                onMainMenuClick()
+                                onExpandedChange(false)
+                            },
+                        )
+                        DockActionButton(
+                            icon = R.drawable.iconcanvasfolder,
+                            label = "Plans",
+                            enabled = canDraw,
+                            onClick = {
+                                onCanvasPickerClick()
+                                onExpandedChange(false)
+                            },
+                        )
+                        DockActionButton(
+                            icon = R.drawable.iconrecord,
+                            label = stringResource(R.string.route_recordings_dock_label),
+                            enabled = canRecord,
+                            onClick = {
+                                if (canRecord) {
+                                    onRecordingsClick()
+                                }
+                                onExpandedChange(false)
+                            },
+                        )
+                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Tools",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    DockActionButton(
-                        icon = R.drawable.iconrecord,
-                        label = stringResource(R.string.route_recording_dock_label),
-                        enabled = canRecord,
-                        onClick = {
-                            if (canRecord) {
-                                onRecordClick()
-                            }
-                            onExpandedChange(false)
-                        },
-                    )
-                    DockActionButton(
-                        iconVector = Icons.Default.Edit,
-                        label = "Plan",
-                        enabled = canDraw,
-                        onClick = {
-                            if (canDraw) {
-                                onDrawClick()
-                            }
-                            onExpandedChange(false)
-                        },
-                    )
-                    DockActionButton(
-                        iconVector = Icons.Default.Edit,
-                        label = "Collab Plan",
-                        enabled = canDraw,
-                        onClick = {
-                            if (canDraw) {
-                                onCollabPlanClick()
-                            }
-                            onExpandedChange(false)
-                        },
-                    )
+                    Column(
+                        modifier = Modifier.tutorialTarget(MapTutorials.mapMenuModesTarget),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        DockActionButton(
+                            icon = R.drawable.iconrecord,
+                            label = stringResource(R.string.route_recording_dock_label),
+                            enabled = canRecord,
+                            onClick = {
+                                if (canRecord) {
+                                    onRecordClick()
+                                }
+                                onExpandedChange(false)
+                            },
+                        )
+                        DockActionButton(
+                            iconVector = Icons.Default.Edit,
+                            label = "Plan",
+                            enabled = canDraw,
+                            onClick = {
+                                if (canDraw) {
+                                    onDrawClick()
+                                }
+                                onExpandedChange(false)
+                            },
+                        )
+                        DockActionButton(
+                            iconVector = Icons.Default.Edit,
+                            label = "Collab Plan",
+                            enabled = canDraw,
+                            onClick = {
+                                if (canDraw) {
+                                    onCollabPlanClick()
+                                }
+                                onExpandedChange(false)
+                            },
+                        )
+                    }
                     DockActionButton(
                         icon = R.drawable.icondownload,
                         label = "Download region",
@@ -163,6 +175,7 @@ fun MapActionDock(
 
         FloatingActionButton(
             onClick = { onExpandedChange(!expanded) },
+            modifier = Modifier.tutorialTarget(MapTutorials.mapToolsTarget),
             containerColor = MaterialTheme.colorScheme.secondary,
             contentColor = MaterialTheme.colorScheme.onSecondary,
         ) {
@@ -218,9 +231,9 @@ private fun DockActionButton(
 @Composable
 fun OverlayVisibilityButton(
     isVisible: Boolean,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val secondaryContentColor = MaterialTheme.colorScheme.onSecondary
     SmallFloatingActionButton(

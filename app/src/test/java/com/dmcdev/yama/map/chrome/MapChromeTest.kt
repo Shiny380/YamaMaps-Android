@@ -6,6 +6,12 @@ import org.junit.Test
 
 class MapChromeTest {
     @Test
+    fun formatBearingLine_matchesIosFormat() {
+        assertEquals("N    |    5°", formatBearingLine(5.4))
+        assertEquals("NNW    |    340°", formatBearingLine(-20.2))
+    }
+
+    @Test
     fun formatLocationAccuracyFormatsCompactMeters() {
         assertEquals(
             "±8m",

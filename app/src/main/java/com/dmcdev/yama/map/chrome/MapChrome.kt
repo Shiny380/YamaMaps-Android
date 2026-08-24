@@ -257,8 +257,10 @@ fun FreehandStatusIndicator(
     }
 }
 
+private fun normalizeBearing(bearing: Double): Double = ((bearing % 360.0) + 360.0) % 360.0
+
 private fun bearingToCardinal(bearing: Double): String {
-    val normalizedBearing = ((bearing % 360.0) + 360.0) % 360.0
+    val normalizedBearing = normalizeBearing(bearing)
     val cardinalDirections = listOf(
         "N", "NNE", "NE", "ENE",
         "E", "ESE", "SE", "SSE",
@@ -269,8 +271,12 @@ private fun bearingToCardinal(bearing: Double): String {
     return cardinalDirections[index]
 }
 
-private fun formatBearingLine(bearing: Double): String {
-    return "${bearingToCardinal(bearing)} %.1f°".format(bearing)
+internal fun formatBearingLine(bearing: Double): String {
+    val normalizedBearing = normalizeBearing(bearing)
+    return "%s    |    %.0f°".format(
+        bearingToCardinal(normalizedBearing),
+        normalizedBearing,
+    )
 }
 
 private fun formatMapLine(cameraPosition: CameraPosition): CopyableAnnotatedLine {

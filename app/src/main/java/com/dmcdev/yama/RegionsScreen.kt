@@ -26,6 +26,8 @@ import com.dmcdev.yama.offline.RegionNavigationList
 import com.dmcdev.yama.offline.SavedRegionsScreen
 import com.dmcdev.yama.subscriptions.EntitlementPolicy
 import com.dmcdev.yama.subscriptions.UserEntitlements
+import com.dmcdev.yama.tutorial.MapTutorials
+import com.dmcdev.yama.tutorial.tutorialTarget
 import com.dmcdev.yama.ui.TextTabOption
 import com.dmcdev.yama.ui.TextTabbedSwitch
 import com.dmcdev.yama.ui.resolveSavedEnumEntry
@@ -97,7 +99,9 @@ internal fun RegionsScreen(
         when (selectedTab) {
             RegionsTab.Online -> {
                 RegionNavigationList(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .tutorialTarget(MapTutorials.mainMenuRegionsListTarget),
                     currentRegion = currentRegion,
                     regionHistoryCount = regionHistoryCount,
                     hasServerConnectionIssue = hasServerConnectionIssue,

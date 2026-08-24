@@ -30,6 +30,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,6 +46,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
+import com.dmcdev.yama.tutorial.LocalTutorialStep
+import com.dmcdev.yama.tutorial.MapTutorials
+import com.dmcdev.yama.tutorial.tutorialTarget
 import com.dmcdev.yama.ui.PaletteCardShape
 import com.dmcdev.yama.ui.PaletteIconButton
 import com.dmcdev.yama.ui.paletteCardColors
@@ -59,6 +63,7 @@ private val DrawingPaletteOverflowToggleAndCloseWidth = 68.dp
 
 private data class DrawingPaletteActionSpec(
     val contentDescription: String,
+    val tutorialTargetId: com.dmcdev.yama.tutorial.TutorialTargetId? = null,
     val iconVector: ImageVector? = null,
     @param:DrawableRes val iconResId: Int? = null,
     val enabled: Boolean = true,
@@ -110,12 +115,15 @@ fun DrawingPalette(
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .tutorialTarget(MapTutorials.planPaletteTarget),
         shape = PaletteCardShape,
         colors = paletteCardColors(),
         elevation = paletteCardElevation(),
     ) {
-        BoxWithConstraints {
+        BoxWithConstraints palette@{
+            val paletteWidth = this@palette.maxWidth
             var compactActionsExpanded by rememberSaveable { mutableStateOf(false) }
             val showPathSnapToggle = shouldShowPathSnapToggle(
                 selectedTool = selectedTool,
@@ -126,10 +134,10 @@ fun DrawingPalette(
                 selectedTool = selectedTool,
             )
             val toolRows = buildDrawingPaletteToolRows(
-                isWideLayout = maxWidth >= DrawingPaletteWideToolsMinWidth,
+                isWideLayout = paletteWidth >= DrawingPaletteWideToolsMinWidth,
             )
             val actionLayout = buildDrawingPaletteActionLayout(
-                width = maxWidth,
+                width = paletteWidth,
                 actionSpecs = buildDrawingPaletteActionSpecs(
                     hasCanvasContent = hasCanvasContent,
                     canExport = canExport,
@@ -145,6 +153,15 @@ fun DrawingPalette(
                     onClose = onClose,
                 ),
             )
+
+            val tutorialTargetId = LocalTutorialStep.current?.targetId
+            LaunchedEffect(tutorialTargetId, actionLayout.secondaryActions) {
+                if (tutorialTargetId == MapTutorials.planInfoTarget ||
+                    tutorialTargetId == MapTutorials.planPickerTarget
+                ) {
+                    compactActionsExpanded = true
+                }
+            }
 
             Column(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
@@ -249,9 +266,13 @@ private fun DrawingPaletteToolRows(
     toolRows: List<List<DrawingToolMode>>,
     onToolSelected: (DrawingToolMode) -> Unit,
 ) {
-    toolRows.forEach { row ->
+    toolRows.forEachIndexed { index, row ->
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (index == 0) Modifier.tutorialTarget(MapTutorials.planToolRowTarget) else Modifier,
+                ),
             horizontalArrangement = Arrangement.spacedBy(DrawingPaletteRowSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -270,6 +291,11 @@ private fun DrawingPaletteToolRows(
                     ToolIconButton(
                         iconResId = toolMode.iconResId,
                         contentDescription = toolMode.contentDescription,
+                        modifier = if (toolMode == DrawingToolMode.LINE) {
+                            Modifier.tutorialTarget(MapTutorials.planLineToolTarget)
+                        } else {
+                            Modifier
+                        },
                         selected = selectedTool == toolMode,
                     ) {
                         onToolSelected(toolMode)
@@ -339,6 +365,7 @@ private fun DrawingPaletteActionButton(
         spec.iconVector != null -> {
             PaletteIconButton(
                 onClick = spec.onClick,
+                modifier = spec.tutorialTargetId?.let(Modifier::tutorialTarget) ?: Modifier,
                 selected = spec.selected,
                 enabled = spec.enabled,
                 containerColor = spec.containerColor,
@@ -357,6 +384,7 @@ private fun DrawingPaletteActionButton(
                 contentDescription = spec.contentDescription,
                 selected = spec.selected,
                 enabled = spec.enabled,
+                modifier = spec.tutorialTargetId?.let(Modifier::tutorialTarget) ?: Modifier,
                 onClick = spec.onClick,
             )
         }
@@ -516,11 +544,13 @@ private fun buildDrawingPaletteActionSpecs(
     ),
     DrawingPaletteActionSpec(
         contentDescription = "Open saved canvases",
+        tutorialTargetId = MapTutorials.planPickerTarget,
         iconVector = Icons.Default.FolderOpen,
         onClick = onOpenCanvasPicker,
     ),
     DrawingPaletteActionSpec(
         contentDescription = "Canvas info",
+        tutorialTargetId = MapTutorials.planInfoTarget,
         iconVector = Icons.Default.Info,
         onClick = onOpenCanvasInfo,
     ),
@@ -558,11 +588,13 @@ private fun ToolIconButton(
     @DrawableRes iconResId: Int,
     contentDescription: String,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     PaletteIconButton(
         onClick = onClick,
+        modifier = modifier,
         selected = selected,
         enabled = enabled,
     ) {
