@@ -62,21 +62,48 @@ fun setMapToRegion(
     mapView: MapView,
     bounds: LatLngBounds,
     cameraPosition: CameraPositionState,
+    savedCamera: SavedMapCamera? = null,
 ) {
     mapView.getMapAsync { map ->
-        map.setLatLngBoundsForCameraTarget(bounds)
-        map.setMinZoomPreference(1.0)
-        map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 64))
-        map.setMinZoomPreference(map.cameraPosition.zoom)
-        cameraPosition.position = CameraPosition(
-            target = map.cameraPosition.target,
-            zoom = map.cameraPosition.zoom,
-            tilt = map.cameraPosition.tilt,
-            bearing = map.cameraPosition.bearing,
-            motionType = CameraMotionType.INSTANT,
-            animationDurationMs = 0,
+        configureRegionCamera(
+            map = map,
+            bounds = bounds,
+            cameraPosition = cameraPosition,
+            savedCamera = savedCamera,
         )
     }
+}
+
+internal fun configureRegionCamera(
+    map: MapLibreMap,
+    bounds: LatLngBounds,
+    cameraPosition: CameraPositionState,
+    savedCamera: SavedMapCamera?,
+) {
+    map.setLatLngBoundsForCameraTarget(bounds)
+    map.setMinZoomPreference(1.0)
+    map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 64))
+    map.setMinZoomPreference(map.cameraPosition.zoom)
+    savedCamera?.let { saved ->
+        map.moveCamera(
+            CameraUpdateFactory.newCameraPosition(
+                org.maplibre.android.camera.CameraPosition.Builder()
+                    .target(LatLng(saved.latitude, saved.longitude))
+                    .zoom(saved.zoom)
+                    .bearing(saved.bearing)
+                    .tilt(saved.tilt)
+                    .build(),
+            ),
+        )
+    }
+    cameraPosition.position = CameraPosition(
+        target = map.cameraPosition.target,
+        zoom = map.cameraPosition.zoom,
+        tilt = map.cameraPosition.tilt,
+        bearing = map.cameraPosition.bearing,
+        motionType = CameraMotionType.INSTANT,
+        animationDurationMs = 0,
+    )
 }
 
 internal data class GeometryCameraTarget(
@@ -206,27 +233,6 @@ fun SavedMapCamera.toRamaniCameraPosition(): CameraPosition = CameraPosition(
     motionType = CameraMotionType.INSTANT,
     animationDurationMs = 0,
 )
-
-fun restoreSavedCamera(
-    mapView: MapView,
-    savedCamera: SavedMapCamera,
-    cameraPosition: CameraPositionState,
-) {
-    val restoredCameraPosition = savedCamera.toRamaniCameraPosition()
-    cameraPosition.position = restoredCameraPosition
-    mapView.getMapAsync { map ->
-        map.moveCamera(
-            CameraUpdateFactory.newCameraPosition(
-                org.maplibre.android.camera.CameraPosition.Builder()
-                    .target(LatLng(savedCamera.latitude, savedCamera.longitude))
-                    .zoom(savedCamera.zoom)
-                    .bearing(savedCamera.bearing)
-                    .tilt(savedCamera.tilt)
-                    .build(),
-            ),
-        )
-    }
-}
 
 fun setNextCameraMode(
     cameraModeCustom: MutableState<CameraModeCustom>,

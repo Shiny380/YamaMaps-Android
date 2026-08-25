@@ -30,9 +30,9 @@ import com.dmcdev.yama.map.featureTypel.CameraModeCustom
 import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.map.featureTypel.SavedMapCamera
 import com.dmcdev.yama.map.location.awaitPostedMapViewTask
+import com.dmcdev.yama.map.location.configureRegionCamera
 import com.dmcdev.yama.map.location.isTrackingActive
 import com.dmcdev.yama.map.location.resolvePassiveTrackingUpdateDecision
-import com.dmcdev.yama.map.location.restoreSavedCamera
 import com.dmcdev.yama.map.location.setMapToRegion
 import com.dmcdev.yama.map.location.toRamaniCameraPosition
 import com.dmcdev.yama.map.policy.persistedMapActivityState
@@ -574,17 +574,12 @@ internal fun MapScreenOnlineRegionOpenEffect(
                 ),
                 region.name,
             )
-            if (savedCamera != null) {
-                restoreSavedCamera(
-                    mapView = mapView,
-                    savedCamera = savedCamera,
-                    cameraPosition = cameraPosition,
-                )
-            } else if (region.bounds != null) {
+            if (region.bounds != null) {
                 setMapToRegion(
                     mapView = mapView,
                     bounds = region.bounds,
                     cameraPosition = cameraPosition,
+                    savedCamera = savedCamera,
                 )
             } else {
                 Log.w(
@@ -653,19 +648,12 @@ internal fun MapScreenOfflineRegionOpenEffect(
                 map.setOfflineRegionDefinition(region.definition)
                 map.setMaxZoomPreference(25.5)
                 region.definition.bounds?.let { bounds ->
-                    if (savedCamera != null) {
-                        restoreSavedCamera(
-                            mapView = mapView,
-                            savedCamera = savedCamera,
-                            cameraPosition = cameraPosition,
-                        )
-                    } else {
-                        setMapToRegion(
-                            mapView = mapView,
-                            bounds = bounds,
-                            cameraPosition = cameraPosition,
-                        )
-                    }
+                    configureRegionCamera(
+                        map = map,
+                        bounds = bounds,
+                        cameraPosition = cameraPosition,
+                        savedCamera = savedCamera,
+                    )
                 }
             }
             mapViewModel.setLastMapOpenKey(nextMapOpenKey)

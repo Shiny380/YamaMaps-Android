@@ -298,6 +298,7 @@ internal fun LibraryRoute(
         selectedTab = selectedTab,
         canImport = !userId.isNullOrBlank() && !uiState.isInitialLoadRunning,
         isLoading = uiState.isInitialLoadRunning,
+        isRefreshing = uiState.isRemoteRefreshRunning,
         emptyMessage = when {
             uiState.localLoadErrorMessage != null -> requireNotNull(uiState.localLoadErrorMessage)
             selectedTab == LibraryTab.Activities ->
@@ -375,6 +376,7 @@ internal fun LibraryRoute(
         onRecordingDeleteRequested = { row ->
             libraryViewModel.deleteRecording(row.recording)
         },
+        onRefreshRequested = libraryViewModel::refreshLibraryFromRemote,
         modifier = modifier,
     )
 

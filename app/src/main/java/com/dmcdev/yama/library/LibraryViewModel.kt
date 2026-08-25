@@ -23,6 +23,7 @@ import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.SavedRouteRecording
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -42,8 +43,9 @@ internal data class LibraryContent(
 
 internal data class LibraryUiState(
     val content: LibraryContent = LibraryContent(),
+    val hasLoadedContent: Boolean = false,
     val isInitialLoadRunning: Boolean = false,
-    val isBackgroundSyncRunning: Boolean = false,
+    val isRemoteRefreshRunning: Boolean = false,
     val localLoadErrorMessage: String? = null,
 )
 
@@ -96,11 +98,12 @@ internal class LibraryViewModel(
 
     private var latestArgs: LibraryLoadArgs? = null
     private var loadJob: Job? = null
+    private var isLocalContentStale = false
 
     init {
         viewModelScope.launch {
             canvasRepository.changeToken.drop(1).collect {
-                refreshLibrary()
+                isLocalContentStale = true
             }
         }
     }
@@ -109,20 +112,23 @@ internal class LibraryViewModel(
         userId: String?,
         availableRegionsRoot: NavRegion?,
         offlineRegions: List<OfflineRegionItem>,
-        forceRefresh: Boolean = false,
     ) {
         val args = LibraryLoadArgs(
             userId = userId,
             availableRegionsRoot = availableRegionsRoot,
             offlineRegions = offlineRegions,
         )
-        if (!forceRefresh && args == latestArgs) return
+        if (args == latestArgs && !isLocalContentStale) return
         latestArgs = args
-        startLoad(args)
+        startLoad(args, reconcileRemote = false)
     }
 
     fun refreshLibrary() {
-        latestArgs?.let(::startLoad)
+        latestArgs?.let { args -> startLoad(args, reconcileRemote = false) }
+    }
+
+    fun refreshLibraryFromRemote() {
+        latestArgs?.let { args -> startLoad(args, reconcileRemote = true) }
     }
 
     fun saveCanvasInfo(
@@ -396,17 +402,22 @@ internal class LibraryViewModel(
         }
     }
 
-    private fun startLoad(args: LibraryLoadArgs) {
+    private fun startLoad(
+        args: LibraryLoadArgs,
+        reconcileRemote: Boolean,
+    ) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             if (args.userId.isNullOrBlank()) {
+                isLocalContentStale = false
                 _uiState.value = LibraryUiState()
                 return@launch
             }
 
+            val isInitialLoad = !_uiState.value.hasLoadedContent
             _uiState.value = _uiState.value.copy(
-                isInitialLoadRunning = true,
-                isBackgroundSyncRunning = false,
+                isInitialLoadRunning = isInitialLoad,
+                isRemoteRefreshRunning = reconcileRemote,
                 localLoadErrorMessage = null,
             )
 
@@ -420,11 +431,13 @@ internal class LibraryViewModel(
                         routeGpxRepository = routeGpxRepository,
                     )
                 }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
             }.getOrElse { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to load local library content.", error)
-                _uiState.value = LibraryUiState(
-                    content = LibraryContent(),
+                _uiState.value = _uiState.value.copy(
                     isInitialLoadRunning = false,
+                    isRemoteRefreshRunning = false,
                     localLoadErrorMessage = "Couldn't load library right now.",
                 )
                 return@launch
@@ -432,10 +445,13 @@ internal class LibraryViewModel(
 
             _uiState.value = LibraryUiState(
                 content = localLoad.content,
+                hasLoadedContent = true,
                 isInitialLoadRunning = false,
-                isBackgroundSyncRunning = true,
+                isRemoteRefreshRunning = reconcileRemote,
                 localLoadErrorMessage = null,
             )
+            isLocalContentStale = false
+            if (!reconcileRemote) return@launch
 
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -445,19 +461,22 @@ internal class LibraryViewModel(
                         geoJsonSyncCoordinator = geoJsonSyncCoordinator,
                     )
                 }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
             }.onSuccess { reconcileUpdate ->
                 _uiState.value = _uiState.value.copy(
                     content = _uiState.value.content.copy(
                         canvasGroups = reconcileUpdate.canvasGroups,
                     ),
-                    isBackgroundSyncRunning = false,
+                    isRemoteRefreshRunning = false,
                 )
+                isLocalContentStale = false
                 reconcileUpdate.reconcileResult.userMessage?.let { message ->
                     _events.emit(LibraryUiEvent.ShowToast(message))
                 }
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to reconcile library canvases.", error)
-                _uiState.value = _uiState.value.copy(isBackgroundSyncRunning = false)
+                _uiState.value = _uiState.value.copy(isRemoteRefreshRunning = false)
             }
         }
     }

@@ -11,6 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +34,7 @@ internal data class LibraryScreenState(
     val selectedTab: LibraryTab,
     val canImport: Boolean,
     val isLoading: Boolean,
+    val isRefreshing: Boolean,
     val emptyMessage: String,
     val signedOutMessage: String? = null,
     val recordingGroups: List<LibraryRegionGroup<LibraryRecordingRow>> = emptyList(),
@@ -53,8 +56,11 @@ internal fun LibraryScreen(
     onRecordingExportRequested: (LibraryRecordingRow) -> Unit,
     onRecordingInfoRequested: (LibraryRecordingRow) -> Unit,
     onRecordingDeleteRequested: (LibraryRecordingRow) -> Unit,
+    onRefreshRequested: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val pullRefreshState = rememberPullToRefreshState()
+
     Column(
         modifier = modifier.fillMaxSize(),
     ) {
@@ -79,55 +85,68 @@ internal fun LibraryScreen(
             },
             onValueSelected = onTabSelected,
         )
-        when {
-            state.signedOutMessage != null -> {
-                LibraryEmptyState(
-                    message = state.signedOutMessage,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            state.isLoading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
+        PullToRefreshBox(
+            modifier = Modifier
+                .fillMaxSize()
+                .weight(1f),
+            state = pullRefreshState,
+            isRefreshing = state.isRefreshing,
+            onRefresh = onRefreshRequested,
+        ) {
+            when {
+                state.signedOutMessage != null -> {
+                    LibraryEmptyState(
+                        message = state.signedOutMessage,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
-            }
 
-            state.selectedTab == LibraryTab.Activities &&
-                    state.recordingGroups.isNotEmpty() -> {
-                LibraryRecordingGroupList(
-                    groups = state.recordingGroups,
-                    onRecordingSelected = onRecordingOpenRequested,
-                    onRecordingTrackRequested = onRecordingTrackRequested,
-                    onRecordingExportRequested = onRecordingExportRequested,
-                    onRecordingInfoRequested = onRecordingInfoRequested,
-                    onRecordingDeleteRequested = onRecordingDeleteRequested,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+                state.isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
 
-            state.selectedTab == LibraryTab.Canvases &&
-                    state.canvasGroups.isNotEmpty() -> {
-                LibraryCanvasGroupList(
-                    groups = state.canvasGroups,
-                    onCanvasSelected = onCanvasOpenRequested,
-                    onCanvasExportRequested = onCanvasExportRequested,
-                    onCanvasInfoRequested = onCanvasInfoRequested,
-                    onCanvasDeleteRequested = onCanvasDeleteRequested,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+                state.selectedTab == LibraryTab.Activities &&
+                        state.recordingGroups.isNotEmpty() -> {
+                    LibraryRecordingGroupList(
+                        groups = state.recordingGroups,
+                        onRecordingSelected = onRecordingOpenRequested,
+                        onRecordingTrackRequested = onRecordingTrackRequested,
+                        onRecordingExportRequested = onRecordingExportRequested,
+                        onRecordingInfoRequested = onRecordingInfoRequested,
+                        onRecordingDeleteRequested = onRecordingDeleteRequested,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                    )
+                }
 
-            else -> {
-                LibraryEmptyState(
-                    message = state.emptyMessage,
-                    modifier = Modifier.weight(1f),
-                )
+                state.selectedTab == LibraryTab.Canvases &&
+                        state.canvasGroups.isNotEmpty() -> {
+                    LibraryCanvasGroupList(
+                        groups = state.canvasGroups,
+                        onCanvasSelected = onCanvasOpenRequested,
+                        onCanvasExportRequested = onCanvasExportRequested,
+                        onCanvasInfoRequested = onCanvasInfoRequested,
+                        onCanvasDeleteRequested = onCanvasDeleteRequested,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 16.dp),
+                    )
+                }
+
+                else -> {
+                    LibraryEmptyState(
+                        message = state.emptyMessage,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
     }

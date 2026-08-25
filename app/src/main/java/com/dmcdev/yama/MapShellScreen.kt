@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -230,14 +232,6 @@ internal fun MainScreen(
 
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
-
-    LaunchedEffect(currentRoute, uiState.selectedMainMenuTab) {
-        if (currentRoute == Destination.MAIN_MENU.route &&
-            uiState.selectedMainMenuTab == MAIN_MENU_TAB_LIBRARY
-        ) {
-            libraryViewModel.refreshLibrary()
-        }
-    }
 
     val currentRegion = mapViewModel.resolveCurrentRegion()
     val selectedOnlineRegion = mapViewModel.resolveSelectedOnlineRegion()
@@ -523,7 +517,7 @@ internal fun MainScreen(
     }
 
     MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
-        Scaffold { contentPadding ->
+        Box(modifier = Modifier.fillMaxSize()) {
             if (currentRoute == Destination.MAP.route) {
                 TutorialOverlayHost(
                     definition = tutorialCoordinator.activeDefinition,
@@ -574,7 +568,7 @@ internal fun MainScreen(
                         onPendingLibraryMapOpenRequestConsumed = ::consumePendingLibraryMapOpenRequest,
                         onPendingCommunityMapOpenRequestConsumed = ::consumePendingCommunityMapOpenRequest,
                         modifier = Modifier
-                            .padding(contentPadding)
+                            .statusBarsPadding()
                             .then(contentModifier),
                         onLockedLayerClick = { group ->
                             proFeaturePrompt = ProFeaturePrompt.Layer(group.label)
@@ -585,7 +579,6 @@ internal fun MainScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(contentPadding)
                         .background(AppDarkGray),
                 )
             }
@@ -605,9 +598,7 @@ internal fun MainScreen(
                         onDone = ::completeTutorial,
                     ) { contentModifier ->
                         MainMenuScreen(
-                            modifier = Modifier
-                                .padding(contentPadding)
-                                .then(contentModifier),
+                            modifier = Modifier.then(contentModifier),
                             mapViewModel = mapViewModel,
                             selectedTab = uiState.selectedMainMenuTab,
                             onSelectedTabChange = mapViewModel::onSelectedMainTabChange,
@@ -1158,6 +1149,7 @@ private fun MainMenuScreen(
 
     Scaffold(
         modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             NavigationBar {
                 MAIN_MENU_TABS.forEach { tab ->

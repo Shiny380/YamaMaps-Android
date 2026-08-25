@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.GeoPoint
@@ -67,7 +66,6 @@ import org.maplibre.android.offline.OfflineRegion
 import org.maplibre.android.offline.OfflineRegionError
 import org.maplibre.android.offline.OfflineRegionStatus
 import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
-import java.net.URL
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -628,11 +626,6 @@ class OfflineRegionManager(context: Context) {
     }
 }
 
-fun getStylePathFromUrl(urlString: String): String {
-    val url = URL(urlString)
-    return url.path.substring(1)
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedRegionsScreen(
@@ -667,7 +660,7 @@ fun SavedRegionsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(regions) { region ->
                         OfflineRegionItemCard(
@@ -720,33 +713,21 @@ fun OfflineRegionItemCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.Start,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 16.dp, top = 24.dp, end = 4.dp, bottom = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.weight(0.4f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = region.userLabel,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Box(
+            Text(
+                text = region.userLabel,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                region.downloadPercent?.let { downloadPercent ->
-                    Text(
-                        text = "$downloadPercent%",
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.End
-                    )
-                }
+            )
+            region.downloadPercent?.let { downloadPercent ->
+                Text(
+                    text = "$downloadPercent%",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
             Spacer(Modifier.width(8.dp))
             var expandedMenu by remember { mutableStateOf(false) }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -154,6 +155,7 @@ internal fun CommunityRoute(
                     }
                 }
 
+                @Suppress("SameReturnValue")
                 override suspend fun onPostFling(
                     consumed: Velocity,
                     available: Velocity
@@ -252,6 +254,7 @@ internal fun CommunityRoute(
 
     Scaffold(
         modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text("Community") },
@@ -667,9 +670,9 @@ private fun CommunityActiveFilterSummary(
     currentRegionFilter: CommunityRegionFilter?,
     useRegionFilter: Boolean,
     revealFraction: Float,
-    onChipClick: (() -> Unit)? = null,
     onMeasured: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    onChipClick: (() -> Unit)? = null,
 ) {
     val chips = remember(titleQuery, currentRegionFilter, useRegionFilter) {
         buildList {

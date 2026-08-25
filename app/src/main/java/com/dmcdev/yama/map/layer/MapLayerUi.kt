@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -30,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +65,6 @@ fun VisibleLegendOverlay(visibleSourceLegends: List<TileSource>) {
                 legend = legend,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .statusBarsPadding()
                     .padding(start = 16.dp, top = 16.dp),
             )
 
@@ -74,7 +72,6 @@ fun VisibleLegendOverlay(visibleSourceLegends: List<TileSource>) {
                 legend = legend,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .statusBarsPadding()
                     .padding(start = 16.dp, top = 16.dp),
             )
         }
@@ -157,13 +154,12 @@ private fun ColorWheelLegendContent(
     val segments = remember(items) { buildColorWheelSegments(items) }
     val fallbackColor = MaterialTheme.colorScheme.surfaceVariant
     val outlineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+    val labelRadius = with(LocalDensity.current) { 96.dp.toPx() * 0.27f }
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier.size(96.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val sizePx = constraints.maxWidth.toFloat()
-        val labelRadius = sizePx * 0.27f
 
         androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
             segments.forEach { segment ->

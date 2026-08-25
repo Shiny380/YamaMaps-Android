@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
@@ -400,7 +399,6 @@ internal fun MapScreenContent(
                 isPaused = actionState.recordingSnapshot.status == RouteRecordingStatus.PAUSED,
                 onClick = events.onStatusIndicatorClick,
                 modifier = Modifier
-                    .statusBarsPadding()
                     .padding(
                         start = 16.dp,
                         top = if (actionState.shouldShowConnectionBanner) 36.dp else 8.dp,
@@ -411,7 +409,6 @@ internal fun MapScreenContent(
         if (actionState.drawingCanvasState.isFreehandContinuationActive) {
             FreehandStatusIndicator(
                 modifier = Modifier
-                    .statusBarsPadding()
                     .padding(
                         end = 16.dp,
                         top = if (actionState.shouldShowConnectionBanner) 36.dp else 8.dp,
@@ -423,7 +420,6 @@ internal fun MapScreenContent(
             ConnectionStatusBanner(
                 translucent = true,
                 modifier = Modifier
-                    .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .align(Alignment.TopCenter),
             )
