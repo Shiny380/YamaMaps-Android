@@ -496,6 +496,34 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
+    fun recordingMutationsIncrementChangeToken() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-change-token-test").toFile())
+
+        saveRoute(
+            repository = repository,
+            userId = userId,
+            fileName = "change-token-route",
+            routeName = "Change Token Route",
+            exportedAt = 1_800_000_000_000L,
+            regionId = "region-1",
+        )
+        assertEquals(1L, repository.changeToken.value)
+
+        val recording = repository.listSavedRecordings(userId, "region-1").single()
+        val renamedRecording = repository.updateSavedRecordingInfo(
+            userId = userId,
+            recording = recording,
+            requestedName = "Renamed Change Token Route",
+            requestedNotes = "",
+        )
+        assertEquals(2L, repository.changeToken.value)
+
+        assertTrue(repository.deleteSavedRecording(userId, renamedRecording))
+        assertEquals(3L, repository.changeToken.value)
+    }
+
+    @Test
     fun deleteSavedRecordingRemovesOnlyTheSelectedRoute() {
         val repository =
             RouteGpxRepository(Files.createTempDirectory("route-gpx-delete-test").toFile())

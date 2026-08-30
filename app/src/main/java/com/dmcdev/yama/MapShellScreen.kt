@@ -94,6 +94,7 @@ import com.dmcdev.yama.map.screen.resolveCanvasCloseDialogPrefillName
 import com.dmcdev.yama.map.screen.resolveCanvasCloseSaveDecision
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.settings.SettingsScreen
 import com.dmcdev.yama.subscriptions.AndroidGoogleSubscriptionManagementLauncher
 import com.dmcdev.yama.subscriptions.GoogleSubscriptionManagementResult
@@ -154,6 +155,9 @@ internal fun MainScreen(
     val canvasRepository = remember(context.applicationContext) {
         CanvasRepository(context.applicationContext)
     }
+    val routeGpxRepository = remember(context.applicationContext) {
+        RouteGpxRepository(context.applicationContext)
+    }
     val geoJsonCloudApi = remember(mapViewModel) {
         GeoJsonCloudApi(mapViewModel.getHttpClient())
     }
@@ -181,8 +185,8 @@ internal fun MainScreen(
     }
     val libraryViewModel: LibraryViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
         factory = LibraryViewModel.factory(
-            appContext = applicationContext,
             canvasRepository = canvasRepository,
+            routeGpxRepository = routeGpxRepository,
             geoJsonSyncCoordinator = geoJsonSyncCoordinator,
         ),
     )
@@ -535,6 +539,7 @@ internal fun MainScreen(
                         mapViewModel = mapViewModel,
                         geoJsonSyncCoordinator = geoJsonSyncCoordinator,
                         canvasPublishController = canvasPublishController,
+                        routeGpxRepository = routeGpxRepository,
                         onlineRegion = selectedOnlineRegion,
                         offlineRegion = selectedOfflineRegion,
                         baseMapStyles = uiState.baseMapStyles,

@@ -27,6 +27,9 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import javax.xml.transform.OutputKeys
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
@@ -34,6 +37,9 @@ import javax.xml.transform.stream.StreamResult
 
 class RouteGpxRepository(private val filesDir: File) {
     constructor(context: Context) : this(context.filesDir)
+
+    private val _changeToken = MutableStateFlow(0L)
+    val changeToken: StateFlow<Long> = _changeToken.asStateFlow()
 
     fun routesDirectory(): File = File(filesDir, ROUTES_DIRECTORY_NAME).also(File::mkdirs)
 
@@ -78,7 +84,9 @@ class RouteGpxRepository(private val filesDir: File) {
         recording: SavedRouteRecording,
     ): Boolean {
         requireRecordingWritableByUser(userId, recording)
-        return recording.backingFile.delete()
+        return recording.backingFile.delete().also { deleted ->
+            if (deleted) bumpChangeToken()
+        }
     }
 
     fun updateSavedRecordingInfo(
@@ -115,6 +123,7 @@ class RouteGpxRepository(private val filesDir: File) {
             error("Failed to delete original route file ${recording.backingFile.absolutePath}")
         }
 
+        bumpChangeToken()
         return SavedRouteRecording(
             id = targetFile.absolutePath,
             name = renamedRouteName,
@@ -170,6 +179,7 @@ class RouteGpxRepository(private val filesDir: File) {
             }
             transformer.transform(DOMSource(document), StreamResult(outputStream))
         }
+        bumpChangeToken()
         return outputFile
     }
 
@@ -200,6 +210,7 @@ class RouteGpxRepository(private val filesDir: File) {
             document = importedPayload.document,
             outputFile = savedFile,
         )
+        bumpChangeToken()
         val savedAtEpochMs = importedPayload.route.exportedAtEpochMillis
         val updatedAtEpochMs = savedFile.lastModified()
             .takeIf { it > 0L }
@@ -279,6 +290,10 @@ class RouteGpxRepository(private val filesDir: File) {
             notes = parsed.preferredRouteNotes() ?: recording.notes,
         )
     }.getOrNull()
+
+    private fun bumpChangeToken() {
+        _changeToken.value += 1L
+    }
 
     private fun readRouteXmlDocument(path: Path): Document = XMLProvider.provider()
         .documentBuilderFactory()

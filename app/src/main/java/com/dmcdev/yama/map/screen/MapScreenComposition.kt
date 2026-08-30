@@ -274,6 +274,7 @@ internal data class MapScreenRouteCallbacks(
 internal fun rememberMapScreenEnvironment(
     mapViewModel: MapViewModel,
     user: User?,
+    routeGpxRepository: RouteGpxRepository,
 ): MapScreenEnvironment {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -285,9 +286,6 @@ internal fun rememberMapScreenEnvironment(
     val currentUserId = user?.id
     val canvasRepository = remember(context) {
         CanvasRepository(context.applicationContext)
-    }
-    val routeGpxRepository = remember(context) {
-        RouteGpxRepository(context.applicationContext)
     }
     val coroutineScope = rememberCoroutineScope()
 

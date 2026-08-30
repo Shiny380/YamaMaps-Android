@@ -1,9 +1,11 @@
 package com.dmcdev.yama.library
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +18,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.ui.TextTabOption
@@ -26,6 +29,8 @@ internal enum class LibraryTab(val label: String) {
     Canvases("Plans"),
     Activities("Activities"),
 }
+
+internal const val LIBRARY_EMPTY_STATE_TEST_TAG = "library_empty_state"
 
 internal fun resolveLibraryTab(savedKey: String?): LibraryTab =
     resolveSavedEnumEntry(savedKey, LibraryTab.Canvases)
@@ -157,17 +162,21 @@ private fun LibraryEmptyState(
     message: String,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 32.dp),
-        contentAlignment = Alignment.Center,
+            .testTag(LIBRARY_EMPTY_STATE_TEST_TAG),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        item {
+            Text(
+                text = message,
+                modifier = Modifier.padding(horizontal = 32.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }

@@ -1,6 +1,5 @@
 package com.dmcdev.yama.library
 
-import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -85,6 +84,19 @@ private data class LibraryReconcileUpdate(
     val reconcileResult: GeoJsonSyncReconcileResult,
 )
 
+internal fun shouldBootstrapLibraryFromRemote(
+    userId: String?,
+    attemptedUserIds: Set<String>,
+): Boolean = !userId.isNullOrBlank() && userId !in attemptedUserIds
+
+internal fun didLibraryContentChangeDuringLoad(
+    canvasTokenBeforeLoad: Long,
+    canvasTokenAfterLoad: Long,
+    routeTokenBeforeLoad: Long,
+    routeTokenAfterLoad: Long,
+): Boolean =
+    canvasTokenBeforeLoad != canvasTokenAfterLoad || routeTokenBeforeLoad != routeTokenAfterLoad
+
 internal class LibraryViewModel(
     private val canvasRepository: CanvasRepository,
     private val routeGpxRepository: RouteGpxRepository,
@@ -99,10 +111,16 @@ internal class LibraryViewModel(
     private var latestArgs: LibraryLoadArgs? = null
     private var loadJob: Job? = null
     private var isLocalContentStale = false
+    private val remoteBootstrapAttemptedUserIds = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
             canvasRepository.changeToken.drop(1).collect {
+                isLocalContentStale = true
+            }
+        }
+        viewModelScope.launch {
+            routeGpxRepository.changeToken.drop(1).collect {
                 isLocalContentStale = true
             }
         }
@@ -118,9 +136,13 @@ internal class LibraryViewModel(
             availableRegionsRoot = availableRegionsRoot,
             offlineRegions = offlineRegions,
         )
-        if (args == latestArgs && !isLocalContentStale) return
+        val reconcileRemote = shouldBootstrapLibraryFromRemote(
+            userId = args.userId,
+            attemptedUserIds = remoteBootstrapAttemptedUserIds,
+        )
+        if (args == latestArgs && !isLocalContentStale && !reconcileRemote) return
         latestArgs = args
-        startLoad(args, reconcileRemote = false)
+        startLoad(args, reconcileRemote = reconcileRemote)
     }
 
     fun refreshLibrary() {
@@ -421,6 +443,8 @@ internal class LibraryViewModel(
                 localLoadErrorMessage = null,
             )
 
+            val canvasTokenBeforeLoad = canvasRepository.changeToken.value
+            val routeTokenBeforeLoad = routeGpxRepository.changeToken.value
             val localLoad = runCatching {
                 withContext(Dispatchers.IO) {
                     loadLocalLibraryContent(
@@ -450,8 +474,14 @@ internal class LibraryViewModel(
                 isRemoteRefreshRunning = reconcileRemote,
                 localLoadErrorMessage = null,
             )
-            isLocalContentStale = false
+            isLocalContentStale = didLibraryContentChangeDuringLoad(
+                canvasTokenBeforeLoad = canvasTokenBeforeLoad,
+                canvasTokenAfterLoad = canvasRepository.changeToken.value,
+                routeTokenBeforeLoad = routeTokenBeforeLoad,
+                routeTokenAfterLoad = routeGpxRepository.changeToken.value,
+            )
             if (!reconcileRemote) return@launch
+            remoteBootstrapAttemptedUserIds += args.userId
 
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -470,7 +500,6 @@ internal class LibraryViewModel(
                     ),
                     isRemoteRefreshRunning = false,
                 )
-                isLocalContentStale = false
                 reconcileUpdate.reconcileResult.userMessage?.let { message ->
                     _events.emit(LibraryUiEvent.ShowToast(message))
                 }
@@ -483,14 +512,14 @@ internal class LibraryViewModel(
 
     companion object {
         fun factory(
-            appContext: Context,
             canvasRepository: CanvasRepository,
+            routeGpxRepository: RouteGpxRepository,
             geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 LibraryViewModel(
                     canvasRepository = canvasRepository,
-                    routeGpxRepository = RouteGpxRepository(appContext),
+                    routeGpxRepository = routeGpxRepository,
                     geoJsonSyncCoordinator = geoJsonSyncCoordinator,
                 )
             }

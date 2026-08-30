@@ -31,6 +31,7 @@ import com.dmcdev.yama.map.screen.route.rememberMapRouteDisplayState
 import com.dmcdev.yama.map.screen.route.showRoute
 import com.dmcdev.yama.map.screen.route.stopLineTracking
 import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.utils.rememberLocationPermissionLauncher
 import org.maplibre.android.offline.OfflineRegion
@@ -70,6 +71,7 @@ internal fun MapScreen(
     mapViewModel: MapViewModel,
     geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
     canvasPublishController: CanvasPublishController,
+    routeGpxRepository: RouteGpxRepository,
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
@@ -92,6 +94,7 @@ internal fun MapScreen(
     val env = rememberMapScreenEnvironment(
         mapViewModel = mapViewModel,
         user = user,
+        routeGpxRepository = routeGpxRepository,
     )
     val routeDisplay = rememberMapRouteDisplayState()
     val runtime = rememberMapScreenRuntimeState(
