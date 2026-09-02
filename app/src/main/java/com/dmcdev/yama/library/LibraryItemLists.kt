@@ -12,9 +12,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -29,12 +31,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.savedplan.SavedCanvasCard
 import com.dmcdev.yama.record.SavedRouteRecording
-import java.text.DateFormat
-import java.util.Date
+import com.dmcdev.yama.record.cloud.ActivityCloudSummary
+import com.dmcdev.yama.ui.LibrarySyncStatusChip
+import com.dmcdev.yama.ui.LibrarySyncStatusChipStyle
 
 @Composable
 fun LibraryCanvasGroupList(
@@ -44,28 +50,86 @@ fun LibraryCanvasGroupList(
     onCanvasInfoRequested: (LibraryCanvasRow) -> Unit,
     onCanvasDeleteRequested: (LibraryCanvasRow) -> Unit,
     modifier: Modifier = Modifier,
+    cloudOnlyPlans: List<GeoJsonPrivateDocumentListItem> = emptyList(),
+    onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
+    restoringPlanIds: Set<String> = emptySet(),
 ) {
+    val planGroups = buildPlanLibraryGroups(
+        localRows = groups.flatMap(LibraryRegionGroup<LibraryCanvasRow>::items),
+        cloudOnlyPlans = cloudOnlyPlans,
+    )
     LazyColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        groups.forEach { group ->
+        planGroups.forEach { group ->
             item(key = "canvas-group-${group.regionId}") {
                 LibraryRegionHeader(group.regionDisplayLabel)
             }
-            items(
-                items = group.items,
-                key = { row -> row.canvas.id },
-            ) { row ->
-                SavedCanvasCard(
-                    canvas = row.canvas,
-                    sync = row.sync,
-                    isCurrent = false,
-                    onClick = { onCanvasSelected(row) },
-                    onExportClick = { onCanvasExportRequested(row) },
-                    onInfoClick = { onCanvasInfoRequested(row) },
-                    onDeleteClick = { onCanvasDeleteRequested(row) },
-                )
+            items(items = group.items, key = LibraryPlanRow::stableId) { row ->
+                when (row) {
+                    is LibraryPlanRow.Local -> SavedCanvasCard(
+                        canvas = row.row.canvas,
+                        sync = row.row.sync,
+                        isCurrent = false,
+                        onClick = { onCanvasSelected(row.row) },
+                        onExportClick = { onCanvasExportRequested(row.row) },
+                        onInfoClick = { onCanvasInfoRequested(row.row) },
+                        onDeleteClick = { onCanvasDeleteRequested(row.row) },
+                    )
+
+                    is LibraryPlanRow.Cloud -> CloudOnlyItemCard(
+                        name = row.summary.name,
+                        createdAt = row.summary.createdAt,
+                        isRestoring = row.summary.documentId in restoringPlanIds,
+                        onRestore = { onCloudPlanRestoreRequested(row.summary) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CloudOnlyItemCard(
+    name: String,
+    createdAt: String?,
+    isRestoring: Boolean,
+    onRestore: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                LibrarySyncStatusChip(label = "Cloud", style = LibrarySyncStatusChipStyle.CLOUD)
+                createdAt?.let { value ->
+                    Text(
+                        text = value.toLibraryDateTime(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(
+                onClick = onRestore,
+                enabled = !isRestoring,
+            ) {
+                if (isRestoring) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .semantics { contentDescription = "Restoring $name" },
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(Icons.Default.FileDownload, contentDescription = "Restore $name")
+                }
             }
         }
     }
@@ -80,27 +144,43 @@ fun LibraryRecordingGroupList(
     onRecordingInfoRequested: (LibraryRecordingRow) -> Unit,
     onRecordingDeleteRequested: (LibraryRecordingRow) -> Unit,
     modifier: Modifier = Modifier,
+    cloudOnlyActivities: List<ActivityCloudSummary> = emptyList(),
+    onCloudActivityRestoreRequested: (ActivityCloudSummary) -> Unit = {},
+    restoringActivityIds: Set<String> = emptySet(),
 ) {
     LazyColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        groups.forEach { group ->
+        buildActivityLibraryGroups(
+            localRows = groups.flatMap { it.items },
+            cloudOnlyActivities = cloudOnlyActivities,
+        ).forEach { group ->
             item(key = "recording-group-${group.regionId}") {
                 LibraryRegionHeader(group.regionDisplayLabel)
             }
             items(
                 items = group.items,
-                key = { row -> row.recording.id },
+                key = LibraryActivityRow::stableId,
             ) { row ->
-                SavedRecordingCard(
-                    recording = row.recording,
-                    onClick = { onRecordingSelected(row) },
-                    onTrackClick = { onRecordingTrackRequested(row) },
-                    onExportClick = { onRecordingExportRequested(row) },
-                    onInfoClick = { onRecordingInfoRequested(row) },
-                    onDeleteClick = { onRecordingDeleteRequested(row) },
-                )
+                when (row) {
+                    is LibraryActivityRow.Local -> SavedRecordingCard(
+                        recording = row.row.recording,
+                        sync = row.row.sync,
+                        onClick = { onRecordingSelected(row.row) },
+                        onTrackClick = { onRecordingTrackRequested(row.row) },
+                        onExportClick = { onRecordingExportRequested(row.row) },
+                        onInfoClick = { onRecordingInfoRequested(row.row) },
+                        onDeleteClick = { onRecordingDeleteRequested(row.row) },
+                    )
+
+                    is LibraryActivityRow.Cloud -> CloudOnlyItemCard(
+                        name = row.summary.name,
+                        createdAt = row.summary.createdAt,
+                        isRestoring = row.summary.activityId in restoringActivityIds,
+                        onRestore = { onCloudActivityRestoreRequested(row.summary) },
+                    )
+                }
             }
         }
     }
@@ -157,6 +237,7 @@ private fun LibraryRegionHeader(
 @Composable
 fun SavedRecordingCard(
     recording: SavedRouteRecording,
+    sync: LibraryActivitySyncUiState = buildLibraryActivitySyncUiState(null),
     onClick: () -> Unit,
     onTrackClick: () -> Unit,
     onExportClick: () -> Unit,
@@ -185,11 +266,11 @@ fun SavedRecordingCard(
                     text = recording.name,
                     style = MaterialTheme.typography.titleMedium,
                 )
+                LibrarySyncStatusChip(label = sync.label, style = sync.chipStyle)
                 Text(
-                    text = "Updated ${
-                        DateFormat.getDateTimeInstance().format(Date(recording.updatedAtEpochMs))
-                    }",
+                    text = formatLibraryDateTime(recording.savedAtEpochMs),
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Box {

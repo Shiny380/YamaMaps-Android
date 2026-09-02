@@ -5,20 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,12 +15,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictPrompt
+import com.dmcdev.yama.ui.LibrarySyncActionButton
+import com.dmcdev.yama.ui.LibrarySyncActionStyle
+import com.dmcdev.yama.ui.LibrarySyncStatusChip
+import com.dmcdev.yama.ui.LibrarySyncStatusChipStyle
 import com.dmcdev.yama.utils.formatDocumentSize
 
 @Composable
@@ -39,31 +31,11 @@ fun LibraryCanvasSyncBadge(
     sync: LibraryCanvasSyncUiState,
     modifier: Modifier = Modifier,
 ) {
-    val containerColor = sync.badge.containerColor()
-    val contentColor = sync.badge.contentColor()
-    Surface(
+    LibrarySyncStatusChip(
+        label = sync.label,
+        style = sync.badge.chipStyle(),
         modifier = modifier,
-        color = containerColor,
-        contentColor = contentColor,
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = sync.badge.icon(),
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = sync.label,
-                style = MaterialTheme.typography.labelSmall,
-                fontSize = 11.sp,
-            )
-        }
-    }
+    )
 }
 
 @Composable
@@ -93,6 +65,7 @@ fun LibraryCanvasPublishedBadge(
 fun LibraryCanvasSyncSection(
     canvas: SavedCanvas,
     sync: LibraryCanvasSyncUiState,
+    isActionRunning: Boolean = false,
     onEnableSyncRequested: (() -> Unit)? = null,
     onDisableSyncRequested: (() -> Unit)? = null,
     onRetrySyncRequested: (() -> Unit)? = null,
@@ -126,33 +99,37 @@ fun LibraryCanvasSyncSection(
         }
         if (!canvas.syncEnabled) {
             onEnableSyncRequested?.let { callback ->
-                LibraryCanvasSyncActionButton(
+                LibrarySyncActionButton(
                     label = "Enable sync",
-                    emphasized = true,
+                    style = LibrarySyncActionStyle.EMPHASIZED,
+                    isLoading = isActionRunning,
                     onClick = callback,
                 )
             }
         } else {
             onDisableSyncRequested?.let { callback ->
-                LibraryCanvasSyncActionButton(
+                LibrarySyncActionButton(
                     label = "Disable sync",
-                    destructive = true,
+                    style = LibrarySyncActionStyle.DESTRUCTIVE,
+                    isLoading = isActionRunning,
                     onClick = callback,
                 )
             }
         }
         if (sync.retryAvailable) {
             onRetrySyncRequested?.let { callback ->
-                LibraryCanvasSyncActionButton(
+                LibrarySyncActionButton(
                     label = retrySyncActionLabel(sync),
+                    isLoading = isActionRunning,
                     onClick = callback,
                 )
             }
         }
         if (sync.conflictPrompt != null) {
             onResolveSyncRequested?.let { callback ->
-                LibraryCanvasSyncActionButton(
+                LibrarySyncActionButton(
                     label = "Review sync options",
+                    isLoading = isActionRunning,
                     onClick = callback,
                 )
             }
@@ -202,7 +179,7 @@ fun GeoJsonSyncConflictDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     prompt.actions.forEach { action ->
-                        LibraryCanvasSyncActionButton(
+                        LibrarySyncActionButton(
                             label = action.label,
                             onClick = { onActionSelected(action.action) },
                         )
@@ -217,36 +194,6 @@ fun GeoJsonSyncConflictDialog(
             }
         },
     )
-}
-
-@Composable
-private fun LibraryCanvasSyncActionButton(
-    label: String,
-    emphasized: Boolean = false,
-    destructive: Boolean = false,
-    onClick: () -> Unit,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = when {
-            destructive -> ButtonDefaults.outlinedButtonColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                disabledContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
-                disabledContentColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.6f),
-            )
-
-            emphasized -> ButtonDefaults.outlinedButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
-
-            else -> ButtonDefaults.outlinedButtonColors()
-        },
-    ) {
-        Text(label)
-    }
 }
 
 private fun retrySyncActionLabel(sync: LibraryCanvasSyncUiState): String = if (
@@ -274,41 +221,16 @@ private fun buildLibraryCanvasSyncMetaLine(canvas: SavedCanvas): String? {
     return metaParts.takeIf { it.isNotEmpty() }?.joinToString(" • ")
 }
 
-private val LibrarySyncedBadgeContainerColor = Color(0xFF0B57D0)
-private val LibrarySyncedBadgeContentColor = Color.White
 private val LibraryPublishedBadgeContainerColor = Color(0xFF7E57C2)
 private val LibraryPublishedBadgeContentColor = Color.White
 
-@Composable
-private fun LibraryCanvasSyncBadge.containerColor(): Color = when (this) {
-    LibraryCanvasSyncBadge.LOCAL_ONLY -> MaterialTheme.colorScheme.surfaceVariant
-    LibraryCanvasSyncBadge.CLEAN -> LibrarySyncedBadgeContainerColor
-    LibraryCanvasSyncBadge.DIRTY -> MaterialTheme.colorScheme.secondaryContainer
-    LibraryCanvasSyncBadge.SYNCING -> MaterialTheme.colorScheme.tertiaryContainer
+private fun LibraryCanvasSyncBadge.chipStyle(): LibrarySyncStatusChipStyle = when (this) {
+    LibraryCanvasSyncBadge.LOCAL_ONLY -> LibrarySyncStatusChipStyle.LOCAL_ONLY
+    LibraryCanvasSyncBadge.CLEAN -> LibrarySyncStatusChipStyle.SYNCED
+    LibraryCanvasSyncBadge.DIRTY -> LibrarySyncStatusChipStyle.PENDING
+    LibraryCanvasSyncBadge.SYNCING -> LibrarySyncStatusChipStyle.SYNCING
     LibraryCanvasSyncBadge.OUT_OF_DATE,
-    LibraryCanvasSyncBadge.CONFLICT -> MaterialTheme.colorScheme.errorContainer
+    LibraryCanvasSyncBadge.CONFLICT -> LibrarySyncStatusChipStyle.WARNING
 
-    LibraryCanvasSyncBadge.ERROR -> MaterialTheme.colorScheme.errorContainer
-}
-
-@Composable
-private fun LibraryCanvasSyncBadge.contentColor(): Color = when (this) {
-    LibraryCanvasSyncBadge.LOCAL_ONLY -> MaterialTheme.colorScheme.onSurfaceVariant
-    LibraryCanvasSyncBadge.CLEAN -> LibrarySyncedBadgeContentColor
-    LibraryCanvasSyncBadge.DIRTY -> MaterialTheme.colorScheme.onSecondaryContainer
-    LibraryCanvasSyncBadge.SYNCING -> MaterialTheme.colorScheme.onTertiaryContainer
-    LibraryCanvasSyncBadge.OUT_OF_DATE,
-    LibraryCanvasSyncBadge.CONFLICT,
-    LibraryCanvasSyncBadge.ERROR -> MaterialTheme.colorScheme.onErrorContainer
-}
-
-private fun LibraryCanvasSyncBadge.icon(): ImageVector = when (this) {
-    LibraryCanvasSyncBadge.LOCAL_ONLY -> Icons.Default.CloudOff
-    LibraryCanvasSyncBadge.CLEAN -> Icons.Default.CheckCircle
-    LibraryCanvasSyncBadge.DIRTY -> Icons.Default.CloudUpload
-    LibraryCanvasSyncBadge.SYNCING -> Icons.Default.Sync
-    LibraryCanvasSyncBadge.OUT_OF_DATE,
-    LibraryCanvasSyncBadge.CONFLICT -> Icons.Default.Warning
-
-    LibraryCanvasSyncBadge.ERROR -> Icons.Default.ErrorOutline
+    LibraryCanvasSyncBadge.ERROR -> LibrarySyncStatusChipStyle.ERROR
 }

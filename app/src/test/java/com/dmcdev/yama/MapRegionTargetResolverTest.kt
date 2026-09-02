@@ -3,6 +3,7 @@ package com.dmcdev.yama
 import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
+import com.dmcdev.yama.offline.NavRegionBoundsCandidate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -92,8 +93,9 @@ class MapRegionTargetResolverTest {
                 GeoPoint(latitude = -1.0, longitude = -175.0),
             ),
             candidates = listOf(
-                MapRegionBoundsCandidate(
+                NavRegionBoundsCandidate(
                     regionId = "wrapped",
+                    regionName = "wrapped",
                     bounds = LatLngBounds.Builder()
                         .include(LatLng(10.0, 170.0))
                         .include(LatLng(-10.0, -170.0))
@@ -123,8 +125,8 @@ class MapRegionTargetResolverTest {
     fun rejectsAmbiguousEmptyAndOutOfBoundsPlans() {
         val bounds = LatLngBounds.from(2.0, 2.0, 0.0, 0.0)
         val candidates = listOf(
-            MapRegionBoundsCandidate("one", bounds),
-            MapRegionBoundsCandidate("two", bounds),
+            NavRegionBoundsCandidate("one", "one", bounds),
+            NavRegionBoundsCandidate("two", "two", bounds),
         )
 
         assertNull(resolvePlanRegionId(null, listOf(GeoPoint(1.0, 1.0)), candidates))
@@ -152,8 +154,9 @@ class MapRegionTargetResolverTest {
         east: Double,
         south: Double,
         west: Double,
-    ) = MapRegionBoundsCandidate(
+    ) = NavRegionBoundsCandidate(
         regionId = id,
+        regionName = id,
         bounds = LatLngBounds.from(north, east, south, west),
     )
 }

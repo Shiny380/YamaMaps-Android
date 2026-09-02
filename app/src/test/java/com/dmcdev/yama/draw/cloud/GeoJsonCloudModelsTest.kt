@@ -16,7 +16,11 @@ class GeoJsonCloudModelsTest {
                       "name": "Ridge survey",
                       "version": 3,
                       "sizeBytes": 12345,
-                      "publishedSlug": "ridge-survey-a1"
+                      "created_at": "2026-06-15T00:00:00Z",
+                      "updated_at": "2026-06-15T01:00:00Z",
+                      "publishedSlug": "ridge-survey-a1",
+                      "bbox": [147.0, -37.0, 149.0, -35.0],
+                      "centroid": [148.0, -36.0]
                     },
                     {
                       "documentId": "doc-2",
@@ -35,7 +39,11 @@ class GeoJsonCloudModelsTest {
         assertEquals("Ridge survey", response.documents.first().name)
         assertEquals(3, response.documents.first().version)
         assertEquals(12345L, response.documents.first().sizeBytes)
+        assertEquals("2026-06-15T00:00:00Z", response.documents.first().createdAt)
+        assertEquals("2026-06-15T01:00:00Z", response.documents.first().updatedAt)
         assertEquals("ridge-survey-a1", response.documents.first().publishedSlug)
+        assertEquals(listOf(147.0, -37.0, 149.0, -35.0), response.documents.first().bbox?.toList())
+        assertEquals(listOf(148.0, -36.0), response.documents.first().centroid?.toList())
         assertEquals("doc-2", response.documents.last().documentId)
         assertEquals(67890L, response.documents.last().sizeBytes)
         assertEquals(null, response.documents.last().publishedSlug)

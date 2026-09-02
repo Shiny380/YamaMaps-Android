@@ -1,12 +1,12 @@
 package com.dmcdev.yama.map.screen
 
-import com.dmcdev.yama.MapRegionBoundsCandidate
 import com.dmcdev.yama.PlanRegionResolver
 import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoJsonImportException
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.ImportedCanvasPayload
 import com.dmcdev.yama.draw.MapDrawing
+import com.dmcdev.yama.offline.NavRegionBoundsCandidate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test
@@ -20,8 +20,9 @@ class MapScreenSharedImportTest {
             planRegionResolver = PlanRegionResolver(
                 exactRegionIds = emptyMap(),
                 candidates = listOf(
-                    MapRegionBoundsCandidate(
+                    NavRegionBoundsCandidate(
                         regionId = "new-region",
+                        regionName = "New region",
                         bounds = LatLngBounds.from(-35.0, 150.0, -36.0, 149.0),
                     ),
                 ),

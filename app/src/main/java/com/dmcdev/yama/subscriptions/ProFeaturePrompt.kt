@@ -56,6 +56,12 @@ sealed interface ProFeaturePrompt {
         override val description = "This map layer is part of Pro."
         override val benefit = "Access more map regions, layers and more."
     }
+
+    data object ActivitySync : ProFeaturePrompt {
+        override val featureName = "Activity cloud sync"
+        override val description = "Cloud sync for activities is part of Pro."
+        override val benefit = "Back up and restore your activities across devices."
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

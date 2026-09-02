@@ -47,6 +47,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -81,6 +82,7 @@ import androidx.core.net.toUri
 import com.dmcdev.yama.BuildConfig
 import com.dmcdev.yama.R
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
+import com.dmcdev.yama.record.cloud.ActivitySyncPreferencesStore
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
 import com.dmcdev.yama.utils.isValidServerBaseUrl
 import com.dmcdev.yama.utils.validateEmailAddress
@@ -108,6 +110,8 @@ fun SettingsScreen(
     onSubscriptionClick: () -> Unit = {},
     showManageSubscription: Boolean = false,
     onManageSubscriptionClick: () -> String? = { null },
+    canSyncActivities: Boolean = false,
+    onActivitySyncLocked: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -121,12 +125,18 @@ fun SettingsScreen(
         mutableStateOf(TextFieldValue(currentServerBaseUrl))
     }
     var serverBaseUrlError by remember { mutableStateOf<String?>(null) }
+    var automaticActivitySyncing by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(currentServerBaseUrl) {
         serverBaseUrlInput = TextFieldValue(currentServerBaseUrl)
         serverBaseUrlError = null
+    }
+    LaunchedEffect(Unit) {
+        ActivitySyncPreferencesStore.automaticSyncFlow(context).collect { enabled ->
+            automaticActivitySyncing = enabled
+        }
     }
 
     LaunchedEffect(isServerUrlFocused) {
@@ -214,6 +224,32 @@ fun SettingsScreen(
                                     },
                                 )
                             }
+                        },
+                    )
+                }
+                item { HorizontalDivider() }
+                item {
+                    ListItem(
+                        headlineContent = { Text("Automatic activity syncing") },
+                        supportingContent = {
+                            Text("Sync new and changed activities when connected.")
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = automaticActivitySyncing,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && !canSyncActivities) {
+                                        onActivitySyncLocked()
+                                    } else {
+                                        coroutineScope.launch {
+                                            ActivitySyncPreferencesStore.setAutomaticSyncEnabled(
+                                                context,
+                                                enabled,
+                                            )
+                                        }
+                                    }
+                                },
+                            )
                         },
                     )
                 }

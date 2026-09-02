@@ -2,6 +2,7 @@ package com.dmcdev.yama.library
 
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,7 +31,6 @@ import com.dmcdev.yama.draw.savedCanvasExportScopes
 import com.dmcdev.yama.draw.savedplan.GeoJsonSyncConflictDialog
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasActionConfirmationDialog
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
-import com.dmcdev.yama.draw.savedplan.buildLibraryDeleteCanvasDialogCopy
 import com.dmcdev.yama.draw.savedplan.buildLibraryDisableSyncDialogCopy
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
 import com.dmcdev.yama.map.screen.CanvasInfoEditorSession
@@ -55,8 +55,13 @@ import com.dmcdev.yama.map.screen.recordingInfoConfirmLabel
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RouteGpxRepository
+import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.ui.EntityInfoDialog
 import com.dmcdev.yama.ui.EntityInfoDialogStrings
+import com.dmcdev.yama.ui.LibraryDeleteConfirmationDialog
+import com.dmcdev.yama.ui.LibrarySyncActionButton
+import com.dmcdev.yama.ui.LibrarySyncActionStyle
+import com.dmcdev.yama.ui.LibrarySyncStatusChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,6 +81,8 @@ internal fun LibraryRoute(
     canvasRepository: CanvasRepository,
     canvasPublishController: CanvasPublishController,
     libraryViewModel: LibraryViewModel,
+    canSyncActivities: Boolean,
+    onActivitySyncLocked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -86,6 +93,10 @@ internal fun LibraryRoute(
     }
 
     val uiState by libraryViewModel.uiState.collectAsState()
+
+    fun runActivitySyncIfAllowed(action: () -> Unit) {
+        if (canSyncActivities) action() else onActivitySyncLocked()
+    }
 
     var canvasInfoEditor by remember { mutableStateOf<CanvasInfoEditorSession?>(null) }
     var canvasInfoTitle by rememberSaveable { mutableStateOf("") }
@@ -111,6 +122,8 @@ internal fun LibraryRoute(
         mutableStateOf<LibraryPendingRecordingExportRequest?>(null)
     }
     var pendingCanvasDelete by remember { mutableStateOf<SavedCanvas?>(null) }
+    var pendingRecordingDelete by remember { mutableStateOf<SavedRouteRecording?>(null) }
+    var deleteCloudCopy by remember { mutableStateOf(false) }
     var pendingCanvasDisableSync by remember { mutableStateOf<SavedCanvas?>(null) }
     var pendingCanvasConflict by remember { mutableStateOf<SavedCanvas?>(null) }
 
@@ -213,10 +226,10 @@ internal fun LibraryRoute(
             onSelectedTabChange(LibraryTab.Canvases)
             refreshLibrary()
         },
-        onRecordingImported = {
+        onRecordingImported = { result ->
             onSelectedTabChange(LibraryTab.Activities)
-            refreshLibrary()
-        },
+            libraryViewModel.onRecordingImported(result.result.recording)
+        }
     )
 
     fun requestCanvasInfoDismiss() {
@@ -312,7 +325,11 @@ internal fun LibraryRoute(
             null
         },
         recordingGroups = uiState.content.recordingGroups,
+        cloudOnlyActivities = uiState.content.cloudOnlyActivities,
         canvasGroups = uiState.content.canvasGroups,
+        cloudOnlyPlans = uiState.content.cloudOnlyPlans,
+        restoringPlanIds = uiState.restoringPlanIds,
+        restoringActivityIds = uiState.restoringActivityIds,
     )
 
     LibraryScreen(
@@ -349,8 +366,10 @@ internal fun LibraryRoute(
             )
         },
         onCanvasDeleteRequested = { row ->
+            deleteCloudCopy = false
             pendingCanvasDelete = row.canvas
         },
+        onCloudPlanRestoreRequested = libraryViewModel::restoreCloudPlan,
         onRecordingOpenRequested = onRecordingOpenRequested,
         onRecordingTrackRequested = onRecordingTrackRequested,
         onRecordingExportRequested = { row ->
@@ -374,19 +393,38 @@ internal fun LibraryRoute(
             )
         },
         onRecordingDeleteRequested = { row ->
-            libraryViewModel.deleteRecording(row.recording)
+            deleteCloudCopy = false
+            pendingRecordingDelete = row.recording
+        },
+        onCloudActivityRestoreRequested = { summary ->
+            runActivitySyncIfAllowed { libraryViewModel.restoreCloudActivity(summary) }
         },
         onRefreshRequested = libraryViewModel::refreshLibraryFromRemote,
         modifier = modifier,
     )
 
     pendingCanvasDelete?.let { savedCanvas ->
-        LibraryCanvasActionConfirmationDialog(
-            copy = buildLibraryDeleteCanvasDialogCopy(savedCanvas),
+        LibraryDeleteConfirmationDialog(
+            itemLabel = "plan",
+            deleteCloudCopy = deleteCloudCopy,
+            onDeleteCloudCopyChange = { deleteCloudCopy = it },
             onDismiss = { pendingCanvasDelete = null },
             onConfirm = {
-                libraryViewModel.deleteCanvas(savedCanvas)
+                libraryViewModel.deleteCanvas(savedCanvas, deleteCloudCopy)
                 pendingCanvasDelete = null
+            },
+        )
+    }
+
+    pendingRecordingDelete?.let { recording ->
+        LibraryDeleteConfirmationDialog(
+            itemLabel = "activity",
+            deleteCloudCopy = deleteCloudCopy,
+            onDeleteCloudCopyChange = { deleteCloudCopy = it },
+            onDismiss = { pendingRecordingDelete = null },
+            onConfirm = {
+                libraryViewModel.deleteRecording(recording, deleteCloudCopy)
+                pendingRecordingDelete = null
             },
         )
     }
@@ -427,6 +465,7 @@ internal fun LibraryRoute(
             requireNonBlankTitle = editor.editorConfig.requiresNonBlankTitle,
             stats = calculateCanvasDrawingStats(editor.savedCanvas?.drawings.orEmpty()),
             savedCanvas = editor.savedCanvas,
+            isSyncActionRunning = editor.savedCanvas?.id in uiState.syncingCanvasIds,
             publishController = canvasPublishController,
             onSavedCanvasUpdated = { updatedCanvas ->
                 canvasInfoEditor = canvasInfoEditor?.copy(savedCanvas = updatedCanvas)
@@ -452,6 +491,12 @@ internal fun LibraryRoute(
     }
 
     recordingInfoEditor?.let { editor ->
+        val sync = uiState.content.recordingGroups
+            .asSequence()
+            .flatMap { it.items.asSequence() }
+            .firstOrNull { it.recording.id == editor.savedRecording.id }
+            ?.sync
+            ?: buildLibraryActivitySyncUiState(null)
         EntityInfoDialog(
             title = recordingInfoTitle,
             notes = recordingInfoNotes,
@@ -472,26 +517,60 @@ internal fun LibraryRoute(
                 stopEditingContentDescription = "Stop editing activity info",
             ),
             footerContent = {
-                RecordingInfoStatsFooter(
-                    state = recordingInfoStatsState,
-                    onLoad = {
-                        val savedRecording = recordingInfoEditor?.savedRecording
-                        if (
-                            savedRecording != null &&
-                            recordingInfoStatsState != RecordingInfoStatsState.Loading
-                        ) {
-                            recordingInfoStatsState = RecordingInfoStatsState.Loading
-                            coroutineScope.launch {
-                                recordingInfoStatsState = withContext(Dispatchers.IO) {
-                                    loadRecordingInfoStatsFromRepository(
-                                        savedRecording = savedRecording,
-                                        routeGpxRepository = routeGpxRepository,
-                                    )
+                Column {
+                    LibrarySyncStatusChip(label = sync.label, style = sync.chipStyle)
+                    sync.action?.let { action ->
+                        LibrarySyncActionButton(
+                            label = action.label,
+                            style = if (action == LibraryActivitySyncAction.ENABLE) {
+                                LibrarySyncActionStyle.EMPHASIZED
+                            } else if (action == LibraryActivitySyncAction.DISABLE) {
+                                LibrarySyncActionStyle.DESTRUCTIVE
+                            } else {
+                                LibrarySyncActionStyle.DEFAULT
+                            },
+                            isLoading = editor.savedRecording.id in uiState.syncingRecordingIds,
+                            onClick = {
+                                when (action) {
+                                    LibraryActivitySyncAction.ENABLE -> {
+                                        runActivitySyncIfAllowed {
+                                            libraryViewModel.enableRecordingSync(editor.savedRecording)
+                                        }
+                                    }
+
+                                    LibraryActivitySyncAction.RETRY -> {
+                                        runActivitySyncIfAllowed {
+                                            libraryViewModel.retryRecordingSync(editor.savedRecording)
+                                        }
+                                    }
+
+                                    LibraryActivitySyncAction.DISABLE ->
+                                        libraryViewModel.disableRecordingSync(editor.savedRecording)
+                                }
+                            },
+                        )
+                    }
+                    RecordingInfoStatsFooter(
+                        state = recordingInfoStatsState,
+                        onLoad = {
+                            val savedRecording = recordingInfoEditor?.savedRecording
+                            if (
+                                savedRecording != null &&
+                                recordingInfoStatsState != RecordingInfoStatsState.Loading
+                            ) {
+                                recordingInfoStatsState = RecordingInfoStatsState.Loading
+                                coroutineScope.launch {
+                                    recordingInfoStatsState = withContext(Dispatchers.IO) {
+                                        loadRecordingInfoStatsFromRepository(
+                                            savedRecording = savedRecording,
+                                            routeGpxRepository = routeGpxRepository,
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             },
             onTitleChange = { recordingInfoTitle = it },
             onNotesChange = { recordingInfoNotes = it },
@@ -589,6 +668,13 @@ internal fun LibraryRoute(
         )
     }
 }
+
+private val LibraryActivitySyncAction.label: String
+    get() = when (this) {
+        LibraryActivitySyncAction.ENABLE -> "Enable sync"
+        LibraryActivitySyncAction.RETRY -> "Retry sync"
+        LibraryActivitySyncAction.DISABLE -> "Disable sync"
+    }
 
 @Composable
 private fun LibrarySaveChangesDialog(

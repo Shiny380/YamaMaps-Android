@@ -9,6 +9,7 @@ import com.dmcdev.yama.draw.SavedCanvasCloudErrorCode
 import com.dmcdev.yama.draw.SavedCanvasCloudState
 import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.SavedCanvasPublishState
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasSyncBadge
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncDetailMessage
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
@@ -16,6 +17,10 @@ import com.dmcdev.yama.draw.savedplan.buildLibraryDeleteCanvasDialogCopy
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.cloud.ActivityCloudState
+import com.dmcdev.yama.record.cloud.ActivityCloudSummary
+import com.dmcdev.yama.record.cloud.ActivityCloudSyncStatus
+import com.dmcdev.yama.ui.LibrarySyncStatusChipStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -89,6 +94,92 @@ class LibraryModelsTest {
         )
         assertEquals(listOf("canvas-2", "canvas-1"), groups.first().items.map { it.canvas.id })
         assertSame(newerAlpha, groups.first().items.first().canvas)
+    }
+
+    @Test
+    fun buildPlanLibraryGroups_interleavesLocalAndCloudPlansByUpdatedTime() {
+        val local =
+            savedCanvas(id = "local", regionId = "region-default-alpha", updatedAtEpochMs = 200)
+        val localRows = buildCanvasLibraryGroups(
+            canvases = listOf(local),
+            regionLabelsById = mapOf("alpha" to "Alpha Range"),
+            canonicalRegionIds = mapOf("region-default-alpha" to "alpha"),
+        ).single().items
+        val groups = buildPlanLibraryGroups(
+            localRows = localRows,
+            cloudOnlyPlans = listOf(
+                GeoJsonPrivateDocumentListItem(
+                    documentId = "cloud-old",
+                    name = "Cloud old",
+                    version = 1,
+                    sizeBytes = 1,
+                    updatedAt = "1970-01-01T00:00:00.100Z",
+                    inferredRegionId = "alpha",
+                    inferredRegionLabel = "Alpha Range",
+                ),
+                GeoJsonPrivateDocumentListItem(
+                    documentId = "cloud-new",
+                    name = "Cloud new",
+                    version = 1,
+                    sizeBytes = 1,
+                    updatedAt = "1970-01-01T00:00:00.300Z",
+                    inferredRegionId = "alpha",
+                    inferredRegionLabel = "Alpha Range",
+                ),
+                GeoJsonPrivateDocumentListItem(
+                    documentId = "cloud-unknown",
+                    name = "Cloud unknown",
+                    version = 1,
+                    sizeBytes = 1,
+                    inferredRegionId = "alpha",
+                    inferredRegionLabel = "Alpha Range",
+                ),
+            ),
+        )
+
+        assertEquals(1, groups.size)
+        assertEquals("Alpha Range", groups.single().regionDisplayLabel)
+        assertEquals(
+            listOf("cloud-old", "local", "cloud-new", "cloud-unknown"),
+            groups.single().items.map(LibraryPlanRow::stableId),
+        )
+    }
+
+    @Test
+    fun buildCanvasLibraryGroups_usesSourceRegionIdForOfflineDownload() {
+        val groups = buildCanvasLibraryGroups(
+            canvases = listOf(savedCanvas("local", "region-default-alpha", 200)),
+            regionLabelsById = mapOf("alpha" to "Alpha Range"),
+            canonicalRegionIds = buildLibraryCanonicalRegionIds(
+                listOf(
+                    LibraryOfflineRegionSource(
+                        offlineRegionId = "region-default-alpha",
+                        sourceRegionId = "alpha",
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals("alpha", groups.single().regionId)
+        assertEquals("Alpha Range", groups.single().regionDisplayLabel)
+    }
+
+    @Test
+    fun buildPlanLibraryGroups_placesUnmatchedCloudPlansInFallbackRegion() {
+        val groups = buildPlanLibraryGroups(
+            localRows = emptyList(),
+            cloudOnlyPlans = listOf(
+                GeoJsonPrivateDocumentListItem(
+                    documentId = "cloud-unmatched",
+                    name = "Cloud unmatched",
+                    version = 1,
+                    sizeBytes = 1,
+                ),
+            ),
+        )
+
+        assertEquals("cloud-plans", groups.single().regionId)
+        assertEquals("Cloud plans", groups.single().regionDisplayLabel)
     }
 
     @Test
@@ -188,29 +279,124 @@ class LibraryModelsTest {
     }
 
     @Test
-    fun buildRecordingLibraryGroups_usesRecordingRegionMetadataForGrouping() {
-        val newest = savedRecording(
+    fun buildLibraryActivitySyncUiState_mapsCloudStatesToChipsAndActions() {
+        val cases = listOf(
+            null to Triple(
+                "Local only",
+                LibrarySyncStatusChipStyle.LOCAL_ONLY,
+                LibraryActivitySyncAction.ENABLE
+            ),
+            ActivityCloudSyncStatus.WAITING to Triple(
+                "Sync pending",
+                LibrarySyncStatusChipStyle.PENDING,
+                LibraryActivitySyncAction.RETRY
+            ),
+            ActivityCloudSyncStatus.SYNCING to Triple(
+                "Syncing",
+                LibrarySyncStatusChipStyle.SYNCING,
+                null
+            ),
+            ActivityCloudSyncStatus.SYNCED to Triple(
+                "Synced",
+                LibrarySyncStatusChipStyle.SYNCED,
+                LibraryActivitySyncAction.DISABLE
+            ),
+            ActivityCloudSyncStatus.REMOTE_MISSING to Triple(
+                "Cloud copy removed",
+                LibrarySyncStatusChipStyle.ERROR,
+                LibraryActivitySyncAction.ENABLE
+            ),
+            ActivityCloudSyncStatus.DISABLED to Triple(
+                "Sync off",
+                LibrarySyncStatusChipStyle.LOCAL_ONLY,
+                LibraryActivitySyncAction.ENABLE
+            ),
+            ActivityCloudSyncStatus.PAUSED_PRO to Triple(
+                "Sync paused",
+                LibrarySyncStatusChipStyle.PAUSED,
+                LibraryActivitySyncAction.RETRY
+            ),
+            ActivityCloudSyncStatus.FAILED to Triple(
+                "Sync failed",
+                LibrarySyncStatusChipStyle.ERROR,
+                LibraryActivitySyncAction.RETRY
+            ),
+            ActivityCloudSyncStatus.DELETING to Triple(
+                "Removing",
+                LibrarySyncStatusChipStyle.REMOVING,
+                null
+            ),
+        )
+
+        cases.forEach { (status, expected) ->
+            val state = status?.let { ActivityCloudState("activity", "path", "hash", status = it) }
+            val uiState = buildLibraryActivitySyncUiState(state)
+
+            assertEquals(expected.first, uiState.label)
+            assertEquals(expected.second, uiState.chipStyle)
+            assertEquals(expected.third, uiState.action)
+        }
+    }
+
+    @Test
+    fun buildRecordingLibraryGroups_sortsByCreationTimeWithinRegion() {
+        val older = savedRecording(
             id = "recording-1",
             regionId = "gamma",
             updatedAtEpochMs = 400,
-        )
-        val older = savedRecording(
+        ).copy(savedAtEpochMs = 50)
+        val newer = savedRecording(
             id = "recording-2",
             regionId = "gamma",
             updatedAtEpochMs = 100,
-        )
+        ).copy(savedAtEpochMs = 300)
 
         val groups = buildRecordingLibraryGroups(
-            recordings = listOf(older, newest),
+            recordings = listOf(older, newer),
             regionLabelsById = mapOf("gamma" to "Gamma Basin"),
         )
 
         assertEquals(1, groups.size)
         assertEquals("Gamma Basin", groups.single().regionDisplayLabel)
         assertEquals(
-            listOf("recording-1", "recording-2"),
+            listOf("recording-2", "recording-1"),
             groups.single().items.map { it.recording.id })
-        assertSame(newest, groups.single().items.first().recording)
+        assertSame(newer, groups.single().items.first().recording)
+        assertEquals("Local only", groups.single().items.first().sync.label)
+    }
+
+    @Test
+    fun buildActivityLibraryGroups_mergesLocalAndCloudRowsByRegionAndCreationTime() {
+        val localRows = buildRecordingLibraryGroups(
+            recordings = listOf(
+                savedRecording("local-new", "kosciuszko", 400).copy(savedAtEpochMs = 200),
+                savedRecording("local-old", "kosciuszko", 200).copy(savedAtEpochMs = 100),
+            ),
+            regionLabelsById = mapOf("kosciuszko" to "Kosciuszko"),
+        ).single().items
+
+        val groups = buildActivityLibraryGroups(
+            localRows = localRows,
+            cloudOnlyActivities = listOf(
+                ActivityCloudSummary(
+                    activityId = "cloud-middle",
+                    name = "Cloud middle",
+                    version = 1,
+                    sizeBytes = 1,
+                    createdAt = "1970-01-01T00:00:00.150Z",
+                    updatedAt = "",
+                    inferredRegionId = "kosciuszko",
+                    inferredRegionLabel = "Kosciuszko",
+                ),
+            ),
+        )
+
+        assertEquals(1, groups.size)
+        assertEquals("Kosciuszko", groups.single().regionDisplayLabel)
+        assertEquals(
+            listOf("local-new", "cloud-middle", "local-old"),
+            groups.single().items.map(LibraryActivityRow::stableId),
+        )
     }
 
     private fun savedCanvas(

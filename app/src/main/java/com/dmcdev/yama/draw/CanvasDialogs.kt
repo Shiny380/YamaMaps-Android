@@ -287,6 +287,7 @@ internal fun CanvasInfoDialog(
     requireNonBlankTitle: Boolean,
     stats: CanvasDrawingStats,
     savedCanvas: SavedCanvas? = null,
+    isSyncActionRunning: Boolean = false,
     publishController: CanvasPublishController? = null,
     onSavedCanvasUpdated: ((SavedCanvas) -> Unit)? = null,
     onEnableSyncRequested: (() -> Unit)? = null,
@@ -343,6 +344,7 @@ internal fun CanvasInfoDialog(
                 LibraryCanvasSyncSection(
                     canvas = persistedCanvas,
                     sync = buildLibraryCanvasSyncUiState(persistedCanvas),
+                    isActionRunning = isSyncActionRunning,
                     onEnableSyncRequested = onEnableSyncRequested,
                     onDisableSyncRequested = onDisableSyncRequested,
                     onRetrySyncRequested = onRetrySyncRequested,

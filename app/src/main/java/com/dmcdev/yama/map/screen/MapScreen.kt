@@ -33,7 +33,9 @@ import com.dmcdev.yama.map.screen.route.stopLineTracking
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
 import com.dmcdev.yama.utils.rememberLocationPermissionLauncher
+import kotlinx.coroutines.launch
 import org.maplibre.android.offline.OfflineRegion
 
 internal data class PendingDrawingExportRequest(
@@ -72,6 +74,7 @@ internal fun MapScreen(
     geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
     canvasPublishController: CanvasPublishController,
     routeGpxRepository: RouteGpxRepository,
+    activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
@@ -251,7 +254,19 @@ internal fun MapScreen(
             recordingPermissionLauncher.launch(com.dmcdev.yama.utils.locationPermissions)
         },
         onCanvasImportSavedCanvasesLoaded = { ui.savedCanvases.value = it },
-        onRecordingImportSavedRecordingsLoaded = { ui.savedRecordings.value = it },
+        onRecordingImportSavedRecordingsLoaded = { recordings ->
+            ui.savedRecordings.value = recordings
+            env.currentUserId?.let { userId ->
+                env.coroutineScope.launch {
+                    recordings.forEach {
+                        activityCloudSyncCoordinator.onLocalRecordingSaved(
+                            userId,
+                            it
+                        )
+                    }
+                }
+            }
+        },
         pendingExternalFileOpenRequest = pendingExternalFileOpenRequest,
         onPendingExternalFileOpenRequestSucceeded = onPendingExternalFileOpenRequestSucceeded,
         onPendingExternalFileOpenRequestConsumed = onPendingExternalFileOpenRequestConsumed,
@@ -680,6 +695,7 @@ internal fun MapScreen(
         mapViewModel = mapViewModel,
         geoJsonSyncCoordinator = geoJsonSyncCoordinator,
         canvasPublishController = canvasPublishController,
+        activityCloudSyncCoordinator = activityCloudSyncCoordinator,
         env = env,
         runtime = runtime,
         ui = ui,

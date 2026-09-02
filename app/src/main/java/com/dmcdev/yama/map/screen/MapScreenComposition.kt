@@ -77,6 +77,7 @@ import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.record.RouteRecordingStatus
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.record.calculateLiveRouteRecordingStats
+import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
 import com.dmcdev.yama.resolveAvailableBaseMapStyles
 import com.dmcdev.yama.resolveBaseMapChoice
 import com.dmcdev.yama.resolveOfflineMapOpenKey
@@ -1017,6 +1018,7 @@ internal fun MapScreenRenderHost(
     mapViewModel: MapViewModel,
     geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
     canvasPublishController: CanvasPublishController,
+    activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
     env: MapScreenEnvironment,
     runtime: MapScreenRuntimeState,
     ui: MapScreenUiState,
@@ -1402,6 +1404,7 @@ internal fun MapScreenRenderHost(
             canvasRepository = env.canvasRepository,
             geoJsonSyncCoordinator = geoJsonSyncCoordinator,
             routeGpxRepository = env.routeGpxRepository,
+            activityCloudSyncCoordinator = activityCloudSyncCoordinator,
             activityLaunchers = activityLaunchers,
             drawingCanvasSession = env.drawingCanvasSession,
             drawingCanvasState = env.drawingCanvasState,

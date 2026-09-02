@@ -5,7 +5,8 @@ import android.content.Context
 import android.net.Uri
 import com.dmcdev.yama.draw.DocumentUriIo
 import com.dmcdev.yama.offline.NavRegion
-import com.dmcdev.yama.utils.isCoordinateInsideBounds
+import com.dmcdev.yama.offline.NavRegionContentResolver
+import com.dmcdev.yama.offline.NavRegionCoordinate
 import com.dmcdev.yama.utils.normalizeFileNameWithExtension
 import com.dmcdev.yama.utils.stripOptionalFileExtension
 import io.jenetics.jpx.GPX
@@ -14,6 +15,9 @@ import io.jenetics.jpx.Track
 import io.jenetics.jpx.TrackSegment
 import io.jenetics.jpx.WayPoint
 import io.jenetics.jpx.XMLProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
@@ -27,9 +31,6 @@ import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import javax.xml.transform.OutputKeys
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
@@ -40,6 +41,7 @@ class RouteGpxRepository(private val filesDir: File) {
 
     private val _changeToken = MutableStateFlow(0L)
     val changeToken: StateFlow<Long> = _changeToken.asStateFlow()
+    private val recordingMetadataStore = RecordingMetadataStore(filesDir)
 
     fun routesDirectory(): File = File(filesDir, ROUTES_DIRECTORY_NAME).also(File::mkdirs)
 
@@ -85,7 +87,10 @@ class RouteGpxRepository(private val filesDir: File) {
     ): Boolean {
         requireRecordingWritableByUser(userId, recording)
         return recording.backingFile.delete().also { deleted ->
-            if (deleted) bumpChangeToken()
+            if (deleted) {
+                recordingMetadataStore.remove(recording.backingFile)
+                bumpChangeToken()
+            }
         }
     }
 
@@ -121,6 +126,9 @@ class RouteGpxRepository(private val filesDir: File) {
         ) {
             targetFile.delete()
             error("Failed to delete original route file ${recording.backingFile.absolutePath}")
+        }
+        if (recording.backingFile.absolutePath != targetFile.absolutePath) {
+            recordingMetadataStore.move(recording.backingFile, targetFile)
         }
 
         bumpChangeToken()
@@ -231,6 +239,45 @@ class RouteGpxRepository(private val filesDir: File) {
         )
     }
 
+    fun restoreRouteFromCloudBytes(
+        userId: String,
+        sourceBytes: ByteArray,
+        fileDisplayName: String?,
+        availableRegionsRoot: NavRegion?,
+        fallbackRegionMetadata: RecordingRegionMetadata?,
+    ): ImportedRouteSaveResult {
+        val importedPayload = importRouteBytes(
+            sourceBytes = sourceBytes,
+            fileDisplayName = fileDisplayName,
+            availableRegionsRoot = availableRegionsRoot,
+            fallbackRegionMetadata = fallbackRegionMetadata,
+        )
+        val savedFile = File(
+            userRoutesDirectory(userId),
+            collisionSafeRouteFileName(
+                userRoutesDirectory(userId),
+                importedPayload.requestedFileName
+            ),
+        )
+        savedFile.writeBytes(sourceBytes)
+        val metadata = requireNotNull(importedPayload.route.regionMetadata)
+        recordingMetadataStore.save(savedFile, metadata)
+        bumpChangeToken()
+        val savedAt = importedPayload.route.exportedAtEpochMillis
+        return ImportedRouteSaveResult(
+            recording = SavedRouteRecording(
+                id = savedFile.absolutePath,
+                name = importedPayload.route.name,
+                savedAtEpochMs = savedAt,
+                updatedAtEpochMs = savedFile.lastModified().takeIf { it > 0L } ?: savedAt,
+                backingFile = savedFile,
+                regionMetadata = metadata,
+                notes = importedPayload.route.notes,
+            ),
+            usedFallbackRegionMetadata = importedPayload.usedFallbackRegionMetadata,
+        )
+    }
+
     fun readRouteDocument(path: Path): ParsedRouteDocument =
         ParsedRouteDocument(document = readRouteXmlDocument(path))
 
@@ -238,6 +285,7 @@ class RouteGpxRepository(private val filesDir: File) {
         sourceBytes: ByteArray,
         fileDisplayName: String?,
         availableRegionsRoot: NavRegion?,
+        fallbackRegionMetadata: RecordingRegionMetadata? = null,
     ): ImportedRoutePayload {
         val document = try {
             readRouteXmlDocument(sourceBytes)
@@ -252,6 +300,7 @@ class RouteGpxRepository(private val filesDir: File) {
         val importedName = parsed.importedRouteName(fileDisplayName)
         val resolvedRegionMetadata = parsed.recordingRegionMetadata()
             ?.takeIf { !it.regionId.isNullOrBlank() }
+            ?: fallbackRegionMetadata
             ?: inferRouteRegionMetadata(
                 points = points,
                 availableRegionsRoot = availableRegionsRoot,
@@ -544,6 +593,19 @@ class RouteGpxRepository(private val filesDir: File) {
         ?.trim('_')
         .orEmpty()
 
+    private fun collisionSafeRouteFileName(
+        directory: File,
+        requestedFileName: String,
+    ): String {
+        val normalized = sanitizeRouteFileName(requestedFileName)
+        val existingNames = directory.listFiles().orEmpty().map(File::getName).toSet()
+        return generateSequence(0) { it + 1 }
+            .map { suffix ->
+                if (suffix == 0) normalized else "${normalized.substringBeforeLast('.')}_$suffix.gpx"
+            }
+            .first { candidate -> candidate !in existingNames }
+    }
+
     private fun listRouteFiles(directories: Sequence<File>): List<File> = directories
         .flatMap { directory -> directory.listFiles().orEmpty().asSequence() }
         .filter { file -> file.isFile && file.extension.equals("gpx", ignoreCase = true) }
@@ -554,7 +616,8 @@ class RouteGpxRepository(private val filesDir: File) {
             .getOrNull()
             ?: return null
         val regionMetadata = parsed.recordingRegionMetadata()
-        if (regionMetadata == null) return null
+            ?: recordingMetadataStore.load(file)
+            ?: return null
         val points = parsed.trackPoints()
 
         val savedAtEpochMs = parsed.preferredRouteTimeEpochMillis(points)
@@ -581,18 +644,16 @@ class RouteGpxRepository(private val filesDir: File) {
         points: List<RecordedTrackPoint>,
         availableRegionsRoot: NavRegion?,
     ): RecordingRegionMetadata {
-        val matchedRegion = findMatchingLeafRegion(
-            routeStart = points.firstOrNull()
-                ?: throw GpxImportException("GPX file does not contain any valid track points."),
-            routeEnd = points.lastOrNull()
-                ?: throw GpxImportException("GPX file does not contain any valid track points."),
-            root = availableRegionsRoot,
+        val matchedRegion = NavRegionContentResolver(availableRegionsRoot).resolve(
+            points.map { point ->
+                NavRegionCoordinate(latitude = point.latitude, longitude = point.longitude)
+            },
         ) ?: throw GpxImportException("No available region contains this route.")
-        val matchedBounds = matchedRegion.bounds ?: error("Matched region missing bounds")
+        val matchedBounds = matchedRegion.bounds
         return RecordingRegionMetadata(
-            regionId = matchedRegion.id,
-            regionName = matchedRegion.name,
-            regionSlug = slugifyRegionValue(matchedRegion.name.ifBlank { matchedRegion.id }),
+            regionId = matchedRegion.regionId,
+            regionName = matchedRegion.regionName,
+            regionSlug = slugifyRegionValue(matchedRegion.regionName.ifBlank { matchedRegion.regionId }),
             source = IMPORT_INFERRED_REGION_SOURCE,
             bounds = RegionBoundsSnapshot(
                 north = matchedBounds.latitudeNorth,
@@ -602,31 +663,6 @@ class RouteGpxRepository(private val filesDir: File) {
             ),
         )
     }
-
-    private fun findMatchingLeafRegion(
-        routeStart: RecordedTrackPoint,
-        routeEnd: RecordedTrackPoint,
-        root: NavRegion?,
-    ): NavRegion? {
-        root ?: return null
-        return flattenLeafRegions(root).firstOrNull { region ->
-            val bounds = region.bounds ?: return@firstOrNull false
-            region.id.isNotBlank() &&
-                    isCoordinateInsideBounds(
-                        routeStart.latitude,
-                        routeStart.longitude,
-                        bounds
-                    ) &&
-                    isCoordinateInsideBounds(routeEnd.latitude, routeEnd.longitude, bounds)
-        }
-    }
-
-    private fun flattenLeafRegions(region: NavRegion): Sequence<NavRegion> =
-        if (region.subRegions.isEmpty()) {
-            sequenceOf(region)
-        } else {
-            region.subRegions.asSequence().flatMap(::flattenLeafRegions)
-        }
 
     private fun slugifyRegionValue(value: String?): String? = value
         ?.trim()

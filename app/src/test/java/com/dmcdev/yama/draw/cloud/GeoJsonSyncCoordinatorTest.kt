@@ -18,6 +18,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 
 class GeoJsonSyncCoordinatorTest {
     @Test
@@ -95,62 +96,71 @@ class GeoJsonSyncCoordinatorTest {
     }
 
     @Test
-    fun reconcileLibraryCanvases_downloadsRemoteDocsAndKeepsMissingDocsLocalOnly() = runBlocking {
-        val store = FakeSavedCanvasStore()
-        store.saveCanvas(
-            sampleCanvas(
-                id = "doc-missing",
-                cloud = SavedCanvasCloudState(
-                    syncEnabled = true,
-                    cloudDocumentId = "doc-missing",
-                    cloudVersion = 3,
-                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
-                ),
-            ),
-        )
-        val api = FakeGeoJsonPrivateCloudDataSource(
-            listResponse = GeoJsonPrivateDocumentListResponse(
-                documents = listOf(
-                    GeoJsonPrivateDocumentListItem(
-                        documentId = "doc-remote",
-                        name = "Remote ridge",
-                        version = 4,
-                        sizeBytes = 4096,
-                        publishedSlug = "remote-ridge-a1",
+    fun reconcileLibraryCanvases_cachesRemoteDocsWithoutDownloadingAndKeepsMissingDocsLocalOnly() =
+        runBlocking {
+            val store = FakeSavedCanvasStore()
+            store.saveCanvas(
+                sampleCanvas(
+                    id = "doc-missing",
+                    cloud = SavedCanvasCloudState(
+                        syncEnabled = true,
+                        cloudDocumentId = "doc-missing",
+                        cloudVersion = 3,
+                        syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
                     ),
                 ),
-            ),
-            downloads = mutableMapOf(
-                "doc-remote" to sampleGeoJson(
-                    regionId = "region-9",
-                    canvasName = "Remote ridge",
-                    featureId = "poi-9",
+            )
+            val api = FakeGeoJsonPrivateCloudDataSource(
+                listResponse = GeoJsonPrivateDocumentListResponse(
+                    documents = listOf(
+                        GeoJsonPrivateDocumentListItem(
+                            documentId = "doc-remote",
+                            name = "Remote ridge",
+                            version = 4,
+                            sizeBytes = 4096,
+                            publishedSlug = "remote-ridge-a1",
+                        ),
+                    ),
                 ),
-            ),
-        )
-        val coordinator = GeoJsonSyncCoordinator(
-            canvasRepository = store,
-            cloudApi = api,
-            drawingCanvasSession = DrawingCanvasSessionState(),
-            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
-        )
+                downloads = mutableMapOf(
+                    "doc-remote" to sampleGeoJson(
+                        regionId = "region-9",
+                        canvasName = "Remote ridge",
+                        featureId = "poi-9",
+                    ),
+                ),
+            )
+            val coordinator = GeoJsonSyncCoordinator(
+                canvasRepository = store,
+                cloudApi = api,
+                drawingCanvasSession = DrawingCanvasSessionState(),
+                summaryStore = GeoJsonCloudSummaryStore(
+                    Files.createTempDirectory("cloud-plans").toFile()
+                ),
+                backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+            )
 
-        val result = coordinator.reconcileLibraryCanvases("user-1")
+            val result = coordinator.reconcileLibraryCanvases("user-1")
 
-        assertEquals(1, result.downloadedDocumentCount)
-        assertEquals(1, result.remoteMissingCount)
-        val missing = store.loadCanvas("user-1", "region-1", "doc-missing")
-        assertEquals(SavedCanvasCloudDeleteState.REMOTE_MISSING, missing?.cloud?.deleteState)
-        assertEquals(SavedCanvasCloudSyncStatus.LOCAL_ONLY, missing?.cloud?.syncStatus)
-        assertFalse(missing?.cloud?.syncEnabled ?: true)
-        val downloaded = store.loadCanvas("user-1", "region-9", "doc-remote")
-        assertNotNull(downloaded)
-        assertEquals(SavedCanvasCloudSyncStatus.CLEAN, downloaded?.cloud?.syncStatus)
-        assertEquals(4, downloaded?.cloud?.cloudVersion)
-        assertEquals(4096L, downloaded?.cloud?.cloudSizeBytes)
-        assertEquals("remote-ridge-a1", downloaded?.publish?.publishedSlug)
-        assertTrue(downloaded?.publish?.isPublished ?: false)
-    }
+            assertEquals(1, result.remoteMissingCount)
+            val missing = store.loadCanvas("user-1", "region-1", "doc-missing")
+            assertEquals(SavedCanvasCloudDeleteState.REMOTE_MISSING, missing?.cloud?.deleteState)
+            assertEquals(SavedCanvasCloudSyncStatus.LOCAL_ONLY, missing?.cloud?.syncStatus)
+            assertFalse(missing?.cloud?.syncEnabled ?: true)
+            assertNull(store.loadCanvas("user-1", "region-9", "doc-remote"))
+            val summary = coordinator.cloudOnlySummaries("user-1").single()
+            assertEquals("doc-remote", summary.documentId)
+
+            val restored = coordinator.restoreCloudOnlyPlan("user-1", summary)
+
+            assertEquals("doc-remote", restored.id)
+            assertEquals(SavedCanvasCloudSyncStatus.CLEAN, restored.cloud.syncStatus)
+            assertEquals(4, restored.cloud.cloudVersion)
+            assertTrue(coordinator.cloudOnlySummaries("user-1").isEmpty())
+            assertEquals(4096L, restored.cloud.cloudSizeBytes)
+            assertEquals("remote-ridge-a1", restored.publish.publishedSlug)
+            assertTrue(restored.publish.isPublished)
+        }
 
     @Test
     fun reconcileLibraryCanvases_syncsPublishedSlugFromRemoteList() = runBlocking {

@@ -7,5 +7,6 @@
         <domain includeSubdomains="true">192.168.20.3</domain>
         <domain includeSubdomains="true">192.168.1.133</domain>
         <domain includeSubdomains="true">10.234.0.27</domain>
+        <domain includeSubdomains="true">192.168.15.177</domain>
     </domain-config>
 </network-security-config>

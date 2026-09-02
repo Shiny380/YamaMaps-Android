@@ -1240,6 +1240,39 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
+    fun importRouteBytesRejectsRouteWithIntermediatePointOutsideMatchedLeaf() {
+        val repository =
+            RouteGpxRepository(
+                Files.createTempDirectory("route-gpx-import-intermediate-point").toFile()
+            )
+
+        try {
+            repository.importRouteBytes(
+                sourceBytes = """
+                    <gpx version="1.1" creator="ThirdParty">
+                      <trk><trkseg>
+                        <trkpt lat="-36.0" lon="148.0" />
+                        <trkpt lat="-34.0" lon="148.0" />
+                        <trkpt lat="-36.1" lon="148.1" />
+                      </trkseg></trk>
+                    </gpx>
+                """.trimIndent().toByteArray(),
+                fileDisplayName = "outside-middle.gpx",
+                availableRegionsRoot = availableRegionsRoot(
+                    NavRegion(
+                        id = "leaf",
+                        name = "Leaf",
+                        bounds = LatLngBounds.from(-35.0, 149.0, -37.0, 147.0),
+                    ),
+                ),
+            )
+            fail("Expected GpxImportException")
+        } catch (error: GpxImportException) {
+            assertEquals("No available region contains this route.", error.message)
+        }
+    }
+
+    @Test
     fun importRouteBytesRejectsMissingRegionWhenNoLeafContainsStartAndEnd() {
         val repository =
             RouteGpxRepository(Files.createTempDirectory("route-gpx-import-no-region").toFile())

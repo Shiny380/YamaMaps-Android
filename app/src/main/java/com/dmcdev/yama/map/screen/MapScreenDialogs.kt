@@ -22,7 +22,6 @@ import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.savedplan.GeoJsonSyncConflictDialog
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasActionConfirmationDialog
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
-import com.dmcdev.yama.draw.savedplan.buildLibraryDeleteCanvasDialogCopy
 import com.dmcdev.yama.draw.savedplan.buildLibraryDisableSyncDialogCopy
 import com.dmcdev.yama.record.RecordingCancelDialog
 import com.dmcdev.yama.record.RecordingPickerSheet
@@ -30,6 +29,7 @@ import com.dmcdev.yama.record.RecordingSaveDialog
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.ui.EntityInfoDialog
 import com.dmcdev.yama.ui.EntityInfoDialogStrings
+import com.dmcdev.yama.ui.LibraryDeleteConfirmationDialog
 
 internal data class MapScreenDialogState(
     val showCanvasPicker: Boolean,
@@ -73,10 +73,10 @@ internal data class MapScreenDialogEvents(
     val onCanvasSelected: (SavedCanvas) -> Unit,
     val onCanvasExportRequested: (SavedCanvas) -> Unit,
     val onCanvasInfoRequested: (SavedCanvas) -> Unit,
-    val onCanvasDeleteRequested: (SavedCanvas) -> Unit,
-    val onCanvasSyncEnableRequested: (SavedCanvas) -> Unit,
-    val onCanvasSyncDisableRequested: (SavedCanvas) -> Unit,
-    val onCanvasSyncRetryRequested: (SavedCanvas) -> Unit,
+    val onCanvasDeleteRequested: (SavedCanvas, Boolean) -> Unit,
+    val onCanvasSyncEnableRequested: (SavedCanvas, () -> Unit) -> Unit,
+    val onCanvasSyncDisableRequested: (SavedCanvas, () -> Unit) -> Unit,
+    val onCanvasSyncRetryRequested: (SavedCanvas, () -> Unit) -> Unit,
     val onCanvasSyncConflictActionRequested: (SavedCanvas, GeoJsonSyncConflictAction) -> Unit,
     val onDismissRecordingPicker: () -> Unit,
     val onRecordingImportRequested: () -> Unit,
@@ -84,7 +84,7 @@ internal data class MapScreenDialogEvents(
     val onRecordingTrackRequested: (SavedRouteRecording) -> Unit,
     val onRecordingExportRequested: (SavedRouteRecording) -> Unit,
     val onRecordingInfoRequested: (SavedRouteRecording) -> Unit,
-    val onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
+    val onRecordingDeleteRequested: (SavedRouteRecording, Boolean) -> Unit,
     val onCanvasInfoTitleChange: (String) -> Unit,
     val onCanvasInfoNotesChange: (String) -> Unit,
     val onCanvasInfoSavedCanvasUpdated: (SavedCanvas) -> Unit,
@@ -126,6 +126,9 @@ internal fun MapScreenDialogs(
     events: MapScreenDialogEvents,
 ) {
     var pendingCanvasDelete by remember { mutableStateOf<SavedCanvas?>(null) }
+    var pendingRecordingDelete by remember { mutableStateOf<SavedRouteRecording?>(null) }
+    var deleteCloudCopy by remember { mutableStateOf(false) }
+    var syncingCanvasId by remember { mutableStateOf<String?>(null) }
     var pendingCanvasDisableSync by remember { mutableStateOf<SavedCanvas?>(null) }
     var pendingCanvasConflict by remember { mutableStateOf<SavedCanvas?>(null) }
     if (state.showCanvasPicker) {
@@ -141,7 +144,10 @@ internal fun MapScreenDialogs(
             onCanvasSelected = events.onCanvasSelected,
             onCanvasExportRequested = events.onCanvasExportRequested,
             onCanvasInfoRequested = events.onCanvasInfoRequested,
-            onCanvasDeleteRequested = { canvas -> pendingCanvasDelete = canvas },
+            onCanvasDeleteRequested = { canvas ->
+                deleteCloudCopy = false
+                pendingCanvasDelete = canvas
+            }
         )
     }
     if (state.showRecordingPicker) {
@@ -154,7 +160,10 @@ internal fun MapScreenDialogs(
             onRecordingTrackRequested = events.onRecordingTrackRequested,
             onRecordingExportRequested = events.onRecordingExportRequested,
             onRecordingInfoRequested = events.onRecordingInfoRequested,
-            onRecordingDeleteRequested = events.onRecordingDeleteRequested,
+            onRecordingDeleteRequested = { recording ->
+                deleteCloudCopy = false
+                pendingRecordingDelete = recording
+            }
         )
     }
     state.canvasInfoEditor?.let { canvasInfoEditor ->
@@ -169,17 +178,24 @@ internal fun MapScreenDialogs(
             requireNonBlankTitle = canvasInfoEditor.editorConfig.requiresNonBlankTitle,
             stats = requireNotNull(state.canvasInfoStats),
             savedCanvas = canvasInfoEditor.savedCanvas,
+            isSyncActionRunning = canvasInfoEditor.savedCanvas?.id == syncingCanvasId,
             publishController = state.canvasPublishController,
             canEdit = canvasInfoEditor.isEditable,
             onSavedCanvasUpdated = events.onCanvasInfoSavedCanvasUpdated,
             onEnableSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
-                { events.onCanvasSyncEnableRequested(savedCanvas) }
+                {
+                    syncingCanvasId = savedCanvas.id
+                    events.onCanvasSyncEnableRequested(savedCanvas) { syncingCanvasId = null }
+                }
             },
             onDisableSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
                 { pendingCanvasDisableSync = savedCanvas }
             },
             onRetrySyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
-                { events.onCanvasSyncRetryRequested(savedCanvas) }
+                {
+                    syncingCanvasId = savedCanvas.id
+                    events.onCanvasSyncRetryRequested(savedCanvas) { syncingCanvasId = null }
+                }
             },
             onResolveSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
                 { pendingCanvasConflict = savedCanvas }
@@ -224,12 +240,26 @@ internal fun MapScreenDialogs(
         )
     }
     pendingCanvasDelete?.let { savedCanvas ->
-        LibraryCanvasActionConfirmationDialog(
-            copy = buildLibraryDeleteCanvasDialogCopy(savedCanvas),
+        LibraryDeleteConfirmationDialog(
+            itemLabel = "plan",
+            deleteCloudCopy = deleteCloudCopy,
+            onDeleteCloudCopyChange = { deleteCloudCopy = it },
             onDismiss = { pendingCanvasDelete = null },
             onConfirm = {
-                events.onCanvasDeleteRequested(savedCanvas)
+                events.onCanvasDeleteRequested(savedCanvas, deleteCloudCopy)
                 pendingCanvasDelete = null
+            },
+        )
+    }
+    pendingRecordingDelete?.let { recording ->
+        LibraryDeleteConfirmationDialog(
+            itemLabel = "activity",
+            deleteCloudCopy = deleteCloudCopy,
+            onDeleteCloudCopyChange = { deleteCloudCopy = it },
+            onDismiss = { pendingRecordingDelete = null },
+            onConfirm = {
+                events.onRecordingDeleteRequested(recording, deleteCloudCopy)
+                pendingRecordingDelete = null
             },
         )
     }
@@ -238,7 +268,8 @@ internal fun MapScreenDialogs(
             copy = buildLibraryDisableSyncDialogCopy(savedCanvas),
             onDismiss = { pendingCanvasDisableSync = null },
             onConfirm = {
-                events.onCanvasSyncDisableRequested(savedCanvas)
+                syncingCanvasId = savedCanvas.id
+                events.onCanvasSyncDisableRequested(savedCanvas) { syncingCanvasId = null }
                 pendingCanvasDisableSync = null
             },
         )

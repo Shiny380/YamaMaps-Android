@@ -16,6 +16,7 @@ import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.SavedCanvasPublishState
 import com.dmcdev.yama.draw.SavedCanvasStore
 import com.dmcdev.yama.draw.deepCopy
+import com.dmcdev.yama.offline.NavRegion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,7 +52,6 @@ data class GeoJsonSyncConflictPrompt(
 
 data class GeoJsonSyncReconcileResult(
     val canvases: List<SavedCanvas>,
-    val downloadedDocumentCount: Int = 0,
     val remoteMissingCount: Int = 0,
     val outOfDateCount: Int = 0,
     val conflictCount: Int = 0,
@@ -59,12 +59,6 @@ data class GeoJsonSyncReconcileResult(
     val userMessage: String?
         get() {
             val parts = buildList {
-                if (downloadedDocumentCount > 0) {
-                    add(
-                        "Downloaded $downloadedDocumentCount cloud plan" +
-                                if (downloadedDocumentCount == 1) "" else "s"
-                    )
-                }
                 if (remoteMissingCount > 0) {
                     add(
                         "$remoteMissingCount missing cloud plan" +
@@ -135,6 +129,7 @@ class GeoJsonSyncCoordinator(
     private val canvasRepository: SavedCanvasStore,
     private val cloudApi: GeoJsonPrivateCloudDataSource,
     private val drawingCanvasSession: DrawingCanvasSessionState,
+    private val summaryStore: GeoJsonCloudSummaryStore? = null,
     private val backgroundScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
     private val uuidProvider: () -> String = { UUID.randomUUID().toString() },
@@ -144,17 +139,14 @@ class GeoJsonSyncCoordinator(
 
     val changeToken: StateFlow<Long> = _changeToken.asStateFlow()
 
-    suspend fun reconcileLibraryCanvases(userId: String): GeoJsonSyncReconcileResult {
+    suspend fun reconcileLibraryCanvases(
+        userId: String,
+        regionRoot: NavRegion? = null,
+    ): GeoJsonSyncReconcileResult {
         val remoteDocuments = cloudApi.listPrivateDocuments().documents
+        summaryStore?.save(userId, remoteDocuments, regionRoot)
         val remoteById = remoteDocuments.associateBy(GeoJsonPrivateDocumentListItem::documentId)
         val localCanvases = canvasRepository.loadAllCanvases(userId)
-        val localByActiveDocumentId = localCanvases.mapNotNull { canvas ->
-            canvas.cloud.cloudDocumentId?.takeIf(String::isNotBlank)?.let { documentId ->
-                documentId to canvas
-            }
-        }.toMap()
-
-        var downloadedDocumentCount = 0
         var remoteMissingCount = 0
         var outOfDateCount = 0
         var conflictCount = 0
@@ -201,33 +193,37 @@ class GeoJsonSyncCoordinator(
             }
         }
 
-        remoteDocuments.forEach { remote ->
-            if (localByActiveDocumentId.containsKey(remote.documentId)) return@forEach
-            val downloaded = runCatching { downloadMissingRemoteDocument(userId, remote) }
-                .getOrElse { error ->
-                    Log.w(
-                        SYNC_TAG,
-                        "Failed to auto-download private cloud document ${remote.documentId}",
-                        error,
-                    )
-                    return@forEach
-                }
-            canvasRepository.saveCanvas(downloaded)
-            downloadedDocumentCount += 1
-            changed = true
-        }
-
         if (changed) {
             bumpChangeToken()
         }
 
         return GeoJsonSyncReconcileResult(
             canvases = canvasRepository.loadAllCanvases(userId),
-            downloadedDocumentCount = downloadedDocumentCount,
             remoteMissingCount = remoteMissingCount,
             outOfDateCount = outOfDateCount,
             conflictCount = conflictCount,
         )
+    }
+
+    suspend fun cloudOnlySummaries(
+        userId: String,
+        regionRoot: NavRegion? = null,
+    ): List<GeoJsonPrivateDocumentListItem> {
+        summaryStore?.refreshInferredRegions(userId, regionRoot)
+        val localDocumentIds = canvasRepository.loadAllCanvases(userId)
+            .mapNotNull { it.cloud.cloudDocumentId?.takeIf(String::isNotBlank) }
+            .toSet()
+        return summaryStore?.load(userId)?.filterNot { it.documentId in localDocumentIds }.orEmpty()
+    }
+
+    suspend fun restoreCloudOnlyPlan(
+        userId: String,
+        summary: GeoJsonPrivateDocumentListItem,
+    ): SavedCanvas {
+        val restored = downloadMissingRemoteDocument(userId, summary)
+        canvasRepository.saveCanvas(restored)
+        bumpChangeToken()
+        return restored
     }
 
     suspend fun saveCanvasAndScheduleSync(

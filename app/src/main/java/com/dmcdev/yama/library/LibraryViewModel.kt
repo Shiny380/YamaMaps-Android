@@ -14,6 +14,7 @@ import com.dmcdev.yama.draw.buildSavedCanvasDeleteSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasDisableSyncSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasEnableSyncSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasRetrySyncSuccessMessage
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncReconcileResult
@@ -22,6 +23,9 @@ import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.cloud.ActivityCloudState
+import com.dmcdev.yama.record.cloud.ActivityCloudSummary
+import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +42,8 @@ import kotlinx.coroutines.withContext
 internal data class LibraryContent(
     val canvasGroups: List<LibraryRegionGroup<LibraryCanvasRow>> = emptyList(),
     val recordingGroups: List<LibraryRegionGroup<LibraryRecordingRow>> = emptyList(),
+    val cloudOnlyActivities: List<ActivityCloudSummary> = emptyList(),
+    val cloudOnlyPlans: List<GeoJsonPrivateDocumentListItem> = emptyList(),
 )
 
 internal data class LibraryUiState(
@@ -45,6 +51,10 @@ internal data class LibraryUiState(
     val hasLoadedContent: Boolean = false,
     val isInitialLoadRunning: Boolean = false,
     val isRemoteRefreshRunning: Boolean = false,
+    val restoringPlanIds: Set<String> = emptySet(),
+    val restoringActivityIds: Set<String> = emptySet(),
+    val syncingRecordingIds: Set<String> = emptySet(),
+    val syncingCanvasIds: Set<String> = emptySet(),
     val localLoadErrorMessage: String? = null,
 )
 
@@ -77,10 +87,12 @@ private data class LibraryLoadArgs(
 private data class LibraryLocalLoadResult(
     val content: LibraryContent,
     val regionLabelsById: Map<String, String>,
+    val canonicalRegionIds: Map<String, String>,
 )
 
 private data class LibraryReconcileUpdate(
     val canvasGroups: List<LibraryRegionGroup<LibraryCanvasRow>>,
+    val cloudOnlyPlans: List<GeoJsonPrivateDocumentListItem>,
     val reconcileResult: GeoJsonSyncReconcileResult,
 )
 
@@ -101,6 +113,7 @@ internal class LibraryViewModel(
     private val canvasRepository: CanvasRepository,
     private val routeGpxRepository: RouteGpxRepository,
     private val geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+    private val activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
@@ -149,6 +162,10 @@ internal class LibraryViewModel(
         latestArgs?.let { args -> startLoad(args, reconcileRemote = false) }
     }
 
+    private suspend fun refreshLibraryAndAwait() {
+        latestArgs?.let { args -> startLoad(args, reconcileRemote = false).join() }
+    }
+
     fun refreshLibraryFromRemote() {
         latestArgs?.let { args -> startLoad(args, reconcileRemote = true) }
     }
@@ -188,6 +205,155 @@ internal class LibraryViewModel(
         }
     }
 
+    fun onRecordingImported(recording: SavedRouteRecording) {
+        val userId = latestArgs?.userId ?: return
+        viewModelScope.launch {
+            activityCloudSyncCoordinator.onLocalRecordingSaved(userId, recording)
+            refreshLibrary()
+        }
+    }
+
+    fun restoreCloudPlan(summary: GeoJsonPrivateDocumentListItem) {
+        val userId = latestArgs?.userId ?: return
+        if (summary.documentId in _uiState.value.restoringPlanIds) return
+        _uiState.value = _uiState.value.copy(
+            restoringPlanIds = _uiState.value.restoringPlanIds + summary.documentId,
+        )
+        viewModelScope.launch {
+            try {
+                runCatching { geoJsonSyncCoordinator.restoreCloudOnlyPlan(userId, summary) }
+                    .onSuccess {
+                        refreshLibraryAndAwait()
+                        _events.emit(LibraryUiEvent.ShowToast("Plan restored."))
+                    }
+                    .onFailure { error ->
+                        _events.emit(
+                            LibraryUiEvent.ShowToast(
+                                error.message ?: "Couldn't restore this plan."
+                            )
+                        )
+                    }
+            } finally {
+                _uiState.value = _uiState.value.copy(
+                    restoringPlanIds = _uiState.value.restoringPlanIds - summary.documentId,
+                )
+            }
+        }
+    }
+
+    fun restoreCloudActivity(summary: ActivityCloudSummary) {
+        val args = latestArgs ?: return
+        val userId = args.userId ?: return
+        if (summary.activityId in _uiState.value.restoringActivityIds) return
+        _uiState.value = _uiState.value.copy(
+            restoringActivityIds = _uiState.value.restoringActivityIds + summary.activityId,
+        )
+        viewModelScope.launch {
+            try {
+                runCatching {
+                    activityCloudSyncCoordinator.restoreCloudActivity(
+                        userId = userId,
+                        summary = summary,
+                        availableRegionsRoot = args.availableRegionsRoot,
+                    )
+                }.onSuccess {
+                    refreshLibraryAndAwait()
+                    _events.emit(LibraryUiEvent.ShowToast("Activity restored."))
+                }.onFailure { error ->
+                    _events.emit(
+                        LibraryUiEvent.ShowToast(
+                            error.message ?: "Couldn't restore this activity."
+                        ),
+                    )
+                }
+            } finally {
+                _uiState.value = _uiState.value.copy(
+                    restoringActivityIds = _uiState.value.restoringActivityIds - summary.activityId,
+                )
+            }
+        }
+    }
+
+    fun disableRecordingSync(recording: SavedRouteRecording) {
+        val userId = latestArgs?.userId ?: return
+        if (!startRecordingSyncOperation(recording.id)) return
+        viewModelScope.launch {
+            try {
+                activityCloudSyncCoordinator.disableSync(userId, recording)
+                refreshLibrary()
+            } finally {
+                finishRecordingSyncOperation(recording.id)
+            }
+        }
+    }
+
+    fun enableRecordingSync(recording: SavedRouteRecording) =
+        performRecordingSync(recording) { userId ->
+            activityCloudSyncCoordinator.enableSync(userId, recording)
+        }
+
+    fun retryRecordingSync(recording: SavedRouteRecording) =
+        performRecordingSync(recording) { userId ->
+            activityCloudSyncCoordinator.retrySync(userId, recording)
+        }
+
+    private fun performRecordingSync(
+        recording: SavedRouteRecording,
+        request: suspend (String) -> ActivityCloudState,
+    ) {
+        val userId = latestArgs?.userId ?: return
+        if (!startRecordingSyncOperation(recording.id)) return
+        viewModelScope.launch {
+            try {
+                val state = request(userId)
+                refreshLibraryAndAwait()
+                finishRecordingSyncOperation(recording.id)
+                _events.emit(
+                    LibraryUiEvent.ShowToast(
+                        state.lastError ?: "Activity sync ${
+                            state.status.name.lowercase().replace('_', ' ')
+                        }.",
+                        if (state.status.name == "SYNCED") {
+                            LibraryToastFeedback.SyncSuccess
+                        } else {
+                            LibraryToastFeedback.SyncError
+                        },
+                    ),
+                )
+            } finally {
+                finishRecordingSyncOperation(recording.id)
+            }
+        }
+    }
+
+    private fun startRecordingSyncOperation(recordingId: String): Boolean {
+        if (recordingId in _uiState.value.syncingRecordingIds) return false
+        _uiState.value = _uiState.value.copy(
+            syncingRecordingIds = _uiState.value.syncingRecordingIds + recordingId,
+        )
+        return true
+    }
+
+    private fun finishRecordingSyncOperation(recordingId: String) {
+        _uiState.value = _uiState.value.copy(
+            syncingRecordingIds = _uiState.value.syncingRecordingIds - recordingId,
+        )
+    }
+
+    private fun startCanvasSyncOperation(canvasId: String): Boolean {
+        if (canvasId in _uiState.value.syncingCanvasIds) return false
+        _uiState.value = _uiState.value.copy(
+            syncingCanvasIds = _uiState.value.syncingCanvasIds + canvasId,
+        )
+        return true
+    }
+
+    private fun finishCanvasSyncOperation(canvasId: String) {
+        _uiState.value = _uiState.value.copy(
+            syncingCanvasIds = _uiState.value.syncingCanvasIds - canvasId,
+        )
+    }
+
     fun updateRecordingInfo(
         recording: SavedRouteRecording,
         requestedTitle: String,
@@ -197,12 +363,18 @@ internal class LibraryViewModel(
         viewModelScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    routeGpxRepository.updateSavedRecordingInfo(
+                    val updatedRecording = routeGpxRepository.updateSavedRecordingInfo(
                         userId = resolvedUserId,
                         recording = recording,
                         requestedName = requestedTitle,
                         requestedNotes = requestedNotes,
                     )
+                    activityCloudSyncCoordinator.updateAfterLocalEdit(
+                        userId = resolvedUserId,
+                        previousRecording = recording,
+                        updatedRecording = updatedRecording,
+                    )
+                    updatedRecording
                 }
             }.onSuccess {
                 _events.emit(LibraryUiEvent.DismissRecordingInfoEditor)
@@ -218,113 +390,68 @@ internal class LibraryViewModel(
         }
     }
 
-    fun enableCanvasSync(savedCanvas: SavedCanvas) {
-        val resolvedUserId = latestArgs?.userId ?: return
-        viewModelScope.launch {
-            runCatching {
-                requireManagedSavedCanvas(
-                    geoJsonSyncCoordinator.enableSync(
-                        userId = resolvedUserId,
-                        regionId = savedCanvas.regionId,
-                        canvasId = savedCanvas.id,
-                    ),
-                )
-            }.onSuccess { updatedCanvas ->
-                _events.emit(
-                    LibraryUiEvent.CanvasManaged(
-                        previousCanvas = savedCanvas,
-                        updatedCanvas = updatedCanvas,
-                    ),
-                )
-                refreshLibrary()
-                _events.emit(
-                    LibraryUiEvent.ShowToast(
-                        message = buildSavedCanvasEnableSyncSuccessMessage(),
-                        feedback = LibraryToastFeedback.SyncSuccess,
-                    ),
-                )
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to enable library canvas sync.", error)
-                _events.emit(
-                    LibraryUiEvent.ShowToast(
-                        message = error.message ?: "Couldn't enable sync right now.",
-                        feedback = LibraryToastFeedback.SyncError,
-                    ),
-                )
-            }
-        }
+    fun enableCanvasSync(savedCanvas: SavedCanvas) = performCanvasSync(
+        savedCanvas = savedCanvas,
+        successMessage = buildSavedCanvasEnableSyncSuccessMessage(),
+        failureMessage = "Couldn't enable sync right now.",
+    ) { userId ->
+        geoJsonSyncCoordinator.enableSync(userId, savedCanvas.regionId, savedCanvas.id)
     }
 
-    fun disableCanvasSync(savedCanvas: SavedCanvas) {
-        val resolvedUserId = latestArgs?.userId ?: return
-        viewModelScope.launch {
-            runCatching {
-                requireManagedSavedCanvas(
-                    geoJsonSyncCoordinator.disableSync(
-                        userId = resolvedUserId,
-                        regionId = savedCanvas.regionId,
-                        canvasId = savedCanvas.id,
-                    ),
-                )
-            }.onSuccess { updatedCanvas ->
-                _events.emit(
-                    LibraryUiEvent.CanvasManaged(
-                        previousCanvas = savedCanvas,
-                        updatedCanvas = updatedCanvas,
-                    ),
-                )
-                refreshLibrary()
-                _events.emit(
-                    LibraryUiEvent.ShowToast(
-                        message = buildSavedCanvasDisableSyncSuccessMessage(savedCanvas),
-                        feedback = LibraryToastFeedback.SyncSuccess,
-                    ),
-                )
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to disable library canvas sync.", error)
-                _events.emit(
-                    LibraryUiEvent.ShowToast(
-                        message = error.message ?: "Couldn't disable sync right now.",
-                        feedback = LibraryToastFeedback.SyncError,
-                    ),
-                )
-            }
-        }
+    fun disableCanvasSync(savedCanvas: SavedCanvas) = performCanvasSync(
+        savedCanvas = savedCanvas,
+        successMessage = buildSavedCanvasDisableSyncSuccessMessage(savedCanvas),
+        failureMessage = "Couldn't disable sync right now.",
+    ) { userId ->
+        geoJsonSyncCoordinator.disableSync(userId, savedCanvas.regionId, savedCanvas.id)
     }
 
-    fun retryCanvasSync(savedCanvas: SavedCanvas) {
-        val resolvedUserId = latestArgs?.userId ?: return
+    fun retryCanvasSync(savedCanvas: SavedCanvas) = performCanvasSync(
+        savedCanvas = savedCanvas,
+        successMessage = buildSavedCanvasRetrySyncSuccessMessage(),
+        failureMessage = "Couldn't sync this plan right now.",
+    ) { userId ->
+        geoJsonSyncCoordinator.retrySync(userId, savedCanvas.regionId, savedCanvas.id)
+    }
+
+    private fun performCanvasSync(
+        savedCanvas: SavedCanvas,
+        successMessage: String,
+        failureMessage: String,
+        request: suspend (String) -> SavedCanvas?,
+    ) {
+        val userId = latestArgs?.userId ?: return
+        if (!startCanvasSyncOperation(savedCanvas.id)) return
         viewModelScope.launch {
-            runCatching {
-                requireManagedSavedCanvas(
-                    geoJsonSyncCoordinator.retrySync(
-                        userId = resolvedUserId,
-                        regionId = savedCanvas.regionId,
-                        canvasId = savedCanvas.id,
-                    ),
-                )
-            }.onSuccess { updatedCanvas ->
-                _events.emit(
-                    LibraryUiEvent.CanvasManaged(
-                        previousCanvas = savedCanvas,
-                        updatedCanvas = updatedCanvas,
-                    ),
-                )
-                refreshLibrary()
-                _events.emit(
-                    LibraryUiEvent.ShowToast(
-                        message = buildSavedCanvasRetrySyncSuccessMessage(),
-                        feedback = LibraryToastFeedback.SyncSuccess,
-                    ),
-                )
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to retry library canvas sync.", error)
-                _events.emit(
-                    LibraryUiEvent.ShowToast(
-                        message = error.message ?: "Couldn't sync this plan right now.",
-                        feedback = LibraryToastFeedback.SyncError,
-                    ),
-                )
+            try {
+                runCatching { requireManagedSavedCanvas(request(userId)) }
+                    .onSuccess { updatedCanvas ->
+                        _events.emit(
+                            LibraryUiEvent.CanvasManaged(
+                                previousCanvas = savedCanvas,
+                                updatedCanvas = updatedCanvas,
+                            ),
+                        )
+                        refreshLibraryAndAwait()
+                        finishCanvasSyncOperation(savedCanvas.id)
+                        _events.emit(
+                            LibraryUiEvent.ShowToast(
+                                successMessage,
+                                LibraryToastFeedback.SyncSuccess
+                            ),
+                        )
+                    }
+                    .onFailure { error ->
+                        Log.e(MAP_SCREEN_TAG, "Failed to sync library canvas.", error)
+                        _events.emit(
+                            LibraryUiEvent.ShowToast(
+                                failureMessage,
+                                LibraryToastFeedback.SyncError
+                            ),
+                        )
+                    }
+            } finally {
+                finishCanvasSyncOperation(savedCanvas.id)
             }
         }
     }
@@ -370,11 +497,14 @@ internal class LibraryViewModel(
         }
     }
 
-    fun deleteCanvas(savedCanvas: SavedCanvas) {
+    fun deleteCanvas(
+        savedCanvas: SavedCanvas,
+        deleteCloudCopy: Boolean,
+    ) {
         val resolvedUserId = latestArgs?.userId ?: return
         viewModelScope.launch {
             runCatching {
-                if (savedCanvas.syncEnabled) {
+                if (deleteCloudCopy && savedCanvas.syncEnabled) {
                     geoJsonSyncCoordinator.disableSync(
                         userId = resolvedUserId,
                         regionId = savedCanvas.regionId,
@@ -403,12 +533,19 @@ internal class LibraryViewModel(
         }
     }
 
-    fun deleteRecording(recording: SavedRouteRecording) {
+    fun deleteRecording(
+        recording: SavedRouteRecording,
+        deleteCloudCopy: Boolean,
+    ) {
         val resolvedUserId = latestArgs?.userId ?: return
         viewModelScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    routeGpxRepository.deleteSavedRecording(resolvedUserId, recording)
+                    activityCloudSyncCoordinator.deleteActivity(
+                        userId = resolvedUserId,
+                        recording = recording,
+                        deleteCloudCopy = deleteCloudCopy,
+                    )
                 }
             }.onSuccess {
                 _events.emit(LibraryUiEvent.DismissRecordingInfoEditor)
@@ -427,9 +564,9 @@ internal class LibraryViewModel(
     private fun startLoad(
         args: LibraryLoadArgs,
         reconcileRemote: Boolean,
-    ) {
+    ): Job {
         loadJob?.cancel()
-        loadJob = viewModelScope.launch {
+        return viewModelScope.launch {
             if (args.userId.isNullOrBlank()) {
                 isLocalContentStale = false
                 _uiState.value = LibraryUiState()
@@ -453,6 +590,8 @@ internal class LibraryViewModel(
                         offlineRegions = args.offlineRegions,
                         canvasRepository = canvasRepository,
                         routeGpxRepository = routeGpxRepository,
+                        activityCloudSyncCoordinator = activityCloudSyncCoordinator,
+                        geoJsonSyncCoordinator = geoJsonSyncCoordinator,
                     )
                 }
             }.onFailure { error ->
@@ -485,18 +624,32 @@ internal class LibraryViewModel(
 
             runCatching {
                 withContext(Dispatchers.IO) {
+                    activityCloudSyncCoordinator.reconcileRemoteSummaries(
+                        userId = args.userId,
+                        regionRoot = args.availableRegionsRoot,
+                    )
                     reconcileLibraryContent(
                         userId = args.userId,
                         regionLabelsById = localLoad.regionLabelsById,
+                        canonicalRegionIds = localLoad.canonicalRegionIds,
                         geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+                        availableRegionsRoot = args.availableRegionsRoot,
                     )
                 }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
             }.onSuccess { reconcileUpdate ->
+                val cloudOnlyActivities =
+                    activityCloudSyncCoordinator.cloudOnlySummaries(args.userId)
                 _uiState.value = _uiState.value.copy(
                     content = _uiState.value.content.copy(
                         canvasGroups = reconcileUpdate.canvasGroups,
+                        cloudOnlyPlans = reconcileUpdate.cloudOnlyPlans,
+                        recordingGroups = _uiState.value.content.recordingGroups.withActivitySyncStates(
+                            userId = args.userId,
+                            activityCloudSyncCoordinator = activityCloudSyncCoordinator,
+                        ),
+                        cloudOnlyActivities = cloudOnlyActivities,
                     ),
                     isRemoteRefreshRunning = false,
                 )
@@ -507,7 +660,7 @@ internal class LibraryViewModel(
                 Log.e(MAP_SCREEN_TAG, "Failed to reconcile library canvases.", error)
                 _uiState.value = _uiState.value.copy(isRemoteRefreshRunning = false)
             }
-        }
+        }.also { loadJob = it }
     }
 
     companion object {
@@ -515,12 +668,14 @@ internal class LibraryViewModel(
             canvasRepository: CanvasRepository,
             routeGpxRepository: RouteGpxRepository,
             geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+            activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 LibraryViewModel(
                     canvasRepository = canvasRepository,
                     routeGpxRepository = routeGpxRepository,
                     geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+                    activityCloudSyncCoordinator = activityCloudSyncCoordinator,
                 )
             }
         }
@@ -533,30 +688,71 @@ private suspend fun loadLocalLibraryContent(
     offlineRegions: List<OfflineRegionItem>,
     canvasRepository: CanvasRepository,
     routeGpxRepository: RouteGpxRepository,
+    activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
+    geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
 ): LibraryLocalLoadResult {
+    val offlineSources = buildLibraryOfflineRegionSources(offlineRegions)
     val regionLabelsById = buildLibraryRegionLabels(
         availableRegionsRoot = availableRegionsRoot,
-        offlineSources = buildLibraryOfflineRegionSources(offlineRegions),
+        offlineSources = offlineSources,
     )
+    val canonicalRegionIds = buildLibraryCanonicalRegionIds(offlineSources)
     val canvases = canvasRepository.loadAllCanvases(userId)
     val recordings = routeGpxRepository.listAllSavedRecordingsForUser(userId)
+    val cloudOnlyActivities = activityCloudSyncCoordinator.cloudOnlySummaries(userId)
+    val cloudOnlyPlans = geoJsonSyncCoordinator.cloudOnlySummaries(userId, availableRegionsRoot)
     return LibraryLocalLoadResult(
         content = LibraryContent(
-            canvasGroups = buildCanvasLibraryGroups(canvases, regionLabelsById),
-            recordingGroups = buildRecordingLibraryGroups(recordings, regionLabelsById),
+            canvasGroups = buildCanvasLibraryGroups(canvases, regionLabelsById, canonicalRegionIds),
+            cloudOnlyPlans = cloudOnlyPlans,
+            cloudOnlyActivities = cloudOnlyActivities,
+            recordingGroups = buildRecordingLibraryGroups(
+                recordings = recordings,
+                regionLabelsById = regionLabelsById,
+                syncByRecordingId = recordings.associate { recording ->
+                    recording.id to buildLibraryActivitySyncUiState(
+                        activityCloudSyncCoordinator.stateFor(userId, recording),
+                    )
+                },
+            ),
         ),
         regionLabelsById = regionLabelsById,
+        canonicalRegionIds = canonicalRegionIds,
+    )
+}
+
+private fun List<LibraryRegionGroup<LibraryRecordingRow>>.withActivitySyncStates(
+    userId: String,
+    activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
+): List<LibraryRegionGroup<LibraryRecordingRow>> = map { group ->
+    group.copy(
+        items = group.items.map { row ->
+            row.copy(
+                sync = buildLibraryActivitySyncUiState(
+                    activityCloudSyncCoordinator.stateFor(userId, row.recording),
+                ),
+            )
+        },
     )
 }
 
 private suspend fun reconcileLibraryContent(
     userId: String,
     regionLabelsById: Map<String, String>,
+    canonicalRegionIds: Map<String, String>,
     geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+    availableRegionsRoot: NavRegion?,
 ): LibraryReconcileUpdate {
-    val reconcileResult = geoJsonSyncCoordinator.reconcileLibraryCanvases(userId)
+    val reconcileResult =
+        geoJsonSyncCoordinator.reconcileLibraryCanvases(userId, availableRegionsRoot)
+    val cloudOnlyPlans = geoJsonSyncCoordinator.cloudOnlySummaries(userId)
     return LibraryReconcileUpdate(
-        canvasGroups = buildCanvasLibraryGroups(reconcileResult.canvases, regionLabelsById),
+        canvasGroups = buildCanvasLibraryGroups(
+            canvases = reconcileResult.canvases,
+            regionLabelsById = regionLabelsById,
+            canonicalRegionIds = canonicalRegionIds,
+        ),
+        cloudOnlyPlans = cloudOnlyPlans,
         reconcileResult = reconcileResult,
     )
 }

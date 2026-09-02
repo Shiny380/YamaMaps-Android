@@ -103,10 +103,6 @@ fun SavedCanvasCard(
                     text = canvas.name,
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Text(
-                    text = "Updated ${formatSavedCanvasDateTime(canvas.updatedAtEpochMs)}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -116,6 +112,11 @@ fun SavedCanvasCard(
                         LibraryCanvasPublishedBadge()
                     }
                 }
+                Text(
+                    text = formatSavedCanvasDateTime(canvas.createdAtEpochMs),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (isCurrent) {
                 Icon(

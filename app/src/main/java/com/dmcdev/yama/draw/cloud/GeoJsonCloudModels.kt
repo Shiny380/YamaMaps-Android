@@ -72,7 +72,16 @@ data class GeoJsonPrivateDocumentListItem(
     val name: String,
     val version: Int,
     val sizeBytes: Long,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
     val publishedSlug: String? = null,
+    val bbox: GeoJsonBoundingBox? = null,
+    val centroid: GeoJsonCoordinate? = null,
+    val inferredRegionId: String? = null,
+    val inferredRegionLabel: String? = null,
+    val inferredRegionBoundsFingerprint: String? = null,
+    val regionCatalogFingerprint: String? = null,
+    val isRegionUnmatched: Boolean = false,
 )
 
 data class GeoJsonPrivateDocumentListResponse(
@@ -270,7 +279,13 @@ internal fun parseGeoJsonPrivateDocumentListResponse(body: String): GeoJsonPriva
                     name = item.requireString("name"),
                     version = item.requireInt("version"),
                     sizeBytes = item.requireLong("sizeBytes"),
+                    createdAt = item.optStringOrNull("created_at")
+                        ?: item.optStringOrNull("createdAt"),
+                    updatedAt = item.optStringOrNull("updated_at")
+                        ?: item.optStringOrNull("updatedAt"),
                     publishedSlug = item.optStringOrNull("publishedSlug"),
+                    bbox = GeoJsonBoundingBox.fromJsonArray(item.optJSONArray("bbox")),
+                    centroid = GeoJsonCoordinate.fromJsonArray(item.optJSONArray("centroid")),
                 )
             },
         )

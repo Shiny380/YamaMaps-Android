@@ -85,6 +85,20 @@ fun getGeoJsonPrivateListURL(): String = buildBackendUrl(
     pathSegments = listOf("geojson", "list"),
 )
 
+fun getActivityUploadUrl(activityId: String): String = buildBackendUrl(
+    pathSegments = listOf("activities", activityId),
+)
+
+fun getActivityDeleteUrl(activityId: String): String = getActivityUploadUrl(activityId)
+
+fun getActivityListUrl(): String = buildBackendUrl(
+    pathSegments = listOf("activities", "list"),
+)
+
+fun getActivityGpxDownloadUrl(activityId: String): String = buildBackendUrl(
+    pathSegments = listOf("activities", activityId, "gpx"),
+)
+
 fun getGeoJsonPrivateCreateURL(): String = buildBackendUrl(
     pathSegments = listOf("geojson"),
 )

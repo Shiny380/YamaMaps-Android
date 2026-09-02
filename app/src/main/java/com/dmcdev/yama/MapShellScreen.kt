@@ -63,6 +63,7 @@ import com.dmcdev.yama.draw.CanvasSaveDialog
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudApi
+import com.dmcdev.yama.draw.cloud.GeoJsonCloudSummaryStore
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.PublishedGeoJsonApi
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
@@ -95,6 +96,12 @@ import com.dmcdev.yama.map.screen.resolveCanvasCloseSaveDecision
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RouteGpxRepository
+import com.dmcdev.yama.record.cloud.ActivityCloudApi
+import com.dmcdev.yama.record.cloud.ActivityCloudStateStore
+import com.dmcdev.yama.record.cloud.ActivityCloudSummaryStore
+import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
+import com.dmcdev.yama.record.cloud.ActivityEntitlementApi
+import com.dmcdev.yama.record.cloud.ActivitySyncPreferencesStore
 import com.dmcdev.yama.settings.SettingsScreen
 import com.dmcdev.yama.subscriptions.AndroidGoogleSubscriptionManagementLauncher
 import com.dmcdev.yama.subscriptions.GoogleSubscriptionManagementResult
@@ -166,6 +173,19 @@ internal fun MainScreen(
             canvasRepository = canvasRepository,
             cloudApi = geoJsonCloudApi,
             drawingCanvasSession = mapViewModel.drawingCanvasSession,
+            summaryStore = GeoJsonCloudSummaryStore(applicationContext),
+        )
+    }
+    val activityCloudSyncCoordinator = remember(applicationContext, mapViewModel) {
+        ActivityCloudSyncCoordinator(
+            routeRepository = routeGpxRepository,
+            stateStore = ActivityCloudStateStore(applicationContext),
+            cloudApi = ActivityCloudApi(mapViewModel.getHttpClient()),
+            entitlementApi = ActivityEntitlementApi(mapViewModel.getHttpClient()),
+            summaryStore = ActivityCloudSummaryStore(applicationContext),
+            automaticSyncEnabled = {
+                ActivitySyncPreferencesStore.isAutomaticSyncEnabled(applicationContext)
+            },
         )
     }
     val publishedGeoJsonApi = remember(mapViewModel) {
@@ -188,6 +208,7 @@ internal fun MainScreen(
             canvasRepository = canvasRepository,
             routeGpxRepository = routeGpxRepository,
             geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+            activityCloudSyncCoordinator = activityCloudSyncCoordinator,
         ),
     )
     val uiState by mapViewModel.uiState.collectAsState()
@@ -196,6 +217,7 @@ internal fun MainScreen(
 
     LaunchedEffect(user.id) {
         mapViewModel.onAuthenticatedUserChanged(user.id)
+        activityCloudSyncCoordinator.syncAutomaticPending(user.id)
     }
     var previousSessionHealth by remember(user.id) { mutableStateOf(sessionHealth) }
     LaunchedEffect(sessionHealth) {
@@ -223,7 +245,11 @@ internal fun MainScreen(
     DisposableEffect(lifecycleOwner, mapViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> mapViewModel.onAppForegrounded()
+                Lifecycle.Event.ON_START -> {
+                    mapViewModel.onAppForegrounded()
+                    coroutineScope.launch { activityCloudSyncCoordinator.refreshOnForeground(user.id) }
+                }
+
                 Lifecycle.Event.ON_STOP -> mapViewModel.onAppBackgrounded()
                 else -> Unit
             }
@@ -540,6 +566,7 @@ internal fun MainScreen(
                         geoJsonSyncCoordinator = geoJsonSyncCoordinator,
                         canvasPublishController = canvasPublishController,
                         routeGpxRepository = routeGpxRepository,
+                        activityCloudSyncCoordinator = activityCloudSyncCoordinator,
                         onlineRegion = selectedOnlineRegion,
                         offlineRegion = selectedOfflineRegion,
                         baseMapStyles = uiState.baseMapStyles,
@@ -620,6 +647,10 @@ internal fun MainScreen(
                             isLoadingInitial = uiState.isLoadingInitial,
                             isEntitlementsLoading = uiState.isEntitlementsLoading,
                             entitlements = uiState.entitlements,
+                            canSyncActivities = uiState.entitlements.hasActivePro,
+                            onActivitySyncLocked = {
+                                proFeaturePrompt = ProFeaturePrompt.ActivitySync
+                            },
                             isRefreshingRegions = uiState.isRefreshingRegions,
                             subscriptionStatus = if (mapViewModel.subscriptionsEnabled) {
                                 subscriptionStatusLabel(uiState.entitlements)
@@ -1107,6 +1138,8 @@ private fun MainMenuScreen(
     isLoadingInitial: Boolean,
     isEntitlementsLoading: Boolean,
     entitlements: UserEntitlements,
+    canSyncActivities: Boolean,
+    onActivitySyncLocked: () -> Unit,
     isRefreshingRegions: Boolean,
     subscriptionStatus: String?,
     onSubscriptionClick: () -> Unit,
@@ -1238,6 +1271,8 @@ private fun MainMenuScreen(
                     canvasRepository = canvasRepository,
                     canvasPublishController = canvasPublishController,
                     libraryViewModel = libraryViewModel,
+                    canSyncActivities = canSyncActivities,
+                    onActivitySyncLocked = onActivitySyncLocked,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -1292,6 +1327,8 @@ private fun MainMenuScreen(
                     onSubscriptionClick = onSubscriptionClick,
                     showManageSubscription = showManageSubscription,
                     onManageSubscriptionClick = onManageSubscriptionClick,
+                    canSyncActivities = canSyncActivities,
+                    onActivitySyncLocked = onActivitySyncLocked,
                     modifier = Modifier.padding(innerPadding),
                 )
             }

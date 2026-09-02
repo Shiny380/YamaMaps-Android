@@ -39,6 +39,7 @@ import com.dmcdev.yama.record.RouteRecordingExitTrigger
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.record.canConfirmSaveRecordedRoute
+import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,6 +55,7 @@ internal data class MapScreenDialogEventBuilderState(
     val canvasRepository: CanvasRepository,
     val geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
     val routeGpxRepository: RouteGpxRepository,
+    val activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
     val activityLaunchers: MapScreenActivityLaunchers,
     val drawingCanvasSession: DrawingCanvasSessionState,
     val drawingCanvasState: DrawingCanvasState,
@@ -227,11 +229,11 @@ internal fun buildMapScreenDialogEvents(
         )
     },
     onCanvasInfoRequested = callbacks.openSavedCanvasInfoEditor,
-    onCanvasDeleteRequested = { savedCanvas ->
+    onCanvasDeleteRequested = { savedCanvas, deleteCloudCopy ->
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
         state.coroutineScope.launch {
             val deleteResult = runCatching {
-                if (savedCanvas.syncEnabled) {
+                if (deleteCloudCopy && savedCanvas.syncEnabled) {
                     state.geoJsonSyncCoordinator.disableSync(
                         userId = userId,
                         regionId = savedCanvas.regionId,
@@ -264,7 +266,7 @@ internal fun buildMapScreenDialogEvents(
             }
         }
     },
-    onCanvasSyncEnableRequested = { savedCanvas ->
+    onCanvasSyncEnableRequested = { savedCanvas, onComplete ->
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
         state.coroutineScope.launch {
             val syncResult = runCatching {
@@ -291,9 +293,10 @@ internal fun buildMapScreenDialogEvents(
                     error.message ?: "Couldn't enable sync right now.",
                 )
             }
+            onComplete()
         }
     },
-    onCanvasSyncDisableRequested = { savedCanvas ->
+    onCanvasSyncDisableRequested = { savedCanvas, onComplete ->
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
         state.coroutineScope.launch {
             val syncResult = runCatching {
@@ -320,9 +323,10 @@ internal fun buildMapScreenDialogEvents(
                     error.message ?: "Couldn't disable sync right now.",
                 )
             }
+            onComplete()
         }
     },
-    onCanvasSyncRetryRequested = { savedCanvas ->
+    onCanvasSyncRetryRequested = { savedCanvas, onComplete ->
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
         state.coroutineScope.launch {
             val syncResult = runCatching {
@@ -349,6 +353,7 @@ internal fun buildMapScreenDialogEvents(
                     error.message ?: "Couldn't sync this plan right now.",
                 )
             }
+            onComplete()
         }
     },
     onCanvasSyncConflictActionRequested = { savedCanvas, action ->
@@ -420,13 +425,17 @@ internal fun buildMapScreenDialogEvents(
         state.activityLaunchers.exportRecordingDocument(suggestedFileName)
     },
     onRecordingInfoRequested = callbacks.openSavedRecordingInfoEditor,
-    onRecordingDeleteRequested = { savedRecording ->
+    onRecordingDeleteRequested = { savedRecording, deleteCloudCopy ->
         val regionId = callbacks.resolveCurrentRecordingRegionId()
         val userId = state.currentUserId
         if (regionId != null && userId != null) {
             state.coroutineScope.launch {
                 withContext(Dispatchers.IO) {
-                    state.routeGpxRepository.deleteSavedRecording(userId, savedRecording)
+                    state.activityCloudSyncCoordinator.deleteActivity(
+                        userId = userId,
+                        recording = savedRecording,
+                        deleteCloudCopy = deleteCloudCopy,
+                    )
                 }
                 callbacks.refreshSavedRecordings(regionId)
             }
@@ -603,7 +612,7 @@ internal fun buildMapScreenDialogEvents(
                 }
                 val saveResult = runCatching {
                     withContext(Dispatchers.IO) {
-                        state.routeGpxRepository.saveRoute(
+                        val savedFile = state.routeGpxRepository.saveRoute(
                             userId = userId,
                             route = state.routeRecordingSession.snapshotRoute(
                                 name = title,
@@ -612,6 +621,15 @@ internal fun buildMapScreenDialogEvents(
                             ),
                             requestedFileName = fileName,
                         )
+                        state.routeGpxRepository.listAllSavedRecordingsForUser(userId)
+                            .firstOrNull { it.backingFile == savedFile }
+                            ?.let { recording ->
+                                state.activityCloudSyncCoordinator.onLocalRecordingSaved(
+                                    userId,
+                                    recording,
+                                )
+                            }
+                        savedFile
                     }
                 }
                 val savedFile = saveResult.getOrNull()
@@ -913,12 +931,18 @@ private fun confirmRecordingInfo(
         } else {
             state.coroutineScope.launch {
                 val updatedRecording = withContext(Dispatchers.IO) {
-                    state.routeGpxRepository.updateSavedRecordingInfo(
+                    val updated = state.routeGpxRepository.updateSavedRecordingInfo(
                         userId = userId,
                         recording = savedRecording,
                         requestedName = requestedTitle,
                         requestedNotes = notes,
                     )
+                    state.activityCloudSyncCoordinator.updateAfterLocalEdit(
+                        userId = userId,
+                        previousRecording = savedRecording,
+                        updatedRecording = updated,
+                    )
+                    updated
                 }
                 callbacks.setDisplayedSavedRoute(
                     applyUpdatedRecordingInfoToDisplayedSavedRoute(

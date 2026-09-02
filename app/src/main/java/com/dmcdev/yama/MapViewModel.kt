@@ -17,6 +17,7 @@ import com.dmcdev.yama.map.featureTypel.SavedMapCamera
 import com.dmcdev.yama.offline.AvailableRegionsRepository
 import com.dmcdev.yama.offline.MapRegionProvider
 import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.offline.NavRegionBoundsCandidate
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.offline.OfflineRegionsRepository
 import com.dmcdev.yama.offline.RegionSelection
@@ -902,7 +903,7 @@ class MapViewModel(
             }
             .mapNotNull { region ->
                 region.bounds?.let { bounds ->
-                    MapRegionBoundsCandidate(region.id, bounds)
+                    NavRegionBoundsCandidate(region.id, region.name, bounds)
                 }
             }
         return PlanRegionResolver(

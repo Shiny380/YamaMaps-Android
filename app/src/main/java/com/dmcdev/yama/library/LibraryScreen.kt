@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 import com.dmcdev.yama.ui.TextTabOption
 import com.dmcdev.yama.ui.TextTabbedSwitch
 import com.dmcdev.yama.ui.resolveSavedEnumEntry
@@ -43,7 +45,11 @@ internal data class LibraryScreenState(
     val emptyMessage: String,
     val signedOutMessage: String? = null,
     val recordingGroups: List<LibraryRegionGroup<LibraryRecordingRow>> = emptyList(),
+    val cloudOnlyActivities: List<ActivityCloudSummary> = emptyList(),
     val canvasGroups: List<LibraryRegionGroup<LibraryCanvasRow>> = emptyList(),
+    val cloudOnlyPlans: List<GeoJsonPrivateDocumentListItem> = emptyList(),
+    val restoringPlanIds: Set<String> = emptySet(),
+    val restoringActivityIds: Set<String> = emptySet(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,11 +62,13 @@ internal fun LibraryScreen(
     onCanvasExportRequested: (LibraryCanvasRow) -> Unit,
     onCanvasInfoRequested: (LibraryCanvasRow) -> Unit,
     onCanvasDeleteRequested: (LibraryCanvasRow) -> Unit,
+    onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit,
     onRecordingOpenRequested: (LibraryRecordingRow) -> Unit,
     onRecordingTrackRequested: (LibraryRecordingRow) -> Unit,
     onRecordingExportRequested: (LibraryRecordingRow) -> Unit,
     onRecordingInfoRequested: (LibraryRecordingRow) -> Unit,
     onRecordingDeleteRequested: (LibraryRecordingRow) -> Unit,
+    onCloudActivityRestoreRequested: (ActivityCloudSummary) -> Unit,
     onRefreshRequested: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -118,7 +126,7 @@ internal fun LibraryScreen(
                 }
 
                 state.selectedTab == LibraryTab.Activities &&
-                        state.recordingGroups.isNotEmpty() -> {
+                        (state.recordingGroups.isNotEmpty() || state.cloudOnlyActivities.isNotEmpty()) -> {
                     LibraryRecordingGroupList(
                         groups = state.recordingGroups,
                         onRecordingSelected = onRecordingOpenRequested,
@@ -126,6 +134,9 @@ internal fun LibraryScreen(
                         onRecordingExportRequested = onRecordingExportRequested,
                         onRecordingInfoRequested = onRecordingInfoRequested,
                         onRecordingDeleteRequested = onRecordingDeleteRequested,
+                        cloudOnlyActivities = state.cloudOnlyActivities,
+                        onCloudActivityRestoreRequested = onCloudActivityRestoreRequested,
+                        restoringActivityIds = state.restoringActivityIds,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 16.dp),
@@ -133,9 +144,12 @@ internal fun LibraryScreen(
                 }
 
                 state.selectedTab == LibraryTab.Canvases &&
-                        state.canvasGroups.isNotEmpty() -> {
+                        (state.canvasGroups.isNotEmpty() || state.cloudOnlyPlans.isNotEmpty()) -> {
                     LibraryCanvasGroupList(
                         groups = state.canvasGroups,
+                        cloudOnlyPlans = state.cloudOnlyPlans,
+                        onCloudPlanRestoreRequested = onCloudPlanRestoreRequested,
+                        restoringPlanIds = state.restoringPlanIds,
                         onCanvasSelected = onCanvasOpenRequested,
                         onCanvasExportRequested = onCanvasExportRequested,
                         onCanvasInfoRequested = onCanvasInfoRequested,
