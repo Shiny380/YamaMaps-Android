@@ -605,6 +605,10 @@ internal fun MainScreen(
                         onLockedLayerClick = { group ->
                             proFeaturePrompt = ProFeaturePrompt.Layer(group.label)
                         },
+                        canSyncActivities = uiState.entitlements.hasActivePro,
+                        onActivitySyncLocked = {
+                            proFeaturePrompt = ProFeaturePrompt.ActivitySync
+                        },
                     )
                 }
             } else {

@@ -93,6 +93,8 @@ internal fun MapScreen(
     onPendingLibraryMapOpenRequestConsumed: (Int) -> Unit = {},
     onPendingCommunityMapOpenRequestConsumed: (Int) -> Unit = {},
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit = {},
+    canSyncActivities: Boolean = false,
+    onActivitySyncLocked: () -> Unit = {},
 ) {
     val env = rememberMapScreenEnvironment(
         mapViewModel = mapViewModel,
@@ -711,6 +713,8 @@ internal fun MapScreen(
         backNavigationEnabled = backNavigationEnabled,
         mapUiPreferences = mapUiPreferences,
         onLockedLayerClick = onLockedLayerClick,
+        canSyncActivities = canSyncActivities,
+        onActivitySyncLocked = onActivitySyncLocked,
         modifier = modifier,
     )
 }

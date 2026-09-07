@@ -138,29 +138,6 @@ fun LibraryCanvasSyncSection(
 }
 
 @Composable
-fun LibraryCanvasActionConfirmationDialog(
-    copy: LibraryCanvasActionDialogCopy,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(copy.title) },
-        text = { Text(copy.message) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(copy.confirmLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
-}
-
-@Composable
 fun GeoJsonSyncConflictDialog(
     prompt: GeoJsonSyncConflictPrompt,
     onDismiss: () -> Unit,
@@ -226,6 +203,7 @@ private val LibraryPublishedBadgeContentColor = Color.White
 
 private fun LibraryCanvasSyncBadge.chipStyle(): LibrarySyncStatusChipStyle = when (this) {
     LibraryCanvasSyncBadge.LOCAL_ONLY -> LibrarySyncStatusChipStyle.LOCAL_ONLY
+    LibraryCanvasSyncBadge.REMOTE_MISSING -> LibrarySyncStatusChipStyle.ERROR
     LibraryCanvasSyncBadge.CLEAN -> LibrarySyncStatusChipStyle.SYNCED
     LibraryCanvasSyncBadge.DIRTY -> LibrarySyncStatusChipStyle.PENDING
     LibraryCanvasSyncBadge.SYNCING -> LibrarySyncStatusChipStyle.SYNCING

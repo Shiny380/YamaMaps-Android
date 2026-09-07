@@ -42,6 +42,12 @@ data class SavedCanvasCloudState(
 ) {
     val hasCloudLinkage: Boolean
         get() = !cloudDocumentId.isNullOrBlank()
+
+    val canDeletePrivateCloudCopy: Boolean
+        get() = syncEnabled &&
+                hasCloudLinkage &&
+                syncStatus != SavedCanvasCloudSyncStatus.LOCAL_ONLY &&
+                deleteState == SavedCanvasCloudDeleteState.NONE
 }
 
 data class SavedCanvasPublishState(

@@ -15,14 +15,19 @@ import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncDetailMessage
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
 import com.dmcdev.yama.draw.savedplan.buildLibraryDeleteCanvasDialogCopy
 import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.record.ActivityCloudSyncAction
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.buildActivityCloudSyncUiState
 import com.dmcdev.yama.record.cloud.ActivityCloudState
 import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 import com.dmcdev.yama.record.cloud.ActivityCloudSyncStatus
+import com.dmcdev.yama.record.disableActivitySyncConfirmationCopy
 import com.dmcdev.yama.ui.LibrarySyncStatusChipStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -140,7 +145,7 @@ class LibraryModelsTest {
         assertEquals(1, groups.size)
         assertEquals("Alpha Range", groups.single().regionDisplayLabel)
         assertEquals(
-            listOf("cloud-old", "local", "cloud-new", "cloud-unknown"),
+            listOf("cloud-new", "local", "cloud-old", "cloud-unknown"),
             groups.single().items.map(LibraryPlanRow::stableId),
         )
     }
@@ -198,6 +203,17 @@ class LibraryModelsTest {
                 ),
             ),
         )
+        val remoteMissingState = buildLibraryCanvasSyncUiState(
+            savedCanvas(
+                id = "missing-1",
+                regionId = "alpha",
+                updatedAtEpochMs = 100,
+                cloud = SavedCanvasCloudState(
+                    deleteState = SavedCanvasCloudDeleteState.REMOTE_MISSING,
+                    syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
+                ),
+            ),
+        )
         val conflictState = buildLibraryCanvasSyncUiState(
             savedCanvas(
                 id = "conflict-1",
@@ -216,6 +232,8 @@ class LibraryModelsTest {
         assertEquals(LibraryCanvasSyncBadge.DIRTY, dirtyState.badge)
         assertEquals("Sync pending", dirtyState.label)
         assertEquals(true, dirtyState.retryAvailable)
+        assertEquals(LibraryCanvasSyncBadge.REMOTE_MISSING, remoteMissingState.badge)
+        assertEquals("Cloud copy removed", remoteMissingState.label)
         assertEquals(LibraryCanvasSyncBadge.CONFLICT, conflictState.badge)
         assertEquals("Sync conflict", conflictState.conflictPrompt?.title)
         assertEquals(3, conflictState.conflictPrompt?.actions?.size)
@@ -279,17 +297,82 @@ class LibraryModelsTest {
     }
 
     @Test
-    fun buildLibraryActivitySyncUiState_mapsCloudStatesToChipsAndActions() {
+    fun canDeletePrivateCloudCopy_requiresActiveLinkedCloudState() {
+        listOf(
+            SavedCanvasCloudSyncStatus.CLEAN,
+            SavedCanvasCloudSyncStatus.DIRTY,
+            SavedCanvasCloudSyncStatus.SYNCING,
+            SavedCanvasCloudSyncStatus.ERROR,
+            SavedCanvasCloudSyncStatus.OUT_OF_DATE,
+            SavedCanvasCloudSyncStatus.CONFLICT,
+        ).forEach { syncStatus ->
+            assertEquals(
+                true,
+                SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "cloud-1",
+                    syncStatus = syncStatus,
+                ).canDeletePrivateCloudCopy,
+            )
+        }
+
+        listOf(
+            SavedCanvasCloudState(),
+            SavedCanvasCloudState(
+                syncEnabled = false,
+                cloudDocumentId = "stale-cloud-link",
+                syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+            ),
+            SavedCanvasCloudState(
+                syncEnabled = true,
+                syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+            ),
+            SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "local-only-link",
+                syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
+            ),
+            SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "missing-cloud-link",
+                syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
+                deleteState = SavedCanvasCloudDeleteState.REMOTE_MISSING,
+            ),
+            SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "legacy-cloud-link",
+                syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                deleteState = SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
+            ),
+        ).forEach { cloudState ->
+            assertEquals(false, cloudState.canDeletePrivateCloudCopy)
+        }
+    }
+
+    @Test
+    fun disableActivitySyncConfirmationCopy_explainsCloudDeletion() {
+        val copy = disableActivitySyncConfirmationCopy()
+
+        assertEquals("Disable sync?", copy.title)
+        assertEquals(
+            "This deletes the cloud copy for this activity. Local copy stays on this device.",
+            copy.message
+        )
+        assertEquals("Disable sync", copy.confirmLabel)
+    }
+
+    @Test
+    fun buildActivityCloudSyncUiState_mapsCloudStatesToChipsAndActions() {
         val cases = listOf(
             null to Triple(
                 "Local only",
                 LibrarySyncStatusChipStyle.LOCAL_ONLY,
-                LibraryActivitySyncAction.ENABLE
+                ActivityCloudSyncAction.ENABLE
             ),
             ActivityCloudSyncStatus.WAITING to Triple(
                 "Sync pending",
                 LibrarySyncStatusChipStyle.PENDING,
-                LibraryActivitySyncAction.RETRY
+                ActivityCloudSyncAction.RETRY
             ),
             ActivityCloudSyncStatus.SYNCING to Triple(
                 "Syncing",
@@ -299,27 +382,22 @@ class LibraryModelsTest {
             ActivityCloudSyncStatus.SYNCED to Triple(
                 "Synced",
                 LibrarySyncStatusChipStyle.SYNCED,
-                LibraryActivitySyncAction.DISABLE
+                ActivityCloudSyncAction.DISABLE
             ),
             ActivityCloudSyncStatus.REMOTE_MISSING to Triple(
                 "Cloud copy removed",
                 LibrarySyncStatusChipStyle.ERROR,
-                LibraryActivitySyncAction.ENABLE
-            ),
-            ActivityCloudSyncStatus.DISABLED to Triple(
-                "Sync off",
-                LibrarySyncStatusChipStyle.LOCAL_ONLY,
-                LibraryActivitySyncAction.ENABLE
+                ActivityCloudSyncAction.ENABLE
             ),
             ActivityCloudSyncStatus.PAUSED_PRO to Triple(
                 "Sync paused",
                 LibrarySyncStatusChipStyle.PAUSED,
-                LibraryActivitySyncAction.RETRY
+                ActivityCloudSyncAction.RETRY
             ),
             ActivityCloudSyncStatus.FAILED to Triple(
                 "Sync failed",
                 LibrarySyncStatusChipStyle.ERROR,
-                LibraryActivitySyncAction.RETRY
+                ActivityCloudSyncAction.RETRY
             ),
             ActivityCloudSyncStatus.DELETING to Triple(
                 "Removing",
@@ -330,12 +408,35 @@ class LibraryModelsTest {
 
         cases.forEach { (status, expected) ->
             val state = status?.let { ActivityCloudState("activity", "path", "hash", status = it) }
-            val uiState = buildLibraryActivitySyncUiState(state)
+            val uiState = buildActivityCloudSyncUiState(state)
 
             assertEquals(expected.first, uiState.label)
             assertEquals(expected.second, uiState.chipStyle)
             assertEquals(expected.third, uiState.action)
         }
+
+        assertFalse(buildActivityCloudSyncUiState(null).canDeleteCloudCopy)
+        assertFalse(
+            buildActivityCloudSyncUiState(
+                ActivityCloudState(
+                    "activity",
+                    "path",
+                    "hash",
+                    status = ActivityCloudSyncStatus.LOCAL_ONLY
+                ),
+            ).canDeleteCloudCopy,
+        )
+        assertTrue(
+            buildActivityCloudSyncUiState(
+                ActivityCloudState(
+                    "activity",
+                    "path",
+                    "hash",
+                    serverVersion = 1,
+                    status = ActivityCloudSyncStatus.FAILED,
+                ),
+            ).canDeleteCloudCopy,
+        )
     }
 
     @Test

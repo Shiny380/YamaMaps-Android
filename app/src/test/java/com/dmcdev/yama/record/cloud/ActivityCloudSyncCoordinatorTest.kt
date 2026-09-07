@@ -86,6 +86,43 @@ class ActivityCloudSyncCoordinatorTest {
     }
 
     @Test
+    fun reconcileRemoteSummaries_restoresReappearedCloudActivity() = runBlocking {
+        val root = Files.createTempDirectory("activity-remote-reappeared").toFile()
+        val repository = RouteGpxRepository(root)
+        repository.saveRoute("user", sampleRoute(), "ridge")
+        val saved = repository.listSavedRecordings("user", "region").single()
+        val store = ActivityCloudStateStore(root)
+        val api = FakeActivityApi()
+        val coordinator = ActivityCloudSyncCoordinator(
+            repository, store, api, ProEntitlement, ActivityCloudSummaryStore(root),
+        )
+        val initiallySynced = coordinator.enableSync("user", saved)
+
+        coordinator.reconcileRemoteSummaries("user")
+        assertEquals(ActivityCloudSyncStatus.REMOTE_MISSING, store.find("user", saved)?.status)
+
+        api.listResponse = ActivityCloudListResponse(
+            listOf(
+                ActivityCloudSummary(
+                    activityId = initiallySynced.activityId,
+                    name = saved.name,
+                    version = 0,
+                    sizeBytes = saved.backingFile.length(),
+                    createdAt = "",
+                    updatedAt = "",
+                ),
+            ),
+        )
+        coordinator.reconcileRemoteSummaries("user")
+
+        val restored = requireNotNull(store.find("user", saved))
+        assertEquals(ActivityCloudSyncStatus.SYNCED, restored.status)
+        assertEquals(0, restored.serverVersion)
+        assertEquals(restored.contentHash, restored.syncedContentHash)
+        assertEquals(emptyList<ActivityCloudSummary>(), coordinator.cloudOnlySummaries("user"))
+    }
+
+    @Test
     fun deleteOffline_removesLocalFileAndKeepsRemoteTombstone() = runBlocking {
         val root = Files.createTempDirectory("activity-sync-delete").toFile()
         val repository = RouteGpxRepository(root)
@@ -94,19 +131,66 @@ class ActivityCloudSyncCoordinatorTest {
         val api =
             FakeActivityApi(deleteFailure = ActivityCloudException.NetworkFailure(java.io.IOException()))
         val store = ActivityCloudStateStore(root)
+        val summaries = ActivityCloudSummaryStore(root)
         val coordinator = ActivityCloudSyncCoordinator(
             repository,
             store,
             api,
             ProEntitlement,
-            ActivityCloudSummaryStore(root),
+            summaries,
         )
         val synced = coordinator.enableSync("user", saved)
+        summaries.save("user", listOf(summary(synced.activityId)))
 
         assertTrue(coordinator.deleteActivity("user", saved))
         assertFalse(saved.backingFile.exists())
         assertEquals(ActivityCloudSyncStatus.DELETING, store.find("user", saved)?.status)
         assertEquals(synced.activityId, store.find("user", saved)?.activityId)
+        assertEquals(
+            listOf(synced.activityId),
+            summaries.load("user").map(ActivityCloudSummary::activityId)
+        )
+    }
+
+    @Test
+    fun deleteActivity_removesCachedSummaryAfterCloudDelete() = runBlocking {
+        val root = Files.createTempDirectory("activity-delete-summary").toFile()
+        val repository = RouteGpxRepository(root)
+        repository.saveRoute("user", sampleRoute(), "ridge")
+        val saved = repository.listSavedRecordings("user", "region").single()
+        val summaries = ActivityCloudSummaryStore(root)
+        val coordinator = ActivityCloudSyncCoordinator(
+            repository, ActivityCloudStateStore(root), FakeActivityApi(), ProEntitlement, summaries,
+        )
+        val synced = coordinator.enableSync("user", saved)
+        summaries.save("user", listOf(summary(synced.activityId)))
+
+        assertTrue(coordinator.deleteActivity("user", saved))
+
+        assertTrue(summaries.load("user").isEmpty())
+        assertTrue(coordinator.cloudOnlySummaries("user").isEmpty())
+    }
+
+    @Test
+    fun deleteActivity_notFoundRemovesCachedSummary() = runBlocking {
+        val root = Files.createTempDirectory("activity-delete-summary-missing").toFile()
+        val repository = RouteGpxRepository(root)
+        repository.saveRoute("user", sampleRoute(), "ridge")
+        val saved = repository.listSavedRecordings("user", "region").single()
+        val summaries = ActivityCloudSummaryStore(root)
+        val coordinator = ActivityCloudSyncCoordinator(
+            repository,
+            ActivityCloudStateStore(root),
+            FakeActivityApi(deleteFailure = ActivityCloudException.NotFound()),
+            ProEntitlement,
+            summaries,
+        )
+        val synced = coordinator.enableSync("user", saved)
+        summaries.save("user", listOf(summary(synced.activityId)))
+
+        assertTrue(coordinator.deleteActivity("user", saved))
+
+        assertTrue(summaries.load("user").isEmpty())
     }
 
     @Test
@@ -129,25 +213,74 @@ class ActivityCloudSyncCoordinatorTest {
     }
 
     @Test
-    fun disableSync_keepsRemoteIdentityForLaterReenable() = runBlocking {
+    fun disableSync_deletesCloudCopyAndRemovesSyncState() = runBlocking {
         val root = Files.createTempDirectory("activity-disable-sync").toFile()
         val repository = RouteGpxRepository(root)
         repository.saveRoute("user", sampleRoute(), "ridge")
         val saved = repository.listSavedRecordings("user", "region").single()
+        val api = FakeActivityApi()
+        val store = ActivityCloudStateStore(root)
+        val summaries = ActivityCloudSummaryStore(root)
         val coordinator = ActivityCloudSyncCoordinator(
             repository,
-            ActivityCloudStateStore(root),
-            FakeActivityApi(),
+            store,
+            api,
+            ProEntitlement,
+            summaries,
+        )
+        val synced = coordinator.enableSync("user", saved)
+        summaries.save("user", listOf(summary(synced.activityId)))
+
+        coordinator.disableSync("user", saved)
+
+        assertTrue(api.deletedActivityIds.contains(synced.activityId))
+        assertNull(store.find("user", saved))
+        assertTrue(summaries.load("user").isEmpty())
+        assertTrue(saved.backingFile.exists())
+    }
+
+    @Test
+    fun disableSync_removesStateWhenCloudCopyIsAlreadyMissing() = runBlocking {
+        val root = Files.createTempDirectory("activity-disable-missing").toFile()
+        val repository = RouteGpxRepository(root)
+        repository.saveRoute("user", sampleRoute(), "ridge")
+        val saved = repository.listSavedRecordings("user", "region").single()
+        val store = ActivityCloudStateStore(root)
+        val coordinator = ActivityCloudSyncCoordinator(
+            repository,
+            store,
+            FakeActivityApi(deleteFailure = ActivityCloudException.NotFound()),
+            ProEntitlement,
+            ActivityCloudSummaryStore(root),
+        )
+        coordinator.enableSync("user", saved)
+
+        coordinator.disableSync("user", saved)
+
+        assertNull(store.find("user", saved))
+        assertTrue(saved.backingFile.exists())
+    }
+
+    @Test
+    fun disableSync_failureKeepsSyncState() = runBlocking {
+        val root = Files.createTempDirectory("activity-disable-failure").toFile()
+        val repository = RouteGpxRepository(root)
+        repository.saveRoute("user", sampleRoute(), "ridge")
+        val saved = repository.listSavedRecordings("user", "region").single()
+        val store = ActivityCloudStateStore(root)
+        val coordinator = ActivityCloudSyncCoordinator(
+            repository,
+            store,
+            FakeActivityApi(deleteFailure = ActivityCloudException.NetworkFailure(java.io.IOException())),
             ProEntitlement,
             ActivityCloudSummaryStore(root),
         )
         val synced = coordinator.enableSync("user", saved)
 
-        val disabled = coordinator.disableSync("user", saved)
+        val failure = runCatching { coordinator.disableSync("user", saved) }.exceptionOrNull()
 
-        assertEquals(ActivityCloudSyncStatus.DISABLED, disabled?.status)
-        assertEquals(synced.activityId, disabled?.activityId)
-        assertEquals(synced.serverVersion, disabled?.serverVersion)
+        assertTrue(failure is ActivityCloudException.NetworkFailure)
+        assertEquals(synced, store.find("user", saved))
     }
 
     @Test
@@ -310,6 +443,15 @@ class ActivityCloudSyncCoordinatorTest {
         assertTrue(api.creates.isEmpty())
     }
 
+    private fun summary(activityId: String) = ActivityCloudSummary(
+        activityId = activityId,
+        name = "Ridge",
+        version = 1,
+        sizeBytes = 1,
+        createdAt = "created",
+        updatedAt = "updated",
+    )
+
     private fun sampleRoute() = RecordedRoute(
         name = "Ridge",
         exportedAtEpochMillis = 1_700_000_000_000L,
@@ -326,6 +468,7 @@ class ActivityCloudSyncCoordinatorTest {
         private val deleteFailure: Exception? = null,
         private val createFailure: Exception? = null,
         private val downloadBytes: ByteArray = ByteArray(0),
+        var listResponse: ActivityCloudListResponse = ActivityCloudListResponse(emptyList()),
     ) : ActivityCloudDataSource {
         val creates = mutableListOf<Pair<String, ByteArray>>()
         val replaces = mutableListOf<Pair<String, ByteArray>>()
@@ -352,7 +495,7 @@ class ActivityCloudSyncCoordinatorTest {
             deletedActivityIds += activityId
         }
 
-        override suspend fun list() = ActivityCloudListResponse(emptyList())
+        override suspend fun list() = listResponse
         override suspend fun downloadGpx(activityId: String) = downloadBytes
     }
 }

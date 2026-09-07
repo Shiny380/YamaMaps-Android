@@ -1,5 +1,6 @@
 package com.dmcdev.yama.record.cloud
 
+import android.util.Log
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.ImportedRouteSaveResult
 import com.dmcdev.yama.record.RouteGpxRepository
@@ -35,6 +36,12 @@ class ActivityEntitlementApi(private val httpClient: OkHttpClient) : ActivityEnt
     }
 }
 
+private const val ACTIVITY_CLOUD_SYNC_TAG = "ActivityCloudSync"
+
+private fun logActivityCloudSync(message: String) {
+    runCatching { Log.d(ACTIVITY_CLOUD_SYNC_TAG, message) }
+}
+
 internal class ActivityCloudSyncCoordinator(
     private val routeRepository: RouteGpxRepository,
     private val stateStore: ActivityCloudStateStore,
@@ -55,8 +62,17 @@ internal class ActivityCloudSyncCoordinator(
     ): List<ActivityCloudSummary> {
         val summaries = cloudApi.list().activities
         summaryStore.save(userId, summaries, regionRoot)
-        val remoteActivityIds = summaries.map(ActivityCloudSummary::activityId).toSet()
-        stateStore.all(userId)
+        val remoteByActivityId = summaries.associateBy(ActivityCloudSummary::activityId)
+        val remoteActivityIds = remoteByActivityId.keys
+        val localStates = stateStore.all(userId)
+        logActivityCloudSync(
+            "Reconcile remote=${remoteActivityIds} local=${
+                localStates.map { state ->
+                    "${state.activityId}:${state.serverVersion}:${state.status}"
+                }
+            }",
+        )
+        localStates
             .filter { state ->
                 state.serverVersion != null &&
                         state.status != ActivityCloudSyncStatus.DELETING &&
@@ -76,12 +92,40 @@ internal class ActivityCloudSyncCoordinator(
                     ),
                 )
             }
+        localStates
+            .filter { state ->
+                state.status == ActivityCloudSyncStatus.REMOTE_MISSING &&
+                        java.io.File(state.filePath).exists()
+            }
+            .forEach { state ->
+                remoteByActivityId[state.activityId]?.let { remote ->
+                    stateStore.replace(
+                        userId,
+                        state.copy(
+                            syncedContentHash = state.contentHash,
+                            serverVersion = remote.version,
+                            status = ActivityCloudSyncStatus.SYNCED,
+                            lastError = null,
+                            retryCount = 0,
+                            nextRetryAtEpochMs = null,
+                        ),
+                    )
+                }
+            }
+        logActivityCloudSync(
+            "Reconcile result local=${
+                stateStore.all(userId).map { state ->
+                    "${state.activityId}:${state.serverVersion}:${state.status}"
+                }
+            }",
+        )
         return summaries
     }
 
     fun cloudOnlySummaries(userId: String): List<ActivityCloudSummary> {
         val localActivityIds = stateStore.all(userId).map(ActivityCloudState::activityId).toSet()
-        return summaryStore.load(userId).filterNot { it.activityId in localActivityIds }
+        val remoteSummaries = summaryStore.load(userId)
+        return remoteSummaries.filterNot { it.activityId in localActivityIds }
     }
 
     suspend fun restoreCloudActivity(
@@ -113,12 +157,23 @@ internal class ActivityCloudSyncCoordinator(
     suspend fun enableSync(userId: String, recording: SavedRouteRecording): ActivityCloudState =
         sync(userId, recording)
 
-    fun disableSync(userId: String, recording: SavedRouteRecording): ActivityCloudState? =
-        stateStore.find(userId, recording)?.copy(
-            status = ActivityCloudSyncStatus.DISABLED,
-            lastError = null,
-            nextRetryAtEpochMs = null,
-        )?.also { stateStore.replace(userId, it) }
+    suspend fun disableSync(userId: String, recording: SavedRouteRecording) {
+        val state = stateStore.find(userId, recording) ?: return
+        mutexFor(state.activityId).withLock {
+            val latest = stateStore.find(userId, recording) ?: return@withLock
+            if (latest.serverVersion == null) {
+                stateStore.remove(userId, latest.activityId)
+                return@withLock
+            }
+            try {
+                cloudApi.delete(latest.activityId)
+            } catch (_: ActivityCloudException.NotFound) {
+                // Cloud copy is already gone, so local sync metadata can be removed.
+            }
+            stateStore.remove(userId, latest.activityId)
+            summaryStore.remove(userId, latest.activityId)
+        }
+    }
 
     suspend fun onLocalRecordingSaved(
         userId: String,
@@ -201,9 +256,11 @@ internal class ActivityCloudSyncCoordinator(
         return try {
             cloudApi.delete(state.activityId)
             stateStore.remove(userId, state.activityId)
+            summaryStore.remove(userId, state.activityId)
             true
         } catch (_: ActivityCloudException.NotFound) {
             stateStore.remove(userId, state.activityId)
+            summaryStore.remove(userId, state.activityId)
             true
         } catch (error: ActivityCloudException.ProRequired) {
             stateStore.replace(
@@ -245,6 +302,7 @@ internal class ActivityCloudSyncCoordinator(
                     ).also { stateStore.replace(userId, it) }
                 }
                 val response = if (syncing.serverVersion == null) {
+                    logActivityCloudSync("Creating activity cloud copy id=${syncing.activityId}")
                     cloudApi.create(syncing.activityId, gpxBytes)
                 } else if (syncing.syncedContentHash == hash) {
                     return@withLock syncing.copy(
@@ -255,6 +313,9 @@ internal class ActivityCloudSyncCoordinator(
                 } else {
                     cloudApi.replace(syncing.activityId, gpxBytes)
                 }
+                logActivityCloudSync(
+                    "Activity sync succeeded id=${syncing.activityId} version=${response.version}",
+                )
                 syncing.copy(
                     serverVersion = response.version,
                     syncedContentHash = hash,
@@ -290,8 +351,10 @@ internal class ActivityCloudSyncCoordinator(
                 try {
                     cloudApi.delete(state.activityId)
                     stateStore.remove(userId, state.activityId)
+                    summaryStore.remove(userId, state.activityId)
                 } catch (_: ActivityCloudException.NotFound) {
                     stateStore.remove(userId, state.activityId)
+                    summaryStore.remove(userId, state.activityId)
                 } catch (error: ActivityCloudException.ProRequired) {
                     stateStore.replace(
                         userId,

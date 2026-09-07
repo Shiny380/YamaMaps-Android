@@ -32,6 +32,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 private const val SYNC_TAG = "GeoJsonSync"
 
+private fun logGeoJsonSync(message: String) {
+    runCatching { Log.d(SYNC_TAG, message) }
+}
+
 enum class GeoJsonSyncConflictAction {
     SYNC_LOCAL,
     COPY_AND_SYNC,
@@ -147,6 +151,14 @@ class GeoJsonSyncCoordinator(
         summaryStore?.save(userId, remoteDocuments, regionRoot)
         val remoteById = remoteDocuments.associateBy(GeoJsonPrivateDocumentListItem::documentId)
         val localCanvases = canvasRepository.loadAllCanvases(userId)
+        logGeoJsonSync(
+            "Library reconcile remote=${remoteDocuments.map(GeoJsonPrivateDocumentListItem::documentId)} " +
+                    "local=${
+                        localCanvases.map { canvas ->
+                            "${canvas.id}:${canvas.cloud.cloudDocumentId}:${canvas.cloud.syncStatus}"
+                        }
+                    }",
+        )
         var remoteMissingCount = 0
         var outOfDateCount = 0
         var conflictCount = 0
@@ -197,8 +209,17 @@ class GeoJsonSyncCoordinator(
             bumpChangeToken()
         }
 
+        val reconciledCanvases = canvasRepository.loadAllCanvases(userId)
+        logGeoJsonSync(
+            "Library reconcile result changed=$changed missing=$remoteMissingCount " +
+                    "local=${
+                        reconciledCanvases.map { canvas ->
+                            "${canvas.id}:${canvas.cloud.cloudDocumentId}:${canvas.cloud.syncStatus}"
+                        }
+                    }",
+        )
         return GeoJsonSyncReconcileResult(
-            canvases = canvasRepository.loadAllCanvases(userId),
+            canvases = reconciledCanvases,
             remoteMissingCount = remoteMissingCount,
             outOfDateCount = outOfDateCount,
             conflictCount = conflictCount,
@@ -213,7 +234,17 @@ class GeoJsonSyncCoordinator(
         val localDocumentIds = canvasRepository.loadAllCanvases(userId)
             .mapNotNull { it.cloud.cloudDocumentId?.takeIf(String::isNotBlank) }
             .toSet()
-        return summaryStore?.load(userId)?.filterNot { it.documentId in localDocumentIds }.orEmpty()
+        val remoteSummaries = summaryStore?.load(userId).orEmpty()
+        val cloudOnly = remoteSummaries.filterNot { it.documentId in localDocumentIds }
+        logGeoJsonSync(
+            "Cloud-only plans remote=${remoteSummaries.map(GeoJsonPrivateDocumentListItem::documentId)} " +
+                    "linkedLocal=$localDocumentIds result=${
+                        cloudOnly.map(
+                            GeoJsonPrivateDocumentListItem::documentId
+                        )
+                    }",
+        )
+        return cloudOnly
     }
 
     suspend fun restoreCloudOnlyPlan(
@@ -323,6 +354,7 @@ class GeoJsonSyncCoordinator(
                 ?: return@withLock persistAndReturn(normalizeLocalOnlyCanvas(latest))
             try {
                 cloudApi.deletePrivateDocument(latestDocumentId)
+                summaryStore?.remove(userId, latestDocumentId)
                 val updated = normalizeLocalOnlyCanvas(
                     latest.withCloudState {
                         copy(deletedAtEpochMs = nowProvider())
@@ -512,6 +544,15 @@ class GeoJsonSyncCoordinator(
                 persistWithPreviousCanvasId
             }
             persistCanvasWithoutBump(merged, previousCanvasId = previousCanvasId)
+            summaryStore?.upsert(
+                userId = merged.userId,
+                summary = GeoJsonPrivateDocumentListItem(
+                    documentId = response.documentId,
+                    name = merged.name,
+                    version = response.version,
+                    sizeBytes = payload.toByteArray().size.toLong(),
+                ),
+            )
             if (replaceCanvasSourceId && merged.id != syncingCanvas.id) {
                 drawingCanvasSession.replaceCanvasSourceId(
                     oldCanvasId = syncingCanvas.id,

@@ -8,11 +8,10 @@ import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.offline.flattenRegions
 import com.dmcdev.yama.parseOfflineRegionMetadata
+import com.dmcdev.yama.record.ActivityCloudSyncUiState
 import com.dmcdev.yama.record.SavedRouteRecording
-import com.dmcdev.yama.record.cloud.ActivityCloudState
+import com.dmcdev.yama.record.buildActivityCloudSyncUiState
 import com.dmcdev.yama.record.cloud.ActivityCloudSummary
-import com.dmcdev.yama.record.cloud.ActivityCloudSyncStatus
-import com.dmcdev.yama.ui.LibrarySyncStatusChipStyle
 import java.time.Instant
 
 data class LibraryOfflineRegionSource(
@@ -30,80 +29,12 @@ data class LibraryCanvasRow(
     val sync: LibraryCanvasSyncUiState = buildLibraryCanvasSyncUiState(canvas),
 )
 
-data class LibraryActivitySyncUiState(
-    val label: String,
-    val chipStyle: LibrarySyncStatusChipStyle,
-    val action: LibraryActivitySyncAction? = null,
-)
-
-enum class LibraryActivitySyncAction {
-    ENABLE,
-    RETRY,
-    DISABLE,
-}
-
-internal fun buildLibraryActivitySyncUiState(state: ActivityCloudState?): LibraryActivitySyncUiState =
-    when (state?.status) {
-        null,
-        ActivityCloudSyncStatus.LOCAL_ONLY -> LibraryActivitySyncUiState(
-            label = "Local only",
-            chipStyle = LibrarySyncStatusChipStyle.LOCAL_ONLY,
-            action = LibraryActivitySyncAction.ENABLE,
-        )
-
-        ActivityCloudSyncStatus.WAITING -> LibraryActivitySyncUiState(
-            label = "Sync pending",
-            chipStyle = LibrarySyncStatusChipStyle.PENDING,
-            action = LibraryActivitySyncAction.RETRY,
-        )
-
-        ActivityCloudSyncStatus.SYNCING -> LibraryActivitySyncUiState(
-            label = "Syncing",
-            chipStyle = LibrarySyncStatusChipStyle.SYNCING,
-        )
-
-        ActivityCloudSyncStatus.SYNCED -> LibraryActivitySyncUiState(
-            label = "Synced",
-            chipStyle = LibrarySyncStatusChipStyle.SYNCED,
-            action = LibraryActivitySyncAction.DISABLE,
-        )
-
-        ActivityCloudSyncStatus.REMOTE_MISSING -> LibraryActivitySyncUiState(
-            label = "Cloud copy removed",
-            chipStyle = LibrarySyncStatusChipStyle.ERROR,
-            action = LibraryActivitySyncAction.ENABLE,
-        )
-
-        ActivityCloudSyncStatus.DISABLED -> LibraryActivitySyncUiState(
-            label = "Sync off",
-            chipStyle = LibrarySyncStatusChipStyle.LOCAL_ONLY,
-            action = LibraryActivitySyncAction.ENABLE,
-        )
-
-        ActivityCloudSyncStatus.PAUSED_PRO -> LibraryActivitySyncUiState(
-            label = "Sync paused",
-            chipStyle = LibrarySyncStatusChipStyle.PAUSED,
-            action = LibraryActivitySyncAction.RETRY,
-        )
-
-        ActivityCloudSyncStatus.FAILED -> LibraryActivitySyncUiState(
-            label = "Sync failed",
-            chipStyle = LibrarySyncStatusChipStyle.ERROR,
-            action = LibraryActivitySyncAction.RETRY,
-        )
-
-        ActivityCloudSyncStatus.DELETING -> LibraryActivitySyncUiState(
-            label = "Removing",
-            chipStyle = LibrarySyncStatusChipStyle.REMOVING,
-        )
-    }
-
 data class LibraryRecordingRow(
     val regionId: String,
     val regionDisplayLabel: String,
     val createdAtEpochMs: Long,
     val recording: SavedRouteRecording,
-    val sync: LibraryActivitySyncUiState,
+    val sync: ActivityCloudSyncUiState,
 )
 
 data class LibraryRegionGroup<T>(
@@ -138,10 +69,12 @@ sealed interface LibraryActivityRow {
 
 sealed interface LibraryPlanRow {
     val stableId: String
+    val lazyKey: String
     val updatedAtEpochMs: Long?
 
     data class Local(val row: LibraryCanvasRow) : LibraryPlanRow {
         override val stableId: String = row.canvas.id
+        override val lazyKey: String = "local-$stableId"
         override val updatedAtEpochMs: Long = row.updatedAtEpochMs
     }
 
@@ -152,6 +85,7 @@ sealed interface LibraryPlanRow {
         override val updatedAtEpochMs: Long?,
     ) : LibraryPlanRow {
         override val stableId: String = summary.documentId
+        override val lazyKey: String = "cloud-$stableId"
     }
 }
 
@@ -278,10 +212,8 @@ fun buildPlanLibraryGroups(
             regionDisplayLabel = localRow?.regionDisplayLabel
                 ?: regionRows.filterIsInstance<LibraryPlanRow.Cloud>().first().regionDisplayLabel,
             items = regionRows.sortedWith(
-                compareBy<LibraryPlanRow>(
-                    { it.updatedAtEpochMs ?: Long.MAX_VALUE },
-                    LibraryPlanRow::stableId
-                ),
+                compareByDescending<LibraryPlanRow> { it.updatedAtEpochMs ?: Long.MIN_VALUE }
+                    .thenBy(LibraryPlanRow::stableId),
             ),
         )
     }.sortedWith(compareBy({ it.regionDisplayLabel.lowercase() }, { it.regionId.lowercase() }))
@@ -311,7 +243,7 @@ fun buildActivityLibraryGroups(
 fun buildRecordingLibraryGroups(
     recordings: List<SavedRouteRecording>,
     regionLabelsById: Map<String, String>,
-    syncByRecordingId: Map<String, LibraryActivitySyncUiState> = emptyMap(),
+    syncByRecordingId: Map<String, ActivityCloudSyncUiState> = emptyMap(),
 ): List<LibraryRegionGroup<LibraryRecordingRow>> = buildLibraryRegionGroups(
     items = recordings,
     regionIdSelector = { recording -> recording.regionMetadata.regionId.orEmpty() },
@@ -323,7 +255,7 @@ fun buildRecordingLibraryGroups(
         regionDisplayLabel = regionDisplayLabel,
         createdAtEpochMs = recording.savedAtEpochMs,
         recording = recording,
-        sync = syncByRecordingId[recording.id] ?: buildLibraryActivitySyncUiState(null),
+        sync = syncByRecordingId[recording.id] ?: buildActivityCloudSyncUiState(null),
     )
 }
 

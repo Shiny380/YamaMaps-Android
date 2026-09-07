@@ -11,6 +11,8 @@ import java.io.File
 
 /** Offline cache for private cloud plan metadata. GeoJSON stays download-on-restore. */
 class GeoJsonCloudSummaryStore(private val filesDir: File) {
+    private val lock = Any()
+
     constructor(context: Context) : this(context.filesDir)
 
     fun load(userId: String): List<GeoJsonPrivateDocumentListItem> = runCatching {
@@ -24,21 +26,44 @@ class GeoJsonCloudSummaryStore(private val filesDir: File) {
         }
     }.getOrDefault(emptyList())
 
-    fun refreshInferredRegions(userId: String, regionRoot: NavRegion?) {
-        if (regionRoot == null) return
+    fun refreshInferredRegions(userId: String, regionRoot: NavRegion?) = synchronized(lock) {
+        if (regionRoot == null) return@synchronized
         load(userId).takeIf { it.isNotEmpty() }?.let { save(userId, it, regionRoot) }
+    }
+
+    fun upsert(userId: String, summary: GeoJsonPrivateDocumentListItem) = synchronized(lock) {
+        val summaries = load(userId).toMutableList()
+        val existingIndex = summaries.indexOfFirst { it.documentId == summary.documentId }
+        if (existingIndex >= 0) {
+            summaries[existingIndex] = summaries[existingIndex].copy(
+                name = summary.name,
+                version = summary.version,
+                sizeBytes = summary.sizeBytes,
+            )
+        } else {
+            summaries += summary
+        }
+        write(userId, summaries)
+    }
+
+    fun remove(userId: String, documentId: String) = synchronized(lock) {
+        write(userId, load(userId).filterNot { it.documentId == documentId })
     }
 
     fun save(
         userId: String,
         remoteDocuments: List<GeoJsonPrivateDocumentListItem>,
         regionRoot: NavRegion? = null,
-    ) {
+    ) = synchronized(lock) {
         val cachedById = load(userId).associateBy(GeoJsonPrivateDocumentListItem::documentId)
         val catalog = regionRoot?.let(::CloudRegionCatalog)
         val summaries = remoteDocuments.map { remote ->
             enrichInference(remote, cachedById[remote.documentId], catalog)
         }
+        write(userId, summaries)
+    }
+
+    private fun write(userId: String, summaries: List<GeoJsonPrivateDocumentListItem>) {
         val file = cacheFile(userId)
         file.parentFile?.mkdirs()
         val temp = File(file.parentFile, "${file.name}.tmp")

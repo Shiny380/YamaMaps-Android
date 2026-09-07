@@ -23,6 +23,7 @@ import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.buildActivityCloudSyncUiState
 import com.dmcdev.yama.record.cloud.ActivityCloudState
 import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
@@ -279,8 +280,25 @@ internal class LibraryViewModel(
         if (!startRecordingSyncOperation(recording.id)) return
         viewModelScope.launch {
             try {
-                activityCloudSyncCoordinator.disableSync(userId, recording)
-                refreshLibrary()
+                runCatching {
+                    activityCloudSyncCoordinator.disableSync(userId, recording)
+                }.onSuccess {
+                    refreshLibraryAndAwait()
+                    _events.emit(
+                        LibraryUiEvent.ShowToast(
+                            "Sync disabled. Cloud copy deleted.",
+                            LibraryToastFeedback.SyncSuccess,
+                        ),
+                    )
+                }.onFailure { error ->
+                    Log.e(MAP_SCREEN_TAG, "Failed to disable activity sync.", error)
+                    _events.emit(
+                        LibraryUiEvent.ShowToast(
+                            error.message ?: "Couldn't disable sync right now.",
+                            LibraryToastFeedback.SyncError,
+                        ),
+                    )
+                }
             } finally {
                 finishRecordingSyncOperation(recording.id)
             }
@@ -565,6 +583,9 @@ internal class LibraryViewModel(
         args: LibraryLoadArgs,
         reconcileRemote: Boolean,
     ): Job {
+        if (loadJob?.isActive == true) {
+            Log.d(MAP_SCREEN_TAG, "Library load superseded; remote=$reconcileRemote")
+        }
         loadJob?.cancel()
         return viewModelScope.launch {
             if (args.userId.isNullOrBlank()) {
@@ -621,6 +642,7 @@ internal class LibraryViewModel(
             )
             if (!reconcileRemote) return@launch
             remoteBootstrapAttemptedUserIds += args.userId
+            Log.d(MAP_SCREEN_TAG, "Library remote refresh started.")
 
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -639,6 +661,12 @@ internal class LibraryViewModel(
             }.onFailure { error ->
                 if (error is CancellationException) throw error
             }.onSuccess { reconcileUpdate ->
+                Log.d(
+                    MAP_SCREEN_TAG,
+                    "Library remote refresh applied cloudOnlyPlans=${
+                        reconcileUpdate.cloudOnlyPlans.map(GeoJsonPrivateDocumentListItem::documentId)
+                    }",
+                )
                 val cloudOnlyActivities =
                     activityCloudSyncCoordinator.cloudOnlySummaries(args.userId)
                 _uiState.value = _uiState.value.copy(
@@ -710,7 +738,7 @@ private suspend fun loadLocalLibraryContent(
                 recordings = recordings,
                 regionLabelsById = regionLabelsById,
                 syncByRecordingId = recordings.associate { recording ->
-                    recording.id to buildLibraryActivitySyncUiState(
+                    recording.id to buildActivityCloudSyncUiState(
                         activityCloudSyncCoordinator.stateFor(userId, recording),
                     )
                 },
@@ -728,7 +756,7 @@ private fun List<LibraryRegionGroup<LibraryRecordingRow>>.withActivitySyncStates
     group.copy(
         items = group.items.map { row ->
             row.copy(
-                sync = buildLibraryActivitySyncUiState(
+                sync = buildActivityCloudSyncUiState(
                     activityCloudSyncCoordinator.stateFor(userId, row.recording),
                 ),
             )

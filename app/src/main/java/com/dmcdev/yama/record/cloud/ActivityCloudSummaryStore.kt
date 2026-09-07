@@ -21,6 +21,12 @@ internal class ActivityCloudSummaryStore(private val filesDir: File) {
         }
     }.getOrDefault(emptyList())
 
+    fun remove(userId: String, activityId: String) {
+        val summaries = load(userId)
+        if (summaries.none { it.activityId == activityId }) return
+        save(userId, summaries.filterNot { it.activityId == activityId })
+    }
+
     fun save(
         userId: String,
         remoteSummaries: List<ActivityCloudSummary>,

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 fun LibraryDeleteConfirmationDialog(
     itemLabel: String,
     deleteCloudCopy: Boolean,
+    showCloudCopyOption: Boolean = true,
     onDeleteCloudCopyChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
@@ -26,18 +27,20 @@ fun LibraryDeleteConfirmationDialog(
         text = {
             Column {
                 Text("This removes local copy from this device.")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
-                        checked = deleteCloudCopy,
-                        onCheckedChange = onDeleteCloudCopyChange,
-                    )
-                    Text(
-                        text = "Also delete cloud copy",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                if (showCloudCopyOption) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = deleteCloudCopy,
+                            onCheckedChange = onDeleteCloudCopyChange,
+                        )
+                        Text(
+                            text = "Also delete cloud copy",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
         },

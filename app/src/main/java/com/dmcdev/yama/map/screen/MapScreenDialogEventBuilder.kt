@@ -33,6 +33,7 @@ import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionCallbacks
 import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionState
 import com.dmcdev.yama.map.screen.route.applyUpdatedRecordingInfoToDisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.openSavedRecordingFromPicker
+import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.RouteRecordingExitTrigger
@@ -89,6 +90,7 @@ internal data class MapScreenDialogEventBuilderState(
     val currentOfflineRegionBounds: LatLngBounds?,
     val currentOfflineSourceRegionId: String?,
     val offlineRegions: List<OfflineRegionItem>,
+    val rootNavRegion: NavRegion?,
     val savedCanvases: List<SavedCanvas>,
 )
 
@@ -425,6 +427,95 @@ internal fun buildMapScreenDialogEvents(
         state.activityLaunchers.exportRecordingDocument(suggestedFileName)
     },
     onRecordingInfoRequested = callbacks.openSavedRecordingInfoEditor,
+    onRecordingSyncEnableRequested = { savedRecording, onComplete ->
+        val userId = state.currentUserId
+        if (userId == null) {
+            onComplete()
+        } else state.coroutineScope.launch {
+            val result = runCatching {
+                state.activityCloudSyncCoordinator.enableSync(userId, savedRecording)
+            }
+            result.onSuccess { syncState ->
+                callbacks.refreshSavedRecordings(callbacks.resolveCurrentRecordingRegionId())
+                showShortToast(
+                    state.context,
+                    syncState.lastError ?: "Activity sync ${
+                        syncState.status.name.lowercase().replace('_', ' ')
+                    }.",
+                )
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to enable activity sync.", error)
+                showShortToast(state.context, error.message ?: "Couldn't enable sync right now.")
+            }
+            onComplete()
+        }
+    },
+    onRecordingSyncRetryRequested = { savedRecording, onComplete ->
+        val userId = state.currentUserId
+        if (userId == null) {
+            onComplete()
+        } else state.coroutineScope.launch {
+            val result = runCatching {
+                state.activityCloudSyncCoordinator.retrySync(userId, savedRecording)
+            }
+            result.onSuccess { syncState ->
+                callbacks.refreshSavedRecordings(callbacks.resolveCurrentRecordingRegionId())
+                showShortToast(
+                    state.context,
+                    syncState.lastError ?: "Activity sync ${
+                        syncState.status.name.lowercase().replace('_', ' ')
+                    }.",
+                )
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to retry activity sync.", error)
+                showShortToast(
+                    state.context,
+                    error.message ?: "Couldn't sync this activity right now."
+                )
+            }
+            onComplete()
+        }
+    },
+    onRecordingSyncDisableRequested = { savedRecording, onComplete ->
+        val userId = state.currentUserId
+        if (userId == null) {
+            onComplete()
+        } else state.coroutineScope.launch {
+            val result = runCatching {
+                state.activityCloudSyncCoordinator.disableSync(userId, savedRecording)
+            }
+            result.onSuccess {
+                callbacks.refreshSavedRecordings(callbacks.resolveCurrentRecordingRegionId())
+                showShortToast(state.context, "Sync disabled. Cloud copy deleted.")
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to disable activity sync.", error)
+                showShortToast(state.context, error.message ?: "Couldn't disable sync right now.")
+            }
+            onComplete()
+        }
+    },
+    onCloudActivityRestoreRequested = { summary, onComplete ->
+        val userId = state.currentUserId
+        if (userId == null) {
+            onComplete()
+        } else state.coroutineScope.launch {
+            val result = runCatching {
+                state.activityCloudSyncCoordinator.restoreCloudActivity(
+                    userId = userId,
+                    summary = summary,
+                    availableRegionsRoot = state.rootNavRegion,
+                )
+            }
+            result.onSuccess {
+                callbacks.refreshSavedRecordings(callbacks.resolveCurrentRecordingRegionId())
+                showShortToast(state.context, "Activity restored.")
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to restore cloud activity.", error)
+                showShortToast(state.context, error.message ?: "Couldn't restore this activity.")
+            }
+            onComplete()
+        }
+    },
     onRecordingDeleteRequested = { savedRecording, deleteCloudCopy ->
         val regionId = callbacks.resolveCurrentRecordingRegionId()
         val userId = state.currentUserId

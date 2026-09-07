@@ -76,6 +76,17 @@ class ActivityCloudSummaryStoreTest {
     }
 
     @Test
+    fun remove_deletesOnlyRequestedSummary() {
+        val root = Files.createTempDirectory("activity-summary-remove").toFile()
+        val store = ActivityCloudSummaryStore(root)
+        store.save("user", listOf(summary(), summary("Walk").copy(activityId = "other")))
+
+        store.remove("user", "activity")
+
+        assertEquals(listOf("other"), store.load("user").map(ActivityCloudSummary::activityId))
+    }
+
+    @Test
     fun unmatchedSummary_isRecomputedWhenCatalogChanges() {
         val root = Files.createTempDirectory("activity-summary-unmatched").toFile()
         val store = ActivityCloudSummaryStore(root)

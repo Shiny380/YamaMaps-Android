@@ -67,6 +67,86 @@ class GeoJsonSyncCoordinatorTest {
     }
 
     @Test
+    fun retrySync_cachesUploadedPlanForCloudOnlyListAfterLocalDelete() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "local-1",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+                ),
+            ),
+        )
+        val summaryStore = GeoJsonCloudSummaryStore(
+            Files.createTempDirectory("uploaded-cloud-plan").toFile()
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = FakeGeoJsonPrivateCloudDataSource(
+                createResponse = GeoJsonPrivateDocumentUpsertResponse(
+                    documentId = "server-1",
+                    version = 2,
+                    created = true,
+                ),
+            ),
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            summaryStore = summaryStore,
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        coordinator.retrySync("user-1", "region-1", "local-1")
+        store.deleteCanvas("server-1")
+
+        val cloudOnly = coordinator.cloudOnlySummaries("user-1").single()
+        assertEquals("server-1", cloudOnly.documentId)
+        assertEquals("local-1", cloudOnly.name)
+        assertEquals(2, cloudOnly.version)
+    }
+
+    @Test
+    fun disableSync_removesDeletedPlanFromCloudOnlySummaryCache() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "server-1",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "server-1",
+                    cloudVersion = 2,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+        )
+        val summaryStore = GeoJsonCloudSummaryStore(
+            Files.createTempDirectory("deleted-cloud-plan").toFile()
+        )
+        summaryStore.upsert(
+            "user-1",
+            GeoJsonPrivateDocumentListItem(
+                documentId = "server-1",
+                name = "Plan",
+                version = 2,
+                sizeBytes = 100,
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource()
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            summaryStore = summaryStore,
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        coordinator.disableSync("user-1", "region-1", "server-1")
+
+        assertEquals(listOf("server-1"), api.deletedDocumentIds)
+        assertTrue(coordinator.cloudOnlySummaries("user-1").isEmpty())
+    }
+
+    @Test
     fun enableSync_returnsTerminalCloudStateInsteadOfPendingState() = runBlocking {
         val store = FakeSavedCanvasStore()
         store.saveCanvas(
@@ -444,6 +524,10 @@ private class FakeSavedCanvasStore : SavedCanvasStore {
         canvases.remove(canvas.id)
         canvases[canvas.id] = canvas
         return canvas
+    }
+
+    fun deleteCanvas(canvasId: String) {
+        canvases.remove(canvasId)
     }
 }
 

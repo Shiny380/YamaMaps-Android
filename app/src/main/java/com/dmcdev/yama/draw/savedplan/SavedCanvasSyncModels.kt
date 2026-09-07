@@ -6,9 +6,11 @@ import com.dmcdev.yama.draw.SavedCanvasCloudErrorCode
 import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictPrompt
 import com.dmcdev.yama.draw.cloud.toGeoJsonSyncConflictPrompt
+import com.dmcdev.yama.ui.ActionConfirmationCopy
 
 enum class LibraryCanvasSyncBadge {
     LOCAL_ONLY,
+    REMOTE_MISSING,
     CLEAN,
     DIRTY,
     SYNCING,
@@ -24,19 +26,23 @@ data class LibraryCanvasSyncUiState(
     val conflictPrompt: GeoJsonSyncConflictPrompt? = null,
 )
 
-data class LibraryCanvasActionDialogCopy(
-    val title: String,
-    val message: String,
-    val confirmLabel: String,
-)
-
 fun buildLibraryCanvasSyncUiState(canvas: SavedCanvas): LibraryCanvasSyncUiState =
     when (canvas.cloud.syncStatus) {
-        SavedCanvasCloudSyncStatus.LOCAL_ONLY -> LibraryCanvasSyncUiState(
-            badge = LibraryCanvasSyncBadge.LOCAL_ONLY,
-            label = "Local only",
-            retryAvailable = false,
-        )
+        SavedCanvasCloudSyncStatus.LOCAL_ONLY -> if (
+            canvas.cloud.deleteState == SavedCanvasCloudDeleteState.REMOTE_MISSING
+        ) {
+            LibraryCanvasSyncUiState(
+                badge = LibraryCanvasSyncBadge.REMOTE_MISSING,
+                label = "Cloud copy removed",
+                retryAvailable = false,
+            )
+        } else {
+            LibraryCanvasSyncUiState(
+                badge = LibraryCanvasSyncBadge.LOCAL_ONLY,
+                label = "Local only",
+                retryAvailable = false,
+            )
+        }
 
         SavedCanvasCloudSyncStatus.CLEAN -> LibraryCanvasSyncUiState(
             LibraryCanvasSyncBadge.CLEAN,
@@ -103,8 +109,8 @@ fun buildLibraryCanvasSyncDetailMessage(canvas: SavedCanvas): String =
             }
     }
 
-fun buildLibraryDisableSyncDialogCopy(canvas: SavedCanvas): LibraryCanvasActionDialogCopy =
-    LibraryCanvasActionDialogCopy(
+fun buildLibraryDisableSyncDialogCopy(canvas: SavedCanvas): ActionConfirmationCopy =
+    ActionConfirmationCopy(
         title = "Disable sync?",
         message = if (canvas.publish.isPublished) {
             "This deletes private cloud copy and published listing for this plan. Local copy stays here."
@@ -114,26 +120,26 @@ fun buildLibraryDisableSyncDialogCopy(canvas: SavedCanvas): LibraryCanvasActionD
         confirmLabel = "Disable sync",
     )
 
-fun buildLibraryDeleteCanvasDialogCopy(canvas: SavedCanvas): LibraryCanvasActionDialogCopy = when {
-    canvas.syncEnabled && canvas.publish.isPublished -> LibraryCanvasActionDialogCopy(
+fun buildLibraryDeleteCanvasDialogCopy(canvas: SavedCanvas): ActionConfirmationCopy = when {
+    canvas.syncEnabled && canvas.publish.isPublished -> ActionConfirmationCopy(
         "Delete synced plan?",
         "This deletes local copy, private cloud copy, and published listing.",
         "Delete plan"
     )
 
-    canvas.syncEnabled -> LibraryCanvasActionDialogCopy(
+    canvas.syncEnabled -> ActionConfirmationCopy(
         "Delete synced plan?",
         "This deletes the local copy and the private cloud copy for this plan.",
         "Delete plan"
     )
 
-    canvas.publish.isPublished -> LibraryCanvasActionDialogCopy(
+    canvas.publish.isPublished -> ActionConfirmationCopy(
         "Delete local plan?",
         "This deletes local copy. Cloud copies were deleted when sync was disabled.",
         "Delete local copy"
     )
 
-    else -> LibraryCanvasActionDialogCopy(
+    else -> ActionConfirmationCopy(
         "Delete local plan?",
         "This deletes the local copy from this device.",
         "Delete plan"

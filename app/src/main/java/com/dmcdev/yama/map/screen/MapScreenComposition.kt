@@ -76,8 +76,10 @@ import com.dmcdev.yama.record.RouteRecordingSessionSnapshot
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.record.RouteRecordingStatus
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.buildActivityCloudSyncUiState
 import com.dmcdev.yama.record.calculateLiveRouteRecordingStats
 import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
+import com.dmcdev.yama.record.cloudOnlyActivitiesForRegion
 import com.dmcdev.yama.resolveAvailableBaseMapStyles
 import com.dmcdev.yama.resolveBaseMapChoice
 import com.dmcdev.yama.resolveOfflineMapOpenKey
@@ -1034,6 +1036,8 @@ internal fun MapScreenRenderHost(
     backNavigationEnabled: Boolean,
     mapUiPreferences: MapUiPreferences,
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit,
+    canSyncActivities: Boolean,
+    onActivitySyncLocked: () -> Unit,
     modifier: androidx.compose.ui.Modifier,
 ) {
     BackHandler(enabled = backNavigationEnabled) {
@@ -1345,6 +1349,20 @@ internal fun MapScreenRenderHost(
             },
         ),
     )
+    val recordingSyncById = env.currentUserId?.let { userId ->
+        ui.savedRecordings.value.associate { recording ->
+            recording.id to buildActivityCloudSyncUiState(
+                activityCloudSyncCoordinator.stateFor(userId, recording),
+            )
+        }
+    }.orEmpty()
+    val cloudOnlyActivities = env.currentUserId?.let { userId ->
+        val activeRegionId = recordingCallbacks.resolveCurrentRecordingRegionId()
+        cloudOnlyActivitiesForRegion(
+            summaries = activityCloudSyncCoordinator.cloudOnlySummaries(userId),
+            regionId = activeRegionId,
+        )
+    }.orEmpty()
     val dialogState = MapScreenDialogState(
         showCanvasPicker = ui.showCanvasPicker.value,
         savedCanvases = ui.savedCanvases.value,
@@ -1365,6 +1383,10 @@ internal fun MapScreenRenderHost(
         canvasPublishController = canvasPublishController,
         showRecordingPicker = ui.showRecordingPicker.value,
         savedRecordings = ui.savedRecordings.value,
+        recordingSyncById = recordingSyncById,
+        cloudOnlyActivities = cloudOnlyActivities,
+        canSyncActivities = canSyncActivities,
+        onActivitySyncLocked = onActivitySyncLocked,
         recordingRegionName = recordingCallbacks.resolveRecordingPickerRegionLabel(),
         recordingInfoEditor = ui.recordingInfoEditor.value,
         recordingInfoStatsState = ui.recordingInfoStatsState.value,
@@ -1438,6 +1460,7 @@ internal fun MapScreenRenderHost(
             currentOfflineRegionBounds = offlineRegion?.definition?.bounds,
             currentOfflineSourceRegionId = runtime.offlineMetadata?.sourceRegionId,
             offlineRegions = env.uiState.offlineRegions,
+            rootNavRegion = env.uiState.rootNavRegion,
             savedCanvases = ui.savedCanvases.value,
         ),
         callbacks = MapScreenDialogEventBuilderCallbacks(

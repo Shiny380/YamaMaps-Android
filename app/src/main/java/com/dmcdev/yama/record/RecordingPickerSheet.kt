@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -14,13 +17,19 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.dmcdev.yama.library.SavedRecordingList
+import com.dmcdev.yama.record.cloud.ActivityCloudSummary
+import com.dmcdev.yama.ui.LibrarySyncStatusChip
+import com.dmcdev.yama.ui.LibrarySyncStatusChipStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecordingPickerSheet(
+internal fun RecordingPickerSheet(
     recordings: List<SavedRouteRecording>,
     regionName: String?,
+    modifier: Modifier = Modifier,
+    syncByRecordingId: Map<String, ActivityCloudSyncUiState> = emptyMap(),
+    cloudOnlyActivities: List<ActivityCloudSummary> = emptyList(),
+    restoringActivityIds: Set<String> = emptySet(),
     onDismiss: () -> Unit,
     onRecordingImportRequested: () -> Unit,
     onRecordingSelected: (SavedRouteRecording) -> Unit,
@@ -28,7 +37,7 @@ fun RecordingPickerSheet(
     onRecordingExportRequested: (SavedRouteRecording) -> Unit,
     onRecordingInfoRequested: (SavedRouteRecording) -> Unit,
     onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
-    modifier: Modifier = Modifier,
+    onCloudActivityRestoreRequested: (ActivityCloudSummary) -> Unit = {},
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -47,19 +56,50 @@ fun RecordingPickerSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextButton(onClick = onRecordingImportRequested) {
-                    Text("Import")
-                }
+                TextButton(onClick = onRecordingImportRequested) { Text("Import") }
             }
             SavedRecordingList(
                 recordings = recordings,
                 emptyMessage = "No saved activities for this region yet.",
+                syncByRecordingId = syncByRecordingId,
                 onRecordingSelected = onRecordingSelected,
                 onRecordingTrackRequested = onRecordingTrackRequested,
                 onRecordingExportRequested = onRecordingExportRequested,
                 onRecordingInfoRequested = onRecordingInfoRequested,
                 onRecordingDeleteRequested = onRecordingDeleteRequested,
             )
+            cloudOnlyActivities.forEach { summary ->
+                CloudOnlyActivityCard(
+                    summary = summary,
+                    isRestoring = summary.activityId in restoringActivityIds,
+                    onRestore = { onCloudActivityRestoreRequested(summary) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CloudOnlyActivityCard(
+    summary: ActivityCloudSummary,
+    isRestoring: Boolean,
+    onRestore: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(summary.name, style = MaterialTheme.typography.titleMedium)
+                LibrarySyncStatusChip("Cloud", LibrarySyncStatusChipStyle.CLOUD)
+            }
+            TextButton(enabled = !isRestoring, onClick = onRestore) {
+                if (isRestoring) CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                else Text("Restore")
+            }
         }
     }
 }

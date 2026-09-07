@@ -14,7 +14,6 @@ internal enum class ActivityCloudSyncStatus {
     SYNCING,
     SYNCED,
     REMOTE_MISSING,
-    DISABLED,
     PAUSED_PRO,
     FAILED,
     DELETING,
