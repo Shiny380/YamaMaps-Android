@@ -2,38 +2,42 @@ package com.dmcdev.yama.map.screen
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import com.dmcdev.yama.community.PendingCommunityMapOpenRequest
-import com.dmcdev.yama.community.resolvePendingCommunityMapOpenAction
-import com.dmcdev.yama.draw.MapDrawing
+import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
+import com.dmcdev.yama.cloud.TransientMapOpenTarget
+import com.dmcdev.yama.cloud.resolvePendingTransientMapOpenRequest
 
 @Composable
-internal fun MapScreenCommunityOpenEffect(
-    pendingCommunityMapOpenRequest: PendingCommunityMapOpenRequest?,
+internal fun MapScreenTransientOpenEffect(
+    pendingTransientMapOpenRequest: PendingTransientMapOpenRequest?,
     activeCanvasRegionId: String?,
+    activeRecordingRegionId: String?,
     regionNavigationNonce: Int,
-    onPublishedCanvasOpenRequested: (
-        regionId: String,
-        title: String,
-        notes: String,
-        drawings: List<MapDrawing>,
-    ) -> Unit,
-    onPendingCommunityMapOpenRequestConsumed: (Int) -> Unit,
+    onPlanOpenRequested: (TransientMapOpenTarget.Plan) -> Unit,
+    onActivityOpenRequested: (TransientMapOpenTarget.Activity) -> Unit,
+    onPendingTransientMapOpenRequestConsumed: (Int) -> Unit,
 ) {
     LaunchedEffect(
-        pendingCommunityMapOpenRequest,
+        pendingTransientMapOpenRequest,
         activeCanvasRegionId,
+        activeRecordingRegionId,
         regionNavigationNonce,
     ) {
-        val action = resolvePendingCommunityMapOpenAction(
-            request = pendingCommunityMapOpenRequest,
+        val request = pendingTransientMapOpenRequest ?: return@LaunchedEffect
+        when (val target = resolvePendingTransientMapOpenRequest(
+            request = request,
             activeCanvasRegionId = activeCanvasRegionId,
-        ) ?: return@LaunchedEffect
-        onPublishedCanvasOpenRequested(
-            action.regionId,
-            action.title,
-            action.notes,
-            action.drawings,
-        )
-        onPendingCommunityMapOpenRequestConsumed(action.requestToken)
+            activeRecordingRegionId = activeRecordingRegionId,
+        )) {
+            null -> Unit
+            is TransientMapOpenTarget.Plan -> {
+                onPlanOpenRequested(target)
+                onPendingTransientMapOpenRequestConsumed(request.requestToken)
+            }
+
+            is TransientMapOpenTarget.Activity -> {
+                onActivityOpenRequested(target)
+                onPendingTransientMapOpenRequestConsumed(request.requestToken)
+            }
+        }
     }
 }

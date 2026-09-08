@@ -106,6 +106,36 @@ class DrawingCanvasSessionStateTest {
     }
 
     @Test
+    fun cacheCurrentDraft_doesNotCacheTransientCanvas() {
+        val session = DrawingCanvasSessionState().apply {
+            loadedCanvasRegionId = "region-1"
+            currentCanvasName = "Cloud plan"
+            isCurrentCanvasTransient = true
+        }
+
+        session.cacheCurrentDraft()
+
+        assertNull(session.wipCanvasesByRegion["region-1"])
+        session.clearActiveCanvas()
+        assertFalse(session.isCurrentCanvasTransient)
+    }
+
+    @Test
+    fun loadDraftForRegion_marksCanvasPersistent() {
+        val session = DrawingCanvasSessionState().apply {
+            isCurrentCanvasTransient = true
+            wipCanvasesByRegion["region-1"] = CanvasDraft(
+                sourceCanvasId = "local-1",
+                info = CanvasInfo(title = "Local", notes = ""),
+            )
+        }
+
+        session.loadDraftForRegion("region-1")
+
+        assertFalse(session.isCurrentCanvasTransient)
+    }
+
+    @Test
     fun currentCanvasName_blankValueNormalizesToNull() {
         val session = DrawingCanvasSessionState()
 

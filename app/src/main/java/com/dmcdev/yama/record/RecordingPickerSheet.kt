@@ -1,5 +1,6 @@
 package com.dmcdev.yama.record
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ internal fun RecordingPickerSheet(
     onRecordingExportRequested: (SavedRouteRecording) -> Unit,
     onRecordingInfoRequested: (SavedRouteRecording) -> Unit,
     onRecordingDeleteRequested: (SavedRouteRecording) -> Unit,
+    onCloudActivityOpenRequested: (ActivityCloudSummary) -> Unit = {},
     onCloudActivityRestoreRequested: (ActivityCloudSummary) -> Unit = {},
 ) {
     ModalBottomSheet(
@@ -72,6 +74,7 @@ internal fun RecordingPickerSheet(
                 CloudOnlyActivityCard(
                     summary = summary,
                     isRestoring = summary.activityId in restoringActivityIds,
+                    onOpen = { onCloudActivityOpenRequested(summary) },
                     onRestore = { onCloudActivityRestoreRequested(summary) },
                 )
             }
@@ -83,9 +86,14 @@ internal fun RecordingPickerSheet(
 private fun CloudOnlyActivityCard(
     summary: ActivityCloudSummary,
     isRestoring: Boolean,
+    onOpen: () -> Unit,
     onRestore: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !isRestoring, onClick = onOpen),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

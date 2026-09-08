@@ -18,6 +18,7 @@ class DrawingCanvasSessionState {
     var currentCanvasSourceId by mutableStateOf<String?>(null)
     var currentCanvasInfo by mutableStateOf<CanvasInfo?>(null)
     var currentCanvasBaseline by mutableStateOf<CanvasDraftBaseline>(CanvasDraftBaseline.Empty)
+    var isCurrentCanvasTransient by mutableStateOf(false)
 
     var currentCanvasName: String?
         get() = currentCanvasInfo?.title
@@ -38,6 +39,7 @@ class DrawingCanvasSessionState {
         }
 
     fun cacheCurrentDraft(regionId: String? = loadedCanvasRegionId) {
+        if (isCurrentCanvasTransient) return
         regionId ?: return
         wipCanvasesByRegion[regionId] = snapshotCurrentDraft()
     }
@@ -67,6 +69,7 @@ class DrawingCanvasSessionState {
         currentCanvasSourceId = draft.sourceCanvasId
         currentCanvasInfo = draft.info.takeUnless(CanvasInfo::isEmpty)
         currentCanvasBaseline = draft.baseline
+        isCurrentCanvasTransient = false
     }
 
     fun clearActiveCanvas(resetHistory: Boolean = true) {
@@ -74,6 +77,11 @@ class DrawingCanvasSessionState {
         currentCanvasSourceId = null
         currentCanvasInfo = null
         currentCanvasBaseline = CanvasDraftBaseline.Empty
+        isCurrentCanvasTransient = false
+    }
+
+    fun markCurrentCanvasPersistent() {
+        isCurrentCanvasTransient = false
     }
 
     fun replaceCanvasSourceId(

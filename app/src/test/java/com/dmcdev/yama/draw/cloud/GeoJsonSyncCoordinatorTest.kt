@@ -457,6 +457,41 @@ class GeoJsonSyncCoordinatorTest {
         assertFalse(normalized?.publish?.isPublished ?: true)
     }
 
+    @Test
+    fun loadCloudOnlyPlan_parsesWithoutSavingOrChangingSession() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val session = DrawingCanvasSessionState()
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            downloads = mutableMapOf(
+                "remote" to sampleGeoJson("region-1", "Remote", "feature-1"),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = session,
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val plan = coordinator.loadCloudOnlyPlan(
+            GeoJsonPrivateDocumentListItem(
+                documentId = "remote",
+                name = "Remote",
+                version = 1,
+                sizeBytes = 1,
+                createdAt = "created",
+                updatedAt = "updated",
+            ),
+        )
+
+        assertEquals("region-1", plan.regionId)
+        assertEquals("Remote", plan.title)
+        assertEquals(1, plan.drawings.size)
+        assertTrue(store.loadAllCanvases("user-1").isEmpty())
+        assertNull(session.currentCanvasSourceId)
+        assertTrue(session.wipCanvasesByRegion.isEmpty())
+    }
+
     private fun sampleCanvas(
         id: String,
         cloud: SavedCanvasCloudState,

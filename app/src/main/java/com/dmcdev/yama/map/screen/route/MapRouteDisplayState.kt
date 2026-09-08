@@ -22,7 +22,7 @@ private const val TRACKED_LINE_TARGET_KIND_SAVED_ROUTE = "saved_route"
 private const val TRACKED_LINE_TARGET_NULL_REGION = "__null_region__"
 
 internal data class DisplayedSavedRoute(
-    val recording: SavedRouteRecording,
+    val recording: SavedRouteRecording?,
     val recordingId: String,
     val regionId: String?,
     val name: String,
@@ -37,7 +37,9 @@ internal fun applyUpdatedRecordingInfoToDisplayedSavedRoute(
     originalRecordingId: String,
     updatedRecording: SavedRouteRecording,
 ): DisplayedSavedRoute? {
-    if (displayedSavedRoute?.recordingId != originalRecordingId) {
+    if (displayedSavedRoute?.recordingId != originalRecordingId ||
+        displayedSavedRoute.recording == null
+    ) {
         return displayedSavedRoute
     }
     return displayedSavedRoute.copy(
@@ -50,7 +52,7 @@ internal fun applyUpdatedRecordingInfoToDisplayedSavedRoute(
 }
 
 internal data class RouteDisplayPayload(
-    val recording: SavedRouteRecording,
+    val recording: SavedRouteRecording?,
     val recordingId: String,
     val regionId: String?,
     val name: String,
@@ -164,11 +166,6 @@ internal fun restoreTrackedLineTarget(saved: Any): TrackedLineTarget? {
         else -> null
     }
 }
-
-internal val TrackedLineTargetSaver: Saver<TrackedLineTarget, Any> = Saver(
-    save = { target -> saveTrackedLineTarget(target) },
-    restore = ::restoreTrackedLineTarget,
-)
 
 internal val TrackedLineTargetStateSaver: Saver<MutableState<TrackedLineTarget?>, Any> = Saver(
     save = { state -> saveTrackedLineTarget(state.value) },

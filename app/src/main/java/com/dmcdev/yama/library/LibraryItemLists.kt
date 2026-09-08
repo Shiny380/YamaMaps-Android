@@ -1,5 +1,6 @@
 package com.dmcdev.yama.library
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,8 +39,10 @@ fun LibraryCanvasGroupList(
     onCanvasDeleteRequested: (LibraryCanvasRow) -> Unit,
     modifier: Modifier = Modifier,
     cloudOnlyPlans: List<GeoJsonPrivateDocumentListItem> = emptyList(),
+    onCloudPlanOpenRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
     onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
     restoringPlanIds: Set<String> = emptySet(),
+    openingPlanIds: Set<String> = emptySet(),
 ) {
     val planGroups = buildPlanLibraryGroups(
         localRows = groups.flatMap(LibraryRegionGroup<LibraryCanvasRow>::items),
@@ -69,6 +72,8 @@ fun LibraryCanvasGroupList(
                         name = row.summary.name,
                         createdAt = row.summary.createdAt,
                         isRestoring = row.summary.documentId in restoringPlanIds,
+                        isOpening = row.summary.documentId in openingPlanIds,
+                        onOpen = { onCloudPlanOpenRequested(row.summary) },
                         onRestore = { onCloudPlanRestoreRequested(row.summary) },
                     )
                 }
@@ -82,9 +87,15 @@ private fun CloudOnlyItemCard(
     name: String,
     createdAt: String?,
     isRestoring: Boolean,
+    isOpening: Boolean,
+    onOpen: () -> Unit,
     onRestore: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !isRestoring && !isOpening, onClick = onOpen),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -105,13 +116,16 @@ private fun CloudOnlyItemCard(
             }
             IconButton(
                 onClick = onRestore,
-                enabled = !isRestoring,
+                enabled = !isRestoring && !isOpening,
             ) {
-                if (isRestoring) {
+                if (isRestoring || isOpening) {
                     CircularProgressIndicator(
                         modifier = Modifier
                             .size(20.dp)
-                            .semantics { contentDescription = "Restoring $name" },
+                            .semantics {
+                                contentDescription =
+                                    if (isOpening) "Opening $name" else "Restoring $name"
+                            },
                         strokeWidth = 2.dp,
                     )
                 } else {
@@ -132,8 +146,10 @@ fun LibraryRecordingGroupList(
     onRecordingDeleteRequested: (LibraryRecordingRow) -> Unit,
     modifier: Modifier = Modifier,
     cloudOnlyActivities: List<ActivityCloudSummary> = emptyList(),
+    onCloudActivityOpenRequested: (ActivityCloudSummary) -> Unit = {},
     onCloudActivityRestoreRequested: (ActivityCloudSummary) -> Unit = {},
     restoringActivityIds: Set<String> = emptySet(),
+    openingActivityIds: Set<String> = emptySet(),
 ) {
     LazyColumn(
         modifier = modifier,
@@ -165,6 +181,8 @@ fun LibraryRecordingGroupList(
                         name = row.summary.name,
                         createdAt = row.summary.createdAt,
                         isRestoring = row.summary.activityId in restoringActivityIds,
+                        isOpening = row.summary.activityId in openingActivityIds,
+                        onOpen = { onCloudActivityOpenRequested(row.summary) },
                         onRestore = { onCloudActivityRestoreRequested(row.summary) },
                     )
                 }

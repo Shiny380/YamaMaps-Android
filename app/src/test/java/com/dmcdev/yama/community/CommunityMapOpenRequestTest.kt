@@ -1,5 +1,9 @@
 package com.dmcdev.yama.community
 
+import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
+import com.dmcdev.yama.cloud.TransientMapOpenTarget
+import com.dmcdev.yama.cloud.TransientPlan
+import com.dmcdev.yama.cloud.resolvePendingTransientMapOpenRequest
 import com.dmcdev.yama.draw.CanvasDraftBaseline
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
@@ -10,58 +14,37 @@ import org.junit.Test
 
 class CommunityMapOpenRequestTest {
     @Test
-    fun resolvePendingCommunityMapOpenAction_waitsForCanvasRegion() {
-        val request = PendingCommunityMapOpenRequest(
-            requestToken = 4,
-            regionId = "region-1",
-            title = "Community plan",
-            notes = "Notes",
-            drawings = emptyList(),
-        )
+    fun resolvePendingTransientMapOpenRequest_waitsForCanvasRegion() {
+        val request = planRequest()
 
-        val action = resolvePendingCommunityMapOpenAction(
+        val action = resolvePendingTransientMapOpenRequest(
             request = request,
             activeCanvasRegionId = "region-2",
+            activeRecordingRegionId = null,
         )
 
         assertNull(action)
     }
 
     @Test
-    fun resolvePendingCommunityMapOpenAction_returnsActionWhenRegionReady() {
-        val drawings = listOf<MapDrawing>()
-        val request = PendingCommunityMapOpenRequest(
-            requestToken = 4,
-            regionId = "region-1",
-            title = "Community plan",
-            notes = "Notes",
-            drawings = drawings,
-        )
+    fun resolvePendingTransientMapOpenRequest_returnsPlanWhenRegionReady() {
+        val request = planRequest()
 
-        val action = resolvePendingCommunityMapOpenAction(
+        val action = resolvePendingTransientMapOpenRequest(
             request = request,
             activeCanvasRegionId = "region-1",
+            activeRecordingRegionId = null,
         )
 
-        assertEquals(
-            PendingCommunityMapOpenAction(
-                requestToken = 4,
-                regionId = "region-1",
-                title = "Community plan",
-                notes = "Notes",
-                drawings = drawings,
-            ),
-            action,
-        )
+        assertEquals(request.target, action)
     }
 
     @Test
-    fun loadPublishedCanvasIntoSession_setsPublishedBaseline() {
+    fun loadTransientCanvasIntoSession_setsTransientBaseline() {
         val drawings = listOf<MapDrawing>()
         val session = DrawingCanvasSessionState()
 
-        loadPublishedCanvasIntoSession(
-            regionId = "region-1",
+        loadTransientCanvasIntoSession(
             title = "Community plan",
             notes = "Notes",
             drawings = drawings,
@@ -75,9 +58,20 @@ class CommunityMapOpenRequestTest {
             ),
             session.currentCanvasBaseline,
         )
-        assertEquals(
-            session.currentCanvasBaseline,
-            session.wipCanvasesByRegion["region-1"]?.baseline
-        )
+        assertEquals(true, session.isCurrentCanvasTransient)
+        assertNull(session.wipCanvasesByRegion["region-1"])
     }
+
+    private fun planRequest() = PendingTransientMapOpenRequest(
+        requestToken = 4,
+        target = TransientMapOpenTarget.Plan(
+            TransientPlan(
+                cloudDocumentId = "doc-1",
+                regionId = "region-1",
+                title = "Community plan",
+                notes = "Notes",
+                drawings = emptyList(),
+            ),
+        ),
+    )
 }

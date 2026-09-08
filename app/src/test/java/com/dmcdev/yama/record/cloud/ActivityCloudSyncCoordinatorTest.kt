@@ -314,6 +314,28 @@ class ActivityCloudSyncCoordinatorTest {
     }
 
     @Test
+    fun loadCloudOnlyActivity_parsesWithoutPersisting() = runBlocking {
+        val root = Files.createTempDirectory("activity-cloud-open").toFile()
+        val repository = RouteGpxRepository(root)
+        val source = repository.saveRoute("source", sampleRoute(), "ridge").readBytes()
+        val stateStore = ActivityCloudStateStore(root)
+        val coordinator = ActivityCloudSyncCoordinator(
+            repository,
+            stateStore,
+            FakeActivityApi(downloadBytes = source),
+            ProEntitlement,
+            ActivityCloudSummaryStore(root),
+        )
+
+        val activity = coordinator.loadCloudOnlyActivity(summary("remote"), null)
+
+        assertEquals("remote", activity.cloudActivityId)
+        assertEquals("Ridge", activity.route.name)
+        assertTrue(repository.listAllSavedRecordingsForUser("user").isEmpty())
+        assertTrue(stateStore.all("user").isEmpty())
+    }
+
+    @Test
     fun pendingDelete_retriesWithoutProEntitlement() = runBlocking {
         val root = Files.createTempDirectory("activity-delete-retry").toFile()
         val repository = RouteGpxRepository(root)

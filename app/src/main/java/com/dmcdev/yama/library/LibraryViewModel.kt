@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
+import com.dmcdev.yama.cloud.TransientMapOpenTarget
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.buildSavedCanvasConflictResolutionSuccessMessage
@@ -53,7 +55,9 @@ internal data class LibraryUiState(
     val isInitialLoadRunning: Boolean = false,
     val isRemoteRefreshRunning: Boolean = false,
     val restoringPlanIds: Set<String> = emptySet(),
+    val openingPlanIds: Set<String> = emptySet(),
     val restoringActivityIds: Set<String> = emptySet(),
+    val openingActivityIds: Set<String> = emptySet(),
     val syncingRecordingIds: Set<String> = emptySet(),
     val syncingCanvasIds: Set<String> = emptySet(),
     val localLoadErrorMessage: String? = null,
@@ -77,6 +81,10 @@ internal sealed interface LibraryUiEvent {
 
     data object DismissCanvasInfoEditor : LibraryUiEvent
     data object DismissRecordingInfoEditor : LibraryUiEvent
+
+    data class OpenTransientMapContent(
+        val request: PendingTransientMapOpenRequest,
+    ) : LibraryUiEvent
 }
 
 private data class LibraryLoadArgs(
@@ -123,6 +131,7 @@ internal class LibraryViewModel(
     val events: SharedFlow<LibraryUiEvent> = _events.asSharedFlow()
 
     private var latestArgs: LibraryLoadArgs? = null
+    private var nextTransientOpenRequestToken = 1
     private var loadJob: Job? = null
     private var isLocalContentStale = false
     private val remoteBootstrapAttemptedUserIds = mutableSetOf<String>()
@@ -242,6 +251,37 @@ internal class LibraryViewModel(
         }
     }
 
+    fun openCloudPlan(summary: GeoJsonPrivateDocumentListItem) {
+        if (summary.documentId in _uiState.value.openingPlanIds) return
+        _uiState.value = _uiState.value.copy(
+            openingPlanIds = _uiState.value.openingPlanIds + summary.documentId,
+        )
+        viewModelScope.launch {
+            try {
+                runCatching { geoJsonSyncCoordinator.loadCloudOnlyPlan(summary) }
+                    .onSuccess { plan ->
+                        _events.emit(
+                            LibraryUiEvent.OpenTransientMapContent(
+                                PendingTransientMapOpenRequest(
+                                    requestToken = nextTransientOpenRequestToken++,
+                                    target = TransientMapOpenTarget.Plan(plan),
+                                ),
+                            ),
+                        )
+                    }
+                    .onFailure { error ->
+                        _events.emit(
+                            LibraryUiEvent.ShowToast(error.message ?: "Couldn't open this plan."),
+                        )
+                    }
+            } finally {
+                _uiState.value = _uiState.value.copy(
+                    openingPlanIds = _uiState.value.openingPlanIds - summary.documentId,
+                )
+            }
+        }
+    }
+
     fun restoreCloudActivity(summary: ActivityCloudSummary) {
         val args = latestArgs ?: return
         val userId = args.userId ?: return
@@ -270,6 +310,45 @@ internal class LibraryViewModel(
             } finally {
                 _uiState.value = _uiState.value.copy(
                     restoringActivityIds = _uiState.value.restoringActivityIds - summary.activityId,
+                )
+            }
+        }
+    }
+
+    fun openCloudActivity(summary: ActivityCloudSummary) {
+        val args = latestArgs ?: return
+        if (summary.activityId in _uiState.value.openingActivityIds) return
+        _uiState.value = _uiState.value.copy(
+            openingActivityIds = _uiState.value.openingActivityIds + summary.activityId,
+        )
+        viewModelScope.launch {
+            try {
+                runCatching {
+                    activityCloudSyncCoordinator.loadCloudOnlyActivity(
+                        summary = summary,
+                        availableRegionsRoot = args.availableRegionsRoot,
+                    )
+                }.onSuccess { activity ->
+                    if (activity.route.regionMetadata?.regionId.isNullOrBlank()) {
+                        _events.emit(LibraryUiEvent.ShowToast("Region for library item not available in app."))
+                    } else {
+                        _events.emit(
+                            LibraryUiEvent.OpenTransientMapContent(
+                                PendingTransientMapOpenRequest(
+                                    requestToken = nextTransientOpenRequestToken++,
+                                    target = TransientMapOpenTarget.Activity(activity),
+                                ),
+                            ),
+                        )
+                    }
+                }.onFailure { error ->
+                    _events.emit(
+                        LibraryUiEvent.ShowToast(error.message ?: "Couldn't open this activity."),
+                    )
+                }
+            } finally {
+                _uiState.value = _uiState.value.copy(
+                    openingActivityIds = _uiState.value.openingActivityIds - summary.activityId,
                 )
             }
         }

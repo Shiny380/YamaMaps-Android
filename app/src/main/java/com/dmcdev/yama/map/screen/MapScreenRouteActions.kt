@@ -53,7 +53,10 @@ internal suspend fun refreshMapScreenSavedRecordings(
         routeGpxRepository.listSavedRecordings(currentUserId, regionId)
     }
     setSavedRecordings(recordings)
-    if (getDisplayedSavedRoute()?.recordingId !in recordings.map(SavedRouteRecording::id).toSet()) {
+    val displayedRoute = getDisplayedSavedRoute()
+    if (displayedRoute?.recording != null &&
+        displayedRoute.recordingId !in recordings.map(SavedRouteRecording::id).toSet()
+    ) {
         clearDisplayedSavedRoute()
     }
 }

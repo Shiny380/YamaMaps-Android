@@ -1,6 +1,7 @@
 package com.dmcdev.yama.draw.cloud
 
 import android.util.Log
+import com.dmcdev.yama.cloud.TransientPlan
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.DrawingGeoJsonExporter
@@ -255,6 +256,17 @@ class GeoJsonSyncCoordinator(
         canvasRepository.saveCanvas(restored)
         bumpChangeToken()
         return restored
+    }
+
+    internal suspend fun loadCloudOnlyPlan(summary: GeoJsonPrivateDocumentListItem): TransientPlan {
+        val payload = downloadPrivatePayload(summary.documentId)
+        return TransientPlan(
+            cloudDocumentId = summary.documentId,
+            regionId = payload.regionId,
+            title = payload.info.title.orEmpty(),
+            notes = payload.info.notes,
+            drawings = payload.drawings.map { it.deepCopy() },
+        )
     }
 
     suspend fun saveCanvasAndScheduleSync(
@@ -646,11 +658,7 @@ class GeoJsonSyncCoordinator(
         remote: GeoJsonPrivateDocumentListItem,
         existingCanvas: SavedCanvas?,
     ): SavedCanvas {
-        val geoJson = cloudApi.downloadPrivateDocument(remote.documentId)
-        val payload = DrawingGeoJsonImporter.parseGeoJson(
-            geoJson = geoJson,
-            fileDisplayName = null,
-        )
+        val payload = downloadPrivatePayload(remote.documentId)
         val now = nowProvider()
         return SavedCanvas(
             id = remote.documentId,
@@ -674,6 +682,12 @@ class GeoJsonSyncCoordinator(
             publish = existingCanvas?.publish ?: SavedCanvasPublishState(),
         ).withPublishedSlug(remote.publishedSlug)
     }
+
+    private suspend fun downloadPrivatePayload(documentId: String) =
+        DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = cloudApi.downloadPrivateDocument(documentId),
+            fileDisplayName = null,
+        )
 
     private suspend fun findRemoteDocument(documentId: String): GeoJsonPrivateDocumentListItem? =
         cloudApi.listPrivateDocuments().documents.firstOrNull { it.documentId == documentId }

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.dmcdev.yama.PlanRegionResolver
+import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasRepository
@@ -76,6 +77,7 @@ internal fun LibraryRoute(
     onCanvasOpenRequested: (LibraryCanvasRow) -> Unit,
     onRecordingOpenRequested: (LibraryRecordingRow) -> Unit,
     onRecordingTrackRequested: (LibraryRecordingRow) -> Unit,
+    onTransientMapOpenRequested: (PendingTransientMapOpenRequest) -> Unit,
     canvasRepository: CanvasRepository,
     canvasPublishController: CanvasPublishController,
     libraryViewModel: LibraryViewModel,
@@ -173,6 +175,7 @@ internal fun LibraryRoute(
         libraryViewModel.events.collect { event ->
             when (event) {
                 is LibraryUiEvent.ShowToast -> showToast(event.message, event.feedback)
+                is LibraryUiEvent.OpenTransientMapContent -> onTransientMapOpenRequested(event.request)
                 is LibraryUiEvent.CanvasManaged -> {
                     val currentEditor = canvasInfoEditor
                     if (currentEditor?.savedCanvas?.id == event.previousCanvas.id &&
@@ -327,7 +330,9 @@ internal fun LibraryRoute(
         canvasGroups = uiState.content.canvasGroups,
         cloudOnlyPlans = uiState.content.cloudOnlyPlans,
         restoringPlanIds = uiState.restoringPlanIds,
+        openingPlanIds = uiState.openingPlanIds,
         restoringActivityIds = uiState.restoringActivityIds,
+        openingActivityIds = uiState.openingActivityIds,
     )
 
     LibraryScreen(
@@ -367,6 +372,7 @@ internal fun LibraryRoute(
             deleteCloudCopy = false
             pendingCanvasDelete = row.canvas
         },
+        onCloudPlanOpenRequested = libraryViewModel::openCloudPlan,
         onCloudPlanRestoreRequested = libraryViewModel::restoreCloudPlan,
         onRecordingOpenRequested = onRecordingOpenRequested,
         onRecordingTrackRequested = onRecordingTrackRequested,
@@ -394,6 +400,7 @@ internal fun LibraryRoute(
             deleteCloudCopy = false
             pendingRecordingDelete = row
         },
+        onCloudActivityOpenRequested = libraryViewModel::openCloudActivity,
         onCloudActivityRestoreRequested = { summary ->
             runActivitySyncIfAllowed { libraryViewModel.restoreCloudActivity(summary) }
         },

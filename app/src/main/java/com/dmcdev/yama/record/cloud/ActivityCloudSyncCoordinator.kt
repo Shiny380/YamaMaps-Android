@@ -1,6 +1,7 @@
 package com.dmcdev.yama.record.cloud
 
 import android.util.Log
+import com.dmcdev.yama.cloud.TransientActivity
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.ImportedRouteSaveResult
 import com.dmcdev.yama.record.RouteGpxRepository
@@ -152,6 +153,25 @@ internal class ActivityCloudSyncCoordinator(
             )
         }
         return restored
+    }
+
+    internal suspend fun loadCloudOnlyActivity(
+        summary: ActivityCloudSummary,
+        availableRegionsRoot: NavRegion?,
+    ): TransientActivity {
+        val gpxBytes = cloudApi.downloadGpx(summary.activityId)
+        val imported = withContext(Dispatchers.IO) {
+            routeRepository.importRouteBytes(
+                sourceBytes = gpxBytes,
+                fileDisplayName = summary.name,
+                availableRegionsRoot = availableRegionsRoot,
+                fallbackRegionMetadata = resolveCloudActivityRegion(summary, availableRegionsRoot),
+            )
+        }
+        return TransientActivity(
+            cloudActivityId = summary.activityId,
+            route = imported.route,
+        )
     }
 
     suspend fun enableSync(userId: String, recording: SavedRouteRecording): ActivityCloudState =

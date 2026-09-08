@@ -49,7 +49,9 @@ internal data class LibraryScreenState(
     val canvasGroups: List<LibraryRegionGroup<LibraryCanvasRow>> = emptyList(),
     val cloudOnlyPlans: List<GeoJsonPrivateDocumentListItem> = emptyList(),
     val restoringPlanIds: Set<String> = emptySet(),
+    val openingPlanIds: Set<String> = emptySet(),
     val restoringActivityIds: Set<String> = emptySet(),
+    val openingActivityIds: Set<String> = emptySet(),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,12 +64,14 @@ internal fun LibraryScreen(
     onCanvasExportRequested: (LibraryCanvasRow) -> Unit,
     onCanvasInfoRequested: (LibraryCanvasRow) -> Unit,
     onCanvasDeleteRequested: (LibraryCanvasRow) -> Unit,
+    onCloudPlanOpenRequested: (GeoJsonPrivateDocumentListItem) -> Unit,
     onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit,
     onRecordingOpenRequested: (LibraryRecordingRow) -> Unit,
     onRecordingTrackRequested: (LibraryRecordingRow) -> Unit,
     onRecordingExportRequested: (LibraryRecordingRow) -> Unit,
     onRecordingInfoRequested: (LibraryRecordingRow) -> Unit,
     onRecordingDeleteRequested: (LibraryRecordingRow) -> Unit,
+    onCloudActivityOpenRequested: (ActivityCloudSummary) -> Unit,
     onCloudActivityRestoreRequested: (ActivityCloudSummary) -> Unit,
     onRefreshRequested: () -> Unit,
     modifier: Modifier = Modifier,
@@ -135,8 +139,10 @@ internal fun LibraryScreen(
                         onRecordingInfoRequested = onRecordingInfoRequested,
                         onRecordingDeleteRequested = onRecordingDeleteRequested,
                         cloudOnlyActivities = state.cloudOnlyActivities,
+                        onCloudActivityOpenRequested = onCloudActivityOpenRequested,
                         onCloudActivityRestoreRequested = onCloudActivityRestoreRequested,
                         restoringActivityIds = state.restoringActivityIds,
+                        openingActivityIds = state.openingActivityIds,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 16.dp),
@@ -148,8 +154,10 @@ internal fun LibraryScreen(
                     LibraryCanvasGroupList(
                         groups = state.canvasGroups,
                         cloudOnlyPlans = state.cloudOnlyPlans,
+                        onCloudPlanOpenRequested = onCloudPlanOpenRequested,
                         onCloudPlanRestoreRequested = onCloudPlanRestoreRequested,
                         restoringPlanIds = state.restoringPlanIds,
+                        openingPlanIds = state.openingPlanIds,
                         onCanvasSelected = onCanvasOpenRequested,
                         onCanvasExportRequested = onCanvasExportRequested,
                         onCanvasInfoRequested = onCanvasInfoRequested,

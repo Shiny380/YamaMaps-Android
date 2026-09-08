@@ -592,6 +592,7 @@ private fun MapScreenActionArea(
                         stats = savedRoute.stats,
                         canTrackRoute = actionState.canTrackDisplayedSavedRoute,
                         isTrackingRoute = actionState.isTrackingDisplayedSavedRoute,
+                        showInfo = savedRoute.recording != null,
                         onInfo = events.onSavedRouteInfoClick,
                         onTrackRoute = events.onTrackSavedRoute,
                         onClose = events.onCloseSavedRoute,

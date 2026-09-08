@@ -18,6 +18,7 @@ import com.dmcdev.yama.draw.DrawingStatsSheet
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.savedplan.GeoJsonSyncConflictDialog
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
@@ -40,6 +41,7 @@ internal data class MapScreenDialogState(
     val currentCanvasId: String?,
     val canvasRegionName: String?,
     val hasWipCanvas: Boolean,
+    val cloudOnlyPlans: List<GeoJsonPrivateDocumentListItem>,
     val canvasInfoEditor: CanvasInfoEditorSession?,
     val canvasInfoStats: CanvasDrawingStats?,
     val canvasInfoTitle: String,
@@ -81,6 +83,8 @@ internal data class MapScreenDialogEvents(
     val onCanvasExportRequested: (SavedCanvas) -> Unit,
     val onCanvasInfoRequested: (SavedCanvas) -> Unit,
     val onCanvasDeleteRequested: (SavedCanvas, Boolean) -> Unit,
+    val onCloudPlanOpenRequested: (GeoJsonPrivateDocumentListItem) -> Unit,
+    val onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit,
     val onCanvasSyncEnableRequested: (SavedCanvas, () -> Unit) -> Unit,
     val onCanvasSyncDisableRequested: (SavedCanvas, () -> Unit) -> Unit,
     val onCanvasSyncRetryRequested: (SavedCanvas, () -> Unit) -> Unit,
@@ -95,6 +99,7 @@ internal data class MapScreenDialogEvents(
     val onRecordingSyncEnableRequested: (SavedRouteRecording, () -> Unit) -> Unit,
     val onRecordingSyncRetryRequested: (SavedRouteRecording, () -> Unit) -> Unit,
     val onRecordingSyncDisableRequested: (SavedRouteRecording, () -> Unit) -> Unit,
+    val onCloudActivityOpenRequested: (ActivityCloudSummary) -> Unit,
     val onCloudActivityRestoreRequested: (ActivityCloudSummary, () -> Unit) -> Unit,
     val onCanvasInfoTitleChange: (String) -> Unit,
     val onCanvasInfoNotesChange: (String) -> Unit,
@@ -160,7 +165,10 @@ internal fun MapScreenDialogs(
             onCanvasDeleteRequested = { canvas ->
                 deleteCloudCopy = false
                 pendingCanvasDelete = canvas
-            }
+            },
+            cloudOnlyPlans = state.cloudOnlyPlans,
+            onCloudPlanOpenRequested = events.onCloudPlanOpenRequested,
+            onCloudPlanRestoreRequested = events.onCloudPlanRestoreRequested,
         )
     }
     if (state.showRecordingPicker) {
@@ -180,6 +188,7 @@ internal fun MapScreenDialogs(
                 deleteCloudCopy = false
                 pendingRecordingDelete = recording
             },
+            onCloudActivityOpenRequested = events.onCloudActivityOpenRequested,
             onCloudActivityRestoreRequested = { summary ->
                 if (!state.canSyncActivities) {
                     state.onActivitySyncLocked()

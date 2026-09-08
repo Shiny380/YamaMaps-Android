@@ -173,10 +173,11 @@ fun SavedRoutePalette(
     stats: RecordedRouteStats,
     canTrackRoute: Boolean,
     isTrackingRoute: Boolean,
+    modifier: Modifier = Modifier,
+    showInfo: Boolean = true,
     onInfo: () -> Unit,
     onTrackRoute: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     Card(
         modifier = modifier.widthIn(max = 280.dp),
@@ -221,11 +222,13 @@ fun SavedRoutePalette(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PaletteIconButton(onClick = onInfo) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = "Route info",
-                            )
+                        if (showInfo) {
+                            PaletteIconButton(onClick = onInfo) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = "Route info",
+                                )
+                            }
                         }
                         PaletteIconButton(onClick = onClose) {
                             Icon(

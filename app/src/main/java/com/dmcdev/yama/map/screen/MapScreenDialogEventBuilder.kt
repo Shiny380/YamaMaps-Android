@@ -6,6 +6,7 @@ import android.util.Log
 import android.widget.Toast
 import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.R
+import com.dmcdev.yama.community.loadTransientCanvasIntoSession
 import com.dmcdev.yama.draw.CanvasDraft
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
@@ -26,6 +27,7 @@ import com.dmcdev.yama.draw.requireManagedSavedCanvas
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
 import com.dmcdev.yama.draw.savedCanvasExportScopes
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
+import com.dmcdev.yama.map.location.centerMapOnDrawings
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.PendingRouteDisplayRequest
 import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
@@ -39,6 +41,7 @@ import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.RouteRecordingExitTrigger
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.calculateRecordedRouteStats
 import com.dmcdev.yama.record.canConfirmSaveRecordedRoute
 import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
 import kotlinx.coroutines.CoroutineScope
@@ -164,6 +167,47 @@ internal fun buildMapScreenDialogEvents(
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ): MapScreenDialogEvents = MapScreenDialogEvents(
     onDismissCanvasPicker = { callbacks.setShowCanvasPicker(false) },
+    onCloudPlanOpenRequested = { summary ->
+        state.coroutineScope.launch {
+            runCatching { state.geoJsonSyncCoordinator.loadCloudOnlyPlan(summary) }
+                .onSuccess { plan ->
+                    if (plan.regionId != state.activeCanvasRegionId) {
+                        showShortToast(
+                            state.context,
+                            "Region for library item not available in app."
+                        )
+                    } else {
+                        callbacks.requestCanvasCloseIfDirty {
+                            callbacks.clearTrackedLine()
+                            loadTransientCanvasIntoSession(plan, state.drawingCanvasSession)
+                            centerMapOnDrawings(
+                                mapView = state.mapView,
+                                drawings = plan.drawings,
+                                cameraPosition = state.cameraPosition,
+                            )
+                            callbacks.setShowCanvasPicker(false)
+                            callbacks.enterDrawSession()
+                        }
+                    }
+                }.onFailure { error ->
+                    Log.e(MAP_SCREEN_TAG, "Failed to open cloud plan.", error)
+                    showShortToast(state.context, error.message ?: "Couldn't open this plan.")
+                }
+        }
+    },
+    onCloudPlanRestoreRequested = { summary ->
+        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        state.coroutineScope.launch {
+            runCatching { state.geoJsonSyncCoordinator.restoreCloudOnlyPlan(userId, summary) }
+                .onSuccess {
+                    callbacks.refreshSavedCanvases(state.activeCanvasRegionId)
+                    showShortToast(state.context, "Plan restored.")
+                }.onFailure { error ->
+                    Log.e(MAP_SCREEN_TAG, "Failed to restore cloud plan.", error)
+                    showShortToast(state.context, error.message ?: "Couldn't restore this plan.")
+                }
+        }
+    },
     onDismissCollabPlanDialog = { callbacks.setShowCollabPlanDialog(false) },
     onNewCanvas = {
         requestNewCanvasWithCloseCheck(
@@ -494,6 +538,40 @@ internal fun buildMapScreenDialogEvents(
             onComplete()
         }
     },
+    onCloudActivityOpenRequested = { summary ->
+        state.coroutineScope.launch {
+            val result = runCatching {
+                state.activityCloudSyncCoordinator.loadCloudOnlyActivity(
+                    summary = summary,
+                    availableRegionsRoot = state.rootNavRegion,
+                )
+            }
+            result.onSuccess { activity ->
+                val route = activity.route
+                if (route.regionMetadata?.regionId.isNullOrBlank()) {
+                    showShortToast(state.context, "Region for library item not available in app.")
+                } else {
+                    callbacks.dismissRecordingPicker()
+                    callbacks.showRoute(
+                        RouteDisplayPayload(
+                            recording = null,
+                            recordingId = "cloud:${activity.cloudActivityId}",
+                            regionId = route.regionMetadata.regionId,
+                            name = route.name,
+                            notes = route.notes,
+                            recordedDurationMillis = route.recordedDurationMillis,
+                            stats = calculateRecordedRouteStats(route),
+                            points = route.points,
+                            startTrackingOnDisplay = false,
+                        ),
+                    )
+                }
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to open cloud activity.", error)
+                showShortToast(state.context, error.message ?: "Couldn't open this activity.")
+            }
+        }
+    },
     onCloudActivityRestoreRequested = { summary, onComplete ->
         val userId = state.currentUserId
         if (userId == null) {
@@ -611,6 +689,7 @@ internal fun buildMapScreenDialogEvents(
                 state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
                 state.drawingCanvasSession.currentCanvasBaseline =
                     com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
+                state.drawingCanvasSession.markCurrentCanvasPersistent()
                 state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
                     callbacks.snapshotCurrentDraft(
                         savedCanvas.id,
@@ -661,6 +740,7 @@ internal fun buildMapScreenDialogEvents(
                 state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
                 state.drawingCanvasSession.currentCanvasBaseline =
                     com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
+                state.drawingCanvasSession.markCurrentCanvasPersistent()
                 state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
                     callbacks.snapshotCurrentDraft(
                         savedCanvas.id,

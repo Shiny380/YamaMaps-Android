@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedReportReason
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
@@ -91,7 +92,7 @@ internal fun CommunityRoute(
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegionItem?,
     communityViewModel: CommunityViewModel,
-    onOpenPublishedDocumentRequested: (PendingCommunityMapOpenRequest) -> Unit,
+    onOpenPublishedDocumentRequested: (PendingTransientMapOpenRequest) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current

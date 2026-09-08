@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import com.dmcdev.yama.MapStyle
 import com.dmcdev.yama.MapViewModel
 import com.dmcdev.yama.auth.User
-import com.dmcdev.yama.community.PendingCommunityMapOpenRequest
+import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
@@ -87,11 +87,11 @@ internal fun MapScreen(
     mapUiPreferences: MapUiPreferences = MapUiPreferences(),
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
     pendingLibraryMapOpenRequest: PendingLibraryMapOpenRequest? = null,
-    pendingCommunityMapOpenRequest: PendingCommunityMapOpenRequest? = null,
+    pendingTransientMapOpenRequest: PendingTransientMapOpenRequest? = null,
     onPendingExternalFileOpenRequestSucceeded: () -> Unit = {},
     onPendingExternalFileOpenRequestConsumed: (String) -> Unit = {},
     onPendingLibraryMapOpenRequestConsumed: (Int) -> Unit = {},
-    onPendingCommunityMapOpenRequestConsumed: (Int) -> Unit = {},
+    onPendingTransientMapOpenRequestConsumed: (Int) -> Unit = {},
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit = {},
     canSyncActivities: Boolean = false,
     onActivitySyncLocked: () -> Unit = {},
@@ -688,9 +688,9 @@ internal fun MapScreen(
         regionNavigationNonce = regionNavigationNonce,
         baseMapStyles = baseMapStyles,
         pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
-        pendingCommunityMapOpenRequest = pendingCommunityMapOpenRequest,
+        pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
         onPendingLibraryMapOpenRequestConsumed = onPendingLibraryMapOpenRequestConsumed,
-        onPendingCommunityMapOpenRequestConsumed = onPendingCommunityMapOpenRequestConsumed,
+        onPendingTransientMapOpenRequestConsumed = onPendingTransientMapOpenRequestConsumed,
         cloudSyncChangeToken = syncChangeToken,
     )
     MapScreenRenderHost(
@@ -707,6 +707,7 @@ internal fun MapScreen(
         savedRouteSelectionState = savedRouteSelectionState,
         savedRouteSelectionCallbacks = savedRouteSelectionCallbacks,
         activityLaunchers = activityLaunchers,
+        cloudSyncChangeToken = syncChangeToken,
         onlineRegion = onlineRegion,
         offlineRegion = offlineRegion,
         baseMapStyles = baseMapStyles,

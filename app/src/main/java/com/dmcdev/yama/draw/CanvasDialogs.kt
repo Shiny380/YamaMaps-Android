@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasPublishSection
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasSyncSection
 import com.dmcdev.yama.draw.savedplan.SavedCanvasList
@@ -59,6 +60,9 @@ fun CanvasPickerSheet(
     onCanvasInfoRequested: (SavedCanvas) -> Unit,
     onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     modifier: Modifier = Modifier,
+    cloudOnlyPlans: List<GeoJsonPrivateDocumentListItem> = emptyList(),
+    onCloudPlanOpenRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
+    onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -98,6 +102,29 @@ fun CanvasPickerSheet(
                 onCanvasInfoRequested = onCanvasInfoRequested,
                 onCanvasDeleteRequested = onCanvasDeleteRequested,
             )
+            cloudOnlyPlans.forEach { summary ->
+                androidx.compose.material3.Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onCloudPlanOpenRequested(summary) },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(summary.name, style = MaterialTheme.typography.titleMedium)
+                            Text("Cloud", style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { onCloudPlanRestoreRequested(summary) }) {
+                            Text("Restore")
+                        }
+                    }
+                }
+            }
         }
     }
 }

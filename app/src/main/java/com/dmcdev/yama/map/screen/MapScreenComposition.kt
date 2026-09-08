@@ -27,7 +27,8 @@ import com.dmcdev.yama.OfflineRegionMetadata
 import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.auth.User
-import com.dmcdev.yama.community.loadPublishedCanvasIntoSession
+import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
+import com.dmcdev.yama.community.loadTransientCanvasIntoSession
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
@@ -78,6 +79,7 @@ import com.dmcdev.yama.record.RouteRecordingStatus
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.record.buildActivityCloudSyncUiState
 import com.dmcdev.yama.record.calculateLiveRouteRecordingStats
+import com.dmcdev.yama.record.calculateRecordedRouteStats
 import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
 import com.dmcdev.yama.record.cloudOnlyActivitiesForRegion
 import com.dmcdev.yama.resolveAvailableBaseMapStyles
@@ -627,9 +629,9 @@ internal fun MapScreenEffectsHost(
     regionNavigationNonce: Int,
     baseMapStyles: List<MapStyle>?,
     pendingLibraryMapOpenRequest: com.dmcdev.yama.library.PendingLibraryMapOpenRequest?,
-    pendingCommunityMapOpenRequest: com.dmcdev.yama.community.PendingCommunityMapOpenRequest?,
+    pendingTransientMapOpenRequest: PendingTransientMapOpenRequest?,
     onPendingLibraryMapOpenRequestConsumed: (Int) -> Unit,
-    onPendingCommunityMapOpenRequestConsumed: (Int) -> Unit,
+    onPendingTransientMapOpenRequestConsumed: (Int) -> Unit,
     cloudSyncChangeToken: Long,
 ) {
     val drawingHandleSnapshotRebuildRequest = remember(
@@ -979,31 +981,45 @@ internal fun MapScreenEffectsHost(
         },
         onPendingLibraryMapOpenRequestConsumed = onPendingLibraryMapOpenRequestConsumed,
     )
-    MapScreenCommunityOpenEffect(
-        pendingCommunityMapOpenRequest = pendingCommunityMapOpenRequest,
+    MapScreenTransientOpenEffect(
+        pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
         activeCanvasRegionId = ui.activeCanvasRegionId.value,
+        activeRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
         regionNavigationNonce = regionNavigationNonce,
-        onPublishedCanvasOpenRequested = { regionId, title, notes, drawings ->
+        onPlanOpenRequested = { target ->
             drawingCallbacks.requestCanvasCloseIfDirty {
                 drawingCallbacks.clearTrackedLine()
                 routeCallbacks.clearDisplayedSavedRoute()
-                loadPublishedCanvasIntoSession(
-                    regionId = regionId,
-                    title = title,
-                    notes = notes,
-                    drawings = drawings,
+                loadTransientCanvasIntoSession(
+                    plan = target.plan,
                     drawingCanvasSession = env.drawingCanvasSession,
                 )
                 centerMapOnDrawings(
                     mapView = runtime.mapView,
-                    drawings = drawings,
+                    drawings = target.plan.drawings,
                     cameraPosition = runtime.cameraPosition,
                 )
                 ui.isDrawingCanvasVisible.value = true
                 ui.activityState.value = MapActivityState.DEFAULT
             }
         },
-        onPendingCommunityMapOpenRequestConsumed = onPendingCommunityMapOpenRequestConsumed,
+        onActivityOpenRequested = { target ->
+            val route = target.activity.route
+            routeCallbacks.showRoute(
+                RouteDisplayPayload(
+                    recording = null,
+                    recordingId = "cloud:${target.activity.cloudActivityId}",
+                    regionId = route.regionMetadata?.regionId,
+                    name = route.name,
+                    notes = route.notes,
+                    recordedDurationMillis = route.recordedDurationMillis,
+                    stats = calculateRecordedRouteStats(route),
+                    points = route.points,
+                    startTrackingOnDisplay = false,
+                ),
+            )
+        },
+        onPendingTransientMapOpenRequestConsumed = onPendingTransientMapOpenRequestConsumed,
     )
     MapScreenActivityCleanupEffect(
         activityState = ui.activityState.value,
@@ -1030,6 +1046,7 @@ internal fun MapScreenRenderHost(
     savedRouteSelectionState: SavedRouteDisplaySelectionState,
     savedRouteSelectionCallbacks: SavedRouteDisplaySelectionCallbacks,
     activityLaunchers: MapScreenActivityLaunchers,
+    cloudSyncChangeToken: Long,
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
@@ -1363,12 +1380,31 @@ internal fun MapScreenRenderHost(
             regionId = activeRegionId,
         )
     }.orEmpty()
+    val cloudOnlyPlans = remember(
+        env.currentUserId,
+        ui.activeCanvasRegionId.value,
+        cloudSyncChangeToken,
+    ) { mutableStateOf(emptyList<com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem>()) }
+    LaunchedEffect(
+        env.currentUserId,
+        ui.activeCanvasRegionId.value,
+        cloudSyncChangeToken,
+    ) {
+        val userId = env.currentUserId
+        cloudOnlyPlans.value = if (userId == null) {
+            emptyList()
+        } else {
+            geoJsonSyncCoordinator.cloudOnlySummaries(userId, env.uiState.rootNavRegion)
+                .filter { it.inferredRegionId == ui.activeCanvasRegionId.value }
+        }
+    }
     val dialogState = MapScreenDialogState(
         showCanvasPicker = ui.showCanvasPicker.value,
         savedCanvases = ui.savedCanvases.value,
         currentCanvasId = env.drawingCanvasSession.currentCanvasSourceId,
         canvasRegionName = canvasRegionName,
         hasWipCanvas = hasWipCanvas,
+        cloudOnlyPlans = cloudOnlyPlans.value,
         canvasInfoEditor = ui.canvasInfoEditor.value,
         canvasInfoStats = ui.canvasInfoEditor.value?.let { editor ->
             calculateCanvasDrawingStats(

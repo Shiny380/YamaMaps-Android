@@ -55,9 +55,10 @@ import androidx.navigation.compose.rememberNavController
 import com.dmcdev.yama.auth.AuthSessionHealth
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.auth.didRecoverSession
+import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
+import com.dmcdev.yama.cloud.TransientMapOpenTarget
 import com.dmcdev.yama.community.CommunityRoute
 import com.dmcdev.yama.community.CommunityViewModel
-import com.dmcdev.yama.community.PendingCommunityMapOpenRequest
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.CanvasSaveDialog
 import com.dmcdev.yama.draw.SavedCanvas
@@ -275,8 +276,8 @@ internal fun MainScreen(
     var pendingLibraryMapOpenRequest by remember {
         mutableStateOf<PendingLibraryMapOpenRequest?>(null)
     }
-    var pendingCommunityMapOpenRequest by remember {
-        mutableStateOf<PendingCommunityMapOpenRequest?>(null)
+    var pendingTransientMapOpenRequest by remember {
+        mutableStateOf<PendingTransientMapOpenRequest?>(null)
     }
 
     LaunchedEffect(
@@ -285,7 +286,7 @@ internal fun MainScreen(
         selectedOfflineRegion?.id,
         confirmedExternalFileOpenRequestState?.requestToken,
         pendingLibraryMapOpenRequest?.requestToken,
-        pendingCommunityMapOpenRequest?.requestToken,
+        pendingTransientMapOpenRequest?.requestToken,
         uiState.mapReturnTab,
     ) {
         val hasActiveMapTarget =
@@ -293,7 +294,7 @@ internal fun MainScreen(
                     selectedOfflineRegion != null ||
                     confirmedExternalFileOpenRequestState != null ||
                     pendingLibraryMapOpenRequest != null ||
-                    pendingCommunityMapOpenRequest != null
+                    pendingTransientMapOpenRequest != null
         if (currentRoute == Destination.MAP.route && !hasActiveMapTarget) {
             mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
             navController.navigate(Destination.MAIN_MENU.route) {
@@ -387,9 +388,9 @@ internal fun MainScreen(
         }
     }
 
-    fun consumePendingCommunityMapOpenRequest(requestToken: Int) {
-        if (pendingCommunityMapOpenRequest?.requestToken == requestToken) {
-            pendingCommunityMapOpenRequest = null
+    fun consumePendingTransientMapOpenRequest(requestToken: Int) {
+        if (pendingTransientMapOpenRequest?.requestToken == requestToken) {
+            pendingTransientMapOpenRequest = null
         }
     }
 
@@ -415,18 +416,22 @@ internal fun MainScreen(
         }
     }
 
-    fun navigateToMapForCommunityRequest(
-        request: PendingCommunityMapOpenRequest,
+    fun navigateToMapForTransientPlanRequest(
+        request: PendingTransientMapOpenRequest,
+        returnTab: String,
         openRegionImmediately: Boolean,
     ) {
+        val plan = request.target as? TransientMapOpenTarget.Plan ?: return
         val targetRegionId = mapViewModel.resolvePlanOpenRegionId(
-            storedRegionId = request.regionId,
-            drawings = request.drawings,
+            storedRegionId = plan.plan.regionId,
+            drawings = plan.plan.drawings,
         ) ?: run {
             showLibraryRegionUnavailableToast()
             return
         }
-        val targetRequest = request.copy(regionId = targetRegionId)
+        val targetRequest = request.copy(
+            target = TransientMapOpenTarget.Plan(plan.plan.copy(regionId = targetRegionId)),
+        )
         if (openRegionImmediately) {
             val openResult = mapViewModel.openRegionById(targetRegionId)
             if (openResult == RegionOpenByIdResult.Unresolved) {
@@ -434,11 +439,24 @@ internal fun MainScreen(
                 return
             }
         }
-        pendingCommunityMapOpenRequest = targetRequest
-        mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_COMMUNITY)
+        pendingTransientMapOpenRequest = targetRequest
+        mapViewModel.onMapReturnTabChange(returnTab)
         navController.navigate(Destination.MAP.route) {
             launchSingleTop = true
         }
+    }
+
+    fun navigateToMapForTransientActivityRequest(request: PendingTransientMapOpenRequest) {
+        val regionId = request.target.regionId
+        if (!mapViewModel.canOpenRegionById(regionId) ||
+            mapViewModel.openRegionById(regionId) == RegionOpenByIdResult.Unresolved
+        ) {
+            showLibraryRegionUnavailableToast()
+            return
+        }
+        pendingTransientMapOpenRequest = request
+        mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_LIBRARY)
+        navController.navigate(Destination.MAP.route) { launchSingleTop = true }
     }
 
     fun continuePendingCanvasNavigation(discardCurrentDraft: Boolean) {
@@ -584,7 +602,7 @@ internal fun MainScreen(
                         mapUiPreferences = mapUiPreferences,
                         pendingExternalFileOpenRequest = confirmedExternalFileOpenRequestState,
                         pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
-                        pendingCommunityMapOpenRequest = pendingCommunityMapOpenRequest,
+                        pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
                         onPendingExternalFileOpenRequestSucceeded = {
                             navController.navigate(Destination.MAP.route) {
                                 launchSingleTop = true
@@ -598,7 +616,7 @@ internal fun MainScreen(
                                 )
                         },
                         onPendingLibraryMapOpenRequestConsumed = ::consumePendingLibraryMapOpenRequest,
-                        onPendingCommunityMapOpenRequestConsumed = ::consumePendingCommunityMapOpenRequest,
+                        onPendingTransientMapOpenRequestConsumed = ::consumePendingTransientMapOpenRequest,
                         modifier = Modifier
                             .statusBarsPadding()
                             .then(contentModifier),
@@ -896,9 +914,22 @@ internal fun MainScreen(
                                     openRegionImmediately = true,
                                 )
                             },
+                            onTransientMapOpenRequested = { request ->
+                                when (request.target) {
+                                    is TransientMapOpenTarget.Plan ->
+                                        navigateToMapForTransientPlanRequest(
+                                            request = request,
+                                            returnTab = MAIN_MENU_TAB_LIBRARY,
+                                            openRegionImmediately = true,
+                                        )
+
+                                    is TransientMapOpenTarget.Activity ->
+                                        navigateToMapForTransientActivityRequest(request)
+                                }
+                            },
                             onCommunityCanvasOpenRequested = { request ->
                                 coroutineScope.launch {
-                                    if (!mapViewModel.canOpenRegionById(request.regionId)) {
+                                    if (!mapViewModel.canOpenRegionById(request.target.regionId)) {
                                         showLibraryRegionUnavailableToast()
                                         return@launch
                                     }
@@ -917,7 +948,7 @@ internal fun MainScreen(
                                         }
                                     val shouldGateRegionChange =
                                         currentRegionId != null &&
-                                                currentRegionId != request.regionId &&
+                                                currentRegionId != request.target.regionId &&
                                                 hasUnsavedCanvasChanges(
                                                     drawingCanvasSession = mapViewModel.drawingCanvasSession,
                                                 )
@@ -926,8 +957,9 @@ internal fun MainScreen(
                                             currentRegionId = currentRegionId,
                                             currentSavedCanvases = currentSavedCanvases,
                                             continueNavigation = {
-                                                navigateToMapForCommunityRequest(
+                                                navigateToMapForTransientPlanRequest(
                                                     request = request,
+                                                    returnTab = MAIN_MENU_TAB_COMMUNITY,
                                                     openRegionImmediately = true,
                                                 )
                                             },
@@ -939,8 +971,9 @@ internal fun MainScreen(
                                         )
                                         showLibraryCanvasCloseDialog = true
                                     } else {
-                                        navigateToMapForCommunityRequest(
+                                        navigateToMapForTransientPlanRequest(
                                             request = request,
+                                            returnTab = MAIN_MENU_TAB_COMMUNITY,
                                             openRegionImmediately = true,
                                         )
                                     }
@@ -1014,6 +1047,7 @@ internal fun MainScreen(
                                         savedCanvas.info
                                     mapViewModel.drawingCanvasSession.currentCanvasBaseline =
                                         com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
+                                    mapViewModel.drawingCanvasSession.markCurrentCanvasPersistent()
                                     mapViewModel.drawingCanvasSession.wipCanvasesByRegion[pending.currentRegionId] =
                                         mapViewModel.drawingCanvasSession.snapshotCurrentDraft(
                                             sourceCanvasId = savedCanvas.id,
@@ -1077,6 +1111,7 @@ internal fun MainScreen(
                         mapViewModel.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
                         mapViewModel.drawingCanvasSession.currentCanvasBaseline =
                             com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
+                        mapViewModel.drawingCanvasSession.markCurrentCanvasPersistent()
                         mapViewModel.drawingCanvasSession.wipCanvasesByRegion[pending.currentRegionId] =
                             mapViewModel.drawingCanvasSession.snapshotCurrentDraft(
                                 sourceCanvasId = savedCanvas.id,
@@ -1175,7 +1210,8 @@ private fun MainMenuScreen(
     onLibraryCanvasOpenRequested: (LibraryCanvasRow) -> Unit,
     onLibraryRecordingOpenRequested: (LibraryRecordingRow) -> Unit,
     onLibraryRecordingTrackRequested: (LibraryRecordingRow) -> Unit,
-    onCommunityCanvasOpenRequested: (PendingCommunityMapOpenRequest) -> Unit,
+    onTransientMapOpenRequested: (PendingTransientMapOpenRequest) -> Unit,
+    onCommunityCanvasOpenRequested: (PendingTransientMapOpenRequest) -> Unit,
     canvasRepository: CanvasRepository,
     communityViewModel: CommunityViewModel,
     libraryViewModel: LibraryViewModel,
@@ -1272,6 +1308,7 @@ private fun MainMenuScreen(
                     onCanvasOpenRequested = onLibraryCanvasOpenRequested,
                     onRecordingOpenRequested = onLibraryRecordingOpenRequested,
                     onRecordingTrackRequested = onLibraryRecordingTrackRequested,
+                    onTransientMapOpenRequested = onTransientMapOpenRequested,
                     canvasRepository = canvasRepository,
                     canvasPublishController = canvasPublishController,
                     libraryViewModel = libraryViewModel,

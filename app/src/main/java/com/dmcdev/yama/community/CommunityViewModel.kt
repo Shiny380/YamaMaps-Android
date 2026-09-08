@@ -13,6 +13,9 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.dmcdev.yama.MAP_SCREEN_TAG
+import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
+import com.dmcdev.yama.cloud.TransientMapOpenTarget
+import com.dmcdev.yama.cloud.TransientPlan
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedReportReason
@@ -69,7 +72,7 @@ internal sealed interface CommunityUiEvent {
     ) : CommunityUiEvent
 
     data class OpenPublishedDocument(
-        val request: PendingCommunityMapOpenRequest,
+        val request: PendingTransientMapOpenRequest,
     ) : CommunityUiEvent
 }
 
@@ -329,12 +332,17 @@ internal class CommunityViewModel(
             val result = runCatching {
                 val detail = loadDetail(slug)
                 val payload = parsePublishedCanvasPayload(detail)
-                PendingCommunityMapOpenRequest(
+                PendingTransientMapOpenRequest(
                     requestToken = nextOpenRequestToken.value,
-                    regionId = payload.regionId,
-                    title = payload.canvasName,
-                    notes = payload.canvasNotes,
-                    drawings = payload.drawings,
+                    target = TransientMapOpenTarget.Plan(
+                        TransientPlan(
+                            cloudDocumentId = slug,
+                            regionId = payload.regionId,
+                            title = payload.canvasName,
+                            notes = payload.canvasNotes,
+                            drawings = payload.drawings,
+                        ),
+                    ),
                 )
             }
             _activeActionSlug.value = null
