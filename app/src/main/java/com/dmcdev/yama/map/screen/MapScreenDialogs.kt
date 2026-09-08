@@ -149,6 +149,11 @@ internal fun MapScreenDialogs(
     var pendingCanvasDisableSync by remember { mutableStateOf<SavedCanvas?>(null) }
     var pendingCanvasConflict by remember { mutableStateOf<SavedCanvas?>(null) }
     var restoringActivityIds by remember { mutableStateOf(emptySet<String>()) }
+
+    fun runActivitySyncIfAllowed(action: () -> Unit) {
+        if (state.canSyncActivities) action() else state.onActivitySyncLocked()
+    }
+
     if (state.showCanvasPicker) {
         CanvasPickerSheet(
             canvases = state.savedCanvases,
@@ -188,11 +193,11 @@ internal fun MapScreenDialogs(
                 deleteCloudCopy = false
                 pendingRecordingDelete = recording
             },
-            onCloudActivityOpenRequested = events.onCloudActivityOpenRequested,
+            onCloudActivityOpenRequested = { summary ->
+                runActivitySyncIfAllowed { events.onCloudActivityOpenRequested(summary) }
+            },
             onCloudActivityRestoreRequested = { summary ->
-                if (!state.canSyncActivities) {
-                    state.onActivitySyncLocked()
-                } else {
+                runActivitySyncIfAllowed {
                     restoringActivityIds += summary.activityId
                     events.onCloudActivityRestoreRequested(summary) {
                         restoringActivityIds -= summary.activityId

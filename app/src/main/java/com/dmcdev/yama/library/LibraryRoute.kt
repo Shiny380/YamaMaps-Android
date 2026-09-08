@@ -400,7 +400,9 @@ internal fun LibraryRoute(
             deleteCloudCopy = false
             pendingRecordingDelete = row
         },
-        onCloudActivityOpenRequested = libraryViewModel::openCloudActivity,
+        onCloudActivityOpenRequested = { summary ->
+            runActivitySyncIfAllowed { libraryViewModel.openCloudActivity(summary) }
+        },
         onCloudActivityRestoreRequested = { summary ->
             runActivitySyncIfAllowed { libraryViewModel.restoreCloudActivity(summary) }
         },
