@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 interface ActivityEntitlementDataSource {
@@ -27,7 +28,7 @@ class ActivityEntitlementApi(private val httpClient: OkHttpClient) : ActivityEnt
                 .use { response ->
                     val body = response.body.string()
                     if (!response.isSuccessful) throw mapActivityCloudException(response.code)
-                    JSONObject(body).optBoolean("is_pro", false)
+                    parseActivityEntitlementIsActive(body)
                 }
         } catch (error: ActivityCloudException) {
             throw error
@@ -35,6 +36,18 @@ class ActivityEntitlementApi(private val httpClient: OkHttpClient) : ActivityEnt
             throw ActivityCloudException.NetworkFailure(error)
         }
     }
+}
+
+internal fun parseActivityEntitlementIsActive(
+    body: String,
+    now: Instant = Instant.now(),
+): Boolean {
+    val entitlement = runCatching { JSONObject(body) }.getOrNull() ?: return false
+    val isPro = entitlement.opt("is_pro") as? Boolean ?: return false
+    val expiry = entitlement.optString("expires_at")
+        .takeIf(String::isNotBlank)
+        ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    return isPro && expiry?.isAfter(now) == true
 }
 
 private const val ACTIVITY_CLOUD_SYNC_TAG = "ActivityCloudSync"
