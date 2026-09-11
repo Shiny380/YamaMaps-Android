@@ -6,11 +6,17 @@ import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.cloud.TransientMapOpenTarget
 import com.dmcdev.yama.cloud.resolvePendingTransientMapOpenRequest
 
+internal fun isTransientPlanOpenReady(
+    target: TransientMapOpenTarget.Plan,
+    loadedCanvasRegionId: String?,
+): Boolean = loadedCanvasRegionId == target.regionId
+
 @Composable
 internal fun MapScreenTransientOpenEffect(
     pendingTransientMapOpenRequest: PendingTransientMapOpenRequest?,
     activeCanvasRegionId: String?,
     activeRecordingRegionId: String?,
+    loadedCanvasRegionId: String?,
     regionNavigationNonce: Int,
     onPlanOpenRequested: (TransientMapOpenTarget.Plan) -> Unit,
     onActivityOpenRequested: (TransientMapOpenTarget.Activity) -> Unit,
@@ -20,6 +26,7 @@ internal fun MapScreenTransientOpenEffect(
         pendingTransientMapOpenRequest,
         activeCanvasRegionId,
         activeRecordingRegionId,
+        loadedCanvasRegionId,
         regionNavigationNonce,
     ) {
         val request = pendingTransientMapOpenRequest ?: return@LaunchedEffect
@@ -30,6 +37,9 @@ internal fun MapScreenTransientOpenEffect(
         )) {
             null -> Unit
             is TransientMapOpenTarget.Plan -> {
+                if (!isTransientPlanOpenReady(target, loadedCanvasRegionId)) {
+                    return@LaunchedEffect
+                }
                 onPlanOpenRequested(target)
                 onPendingTransientMapOpenRequestConsumed(request.requestToken)
             }

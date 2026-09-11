@@ -48,7 +48,6 @@ import com.dmcdev.yama.map.featureTypel.resolveLayerOverrideKey
 import com.dmcdev.yama.map.layer.createMapScreenLayerController
 import com.dmcdev.yama.map.location.MapScreenLocationController
 import com.dmcdev.yama.map.location.PendingLocationAction
-import com.dmcdev.yama.map.location.centerMapOnDrawings
 import com.dmcdev.yama.map.location.notifyLocationOutsideRegion
 import com.dmcdev.yama.map.location.resolveActiveRegionBounds
 import com.dmcdev.yama.map.location.toRamaniCameraPosition
@@ -155,6 +154,8 @@ internal data class MapScreenRuntimeState(
     val isLocationComponentReady: MutableState<Boolean>,
     val locationStyleGeneration: MutableIntState,
     val cameraPosition: CameraPositionState,
+    val pendingGeometryCameraRequest: MutableState<GeometryCameraRequest?>,
+    val nextGeometryCameraRequestToken: MutableIntState,
     val observedCameraPosition: MutableState<CameraPosition>,
     val bearingBoxCameraPosition: MutableState<CameraPosition>,
     val rasterDemSourceId: MutableState<String?>,
@@ -411,6 +412,8 @@ internal fun rememberMapScreenRuntimeState(
             tilt = env.uiState.mapSessionState.cameraTilt ?: 0.0,
         )
     val cameraPosition = rememberCameraPositionState(defaultCameraPosition)
+    val pendingGeometryCameraRequest = remember { mutableStateOf<GeometryCameraRequest?>(null) }
+    val nextGeometryCameraRequestToken = remember { mutableIntStateOf(1) }
     val observedCameraPosition = remember { mutableStateOf(defaultCameraPosition) }
     val bearingBoxCameraPosition = remember { mutableStateOf(cameraPosition.position) }
     val rasterDemSourceId = remember { mutableStateOf<String?>(null) }
@@ -490,6 +493,8 @@ internal fun rememberMapScreenRuntimeState(
         isLocationComponentReady = isLocationComponentReady,
         locationStyleGeneration = locationStyleGeneration,
         cameraPosition = cameraPosition,
+        pendingGeometryCameraRequest = pendingGeometryCameraRequest,
+        nextGeometryCameraRequestToken = nextGeometryCameraRequestToken,
         observedCameraPosition = observedCameraPosition,
         bearingBoxCameraPosition = bearingBoxCameraPosition,
         rasterDemSourceId = rasterDemSourceId,
@@ -634,6 +639,10 @@ internal fun MapScreenEffectsHost(
     onPendingTransientMapOpenRequestConsumed: (Int) -> Unit,
     cloudSyncChangeToken: Long,
 ) {
+    fun requestDrawingCamera(drawings: List<com.dmcdev.yama.draw.MapDrawing>) {
+        runtime.enqueueGeometryCameraRequest(drawingGeometryCameraTarget(drawings))
+    }
+
     val drawingHandleSnapshotRebuildRequest = remember(
         runtime.drawingHandleViewportVersion.intValue,
         env.drawingCanvasState.drawings,
@@ -899,6 +908,18 @@ internal fun MapScreenEffectsHost(
         },
         onOfflineStyleStateChange = { runtime.offlineStyleState.value = it },
     )
+    MapScreenGeometryCameraRequestEffect(
+        request = runtime.pendingGeometryCameraRequest.value,
+        mapView = runtime.mapView,
+        mapLibreMap = runtime.mapLibreMap.value,
+        cameraPosition = runtime.cameraPosition,
+        onConsumed = { requestToken ->
+            runtime.pendingGeometryCameraRequest.value = consumeGeometryCameraRequest(
+                request = runtime.pendingGeometryCameraRequest.value,
+                requestToken = requestToken,
+            )
+        },
+    )
     MapScreenCanvasRegionEffect(
         activeCanvasRegionId = ui.activeCanvasRegionId.value,
         regionNavigationNonce = regionNavigationNonce,
@@ -951,18 +972,10 @@ internal fun MapScreenEffectsHost(
                         savedCanvas = selectedCanvas,
                         drawingCanvasSession = env.drawingCanvasSession,
                     )
-                    centerMapOnDrawings(
-                        mapView = runtime.mapView,
-                        drawings = selectedCanvas.drawings,
-                        cameraPosition = runtime.cameraPosition,
-                    )
+                    requestDrawingCamera(selectedCanvas.drawings)
                 },
                 onCurrentCanvasOpened = {
-                    centerMapOnDrawings(
-                        mapView = runtime.mapView,
-                        drawings = canvas.drawings,
-                        cameraPosition = runtime.cameraPosition,
-                    )
+                    requestDrawingCamera(canvas.drawings)
                 },
                 dismissPicker = {},
                 enterDrawSession = drawingCallbacks.enterDrawSession,
@@ -985,6 +998,7 @@ internal fun MapScreenEffectsHost(
         pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
         activeCanvasRegionId = ui.activeCanvasRegionId.value,
         activeRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
+        loadedCanvasRegionId = env.drawingCanvasSession.loadedCanvasRegionId,
         regionNavigationNonce = regionNavigationNonce,
         onPlanOpenRequested = { target ->
             drawingCallbacks.requestCanvasCloseIfDirty {
@@ -994,11 +1008,7 @@ internal fun MapScreenEffectsHost(
                     plan = target.plan,
                     drawingCanvasSession = env.drawingCanvasSession,
                 )
-                centerMapOnDrawings(
-                    mapView = runtime.mapView,
-                    drawings = target.plan.drawings,
-                    cameraPosition = runtime.cameraPosition,
-                )
+                requestDrawingCamera(target.plan.drawings)
                 ui.isDrawingCanvasVisible.value = true
                 ui.activityState.value = MapActivityState.DEFAULT
             }
@@ -1455,6 +1465,15 @@ internal fun MapScreenRenderHost(
         exportFormat = ui.exportFormat.value,
         exportFileName = ui.exportFileName.value,
     )
+
+    fun requestGeometryCamera(target: com.dmcdev.yama.map.location.GeometryCameraTarget) {
+        runtime.enqueueGeometryCameraRequest(target)
+    }
+
+    fun requestDrawingCamera(drawings: List<com.dmcdev.yama.draw.MapDrawing>) {
+        drawingGeometryCameraTarget(drawings)?.let(::requestGeometryCamera)
+    }
+
     val dialogEvents = buildMapScreenDialogEvents(
         state = MapScreenDialogEventBuilderState(
             context = env.context,
@@ -1467,8 +1486,6 @@ internal fun MapScreenRenderHost(
             drawingCanvasSession = env.drawingCanvasSession,
             drawingCanvasState = env.drawingCanvasState,
             routeRecordingSession = env.routeRecordingSession,
-            mapView = runtime.mapView,
-            cameraPosition = runtime.cameraPosition,
             currentUserId = env.currentUserId,
             activeCanvasRegionId = ui.activeCanvasRegionId.value,
             currentCanvasSourceId = env.drawingCanvasSession.currentCanvasSourceId,
@@ -1506,6 +1523,7 @@ internal fun MapScreenRenderHost(
             continuePendingCanvasClose = drawingCallbacks.continuePendingCanvasClose,
             cancelPendingCanvasClose = drawingCallbacks.cancelPendingCanvasClose,
             clearTrackedLine = drawingCallbacks.clearTrackedLine,
+            requestDrawingCamera = ::requestDrawingCamera,
             openExportDialog = { drawings,
                                  metadata,
                                  selectedDrawingId,

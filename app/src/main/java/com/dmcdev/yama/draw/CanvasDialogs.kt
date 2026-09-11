@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -42,6 +44,8 @@ import com.dmcdev.yama.ui.DialogStatsSection
 import com.dmcdev.yama.ui.EntityInfoDialog
 import com.dmcdev.yama.ui.EntityInfoDialogStrings
 import com.dmcdev.yama.ui.EntityInfoSectionDivider
+import com.dmcdev.yama.ui.LibrarySyncStatusChip
+import com.dmcdev.yama.ui.LibrarySyncStatusChipStyle
 import com.dmcdev.yama.ui.entityInfoDisplayValue
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,6 +65,7 @@ fun CanvasPickerSheet(
     onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     modifier: Modifier = Modifier,
     cloudOnlyPlans: List<GeoJsonPrivateDocumentListItem> = emptyList(),
+    restoringPlanIds: Set<String> = emptySet(),
     onCloudPlanOpenRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
     onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
 ) {
@@ -103,10 +108,14 @@ fun CanvasPickerSheet(
                 onCanvasDeleteRequested = onCanvasDeleteRequested,
             )
             cloudOnlyPlans.forEach { summary ->
+                val isRestoring = summary.documentId in restoringPlanIds
                 androidx.compose.material3.Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onCloudPlanOpenRequested(summary) },
+                        .clickable(
+                            enabled = !isRestoring,
+                            onClick = { onCloudPlanOpenRequested(summary) },
+                        ),
                 ) {
                     Row(
                         modifier = Modifier
@@ -117,10 +126,17 @@ fun CanvasPickerSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(summary.name, style = MaterialTheme.typography.titleMedium)
-                            Text("Cloud", style = MaterialTheme.typography.bodySmall)
+                            LibrarySyncStatusChip("Cloud", LibrarySyncStatusChipStyle.CLOUD)
                         }
-                        TextButton(onClick = { onCloudPlanRestoreRequested(summary) }) {
-                            Text("Restore")
+                        TextButton(
+                            enabled = !isRestoring,
+                            onClick = { onCloudPlanRestoreRequested(summary) },
+                        ) {
+                            if (isRestoring) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                            } else {
+                                Text("Restore")
+                            }
                         }
                     }
                 }

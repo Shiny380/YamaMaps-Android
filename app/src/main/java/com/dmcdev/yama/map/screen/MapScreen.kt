@@ -206,9 +206,8 @@ internal fun MapScreen(
     fun showRouteOnMap(payload: RouteDisplayPayload) {
         showRoute(
             routeDisplayState = routeDisplay,
-            mapView = runtime.mapView,
-            cameraPosition = runtime.cameraPosition,
             payload = payload,
+            requestGeometryCamera = runtime::enqueueGeometryCameraRequest,
         )
     }
 
@@ -284,7 +283,6 @@ internal fun MapScreen(
             onExternalGpxImported(
                 context = env.context,
                 mapViewModel = mapViewModel,
-                mapMode = runtime.activeMode,
                 offlineRegion = offlineRegion,
                 routeDisplayState = routeDisplay,
                 showRoute = ::showRouteOnMap,
@@ -509,7 +507,6 @@ internal fun MapScreen(
                 onExternalGpxImported(
                     context = env.context,
                     mapViewModel = mapViewModel,
-                    mapMode = runtime.activeMode,
                     offlineRegion = offlineRegion,
                     routeDisplayState = routeDisplay,
                     showRoute = ::showRouteOnMap,

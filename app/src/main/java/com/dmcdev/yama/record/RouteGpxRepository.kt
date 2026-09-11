@@ -131,8 +131,7 @@ class RouteGpxRepository(private val filesDir: File) {
             recordingMetadataStore.move(recording.backingFile, targetFile)
         }
 
-        bumpChangeToken()
-        return SavedRouteRecording(
+        val updatedRecording = SavedRouteRecording(
             id = targetFile.absolutePath,
             name = renamedRouteName,
             savedAtEpochMs = recording.savedAtEpochMs,
@@ -142,6 +141,9 @@ class RouteGpxRepository(private val filesDir: File) {
             regionMetadata = recording.regionMetadata,
             notes = normalizedNotes,
         )
+        recordingMetadataStore.save(updatedRecording)
+        bumpChangeToken()
+        return updatedRecording
     }
 
     fun buildDefaultRouteTitle(
@@ -187,6 +189,21 @@ class RouteGpxRepository(private val filesDir: File) {
             }
             transformer.transform(DOMSource(document), StreamResult(outputStream))
         }
+        route.regionMetadata?.let { metadata ->
+            recordingMetadataStore.save(
+                SavedRouteRecording(
+                    id = outputFile.absolutePath,
+                    name = route.name,
+                    savedAtEpochMs = route.exportedAtEpochMillis,
+                    updatedAtEpochMs = outputFile.lastModified().takeIf { it > 0L }
+                        ?.coerceAtLeast(route.exportedAtEpochMillis)
+                        ?: route.exportedAtEpochMillis,
+                    backingFile = outputFile,
+                    regionMetadata = metadata,
+                    notes = route.notes,
+                ),
+            )
+        }
         bumpChangeToken()
         return outputFile
     }
@@ -224,17 +241,19 @@ class RouteGpxRepository(private val filesDir: File) {
             .takeIf { it > 0L }
             ?.coerceAtLeast(savedAtEpochMs)
             ?: savedAtEpochMs
+        val recording = SavedRouteRecording(
+            id = savedFile.absolutePath,
+            name = importedPayload.route.name,
+            savedAtEpochMs = savedAtEpochMs,
+            updatedAtEpochMs = updatedAtEpochMs,
+            backingFile = savedFile,
+            regionMetadata = importedPayload.route.regionMetadata
+                ?: error("Imported GPX route is missing region metadata."),
+            notes = importedPayload.route.notes,
+        )
+        recordingMetadataStore.save(recording)
         return ImportedRouteSaveResult(
-            recording = SavedRouteRecording(
-                id = savedFile.absolutePath,
-                name = importedPayload.route.name,
-                savedAtEpochMs = savedAtEpochMs,
-                updatedAtEpochMs = updatedAtEpochMs,
-                backingFile = savedFile,
-                regionMetadata = importedPayload.route.regionMetadata
-                    ?: error("Imported GPX route is missing region metadata."),
-                notes = importedPayload.route.notes,
-            ),
+            recording = recording,
             usedFallbackRegionMetadata = importedPayload.usedFallbackRegionMetadata,
         )
     }
@@ -261,19 +280,20 @@ class RouteGpxRepository(private val filesDir: File) {
         )
         savedFile.writeBytes(sourceBytes)
         val metadata = requireNotNull(importedPayload.route.regionMetadata)
-        recordingMetadataStore.save(savedFile, metadata)
-        bumpChangeToken()
         val savedAt = importedPayload.route.exportedAtEpochMillis
+        val recording = SavedRouteRecording(
+            id = savedFile.absolutePath,
+            name = importedPayload.route.name,
+            savedAtEpochMs = savedAt,
+            updatedAtEpochMs = savedFile.lastModified().takeIf { it > 0L } ?: savedAt,
+            backingFile = savedFile,
+            regionMetadata = metadata,
+            notes = importedPayload.route.notes,
+        )
+        recordingMetadataStore.save(recording)
+        bumpChangeToken()
         return ImportedRouteSaveResult(
-            recording = SavedRouteRecording(
-                id = savedFile.absolutePath,
-                name = importedPayload.route.name,
-                savedAtEpochMs = savedAt,
-                updatedAtEpochMs = savedFile.lastModified().takeIf { it > 0L } ?: savedAt,
-                backingFile = savedFile,
-                regionMetadata = metadata,
-                notes = importedPayload.route.notes,
-            ),
+            recording = recording,
             usedFallbackRegionMetadata = importedPayload.usedFallbackRegionMetadata,
         )
     }
@@ -612,6 +632,8 @@ class RouteGpxRepository(private val filesDir: File) {
         .toList()
 
     private fun parseSavedRecording(file: File): SavedRouteRecording? {
+        recordingMetadataStore.loadSummary(file)?.let { return it }
+
         val parsed = runCatching { readRouteDocument(file.toPath()) }
             .getOrNull()
             ?: return null
@@ -627,8 +649,7 @@ class RouteGpxRepository(private val filesDir: File) {
             .takeIf { it > 0L }
             ?.coerceAtLeast(savedAtEpochMs)
             ?: savedAtEpochMs
-
-        return SavedRouteRecording(
+        val recording = SavedRouteRecording(
             id = file.absolutePath,
             name = parsed.preferredRouteName()?.takeUnless { it.isBlank() }
                 ?: file.nameWithoutExtension,
@@ -638,6 +659,8 @@ class RouteGpxRepository(private val filesDir: File) {
             regionMetadata = regionMetadata,
             notes = parsed.preferredRouteNotes().orEmpty(),
         )
+        recordingMetadataStore.save(recording)
+        return recording
     }
 
     private fun inferRouteRegionMetadata(

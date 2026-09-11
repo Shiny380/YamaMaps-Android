@@ -84,7 +84,7 @@ internal data class MapScreenDialogEvents(
     val onCanvasInfoRequested: (SavedCanvas) -> Unit,
     val onCanvasDeleteRequested: (SavedCanvas, Boolean) -> Unit,
     val onCloudPlanOpenRequested: (GeoJsonPrivateDocumentListItem) -> Unit,
-    val onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit,
+    val onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem, () -> Unit) -> Unit,
     val onCanvasSyncEnableRequested: (SavedCanvas, () -> Unit) -> Unit,
     val onCanvasSyncDisableRequested: (SavedCanvas, () -> Unit) -> Unit,
     val onCanvasSyncRetryRequested: (SavedCanvas, () -> Unit) -> Unit,
@@ -148,6 +148,7 @@ internal fun MapScreenDialogs(
     var syncingRecordingId by remember { mutableStateOf<String?>(null) }
     var pendingCanvasDisableSync by remember { mutableStateOf<SavedCanvas?>(null) }
     var pendingCanvasConflict by remember { mutableStateOf<SavedCanvas?>(null) }
+    var restoringPlanIds by remember { mutableStateOf(emptySet<String>()) }
     var restoringActivityIds by remember { mutableStateOf(emptySet<String>()) }
 
     fun runActivitySyncIfAllowed(action: () -> Unit) {
@@ -172,8 +173,14 @@ internal fun MapScreenDialogs(
                 pendingCanvasDelete = canvas
             },
             cloudOnlyPlans = state.cloudOnlyPlans,
+            restoringPlanIds = restoringPlanIds,
             onCloudPlanOpenRequested = events.onCloudPlanOpenRequested,
-            onCloudPlanRestoreRequested = events.onCloudPlanRestoreRequested,
+            onCloudPlanRestoreRequested = { summary ->
+                restoringPlanIds += summary.documentId
+                events.onCloudPlanRestoreRequested(summary) {
+                    restoringPlanIds -= summary.documentId
+                }
+            },
         )
     }
     if (state.showRecordingPicker) {

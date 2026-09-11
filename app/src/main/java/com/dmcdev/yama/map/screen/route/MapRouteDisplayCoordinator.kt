@@ -9,7 +9,8 @@ import com.dmcdev.yama.RegionOpenByIdResult
 import com.dmcdev.yama.files.ExternalGpxImportAction
 import com.dmcdev.yama.files.resolveExternalGpxImportAction
 import com.dmcdev.yama.map.featureTypel.MapMode
-import com.dmcdev.yama.map.location.centerMapOnRecordedRoute
+import com.dmcdev.yama.map.location.GeometryCameraTarget
+import com.dmcdev.yama.map.location.resolveGeometryCameraTarget
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.RecordedRoute
 import com.dmcdev.yama.record.RecordedRouteStats
@@ -22,10 +23,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.offline.OfflineRegion
-import org.ramani.compose.CameraPositionState
 
 internal data class OfflineSavedRouteCandidate(
     val offlineRegionId: Long,
@@ -83,9 +83,8 @@ internal fun dismissRecordingPicker(
 
 internal fun showRoute(
     routeDisplayState: MapRouteDisplayState,
-    mapView: MapView,
-    cameraPosition: CameraPositionState,
     payload: RouteDisplayPayload,
+    requestGeometryCamera: (GeometryCameraTarget) -> Unit,
 ) {
     routeDisplayState.displayedSavedRoute.value = DisplayedSavedRoute(
         recording = payload.recording,
@@ -106,12 +105,14 @@ internal fun showRoute(
             points = payload.points,
         )
     }
-    centerMapOnRecordedRoute(
-        mapView = mapView,
-        routePoints = payload.points,
-        cameraPosition = cameraPosition,
-    )
+    recordedRouteGeometryCameraTarget(payload.points)?.let(requestGeometryCamera)
 }
+
+internal fun recordedRouteGeometryCameraTarget(
+    routePoints: List<RecordedTrackPoint>,
+): GeometryCameraTarget? = resolveGeometryCameraTarget(
+    routePoints.map { point -> LatLng(point.latitude, point.longitude) }
+)
 
 internal fun openSavedRecordingFromPicker(
     context: Context,
@@ -260,7 +261,6 @@ internal fun resolveSavedRecordingDisplayDecision(
 }
 
 internal fun resolveImportedRouteDisplayDecision(
-    mapMode: MapMode,
     openResult: RegionOpenByIdResult?,
     offlineRegion: OfflineRegion?,
     payload: RouteDisplayPayload,
@@ -297,12 +297,6 @@ internal fun resolveImportedRouteDisplayDecision(
 
     is ExternalGpxImportAction.ShowRouteNow -> RouteDisplayDecision.ShowNow(payload)
     is ExternalGpxImportAction.ShowError -> RouteDisplayDecision.ShowError(action.message)
-    is ExternalGpxImportAction.QueuePendingImportedRoute,
-    is ExternalGpxImportAction.QueuePendingOfflineRoute -> if (mapMode == MapMode.OFFLINE) {
-        RouteDisplayDecision.ShowError("Could not open route.")
-    } else {
-        RouteDisplayDecision.ShowNow(payload)
-    }
 }
 
 internal data class ResolvedOfflineSavedRouteOpen(

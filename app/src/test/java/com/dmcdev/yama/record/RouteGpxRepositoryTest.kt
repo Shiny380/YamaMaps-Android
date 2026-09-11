@@ -394,6 +394,59 @@ class RouteGpxRepositoryTest {
     }
 
     @Test
+    fun listSavedRecordings_usesSummarySidecarWithoutParsingGpx() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-sidecar-list-test").toFile())
+        val routeFile = saveRoute(
+            repository = repository,
+            userId = userId,
+            fileName = "sidecar-route",
+            routeName = "Sidecar Route",
+            exportedAt = 1_900_000_000_000L,
+            regionId = "region-1",
+        )
+
+        assertEquals(
+            listOf("Sidecar Route"),
+            repository.listSavedRecordings(userId, "region-1").map(SavedRouteRecording::name),
+        )
+        val sourceLastModified = routeFile.lastModified()
+        routeFile.writeText("not valid GPX")
+        assertTrue(routeFile.setLastModified(sourceLastModified))
+
+        assertEquals(
+            listOf("Sidecar Route"),
+            repository.listSavedRecordings(userId, "region-1").map(SavedRouteRecording::name),
+        )
+    }
+
+    @Test
+    fun listSavedRecordings_upgradesLegacyGpxToSummarySidecar() {
+        val repository =
+            RouteGpxRepository(Files.createTempDirectory("route-gpx-sidecar-upgrade-test").toFile())
+        val routeFile = saveLegacyRoute(
+            repository = repository,
+            fileName = "legacy-route",
+            routeName = "Legacy Route",
+            exportedAt = 1_900_000_000_000L,
+            regionId = "region-1",
+        )
+
+        assertEquals(
+            listOf("Legacy Route"),
+            repository.listSavedRecordings(null, "region-1").map(SavedRouteRecording::name),
+        )
+        val sourceLastModified = routeFile.lastModified()
+        routeFile.writeText("not valid GPX")
+        assertTrue(routeFile.setLastModified(sourceLastModified))
+
+        assertEquals(
+            listOf("Legacy Route"),
+            repository.listSavedRecordings(null, "region-1").map(SavedRouteRecording::name),
+        )
+    }
+
+    @Test
     fun listAllSavedRecordingsForUser_returnsUserOwnedRoutesAcrossRegionsOnly() {
         val repository =
             RouteGpxRepository(Files.createTempDirectory("route-gpx-library-list-test").toFile())

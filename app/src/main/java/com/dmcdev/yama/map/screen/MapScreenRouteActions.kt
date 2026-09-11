@@ -7,7 +7,6 @@ import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.files.ExternalGeoJsonImportAction
 import com.dmcdev.yama.files.resolveExternalGeoJsonImportAction
-import com.dmcdev.yama.map.featureTypel.MapMode
 import com.dmcdev.yama.map.location.MapScreenLocationController
 import com.dmcdev.yama.map.location.estimateFirstTileZoomForBounds
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
@@ -104,7 +103,6 @@ internal fun onExternalGeoJsonImported(
 internal fun onExternalGpxImported(
     context: Context,
     mapViewModel: MapViewModel,
-    mapMode: MapMode,
     offlineRegion: OfflineRegion?,
     routeDisplayState: MapRouteDisplayState,
     showRoute: (RouteDisplayPayload) -> Unit,
@@ -123,7 +121,6 @@ internal fun onExternalGpxImported(
     )
     when (
         val decision = resolveImportedRouteDisplayDecision(
-            mapMode = mapMode,
             openResult = payload.regionId?.let(mapViewModel::openRegionById),
             offlineRegion = offlineRegion,
             payload = payload,

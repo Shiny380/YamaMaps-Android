@@ -27,7 +27,6 @@ import com.dmcdev.yama.draw.requireManagedSavedCanvas
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
 import com.dmcdev.yama.draw.savedCanvasExportScopes
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
-import com.dmcdev.yama.map.location.centerMapOnDrawings
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.PendingRouteDisplayRequest
 import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
@@ -49,8 +48,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.maps.MapView
-import org.ramani.compose.CameraPositionState
 import java.time.OffsetDateTime
 
 internal data class MapScreenDialogEventBuilderState(
@@ -64,8 +61,6 @@ internal data class MapScreenDialogEventBuilderState(
     val drawingCanvasSession: DrawingCanvasSessionState,
     val drawingCanvasState: DrawingCanvasState,
     val routeRecordingSession: RouteRecordingSessionState,
-    val mapView: MapView,
-    val cameraPosition: CameraPositionState,
     val currentUserId: String?,
     val activeCanvasRegionId: String?,
     val currentCanvasSourceId: String?,
@@ -104,6 +99,7 @@ internal data class MapScreenDialogEventBuilderCallbacks(
     val continuePendingCanvasClose: () -> Unit,
     val cancelPendingCanvasClose: () -> Unit,
     val clearTrackedLine: () -> Unit,
+    val requestDrawingCamera: (List<com.dmcdev.yama.draw.MapDrawing>) -> Unit = {},
     val openExportDialog: (
         drawings: List<com.dmcdev.yama.draw.MapDrawing>,
         metadata: ExportableCanvasMetadata,
@@ -180,11 +176,7 @@ internal fun buildMapScreenDialogEvents(
                         callbacks.requestCanvasCloseIfDirty {
                             callbacks.clearTrackedLine()
                             loadTransientCanvasIntoSession(plan, state.drawingCanvasSession)
-                            centerMapOnDrawings(
-                                mapView = state.mapView,
-                                drawings = plan.drawings,
-                                cameraPosition = state.cameraPosition,
-                            )
+                            callbacks.requestDrawingCamera(plan.drawings)
                             callbacks.setShowCanvasPicker(false)
                             callbacks.enterDrawSession()
                         }
@@ -195,17 +187,27 @@ internal fun buildMapScreenDialogEvents(
                 }
         }
     },
-    onCloudPlanRestoreRequested = { summary ->
-        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+    onCloudPlanRestoreRequested = { summary, onComplete ->
+        val userId = state.currentUserId ?: run {
+            onComplete()
+            return@MapScreenDialogEvents
+        }
         state.coroutineScope.launch {
-            runCatching { state.geoJsonSyncCoordinator.restoreCloudOnlyPlan(userId, summary) }
-                .onSuccess {
-                    callbacks.refreshSavedCanvases(state.activeCanvasRegionId)
-                    showShortToast(state.context, "Plan restored.")
-                }.onFailure { error ->
-                    Log.e(MAP_SCREEN_TAG, "Failed to restore cloud plan.", error)
-                    showShortToast(state.context, error.message ?: "Couldn't restore this plan.")
-                }
+            try {
+                runCatching { state.geoJsonSyncCoordinator.restoreCloudOnlyPlan(userId, summary) }
+                    .onSuccess {
+                        callbacks.refreshSavedCanvases(state.activeCanvasRegionId)
+                        showShortToast(state.context, "Plan restored.")
+                    }.onFailure { error ->
+                        Log.e(MAP_SCREEN_TAG, "Failed to restore cloud plan.", error)
+                        showShortToast(
+                            state.context,
+                            error.message ?: "Couldn't restore this plan."
+                        )
+                    }
+            } finally {
+                onComplete()
+            }
         }
     },
     onDismissCollabPlanDialog = { callbacks.setShowCollabPlanDialog(false) },
@@ -251,6 +253,10 @@ internal fun buildMapScreenDialogEvents(
                     savedCanvas = selectedCanvas,
                     drawingCanvasSession = state.drawingCanvasSession,
                 )
+                callbacks.requestDrawingCamera(selectedCanvas.drawings)
+            },
+            onCurrentCanvasOpened = {
+                callbacks.requestDrawingCamera(savedCanvas.drawings)
             },
             dismissPicker = { callbacks.setShowCanvasPicker(false) },
             enterDrawSession = callbacks.enterDrawSession,

@@ -5,10 +5,8 @@ import android.util.Log
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import com.dmcdev.yama.MAP_SCREEN_TAG
-import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.map.featureTypel.CameraModeCustom
 import com.dmcdev.yama.map.featureTypel.SavedMapCamera
-import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.utils.verticesToBounds
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -123,106 +121,6 @@ internal fun resolveGeometryCameraTarget(points: List<LatLng>): GeometryCameraTa
         focusPoint = focusPoint,
         bounds = bounds,
     )
-}
-
-fun centerMapOnRecordedRoute(
-    mapView: MapView,
-    routePoints: List<RecordedTrackPoint>,
-    cameraPosition: CameraPositionState,
-    paddingPx: Int = 64,
-) {
-    val target = resolveGeometryCameraTarget(
-        routePoints.map { point -> LatLng(point.latitude, point.longitude) }
-    ) ?: return
-    Log.d(
-        MAP_SCREEN_TAG,
-        "centerMapOnRecordedRoute start pointCount=${routePoints.size} shouldFitBounds=${target.shouldFitBounds} firstPoint=${target.focusPoint.latitude},${target.focusPoint.longitude}",
-    )
-    target.bounds?.let { bounds ->
-        Log.d(
-            MAP_SCREEN_TAG,
-            "centerMapOnRecordedRoute bounds north=${bounds.latitudeNorth} east=${bounds.longitudeEast} south=${bounds.latitudeSouth} west=${bounds.longitudeWest}",
-        )
-    }
-
-    centerMapOnGeometryTarget(
-        mapView = mapView,
-        target = target,
-        cameraPosition = cameraPosition,
-        paddingPx = paddingPx,
-        logPrefix = "centerMapOnRecordedRoute",
-    )
-}
-
-fun centerMapOnDrawings(
-    mapView: MapView,
-    drawings: List<MapDrawing>,
-    cameraPosition: CameraPositionState,
-    paddingPx: Int = 64,
-) {
-    val target = resolveGeometryCameraTarget(
-        drawings.flatMap(MapDrawing::points).map { it.toLatLng() }
-    ) ?: return
-    Log.d(
-        MAP_SCREEN_TAG,
-        "centerMapOnDrawings start drawingCount=${drawings.size} pointCount=${drawings.sumOf { it.points.size }} shouldFitBounds=${target.shouldFitBounds} firstPoint=${target.focusPoint.latitude},${target.focusPoint.longitude}",
-    )
-    target.bounds?.let { bounds ->
-        Log.d(
-            MAP_SCREEN_TAG,
-            "centerMapOnDrawings bounds north=${bounds.latitudeNorth} east=${bounds.longitudeEast} south=${bounds.latitudeSouth} west=${bounds.longitudeWest}",
-        )
-    }
-
-    centerMapOnGeometryTarget(
-        mapView = mapView,
-        target = target,
-        cameraPosition = cameraPosition,
-        paddingPx = paddingPx,
-        logPrefix = "centerMapOnDrawings",
-    )
-}
-
-private fun centerMapOnGeometryTarget(
-    mapView: MapView,
-    target: GeometryCameraTarget,
-    cameraPosition: CameraPositionState,
-    paddingPx: Int,
-    logPrefix: String,
-) {
-    mapView.getMapAsync { map ->
-        try {
-            val bounds = target.bounds
-            if (target.shouldFitBounds && bounds != null) {
-                Log.d(
-                    MAP_SCREEN_TAG,
-                    "$logPrefix fitting bounds with paddingPx=$paddingPx",
-                )
-                map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, paddingPx))
-            } else {
-                Log.d(MAP_SCREEN_TAG, "$logPrefix centering on first point")
-                map.moveCamera(CameraUpdateFactory.newLatLng(target.focusPoint))
-            }
-            Log.d(
-                MAP_SCREEN_TAG,
-                "$logPrefix camera moved target=${map.cameraPosition.target} zoom=${map.cameraPosition.zoom}",
-            )
-        } catch (error: Exception) {
-            Log.e(MAP_SCREEN_TAG, "$logPrefix failed to move camera", error)
-        }
-        cameraPosition.position = CameraPosition(
-            target = map.cameraPosition.target,
-            zoom = map.cameraPosition.zoom,
-            tilt = map.cameraPosition.tilt,
-            bearing = map.cameraPosition.bearing,
-            motionType = CameraMotionType.INSTANT,
-            animationDurationMs = 0,
-        )
-        Log.d(
-            MAP_SCREEN_TAG,
-            "$logPrefix state synced target=${cameraPosition.position.target} zoom=${cameraPosition.position.zoom}",
-        )
-    }
 }
 
 fun SavedMapCamera.toRamaniCameraPosition(): CameraPosition = CameraPosition(
