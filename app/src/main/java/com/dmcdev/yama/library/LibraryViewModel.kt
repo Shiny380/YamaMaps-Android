@@ -617,7 +617,9 @@ internal class LibraryViewModel(
                 _events.emit(LibraryUiEvent.DismissCanvasInfoEditor)
                 refreshLibrary()
                 _events.emit(
-                    LibraryUiEvent.ShowToast(buildSavedCanvasDeleteSuccessMessage(savedCanvas)),
+                    LibraryUiEvent.ShowToast(
+                        buildSavedCanvasDeleteSuccessMessage(savedCanvas, deleteCloudCopy),
+                    ),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to delete library canvas.", error)

@@ -13,7 +13,6 @@ import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasSyncBadge
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncDetailMessage
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
-import com.dmcdev.yama.draw.savedplan.buildLibraryDeleteCanvasDialogCopy
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.ActivityCloudSyncAction
 import com.dmcdev.yama.record.RecordingRegionMetadata
@@ -270,30 +269,6 @@ class LibraryModelsTest {
 
         assertEquals("Cloud copy disappeared. Kept this plan locally only.", remoteMissing)
         assertEquals("This plan is too large for cloud sync. Reduce it, then retry.", tooLarge)
-    }
-
-    @Test
-    fun buildLibraryDeleteCanvasDialogCopy_statesPublishedListingIsDeleted() {
-        val dialogCopy = buildLibraryDeleteCanvasDialogCopy(
-            savedCanvas(
-                id = "published-1",
-                regionId = "alpha",
-                updatedAtEpochMs = 100,
-                cloud = SavedCanvasCloudState(
-                    syncEnabled = true,
-                    cloudDocumentId = "published-1",
-                    cloudVersion = 3,
-                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
-                ),
-                publish = SavedCanvasPublishState(
-                    publishedDocumentId = "pub-1",
-                ),
-            ),
-        )
-
-        assertEquals("Delete synced plan?", dialogCopy.title)
-        assertEquals(true, dialogCopy.message.contains("published listing"))
-        assertEquals("Delete plan", dialogCopy.confirmLabel)
     }
 
     @Test

@@ -307,7 +307,7 @@ internal fun buildMapScreenDialogEvents(
                 callbacks.refreshSavedCanvases(savedCanvas.regionId)
                 showShortToast(
                     state.context,
-                    buildSavedCanvasDeleteSuccessMessage(savedCanvas),
+                    buildSavedCanvasDeleteSuccessMessage(savedCanvas, deleteCloudCopy),
                 )
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to delete canvas.", error)

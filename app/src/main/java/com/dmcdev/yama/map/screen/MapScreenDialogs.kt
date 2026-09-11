@@ -340,6 +340,7 @@ internal fun MapScreenDialogs(
         LibraryDeleteConfirmationDialog(
             itemLabel = "activity",
             deleteCloudCopy = deleteCloudCopy,
+            showCloudCopyOption = state.recordingSyncById[recording.id]?.canDeleteCloudCopy == true,
             onDeleteCloudCopyChange = { deleteCloudCopy = it },
             onDismiss = { pendingRecordingDelete = null },
             onConfirm = {

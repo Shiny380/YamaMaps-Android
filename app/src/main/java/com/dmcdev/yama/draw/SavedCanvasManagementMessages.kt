@@ -14,11 +14,12 @@ fun buildSavedCanvasDisableSyncSuccessMessage(
 
 fun buildSavedCanvasDeleteSuccessMessage(
     canvas: SavedCanvas,
+    deletedCloudCopy: Boolean,
 ): String = when {
-    canvas.syncEnabled && canvas.publish.isPublished ->
+    deletedCloudCopy && canvas.publish.isPublished ->
         "Plan deleted from device, private cloud, and published listing."
 
-    canvas.syncEnabled -> "Plan deleted from device and cloud."
+    deletedCloudCopy -> "Plan deleted from device and cloud."
     else -> "Plan deleted."
 }
 

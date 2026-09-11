@@ -119,29 +119,3 @@ fun buildLibraryDisableSyncDialogCopy(canvas: SavedCanvas): ActionConfirmationCo
         },
         confirmLabel = "Disable sync",
     )
-
-fun buildLibraryDeleteCanvasDialogCopy(canvas: SavedCanvas): ActionConfirmationCopy = when {
-    canvas.syncEnabled && canvas.publish.isPublished -> ActionConfirmationCopy(
-        "Delete synced plan?",
-        "This deletes local copy, private cloud copy, and published listing.",
-        "Delete plan"
-    )
-
-    canvas.syncEnabled -> ActionConfirmationCopy(
-        "Delete synced plan?",
-        "This deletes the local copy and the private cloud copy for this plan.",
-        "Delete plan"
-    )
-
-    canvas.publish.isPublished -> ActionConfirmationCopy(
-        "Delete local plan?",
-        "This deletes local copy. Cloud copies were deleted when sync was disabled.",
-        "Delete local copy"
-    )
-
-    else -> ActionConfirmationCopy(
-        "Delete local plan?",
-        "This deletes the local copy from this device.",
-        "Delete plan"
-    )
-}
