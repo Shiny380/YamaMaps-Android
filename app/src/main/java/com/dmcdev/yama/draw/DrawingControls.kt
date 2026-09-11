@@ -103,7 +103,7 @@ fun DrawingPalette(
     onExport: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
-    onClear: () -> Unit,
+    onDeleteSelectedDrawing: () -> Unit,
     onCancelActiveShape: () -> Unit,
     onCompleteActiveShape: () -> Unit,
     onPathSnapEnabledChange: (Boolean) -> Unit,
@@ -140,12 +140,13 @@ fun DrawingPalette(
                 width = paletteWidth,
                 actionSpecs = buildDrawingPaletteActionSpecs(
                     hasCanvasContent = hasCanvasContent,
+                    hasSelectedDrawing = selectedDrawing != null,
                     canExport = canExport,
                     canUndo = canUndo,
                     canRedo = canRedo,
                     onUndo = onUndo,
                     onRedo = onRedo,
-                    onClear = onClear,
+                    onDeleteSelectedDrawing = onDeleteSelectedDrawing,
                     onSave = onSave,
                     onExport = onExport,
                     onOpenCanvasPicker = onOpenCanvasPicker,
@@ -480,12 +481,13 @@ private fun buildDrawingPaletteToolRows(
 
 private fun buildDrawingPaletteActionSpecs(
     hasCanvasContent: Boolean,
+    hasSelectedDrawing: Boolean,
     canExport: Boolean,
     canUndo: Boolean,
     canRedo: Boolean,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
-    onClear: () -> Unit,
+    onDeleteSelectedDrawing: () -> Unit,
     onSave: () -> Unit,
     onExport: () -> Unit,
     onOpenCanvasPicker: () -> Unit,
@@ -505,20 +507,20 @@ private fun buildDrawingPaletteActionSpecs(
         onClick = onRedo,
     ),
     DrawingPaletteActionSpec(
-        contentDescription = "Clear drawings",
+        contentDescription = "Delete selected drawing",
         iconVector = Icons.Default.Delete,
-        enabled = hasCanvasContent,
-        containerColor = if (hasCanvasContent) {
+        enabled = hasSelectedDrawing,
+        containerColor = if (hasSelectedDrawing) {
             Color(0xFFD32F2F).copy(alpha = 0.2f)
         } else {
             null
         },
-        contentColor = if (hasCanvasContent) {
+        contentColor = if (hasSelectedDrawing) {
             Color(0xFFD32F2F)
         } else {
             null
         },
-        onClick = onClear,
+        onClick = onDeleteSelectedDrawing,
     ),
     DrawingPaletteActionSpec(
         contentDescription = "Save canvas",

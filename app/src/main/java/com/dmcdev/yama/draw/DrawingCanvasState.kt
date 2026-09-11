@@ -513,6 +513,18 @@ class DrawingCanvasState {
         drawings = emptyList()
     }
 
+    fun deleteSelectedDrawing() {
+        val selectedId = selectedDrawingId ?: return
+        if (drawings.none { it.id == selectedId }) {
+            clearSelectionState()
+            return
+        }
+
+        recordHistoryBeforeMutation()
+        drawings = drawings.filterNot { it.id == selectedId }
+        clearSelectionState()
+    }
+
     fun resetToDefaults(resetHistory: Boolean = true) {
         selectedTool = DrawingToolMode.HAND
         selectedColor = DrawingColor.Red
@@ -598,11 +610,9 @@ class DrawingCanvasState {
         activeShapeRotationDegrees = null
         clearPathSnapAnchor()
         selectedTool = when (continuationFeatureType) {
-            DrawingFeatureType.POI -> DrawingToolMode.POI
             DrawingFeatureType.LINE -> DrawingToolMode.LINE
             DrawingFeatureType.POLYGON -> DrawingToolMode.POLYGON
-            DrawingFeatureType.RECTANGLE -> DrawingToolMode.RECTANGLE
-            DrawingFeatureType.ELLIPSE -> DrawingToolMode.ELLIPSE
+            else -> return false
         }
         selectedColor = drawing.color
         selectedDrawingId = null
@@ -649,12 +659,6 @@ class DrawingCanvasState {
 
     fun clearSelectionIfDrawingMissing() {
         syncSelectionFromDrawings()
-    }
-
-    fun activeStrokeHighlightPoints(): Pair<GeoPoint?, GeoPoint?> {
-        val start = activeStroke.firstOrNull()
-        val latest = activeStroke.lastOrNull()
-        return start to latest
     }
 
     fun updateActiveStrokeVertex(
@@ -1126,7 +1130,6 @@ private fun drawingIntersectsEraserPath(
                 aEnd = eraserSegment.second,
                 bStart = drawingSegment.first,
                 bEnd = drawingSegment.second,
-                hitRadiusMeters = ERASER_HIT_RADIUS_METERS,
             )
         }
     }
@@ -1178,7 +1181,6 @@ private fun segmentsWithinDistance(
     aEnd: GeoPoint,
     bStart: GeoPoint,
     bEnd: GeoPoint,
-    hitRadiusMeters: Double,
 ): Boolean {
     val localOrigin = aStart
     val a0 = localPoint(localOrigin, aStart)
@@ -1190,7 +1192,7 @@ private fun segmentsWithinDistance(
         return true
     }
 
-    val thresholdSquared = hitRadiusMeters * hitRadiusMeters
+    val thresholdSquared = ERASER_HIT_RADIUS_METERS * ERASER_HIT_RADIUS_METERS
 
     return minOf(
         pointToSegmentDistanceSquared(a0, b0, b1),

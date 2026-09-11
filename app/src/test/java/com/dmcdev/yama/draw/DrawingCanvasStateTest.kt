@@ -901,6 +901,38 @@ class DrawingCanvasStateTest {
     }
 
     @Test
+    fun deleteSelectedDrawing_removesOnlySelectionAndSupportsUndo() {
+        val state = DrawingCanvasState()
+        state.setTool(DrawMode.POI)
+        state.startStroke(GeoPoint(latitude = -36.0, longitude = 148.0))
+        val selectedDrawingId = state.selectedDrawingId ?: error("Expected selected drawing.")
+
+        state.setTool(DrawMode.POI)
+        state.startStroke(GeoPoint(latitude = -36.1, longitude = 148.1))
+        val remainingDrawingId = state.selectedDrawingId ?: error("Expected selected drawing.")
+
+        state.selectDrawing(selectedDrawingId)
+        state.deleteSelectedDrawing()
+
+        assertEquals(listOf(remainingDrawingId), state.drawings.map(MapDrawing::id))
+        assertNull(state.selectedDrawingId)
+
+        state.undo()
+
+        assertEquals(
+            listOf(selectedDrawingId, remainingDrawingId),
+            state.drawings.map(MapDrawing::id)
+        )
+        assertNull(state.selectedDrawingId)
+
+        state.deleteSelectedDrawing()
+        assertEquals(
+            listOf(selectedDrawingId, remainingDrawingId),
+            state.drawings.map(MapDrawing::id)
+        )
+    }
+
+    @Test
     fun loadCanvas_resetsUndoRedoHistory() {
         val state = DrawingCanvasState()
 

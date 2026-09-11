@@ -7,6 +7,8 @@ import com.dmcdev.yama.cloud.resolvePendingTransientMapOpenRequest
 import com.dmcdev.yama.draw.CanvasDraftBaseline
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.draw.DrawingFeatureType
+import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -40,26 +42,39 @@ class CommunityMapOpenRequestTest {
     }
 
     @Test
-    fun loadTransientCanvasIntoSession_setsTransientBaseline() {
-        val drawings = listOf<MapDrawing>()
-        val session = DrawingCanvasSessionState()
-
-        loadTransientCanvasIntoSession(
+    fun loadTransientCanvasIntoSession_createsRegionWip() {
+        val plan = TransientPlan(
+            cloudDocumentId = "doc-1",
+            regionId = "region-1",
             title = "Community plan",
             notes = "Notes",
-            drawings = drawings,
-            drawingCanvasSession = session,
+            drawings = listOf(
+                MapDrawing(
+                    id = "drawing-1",
+                    featureType = DrawingFeatureType.POI,
+                    points = listOf(GeoPoint(latitude = -36.85, longitude = 174.76)),
+                ),
+            ),
         )
+        val session = DrawingCanvasSessionState()
+
+        loadTransientCanvasIntoSession(plan, session)
 
         assertEquals(
             CanvasDraftBaseline.Published(
                 info = CanvasInfo(title = "Community plan", notes = "Notes"),
-                drawings = drawings,
+                drawings = plan.drawings,
             ),
             session.currentCanvasBaseline,
         )
-        assertEquals(true, session.isCurrentCanvasTransient)
-        assertNull(session.wipCanvasesByRegion["region-1"])
+        assertEquals(plan.regionId, session.loadedCanvasRegionId)
+        assertEquals(false, session.isCurrentCanvasTransient)
+        assertNull(session.currentCanvasSourceId)
+        assertEquals(plan.drawings, session.wipCanvasesByRegion[plan.regionId]?.drawings)
+
+        session.loadDraftForRegion(plan.regionId)
+
+        assertEquals(plan.drawings, session.canvasState.drawings)
     }
 
     private fun planRequest() = PendingTransientMapOpenRequest(

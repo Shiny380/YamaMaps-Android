@@ -125,7 +125,7 @@ internal fun buildMapScreenEvents(
     onExportDrawing = buildExportDrawingClick(state, callbacks.openExportDialog),
     onUndoDrawing = state.drawingCanvasState::undo,
     onRedoDrawing = state.drawingCanvasState::redo,
-    onClearDrawing = state.drawingCanvasState::clear,
+    onDeleteSelectedDrawing = state.drawingCanvasState::deleteSelectedDrawing,
     onCancelActiveShape = state.drawingCanvasState::cancelActiveStroke,
     onCompleteActiveShape = state.drawingCanvasState::finishStroke,
     onDeselectSelectedDrawing = state.drawingCanvasState::clearSelectionState,
