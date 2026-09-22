@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -150,12 +151,17 @@ fun CanvasSaveDialog(
     canvasName: String,
     onCanvasNameChange: (String) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
+    onConfirm: (CloudOnlySaveDestination, Boolean) -> Unit,
+    showCloudOnlySaveChoices: Boolean = false,
 ) {
     val trimmedName = canvasName.trim()
     var canvasNameValue by remember {
         mutableStateOf(TextFieldValue(canvasName, selection = TextRange(canvasName.length)))
     }
+    var cloudOnlySaveDestination by remember {
+        mutableStateOf(CloudOnlySaveDestination.UPDATE_CLOUD_PLAN)
+    }
+    var syncLocalCopy by remember { mutableStateOf(false) }
     LaunchedEffect(canvasName) {
         if (canvasNameValue.text != canvasName) {
             canvasNameValue = TextFieldValue(canvasName, selection = TextRange(canvasName.length))
@@ -169,26 +175,87 @@ fun CanvasSaveDialog(
         onDismissRequest = onDismiss,
         title = { Text("Save canvas") },
         text = {
-            OutlinedTextField(
-                value = canvasNameValue,
-                onValueChange = { value ->
-                    canvasNameValue = value
-                    onCanvasNameChange(value.text)
-                },
-                modifier = Modifier.focusRequester(nameFocusRequester),
-                singleLine = true,
-                label = { Text("Canvas name") },
-                supportingText = {
-                    Text("A name is required. Saving with a different name creates a new canvas.")
-                },
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                ),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = canvasNameValue,
+                    onValueChange = { value ->
+                        canvasNameValue = value
+                        onCanvasNameChange(value.text)
+                    },
+                    modifier = Modifier.focusRequester(nameFocusRequester),
+                    singleLine = true,
+                    label = { Text("Canvas name") },
+                    supportingText = {
+                        Text(
+                            if (showCloudOnlySaveChoices &&
+                                cloudOnlySaveDestination ==
+                                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN
+                            ) {
+                                "A name is required. This updates the cloud plan, including its name."
+                            } else {
+                                "A name is required. Saving with a different name creates a new canvas."
+                            },
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                    ),
+                )
+                if (showCloudOnlySaveChoices) {
+                    Text("Save destination", style = MaterialTheme.typography.titleSmall)
+                    CloudOnlySaveDestinationRow(
+                        selected = cloudOnlySaveDestination ==
+                                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN,
+                        label = "Update cloud plan",
+                        description = "Apply these changes to original cloud plan.",
+                        onClick = {
+                            cloudOnlySaveDestination =
+                                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN
+                            syncLocalCopy = false
+                        },
+                    )
+                    CloudOnlySaveDestinationRow(
+                        selected = cloudOnlySaveDestination ==
+                                CloudOnlySaveDestination.CREATE_LOCAL_COPY,
+                        label = "Create local copy",
+                        description = "Keep these changes as separate plan on device.",
+                        onClick = {
+                            cloudOnlySaveDestination =
+                                CloudOnlySaveDestination.CREATE_LOCAL_COPY
+                        },
+                    )
+                    if (cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 24.dp)
+                                .clickable { syncLocalCopy = !syncLocalCopy },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = syncLocalCopy,
+                                onCheckedChange = { syncLocalCopy = it },
+                            )
+                            Column {
+                                Text("Enable cloud sync")
+                                Text(
+                                    "Create separate cloud plan after saving.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         },
         confirmButton = {
             TextButton(
-                onClick = onConfirm,
+                onClick = {
+                    onConfirm(
+                        cloudOnlySaveDestination,
+                        showCloudOnlySaveChoices && syncLocalCopy,
+                    )
+                },
                 enabled = trimmedName.isNotEmpty(),
             ) {
                 Text("Save")
@@ -200,6 +267,27 @@ fun CanvasSaveDialog(
             }
         },
     )
+}
+
+@Composable
+private fun CloudOnlySaveDestinationRow(
+    selected: Boolean,
+    label: String,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column {
+            Text(label)
+            Text(description, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable
@@ -333,6 +421,8 @@ internal fun CanvasInfoDialog(
     isSyncActionRunning: Boolean = false,
     publishController: CanvasPublishController? = null,
     onSavedCanvasUpdated: ((SavedCanvas) -> Unit)? = null,
+    onRestoreCloudOnlyPlan: (() -> Unit)? = null,
+    onSaveCommunityPlan: (() -> Unit)? = null,
     onEnableSyncRequested: (() -> Unit)? = null,
     onDisableSyncRequested: (() -> Unit)? = null,
     onRetrySyncRequested: (() -> Unit)? = null,
@@ -381,6 +471,18 @@ internal fun CanvasInfoDialog(
                     },
                     columns = 3,
                 )
+            }
+            if (savedCanvas == null && onRestoreCloudOnlyPlan != null) {
+                EntityInfoSectionDivider()
+                TextButton(onClick = onRestoreCloudOnlyPlan) {
+                    Text("Restore plan")
+                }
+            }
+            if (savedCanvas == null && onSaveCommunityPlan != null) {
+                EntityInfoSectionDivider()
+                TextButton(onClick = onSaveCommunityPlan) {
+                    Text("Save plan")
+                }
             }
             savedCanvas?.let { persistedCanvas ->
                 EntityInfoSectionDivider()

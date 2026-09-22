@@ -7,6 +7,7 @@ import com.dmcdev.yama.record.RouteGpxRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -333,6 +334,145 @@ class ActivityCloudSyncCoordinatorTest {
         assertEquals("Ridge", activity.route.name)
         assertTrue(repository.listAllSavedRecordingsForUser("user").isEmpty())
         assertTrue(stateStore.all("user").isEmpty())
+    }
+
+    @Test
+    fun forceSyncAfterEdit_replacesExistingCloudActivity() = runBlocking {
+        val root = Files.createTempDirectory("activity-cloud-force-sync").toFile()
+        val repository = RouteGpxRepository(root)
+        val source = repository.saveRoute("source", sampleRoute(), "ridge").readBytes()
+        val api = FakeActivityApi(downloadBytes = source)
+        val store = ActivityCloudStateStore(root)
+        val coordinator = ActivityCloudSyncCoordinator(
+            repository,
+            store,
+            api,
+            ProEntitlement,
+            ActivityCloudSummaryStore(root),
+        )
+
+        val restored = coordinator.restoreCloudActivity("user", summary("remote"), null)
+        val updated = repository.updateSavedRecordingInfo(
+            "user",
+            restored.recording,
+            "Ridge 2",
+            "edited notes",
+        )
+
+        val state = coordinator.updateAfterLocalEdit(
+            "user",
+            previousRecording = restored.recording,
+            updatedRecording = updated,
+            forceSync = true,
+        )
+
+        assertEquals(ActivityCloudSyncStatus.SYNCED, state?.status)
+        assertEquals("remote", state?.activityId)
+        assertEquals(listOf("remote"), api.replaces.map { it.first })
+        assertTrue(api.creates.isEmpty())
+    }
+
+    @Test
+    fun nonForceSyncAfterEdit_staysWaitingWhenAutoSyncDisabled() = runBlocking {
+        val root = Files.createTempDirectory("activity-cloud-waiting").toFile()
+        val repository = RouteGpxRepository(root)
+        val source = repository.saveRoute("source", sampleRoute(), "ridge").readBytes()
+        val api = FakeActivityApi(downloadBytes = source)
+        val store = ActivityCloudStateStore(root)
+        val coordinator = ActivityCloudSyncCoordinator(
+            repository,
+            store,
+            api,
+            ProEntitlement,
+            ActivityCloudSummaryStore(root),
+        )
+
+        val restored = coordinator.restoreCloudActivity("user", summary("remote"), null)
+        val updated = repository.updateSavedRecordingInfo(
+            "user",
+            restored.recording,
+            "Ridge 2",
+            "edited notes",
+        )
+
+        val state = coordinator.updateAfterLocalEdit(
+            "user",
+            previousRecording = restored.recording,
+            updatedRecording = updated,
+        )
+
+        assertEquals(ActivityCloudSyncStatus.WAITING, state?.status)
+        assertEquals("remote", state?.activityId)
+        assertTrue(api.replaces.isEmpty())
+        assertTrue(api.creates.isEmpty())
+    }
+
+    @Test
+    fun updateCloudOnlyActivityAndSync_persistsAndReplaces() = runBlocking {
+        val root = Files.createTempDirectory("activity-cloud-apply").toFile()
+        val repository = RouteGpxRepository(root)
+        val source = repository.saveRoute("source", sampleRoute(), "ridge").readBytes()
+        val api = FakeActivityApi(downloadBytes = source)
+        val coordinator = ActivityCloudSyncCoordinator(
+            repository,
+            ActivityCloudStateStore(root),
+            api,
+            ProEntitlement,
+            ActivityCloudSummaryStore(root),
+        )
+
+        val transient = coordinator.loadCloudOnlyActivity(summary("remote"), null)
+        assertTrue(repository.listAllSavedRecordingsForUser("user").isEmpty())
+
+        val saved = coordinator.updateCloudOnlyActivityAndSync(
+            userId = "user",
+            summary = summary("remote"),
+            route = transient.route,
+            requestedName = "Ridge 2",
+            requestedNotes = "edited notes",
+        )
+
+        assertEquals("Ridge 2", saved.name)
+        assertTrue(api.creates.isEmpty())
+        assertEquals(listOf("remote"), api.replaces.map { it.first })
+        assertNotNull(
+            repository.listSavedRecordings("user", "region").firstOrNull { it.id == saved.id },
+        )
+    }
+
+    @Test
+    fun updateCloudOnlyActivityAndSync_keepsSameNamedLocalRecording() = runBlocking {
+        val root = Files.createTempDirectory("activity-cloud-name-collision").toFile()
+        val repository = RouteGpxRepository(root)
+        val source = repository.saveRoute("source", sampleRoute(), "ridge").readBytes()
+        val existingFile = repository.saveRoute(
+            "user",
+            sampleRoute().copy(notes = "local"),
+            "ridge",
+        )
+        val existingBytes = existingFile.readBytes()
+        val api = FakeActivityApi(downloadBytes = source)
+        val coordinator = ActivityCloudSyncCoordinator(
+            repository,
+            ActivityCloudStateStore(root),
+            api,
+            ProEntitlement,
+            ActivityCloudSummaryStore(root),
+        )
+
+        val transient = coordinator.loadCloudOnlyActivity(summary("remote"), null)
+        val saved = coordinator.updateCloudOnlyActivityAndSync(
+            userId = "user",
+            summary = summary("remote"),
+            route = transient.route,
+            requestedName = "Ridge",
+            requestedNotes = "cloud edit",
+        )
+
+        assertEquals(existingBytes.toList(), existingFile.readBytes().toList())
+        assertTrue(saved.backingFile.absolutePath != existingFile.absolutePath)
+        assertEquals(2, repository.listSavedRecordings("user", "region").size)
+        assertEquals(listOf("remote"), api.replaces.map { it.first })
     }
 
     @Test

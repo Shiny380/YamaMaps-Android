@@ -1,5 +1,6 @@
 package com.dmcdev.yama.draw.cloud
 
+import com.dmcdev.yama.cloud.CloudOnlyPlanOrigin
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -87,6 +88,15 @@ data class GeoJsonPrivateDocumentListItem(
 data class GeoJsonPrivateDocumentListResponse(
     val documents: List<GeoJsonPrivateDocumentListItem>,
 )
+
+fun CloudOnlyPlanOrigin.toPrivateDocumentSummary(name: String): GeoJsonPrivateDocumentListItem =
+    GeoJsonPrivateDocumentListItem(
+        documentId = documentId,
+        name = name,
+        version = version,
+        sizeBytes = sizeBytes,
+        publishedSlug = publishedSlug,
+    )
 
 data class GeoJsonPrivateDocumentUpsertResponse(
     val documentId: String,

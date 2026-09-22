@@ -6,15 +6,28 @@ import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.record.calculateRecordedRouteStats
+import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 import com.dmcdev.yama.record.deriveRecordedRouteElevationProfile
 
 internal data class RecordingInfoEditorSession(
-    val savedRecording: SavedRouteRecording,
+    val savedRecording: SavedRouteRecording?,
+    val transientRoute: RecordedRoute? = null,
+    val cloudSummary: ActivityCloudSummary? = null,
+    val syncOnApply: Boolean = false,
 ) {
     val editorConfig: EntityInfoEditorConfig = EntityInfoEditorConfig(
         confirmLabel = "Apply",
         requiresNonBlankTitle = true,
     )
+
+    val isCloudOnly: Boolean
+        get() = savedRecording == null && transientRoute != null && cloudSummary != null
+
+    val originalTitle: String?
+        get() = savedRecording?.name ?: transientRoute?.name
+
+    val originalNotes: String
+        get() = savedRecording?.notes ?: transientRoute?.notes.orEmpty()
 }
 
 internal fun canConfirmRecordingInfo(
@@ -29,8 +42,8 @@ internal fun hasRecordingInfoChanges(
 ): Boolean = when {
     editor == null -> false
     else -> hasEntityInfoChanges(
-        originalTitle = editor.savedRecording.name,
-        originalNotes = editor.savedRecording.notes,
+        originalTitle = editor.originalTitle.orEmpty(),
+        originalNotes = editor.originalNotes,
         currentTitle = title,
         currentNotes = notes,
         normalizeNotes = { value -> value.takeUnless(String::isBlank).orEmpty() },

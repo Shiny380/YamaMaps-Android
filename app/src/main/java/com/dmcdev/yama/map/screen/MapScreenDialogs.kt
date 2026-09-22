@@ -13,6 +13,7 @@ import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasPickerSheet
 import com.dmcdev.yama.draw.CanvasSaveDialog
+import com.dmcdev.yama.draw.CloudOnlySaveDestination
 import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingStatsSheet
 import com.dmcdev.yama.draw.ExportScope
@@ -33,6 +34,7 @@ import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 import com.dmcdev.yama.ui.ActionConfirmationDialog
 import com.dmcdev.yama.ui.EntityInfoDialog
 import com.dmcdev.yama.ui.EntityInfoDialogStrings
+import com.dmcdev.yama.ui.EntityInfoSectionDivider
 import com.dmcdev.yama.ui.LibraryDeleteConfirmationDialog
 
 internal data class MapScreenDialogState(
@@ -64,6 +66,7 @@ internal data class MapScreenDialogState(
     val showUnsavedCanvasChangesDialog: Boolean,
     val showSaveCanvasDialog: Boolean,
     val saveCanvasName: String,
+    val showCloudOnlySaveChoices: Boolean,
     val showSaveRouteDialog: Boolean,
     val recordingTitle: String,
     val showRecordingCancelDialog: Boolean,
@@ -101,9 +104,12 @@ internal data class MapScreenDialogEvents(
     val onRecordingSyncDisableRequested: (SavedRouteRecording, () -> Unit) -> Unit,
     val onCloudActivityOpenRequested: (ActivityCloudSummary) -> Unit,
     val onCloudActivityRestoreRequested: (ActivityCloudSummary, () -> Unit) -> Unit,
+    val onCloudActivityRestoreFromInfoRequested: (ActivityCloudSummary, () -> Unit) -> Unit,
     val onCanvasInfoTitleChange: (String) -> Unit,
     val onCanvasInfoNotesChange: (String) -> Unit,
     val onCanvasInfoSavedCanvasUpdated: (SavedCanvas) -> Unit,
+    val onCanvasInfoRestoreCloudOnlyPlan: () -> Unit,
+    val onCanvasInfoSaveCommunityPlan: () -> Unit,
     val onDismissCanvasInfo: () -> Unit,
     val onConfirmCanvasInfo: () -> Unit,
     val onRecordingInfoTitleChange: (String) -> Unit,
@@ -120,7 +126,7 @@ internal data class MapScreenDialogEvents(
     val onConfirmUnsavedCanvasDiscard: () -> Unit,
     val onSaveCanvasNameChange: (String) -> Unit,
     val onDismissSaveCanvas: () -> Unit,
-    val onConfirmSaveCanvas: () -> Unit,
+    val onConfirmSaveCanvas: (CloudOnlySaveDestination, Boolean) -> Unit,
     val onRecordingTitleChange: (String) -> Unit,
     val onDismissSaveRoute: () -> Unit,
     val onConfirmSaveRoute: () -> Unit,
@@ -229,6 +235,14 @@ internal fun MapScreenDialogs(
             publishController = state.canvasPublishController,
             canEdit = canvasInfoEditor.isEditable,
             onSavedCanvasUpdated = events.onCanvasInfoSavedCanvasUpdated,
+            onRestoreCloudOnlyPlan = canvasInfoEditor.cloudOnlyPlan?.let {
+                events.onCanvasInfoRestoreCloudOnlyPlan
+            },
+            onSaveCommunityPlan = if (canvasInfoEditor.isCommunityPublished) {
+                events.onCanvasInfoSaveCommunityPlan
+            } else {
+                null
+            },
             onEnableSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
                 {
                     syncingCanvasId = savedCanvas.id
@@ -276,38 +290,56 @@ internal fun MapScreenDialogs(
             initiallyEditing = false,
             footerContent = {
                 androidx.compose.foundation.layout.Column {
-                    val sync = state.recordingSyncById[recordingInfoEditor.savedRecording.id]
-                        ?: com.dmcdev.yama.record.buildActivityCloudSyncUiState(null)
-                    ActivityCloudSyncControls(
-                        sync = sync,
-                        isActionRunning = syncingRecordingId == recordingInfoEditor.savedRecording.id,
-                        onEnableSyncRequested = {
-                            if (!state.canSyncActivities) {
-                                state.onActivitySyncLocked()
-                            } else {
-                                syncingRecordingId = recordingInfoEditor.savedRecording.id
-                                events.onRecordingSyncEnableRequested(recordingInfoEditor.savedRecording) {
+                    recordingInfoEditor.cloudSummary?.let { summary ->
+                        EntityInfoSectionDivider()
+                        TextButton(
+                            enabled = summary.activityId !in restoringActivityIds,
+                            onClick = {
+                                runActivitySyncIfAllowed {
+                                    restoringActivityIds += summary.activityId
+                                    events.onCloudActivityRestoreFromInfoRequested(summary) {
+                                        restoringActivityIds -= summary.activityId
+                                    }
+                                }
+                            },
+                        ) {
+                            Text("Restore activity")
+                        }
+                    }
+                    recordingInfoEditor.savedRecording?.let { savedRecording ->
+                        val sync = state.recordingSyncById[savedRecording.id]
+                            ?: com.dmcdev.yama.record.buildActivityCloudSyncUiState(null)
+                        ActivityCloudSyncControls(
+                            sync = sync,
+                            isActionRunning = syncingRecordingId == savedRecording.id,
+                            onEnableSyncRequested = {
+                                if (!state.canSyncActivities) {
+                                    state.onActivitySyncLocked()
+                                } else {
+                                    syncingRecordingId = savedRecording.id
+                                    events.onRecordingSyncEnableRequested(savedRecording) {
+                                        syncingRecordingId = null
+                                    }
+                                }
+                            },
+                            onRetrySyncRequested = {
+                                if (!state.canSyncActivities) {
+                                    state.onActivitySyncLocked()
+                                } else {
+                                    syncingRecordingId = savedRecording.id
+                                    events.onRecordingSyncRetryRequested(savedRecording) {
+                                        syncingRecordingId = null
+                                    }
+                                }
+                            },
+                            onDisableSyncRequested = {
+                                syncingRecordingId = savedRecording.id
+                                events.onRecordingSyncDisableRequested(savedRecording) {
                                     syncingRecordingId = null
                                 }
-                            }
-                        },
-                        onRetrySyncRequested = {
-                            if (!state.canSyncActivities) {
-                                state.onActivitySyncLocked()
-                            } else {
-                                syncingRecordingId = recordingInfoEditor.savedRecording.id
-                                events.onRecordingSyncRetryRequested(recordingInfoEditor.savedRecording) {
-                                    syncingRecordingId = null
-                                }
-                            }
-                        },
-                        onDisableSyncRequested = {
-                            syncingRecordingId = recordingInfoEditor.savedRecording.id
-                            events.onRecordingSyncDisableRequested(recordingInfoEditor.savedRecording) {
-                                syncingRecordingId = null
-                            }
-                        },
-                    )
+                            },
+                        )
+                    }
                     RecordingInfoStatsFooter(
                         state = state.recordingInfoStatsState,
                         onLoad = events.onLoadRecordingInfoStats,
@@ -420,6 +452,7 @@ internal fun MapScreenDialogs(
             onCanvasNameChange = events.onSaveCanvasNameChange,
             onDismiss = events.onDismissSaveCanvas,
             onConfirm = events.onConfirmSaveCanvas,
+            showCloudOnlySaveChoices = state.showCloudOnlySaveChoices,
         )
     }
     if (state.showSaveRouteDialog) {

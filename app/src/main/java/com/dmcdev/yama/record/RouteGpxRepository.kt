@@ -180,32 +180,39 @@ class RouteGpxRepository(private val filesDir: File) {
         route: RecordedRoute,
         requestedFileName: String,
     ): File {
-        val outputFile = File(userRoutesDirectory(userId), sanitizeRouteFileName(requestedFileName))
-        val document = buildGpxDocument(route)
-        outputFile.outputStream().use { outputStream ->
-            val transformer = TransformerFactory.newInstance().newTransformer().apply {
-                setOutputProperty(OutputKeys.INDENT, "yes")
-                setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "2")
-            }
-            transformer.transform(DOMSource(document), StreamResult(outputStream))
-        }
+        val outputFile = writeRoute(
+            userId = userId,
+            route = route,
+            fileName = sanitizeRouteFileName(requestedFileName),
+        )
         route.regionMetadata?.let { metadata ->
-            recordingMetadataStore.save(
-                SavedRouteRecording(
-                    id = outputFile.absolutePath,
-                    name = route.name,
-                    savedAtEpochMs = route.exportedAtEpochMillis,
-                    updatedAtEpochMs = outputFile.lastModified().takeIf { it > 0L }
-                        ?.coerceAtLeast(route.exportedAtEpochMillis)
-                        ?: route.exportedAtEpochMillis,
-                    backingFile = outputFile,
-                    regionMetadata = metadata,
-                    notes = route.notes,
-                ),
-            )
+            recordingMetadataStore.save(savedRouteRecording(outputFile, route, metadata))
         }
         bumpChangeToken()
         return outputFile
+    }
+
+    fun saveRouteAsNewRecording(
+        userId: String,
+        route: RecordedRoute,
+        requestedFileName: String,
+    ): SavedRouteRecording {
+        val directory = userRoutesDirectory(userId)
+        val outputFile = writeRoute(
+            userId = userId,
+            route = route,
+            fileName = collisionSafeRouteFileName(directory, requestedFileName),
+        )
+        val recording = savedRouteRecording(
+            outputFile = outputFile,
+            route = route,
+            metadata = requireNotNull(route.regionMetadata) {
+                "Route is missing region metadata."
+            },
+        )
+        recordingMetadataStore.save(recording)
+        bumpChangeToken()
+        return recording
     }
 
     fun importRouteFromUri(
@@ -604,6 +611,39 @@ class RouteGpxRepository(private val filesDir: File) {
             }
         }
     }
+
+    private fun writeRoute(
+        userId: String,
+        route: RecordedRoute,
+        fileName: String,
+    ): File {
+        val outputFile = File(userRoutesDirectory(userId), fileName)
+        val document = buildGpxDocument(route)
+        outputFile.outputStream().use { outputStream ->
+            val transformer = TransformerFactory.newInstance().newTransformer().apply {
+                setOutputProperty(OutputKeys.INDENT, "yes")
+                setOutputProperty("{http://xml.apache.org/xslt}indent-amount", "2")
+            }
+            transformer.transform(DOMSource(document), StreamResult(outputStream))
+        }
+        return outputFile
+    }
+
+    private fun savedRouteRecording(
+        outputFile: File,
+        route: RecordedRoute,
+        metadata: RecordingRegionMetadata,
+    ): SavedRouteRecording = SavedRouteRecording(
+        id = outputFile.absolutePath,
+        name = route.name,
+        savedAtEpochMs = route.exportedAtEpochMillis,
+        updatedAtEpochMs = outputFile.lastModified().takeIf { it > 0L }
+            ?.coerceAtLeast(route.exportedAtEpochMillis)
+            ?: route.exportedAtEpochMillis,
+        backingFile = outputFile,
+        regionMetadata = metadata,
+        notes = route.notes,
+    )
 
     private fun sanitizeRouteFileStem(input: String?): String = input
         ?.trim()

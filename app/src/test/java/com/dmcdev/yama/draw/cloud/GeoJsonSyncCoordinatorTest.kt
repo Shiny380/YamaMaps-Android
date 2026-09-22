@@ -2,7 +2,9 @@
 
 package com.dmcdev.yama.draw.cloud
 
+import com.dmcdev.yama.cloud.CloudOnlyPlanOrigin
 import com.dmcdev.yama.draw.CanvasInfo
+import com.dmcdev.yama.draw.CloudOnlySaveDestination
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.SavedCanvasCloudDeleteState
@@ -458,6 +460,159 @@ class GeoJsonSyncCoordinatorTest {
     }
 
     @Test
+    fun saveCloudOnlyPlan_updatesExistingCloudDocument() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(
+                listOf(
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "remote",
+                        name = "Remote",
+                        version = 3,
+                        sizeBytes = 100,
+                        publishedSlug = "remote-plan",
+                    ),
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val saved = coordinator.saveCanvasAndScheduleSync(
+            userId = "user-1",
+            regionId = "region-1",
+            canvasId = "remote",
+            name = "Edited remote",
+            notes = "edited notes",
+            drawings = emptyList(),
+            cloudOnlyOrigin = CloudOnlyPlanOrigin(
+                documentId = "remote",
+                version = 3,
+                sizeBytes = 100,
+                publishedSlug = "remote-plan",
+            ),
+        )
+
+        assertEquals("remote", saved.id)
+        assertEquals("remote", saved.cloud.cloudDocumentId)
+        assertTrue(saved.cloud.syncEnabled)
+        assertEquals(1, api.updatedDocumentIds.size)
+        assertTrue(api.createdPayloads.isEmpty())
+        val synced = store.loadCanvas("user-1", "region-1", "remote")
+        assertEquals(9, synced?.cloud?.cloudVersion)
+        assertEquals(SavedCanvasCloudSyncStatus.CLEAN, synced?.cloud?.syncStatus)
+        assertEquals("remote-plan", synced?.publish?.publishedSlug)
+    }
+
+    @Test
+    fun saveCloudOnlyPlan_createsUnsyncedLocalCopyWhenRequested() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val api = FakeGeoJsonPrivateCloudDataSource()
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+            uuidProvider = { "local-copy" },
+        )
+
+        val saved = coordinator.saveCanvasAndScheduleSync(
+            userId = "user-1",
+            regionId = "region-1",
+            canvasId = "remote",
+            name = "Local copy",
+            drawings = emptyList(),
+            cloudOnlyOrigin = CloudOnlyPlanOrigin("remote", 3, 100, null),
+            cloudOnlySaveDestination = CloudOnlySaveDestination.CREATE_LOCAL_COPY,
+        )
+
+        assertEquals("local-copy", saved.id)
+        assertFalse(saved.cloud.syncEnabled)
+        assertNull(saved.cloud.cloudDocumentId)
+        assertTrue(api.createdPayloads.isEmpty())
+        assertTrue(api.updatedDocumentIds.isEmpty())
+    }
+
+    @Test
+    fun saveCloudOnlyPlan_createsSyncedLocalCopyWhenRequested() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "remote"
+        }
+        val api = FakeGeoJsonPrivateCloudDataSource()
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = session,
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+            uuidProvider = { "local-copy" },
+        )
+
+        coordinator.saveCanvasAndScheduleSync(
+            userId = "user-1",
+            regionId = "region-1",
+            canvasId = "remote",
+            name = "Synced local copy",
+            drawings = emptyList(),
+            cloudOnlyOrigin = CloudOnlyPlanOrigin("remote", 3, 100, null),
+            cloudOnlySaveDestination = CloudOnlySaveDestination.CREATE_LOCAL_COPY,
+            syncLocalCopy = true,
+        )
+
+        assertTrue(api.updatedDocumentIds.isEmpty())
+        assertEquals(1, api.createdPayloads.size)
+        assertNotNull(store.loadCanvas("user-1", "region-1", "created-doc"))
+        assertEquals("created-doc", session.currentCanvasSourceId)
+    }
+
+    @Test
+    fun saveCloudOnlyPlan_usesStandardConflictHandlingWhenRemoteChanged() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(
+                listOf(
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "remote",
+                        name = "Remote",
+                        version = 4,
+                        sizeBytes = 100,
+                    ),
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        coordinator.saveCanvasAndScheduleSync(
+            userId = "user-1",
+            regionId = "region-1",
+            canvasId = "remote",
+            name = "Edited remote",
+            drawings = emptyList(),
+            cloudOnlyOrigin = CloudOnlyPlanOrigin(
+                documentId = "remote",
+                version = 3,
+                sizeBytes = 100,
+                publishedSlug = null,
+            ),
+        )
+
+        assertTrue(api.updatedDocumentIds.isEmpty())
+        assertEquals(
+            SavedCanvasCloudSyncStatus.CONFLICT,
+            store.loadCanvas("user-1", "region-1", "remote")?.cloud?.syncStatus,
+        )
+    }
+
+    @Test
     fun loadCloudOnlyPlan_parsesWithoutSavingOrChangingSession() = runBlocking {
         val store = FakeSavedCanvasStore()
         val session = DrawingCanvasSessionState()
@@ -487,6 +642,15 @@ class GeoJsonSyncCoordinatorTest {
         assertEquals("region-1", plan.regionId)
         assertEquals("Remote", plan.title)
         assertEquals(1, plan.drawings.size)
+        assertEquals(
+            CloudOnlyPlanOrigin(
+                documentId = "remote",
+                version = 1,
+                sizeBytes = 1,
+                publishedSlug = null,
+            ),
+            plan.cloudOnlyOrigin,
+        )
         assertTrue(store.loadAllCanvases("user-1").isEmpty())
         assertNull(session.currentCanvasSourceId)
         assertTrue(session.wipCanvasesByRegion.isEmpty())
@@ -578,23 +742,30 @@ private class FakeGeoJsonPrivateCloudDataSource(
     val downloads: MutableMap<String, String> = mutableMapOf(),
 ) : GeoJsonPrivateCloudDataSource {
     val deletedDocumentIds = mutableListOf<String>()
+    val createdPayloads = mutableListOf<String>()
+    val updatedDocumentIds = mutableListOf<String>()
 
     override suspend fun listPrivateDocuments(): GeoJsonPrivateDocumentListResponse = listResponse
 
     override suspend fun downloadPrivateDocument(documentId: String): String =
         requireNotNull(downloads[documentId]) { "No download payload for $documentId" }
 
-    override suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse =
-        createResponse
+    override suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse {
+        createdPayloads += geoJson
+        return createResponse
+    }
 
     override suspend fun updatePrivateDocument(
         documentId: String,
         geoJson: String,
-    ): GeoJsonPrivateDocumentUpsertResponse = GeoJsonPrivateDocumentUpsertResponse(
-        documentId = documentId,
-        version = 9,
-        created = false,
-    )
+    ): GeoJsonPrivateDocumentUpsertResponse {
+        updatedDocumentIds += documentId
+        return GeoJsonPrivateDocumentUpsertResponse(
+            documentId = documentId,
+            version = 9,
+            created = false,
+        )
+    }
 
     override suspend fun deletePrivateDocument(documentId: String) {
         deletedDocumentIds += documentId

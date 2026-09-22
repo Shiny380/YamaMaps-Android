@@ -3,6 +3,7 @@ package com.dmcdev.yama.map.screen
 import androidx.compose.runtime.saveable.Saver
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.replaceManagedSavedCanvas
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.record.SavedRouteRecording
@@ -12,6 +13,11 @@ internal data class CanvasInfoEditorRestoreState(
     val savedCanvasId: String? = null,
     val savedCanvasRegionId: String? = null,
     val isEditable: Boolean = true,
+    val cloudOnlyDocumentId: String? = null,
+    val cloudOnlyName: String? = null,
+    val cloudOnlyVersion: Int? = null,
+    val cloudOnlySizeBytes: Long? = null,
+    val isCommunityPublished: Boolean = false,
 ) {
     companion object {
         val Saver: Saver<CanvasInfoEditorRestoreState?, Any> = Saver(
@@ -22,6 +28,11 @@ internal data class CanvasInfoEditorRestoreState(
                         it.savedCanvasId.orEmpty(),
                         it.savedCanvasRegionId.orEmpty(),
                         it.isEditable.toString(),
+                        it.cloudOnlyDocumentId.orEmpty(),
+                        it.cloudOnlyName.orEmpty(),
+                        it.cloudOnlyVersion?.toString().orEmpty(),
+                        it.cloudOnlySizeBytes?.toString().orEmpty(),
+                        it.isCommunityPublished.toString(),
                     )
                 }
             },
@@ -32,6 +43,14 @@ internal data class CanvasInfoEditorRestoreState(
                     savedCanvasId = (values[1] as String).ifBlank { null },
                     savedCanvasRegionId = (values[2] as String).ifBlank { null },
                     isEditable = values.getOrNull(3)?.toString()?.toBooleanStrictOrNull() ?: true,
+                    cloudOnlyDocumentId = (values.getOrNull(4) as? String)?.ifBlank { null },
+                    cloudOnlyName = (values.getOrNull(5) as? String)?.ifBlank { null },
+                    cloudOnlyVersion = (values.getOrNull(6) as? String)
+                        ?.ifBlank { null }?.toIntOrNull(),
+                    cloudOnlySizeBytes = (values.getOrNull(7) as? String)
+                        ?.ifBlank { null }?.toLongOrNull(),
+                    isCommunityPublished = values.getOrNull(8)?.toString()
+                        ?.toBooleanStrictOrNull() ?: false,
                 )
             },
         )
@@ -40,13 +59,30 @@ internal data class CanvasInfoEditorRestoreState(
 
 internal data class RecordingInfoEditorRestoreState(
     val recordingId: String,
+    val syncOnApply: Boolean = false,
+    val isCloudOnly: Boolean = false,
+    val cloudActivityId: String? = null,
 ) {
     companion object {
         val Saver: Saver<RecordingInfoEditorRestoreState?, Any> = Saver(
-            save = { state -> state?.let { listOf(it.recordingId) } },
+            save = { state ->
+                state?.let {
+                    listOf(
+                        it.recordingId,
+                        it.syncOnApply.toString(),
+                        it.isCloudOnly.toString(),
+                        it.cloudActivityId.orEmpty(),
+                    )
+                }
+            },
             restore = { saved ->
                 val values = saved as? List<*> ?: return@Saver null
-                RecordingInfoEditorRestoreState(recordingId = values[0] as String)
+                RecordingInfoEditorRestoreState(
+                    recordingId = values[0] as String,
+                    syncOnApply = values.getOrNull(1)?.toString()?.toBooleanStrictOrNull() ?: false,
+                    isCloudOnly = values.getOrNull(2)?.toString()?.toBooleanStrictOrNull() ?: false,
+                    cloudActivityId = (values.getOrNull(3) as? String)?.ifBlank { null },
+                )
             },
         )
     }
@@ -89,10 +125,20 @@ internal fun CanvasInfoEditorSession.toRestoreState(): CanvasInfoEditorRestoreSt
         savedCanvasId = savedCanvas?.id,
         savedCanvasRegionId = savedCanvas?.regionId,
         isEditable = isEditable,
+        cloudOnlyDocumentId = cloudOnlyPlan?.documentId,
+        cloudOnlyName = cloudOnlyPlan?.name,
+        cloudOnlyVersion = cloudOnlyPlan?.version,
+        cloudOnlySizeBytes = cloudOnlyPlan?.sizeBytes,
+        isCommunityPublished = isCommunityPublished,
     )
 
 internal fun RecordingInfoEditorSession.toRestoreState(): RecordingInfoEditorRestoreState =
-    RecordingInfoEditorRestoreState(recordingId = savedRecording.id)
+    RecordingInfoEditorRestoreState(
+        recordingId = savedRecording?.id ?: transientRoute?.name.orEmpty(),
+        syncOnApply = syncOnApply,
+        isCloudOnly = isCloudOnly,
+        cloudActivityId = cloudSummary?.activityId,
+    )
 
 internal fun DrawingStatsSheetState.toRestoreState(): DrawingStatsSheetRestoreState =
     DrawingStatsSheetRestoreState(
@@ -110,6 +156,15 @@ internal fun restoreCanvasInfoEditor(
     CanvasInfoEditorTarget.Draft -> CanvasInfoEditorSession(
         target = CanvasInfoEditorTarget.Draft,
         isEditable = restoreState.isEditable,
+        cloudOnlyPlan = restoreState.cloudOnlyDocumentId?.let { documentId ->
+            GeoJsonPrivateDocumentListItem(
+                documentId = documentId,
+                name = restoreState.cloudOnlyName.orEmpty(),
+                version = restoreState.cloudOnlyVersion ?: 0,
+                sizeBytes = restoreState.cloudOnlySizeBytes ?: 0L,
+            )
+        },
+        isCommunityPublished = restoreState.isCommunityPublished,
     )
 
     CanvasInfoEditorTarget.SavedCanvas -> {
@@ -136,11 +191,27 @@ internal fun restoreRecordingInfoEditor(
     displayedSavedRoute: DisplayedSavedRoute?,
     savedRecordings: List<SavedRouteRecording>,
 ): RecordingInfoEditorSession? {
-    val recordingId = restoreState?.recordingId ?: return null
+    val state = restoreState ?: return null
+    if (state.isCloudOnly) {
+        val summary = displayedSavedRoute?.cloudOnlyActivity
+            ?.takeIf { it.activityId == state.cloudActivityId }
+        val route = displayedSavedRoute?.transientRoute
+        if (summary == null || route == null) return null
+        return RecordingInfoEditorSession(
+            savedRecording = null,
+            transientRoute = route,
+            cloudSummary = summary,
+            syncOnApply = state.syncOnApply,
+        )
+    }
+    val recordingId = state.recordingId
     val savedRecording = displayedSavedRoute?.recording?.takeIf { it.id == recordingId }
         ?: savedRecordings.firstOrNull { it.id == recordingId }
         ?: return null
-    return RecordingInfoEditorSession(savedRecording)
+    return RecordingInfoEditorSession(
+        savedRecording = savedRecording,
+        syncOnApply = state.syncOnApply,
+    )
 }
 
 internal fun restoreDrawingStatsSheet(

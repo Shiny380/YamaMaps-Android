@@ -1,5 +1,6 @@
 package com.dmcdev.yama.community
 
+import com.dmcdev.yama.cloud.CloudOnlyPlanOrigin
 import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.cloud.TransientMapOpenTarget
 import com.dmcdev.yama.cloud.TransientPlan
@@ -55,6 +56,12 @@ class CommunityMapOpenRequestTest {
                     points = listOf(GeoPoint(latitude = -36.85, longitude = 174.76)),
                 ),
             ),
+            cloudOnlyOrigin = CloudOnlyPlanOrigin(
+                documentId = "doc-1",
+                version = 2,
+                sizeBytes = 100,
+                publishedSlug = "community-plan",
+            ),
         )
         val session = DrawingCanvasSessionState()
 
@@ -69,7 +76,12 @@ class CommunityMapOpenRequestTest {
         )
         assertEquals(plan.regionId, session.loadedCanvasRegionId)
         assertEquals(false, session.isCurrentCanvasTransient)
-        assertNull(session.currentCanvasSourceId)
+        assertEquals("doc-1", session.currentCanvasSourceId)
+        assertEquals(plan.cloudOnlyOrigin, session.currentCloudOnlyOrigin)
+        assertEquals(
+            plan.cloudOnlyOrigin,
+            session.wipCanvasesByRegion[plan.regionId]?.cloudOnlyOrigin,
+        )
         assertEquals(plan.drawings, session.wipCanvasesByRegion[plan.regionId]?.drawings)
 
         session.loadDraftForRegion(plan.regionId)

@@ -4,6 +4,7 @@ import android.util.Log
 import com.dmcdev.yama.cloud.TransientActivity
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.record.ImportedRouteSaveResult
+import com.dmcdev.yama.record.RecordedRoute
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.utils.getEntitlementsURL
@@ -184,6 +185,7 @@ internal class ActivityCloudSyncCoordinator(
         return TransientActivity(
             cloudActivityId = summary.activityId,
             route = imported.route,
+            cloudSummary = summary,
         )
     }
 
@@ -249,10 +251,11 @@ internal class ActivityCloudSyncCoordinator(
         userId: String,
         previousRecording: SavedRouteRecording,
         updatedRecording: SavedRouteRecording,
+        forceSync: Boolean = false,
     ): ActivityCloudState? {
         stateStore.move(userId, previousRecording, updatedRecording)
         val state = stateStore.find(userId, updatedRecording) ?: return null
-        return if (automaticSyncEnabled()) {
+        return if (automaticSyncEnabled() || forceSync) {
             sync(userId, updatedRecording)
         } else {
             state.copy(
@@ -263,6 +266,42 @@ internal class ActivityCloudSyncCoordinator(
                 lastError = null,
             ).also { stateStore.replace(userId, it) }
         }
+    }
+
+    suspend fun updateCloudOnlyActivityAndSync(
+        userId: String,
+        summary: ActivityCloudSummary,
+        route: RecordedRoute,
+        requestedName: String,
+        requestedNotes: String,
+    ): SavedRouteRecording {
+        val editedRoute = route.copy(
+            name = requestedName.trim(),
+            notes = requestedNotes.takeUnless(String::isBlank).orEmpty(),
+        )
+        val recording = withContext(Dispatchers.IO) {
+            routeRepository.saveRouteAsNewRecording(
+                userId = userId,
+                route = editedRoute,
+                requestedFileName = editedRoute.name,
+            )
+        }
+        withContext(Dispatchers.IO) {
+            val hash = ActivityCloudStateStore.sha256(recording.backingFile.readBytes())
+            stateStore.replace(
+                userId,
+                ActivityCloudState(
+                    activityId = summary.activityId,
+                    filePath = recording.backingFile.absolutePath,
+                    contentHash = hash,
+                    syncedContentHash = null,
+                    serverVersion = summary.version,
+                    status = ActivityCloudSyncStatus.WAITING,
+                ),
+            )
+        }
+        sync(userId, recording)
+        return recording
     }
 
     suspend fun deleteActivity(

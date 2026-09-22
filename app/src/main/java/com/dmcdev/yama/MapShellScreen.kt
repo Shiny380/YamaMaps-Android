@@ -1040,6 +1040,7 @@ internal fun MainScreen(
                                             name = saveDecision.requestedName,
                                             notes = mapViewModel.drawingCanvasSession.currentCanvasNotes,
                                             drawings = mapViewModel.drawingCanvasSession.canvasState.snapshotDrawings(),
+                                            cloudOnlyOrigin = mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin,
                                         )
                                     mapViewModel.drawingCanvasSession.currentCanvasSourceId =
                                         savedCanvas.id
@@ -1089,7 +1090,7 @@ internal fun MainScreen(
                 canvasName = libraryCanvasSaveName,
                 onCanvasNameChange = { libraryCanvasSaveName = it },
                 onDismiss = ::dismissPendingCanvasNavigation,
-                onConfirm = {
+                onConfirm = { cloudOnlySaveDestination, syncLocalCopy ->
                     val pending = pendingCanvasNavigation ?: return@CanvasSaveDialog
                     val resolvedUserId = user.id
                     val requestedName = libraryCanvasSaveName.trim()
@@ -1106,6 +1107,9 @@ internal fun MainScreen(
                             name = requestedName,
                             notes = mapViewModel.drawingCanvasSession.currentCanvasNotes,
                             drawings = mapViewModel.drawingCanvasSession.canvasState.snapshotDrawings(),
+                            cloudOnlyOrigin = mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin,
+                            cloudOnlySaveDestination = cloudOnlySaveDestination,
+                            syncLocalCopy = syncLocalCopy,
                         )
                         mapViewModel.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
                         mapViewModel.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
@@ -1121,6 +1125,8 @@ internal fun MainScreen(
                         continuePendingCanvasNavigation(discardCurrentDraft = true)
                     }
                 },
+                showCloudOnlySaveChoices =
+                    mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin != null,
             )
         }
     }

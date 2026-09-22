@@ -14,6 +14,8 @@ import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.buildDrawingExportFileName
 import com.dmcdev.yama.draw.canExportCommittedDrawings
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.toPrivateDocumentSummary
 import com.dmcdev.yama.draw.drawingSessionExportScopes
 import com.dmcdev.yama.draw.resolveInitialExportScope
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
@@ -25,11 +27,15 @@ internal fun openDraftCanvasInfoEditor(
     setCanvasInfoTitle: (String) -> Unit,
     setCanvasInfoNotes: (String) -> Unit,
     isEditable: Boolean = true,
+    cloudOnlyPlan: GeoJsonPrivateDocumentListItem? = null,
+    isCommunityPublished: Boolean = false,
 ) {
     setCanvasInfoEditor(
         CanvasInfoEditorSession(
             target = CanvasInfoEditorTarget.Draft,
             isEditable = isEditable,
+            cloudOnlyPlan = cloudOnlyPlan,
+            isCommunityPublished = isCommunityPublished,
         )
     )
     setCanvasInfoTitle(drawingCanvasSession.currentCanvasName.orEmpty())
@@ -55,12 +61,20 @@ internal fun openCurrentCanvasInfoEditor(
             setCanvasInfoNotes = setCanvasInfoNotes,
         )
     } else {
+        val origin = drawingCanvasSession.currentCloudOnlyOrigin
+        val cloudOnlyPlan = origin?.toPrivateDocumentSummary(
+            name = drawingCanvasSession.currentCanvasName.orEmpty(),
+        )
+        val isCommunityPublished = origin == null &&
+                drawingCanvasSession.currentCanvasCommunityPublished
         openDraftCanvasInfoEditor(
             drawingCanvasSession = drawingCanvasSession,
             setCanvasInfoEditor = setCanvasInfoEditor,
             setCanvasInfoTitle = setCanvasInfoTitle,
             setCanvasInfoNotes = setCanvasInfoNotes,
             isEditable = isDraftEditable,
+            cloudOnlyPlan = cloudOnlyPlan,
+            isCommunityPublished = isCommunityPublished,
         )
     }
 }

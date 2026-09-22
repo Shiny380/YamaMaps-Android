@@ -6,7 +6,6 @@ import android.util.Log
 import android.widget.Toast
 import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.R
-import com.dmcdev.yama.community.loadTransientCanvasIntoSession
 import com.dmcdev.yama.draw.CanvasDraft
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
@@ -40,7 +39,6 @@ import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.RouteRecordingExitTrigger
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.record.SavedRouteRecording
-import com.dmcdev.yama.record.calculateRecordedRouteStats
 import com.dmcdev.yama.record.canConfirmSaveRecordedRoute
 import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
 import kotlinx.coroutines.CoroutineScope
@@ -164,51 +162,10 @@ internal fun buildMapScreenDialogEvents(
 ): MapScreenDialogEvents = MapScreenDialogEvents(
     onDismissCanvasPicker = { callbacks.setShowCanvasPicker(false) },
     onCloudPlanOpenRequested = { summary ->
-        state.coroutineScope.launch {
-            runCatching { state.geoJsonSyncCoordinator.loadCloudOnlyPlan(summary) }
-                .onSuccess { plan ->
-                    if (plan.regionId != state.activeCanvasRegionId) {
-                        showShortToast(
-                            state.context,
-                            "Region for library item not available in app."
-                        )
-                    } else {
-                        callbacks.requestCanvasCloseIfDirty {
-                            callbacks.clearTrackedLine()
-                            loadTransientCanvasIntoSession(plan, state.drawingCanvasSession)
-                            callbacks.requestDrawingCamera(plan.drawings)
-                            callbacks.setShowCanvasPicker(false)
-                            callbacks.enterDrawSession()
-                        }
-                    }
-                }.onFailure { error ->
-                    Log.e(MAP_SCREEN_TAG, "Failed to open cloud plan.", error)
-                    showShortToast(state.context, error.message ?: "Couldn't open this plan.")
-                }
-        }
+        openCloudOnlyPlan(state, callbacks, summary)
     },
     onCloudPlanRestoreRequested = { summary, onComplete ->
-        val userId = state.currentUserId ?: run {
-            onComplete()
-            return@MapScreenDialogEvents
-        }
-        state.coroutineScope.launch {
-            try {
-                runCatching { state.geoJsonSyncCoordinator.restoreCloudOnlyPlan(userId, summary) }
-                    .onSuccess {
-                        callbacks.refreshSavedCanvases(state.activeCanvasRegionId)
-                        showShortToast(state.context, "Plan restored.")
-                    }.onFailure { error ->
-                        Log.e(MAP_SCREEN_TAG, "Failed to restore cloud plan.", error)
-                        showShortToast(
-                            state.context,
-                            error.message ?: "Couldn't restore this plan."
-                        )
-                    }
-            } finally {
-                onComplete()
-            }
-        }
+        restoreCloudOnlyPlan(state, callbacks, summary, onComplete)
     },
     onDismissCollabPlanDialog = { callbacks.setShowCollabPlanDialog(false) },
     onNewCanvas = {
@@ -297,6 +254,12 @@ internal fun buildMapScreenDialogEvents(
                     regionId = savedCanvas.regionId,
                     canvasId = savedCanvas.id,
                 )
+                if (!deleteCloudCopy) {
+                    state.geoJsonSyncCoordinator.reconcileLibraryCanvases(
+                        userId = userId,
+                        regionRoot = state.rootNavRegion,
+                    )
+                }
             }
             deleteResult.onSuccess {
                 callbacks.detachDeletedCanvasFromDrafts(
@@ -545,60 +508,18 @@ internal fun buildMapScreenDialogEvents(
         }
     },
     onCloudActivityOpenRequested = { summary ->
-        state.coroutineScope.launch {
-            val result = runCatching {
-                state.activityCloudSyncCoordinator.loadCloudOnlyActivity(
-                    summary = summary,
-                    availableRegionsRoot = state.rootNavRegion,
-                )
-            }
-            result.onSuccess { activity ->
-                val route = activity.route
-                if (route.regionMetadata?.regionId.isNullOrBlank()) {
-                    showShortToast(state.context, "Region for library item not available in app.")
-                } else {
-                    callbacks.dismissRecordingPicker()
-                    callbacks.showRoute(
-                        RouteDisplayPayload(
-                            recording = null,
-                            recordingId = "cloud:${activity.cloudActivityId}",
-                            regionId = route.regionMetadata.regionId,
-                            name = route.name,
-                            notes = route.notes,
-                            recordedDurationMillis = route.recordedDurationMillis,
-                            stats = calculateRecordedRouteStats(route),
-                            points = route.points,
-                            startTrackingOnDisplay = false,
-                        ),
-                    )
-                }
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to open cloud activity.", error)
-                showShortToast(state.context, error.message ?: "Couldn't open this activity.")
-            }
-        }
+        openCloudOnlyActivity(state, callbacks, summary)
     },
     onCloudActivityRestoreRequested = { summary, onComplete ->
-        val userId = state.currentUserId
-        if (userId == null) {
-            onComplete()
-        } else state.coroutineScope.launch {
-            val result = runCatching {
-                state.activityCloudSyncCoordinator.restoreCloudActivity(
-                    userId = userId,
-                    summary = summary,
-                    availableRegionsRoot = state.rootNavRegion,
-                )
-            }
-            result.onSuccess {
-                callbacks.refreshSavedRecordings(callbacks.resolveCurrentRecordingRegionId())
-                showShortToast(state.context, "Activity restored.")
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to restore cloud activity.", error)
-                showShortToast(state.context, error.message ?: "Couldn't restore this activity.")
-            }
-            onComplete()
-        }
+        restoreCloudOnlyActivity(
+            state = state,
+            callbacks = callbacks,
+            summary = summary,
+            onComplete = onComplete,
+        )
+    },
+    onCloudActivityRestoreFromInfoRequested = { summary, onComplete ->
+        restoreCloudOnlyActivityFromInfo(state, callbacks, summary, onComplete)
     },
     onRecordingDeleteRequested = { savedRecording, deleteCloudCopy ->
         val regionId = callbacks.resolveCurrentRecordingRegionId()
@@ -626,6 +547,47 @@ internal fun buildMapScreenDialogEvents(
             callbacks.refreshSavedCanvases(updatedCanvas.regionId)
         }
     },
+    onCanvasInfoRestoreCloudOnlyPlan = {
+        val summary = callbacks.getCanvasInfoEditor()?.cloudOnlyPlan ?: return@MapScreenDialogEvents
+        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        val regionId = state.activeCanvasRegionId ?: return@MapScreenDialogEvents
+        state.coroutineScope.launch {
+            runCatching { state.geoJsonSyncCoordinator.restoreCloudOnlyPlan(userId, summary) }
+                .onSuccess {
+                    callbacks.refreshSavedCanvases(regionId)
+                    callbacks.dismissCanvasInfoEditor()
+                    showShortToast(state.context, "Plan restored.")
+                }.onFailure { error ->
+                    Log.e(MAP_SCREEN_TAG, "Failed to restore cloud plan.", error)
+                    showShortToast(state.context, error.message ?: "Couldn't restore this plan.")
+                }
+        }
+    },
+    onCanvasInfoSaveCommunityPlan = {
+        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        val regionId = state.activeCanvasRegionId ?: return@MapScreenDialogEvents
+        val name = callbacks.getCanvasInfoTitle().trim()
+        if (name.isEmpty()) return@MapScreenDialogEvents
+        state.coroutineScope.launch {
+            runCatching {
+                state.geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
+                    userId = userId,
+                    regionId = regionId,
+                    canvasId = null,
+                    name = name,
+                    notes = callbacks.getCanvasInfoNotes(),
+                    drawings = state.drawingCanvasState.snapshotDrawings(),
+                )
+            }.onSuccess {
+                callbacks.refreshSavedCanvases(regionId)
+                callbacks.dismissCanvasInfoEditor()
+                showShortToast(state.context, "Plan saved.")
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to save community plan.", error)
+                showShortToast(state.context, error.message ?: "Couldn't save this plan.")
+            }
+        }
+    },
     onDismissCanvasInfo = { requestCanvasInfoDismiss(state, callbacks) },
     onConfirmCanvasInfo = {
         confirmCanvasInfo(
@@ -640,9 +602,10 @@ internal fun buildMapScreenDialogEvents(
         if (state.recordingInfoStatsState == RecordingInfoStatsState.Loading) {
             return@MapScreenDialogEvents
         }
+        val savedRecording = editor.savedRecording ?: return@MapScreenDialogEvents
 
         loadedRecordingInfoStatsFromDisplayedRoute(
-            savedRecordingId = editor.savedRecording.id,
+            savedRecordingId = savedRecording.id,
             displayedSavedRoute = state.displayedSavedRoute,
         )?.let { loadedStats ->
             callbacks.setRecordingInfoStatsState(loadedStats)
@@ -653,7 +616,7 @@ internal fun buildMapScreenDialogEvents(
         state.coroutineScope.launch {
             val loadedState = withContext(Dispatchers.IO) {
                 loadRecordingInfoStatsFromRepository(
-                    savedRecording = editor.savedRecording,
+                    savedRecording = savedRecording,
                     routeGpxRepository = state.routeGpxRepository,
                 )
             }
@@ -690,6 +653,7 @@ internal fun buildMapScreenDialogEvents(
                     name = saveDecision.requestedName,
                     notes = state.currentCanvasNotes,
                     drawings = drawingsToSave,
+                    cloudOnlyOrigin = state.drawingCanvasSession.currentCloudOnlyOrigin,
                 )
                 state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
                 state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
@@ -723,7 +687,7 @@ internal fun buildMapScreenDialogEvents(
         callbacks.setShowSaveCanvasDialog(false)
         callbacks.cancelPendingCanvasClose()
     },
-    onConfirmSaveCanvas = {
+    onConfirmSaveCanvas = { cloudOnlySaveDestination, syncLocalCopy ->
         val regionId = state.activeCanvasRegionId
         val userId = state.currentUserId
         val requestedName = state.saveCanvasName.trim()
@@ -741,6 +705,9 @@ internal fun buildMapScreenDialogEvents(
                     name = requestedName,
                     notes = state.currentCanvasNotes,
                     drawings = drawingsToSave,
+                    cloudOnlyOrigin = state.drawingCanvasSession.currentCloudOnlyOrigin,
+                    cloudOnlySaveDestination = cloudOnlySaveDestination,
+                    syncLocalCopy = syncLocalCopy,
                 )
                 state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
                 state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
@@ -1075,13 +1042,6 @@ private fun confirmCanvasInfo(
     }
 }
 
-private fun showShortToast(
-    context: Context,
-    message: String,
-) {
-    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-}
-
 private fun confirmRecordingInfo(
     state: MapScreenDialogEventBuilderState,
     callbacks: MapScreenDialogEventBuilderCallbacks,
@@ -1093,6 +1053,7 @@ private fun confirmRecordingInfo(
     val regionId = callbacks.resolveCurrentRecordingRegionId()
     val userId = state.currentUserId
     val requestedTitle = title.trim()
+    if (saveCloudOnlyRecordingInfo(state, callbacks, editor, title, notes)) return
     if (savedRecording != null &&
         regionId != null &&
         userId != null &&
@@ -1118,6 +1079,7 @@ private fun confirmRecordingInfo(
                         userId = userId,
                         previousRecording = savedRecording,
                         updatedRecording = updated,
+                        forceSync = editor.syncOnApply,
                     )
                     updated
                 }

@@ -1,6 +1,8 @@
 package com.dmcdev.yama.map.screen
 
+import com.dmcdev.yama.record.RecordedRoute
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 
 internal fun openSavedRecordingInfoEditor(
     savedRecording: SavedRouteRecording,
@@ -9,8 +11,9 @@ internal fun openSavedRecordingInfoEditor(
     setRecordingInfoTitle: (String) -> Unit,
     setRecordingInfoNotes: (String) -> Unit,
     setRecordingInfoStatsState: (RecordingInfoStatsState) -> Unit,
+    syncOnApply: Boolean = false,
 ) {
-    setRecordingInfoEditor(RecordingInfoEditorSession(savedRecording))
+    setRecordingInfoEditor(RecordingInfoEditorSession(savedRecording, syncOnApply = syncOnApply))
     setRecordingInfoTitle(savedRecording.name)
     setRecordingInfoNotes(savedRecording.notes)
     setRecordingInfoStatsState(
@@ -19,6 +22,27 @@ internal fun openSavedRecordingInfoEditor(
             displayedSavedRoute = displayedSavedRoute,
         ) ?: RecordingInfoStatsState.Unloaded
     )
+}
+
+internal fun openCloudOnlyRecordingInfoEditor(
+    route: RecordedRoute,
+    summary: ActivityCloudSummary,
+    setRecordingInfoEditor: (RecordingInfoEditorSession?) -> Unit,
+    setRecordingInfoTitle: (String) -> Unit,
+    setRecordingInfoNotes: (String) -> Unit,
+    setRecordingInfoStatsState: (RecordingInfoStatsState) -> Unit,
+) {
+    setRecordingInfoEditor(
+        RecordingInfoEditorSession(
+            savedRecording = null,
+            transientRoute = route,
+            cloudSummary = summary,
+            syncOnApply = true,
+        ),
+    )
+    setRecordingInfoTitle(route.name)
+    setRecordingInfoNotes(route.notes)
+    setRecordingInfoStatsState(loadedRecordingInfoStatsFromRoute(route))
 }
 
 internal fun dismissRecordingInfoEditor(

@@ -1,6 +1,7 @@
 package com.dmcdev.yama.map.screen
 
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 
 internal enum class CanvasInfoEditorTarget {
     Draft,
@@ -11,6 +12,8 @@ internal data class CanvasInfoEditorSession(
     val target: CanvasInfoEditorTarget,
     val savedCanvas: SavedCanvas? = null,
     val isEditable: Boolean = true,
+    val cloudOnlyPlan: GeoJsonPrivateDocumentListItem? = null,
+    val isCommunityPublished: Boolean = false,
 ) {
     init {
         if (target == CanvasInfoEditorTarget.SavedCanvas) {

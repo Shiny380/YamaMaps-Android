@@ -1,8 +1,10 @@
 package com.dmcdev.yama.draw.cloud
 
 import android.util.Log
+import com.dmcdev.yama.cloud.CloudOnlyPlanOrigin
 import com.dmcdev.yama.cloud.TransientPlan
 import com.dmcdev.yama.draw.CanvasInfo
+import com.dmcdev.yama.draw.CloudOnlySaveDestination
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.DrawingGeoJsonExporter
 import com.dmcdev.yama.draw.DrawingGeoJsonImporter
@@ -266,6 +268,7 @@ class GeoJsonSyncCoordinator(
             title = payload.info.title.orEmpty(),
             notes = payload.info.notes,
             drawings = payload.drawings.map { it.deepCopy() },
+            cloudOnlyOrigin = summary.toCloudOnlyPlanOrigin(),
         )
     }
 
@@ -276,13 +279,17 @@ class GeoJsonSyncCoordinator(
         name: String,
         notes: String = "",
         drawings: List<MapDrawing>,
+        cloudOnlyOrigin: CloudOnlyPlanOrigin? = null,
+        cloudOnlySaveDestination: CloudOnlySaveDestination =
+            CloudOnlySaveDestination.UPDATE_CLOUD_PLAN,
+        syncLocalCopy: Boolean = false,
     ): SavedCanvas {
         val existingCanvas = canvasId?.let { existingId ->
             canvasRepository.loadCanvas(userId, regionId, existingId)
         }
         val now = nowProvider()
-        val savedCanvas = if (existingCanvas != null) {
-            existingCanvas.copy(
+        val savedCanvas = when {
+            existingCanvas != null -> existingCanvas.copy(
                 info = CanvasInfo(
                     title = name,
                     notes = notes,
@@ -291,21 +298,42 @@ class GeoJsonSyncCoordinator(
                 drawings = drawings.map { it.deepCopy() },
                 cloud = existingCanvas.cloud.markLocalSave(),
             )
-        } else {
-            SavedCanvas(
-                id = uuidProvider(),
+
+            cloudOnlyOrigin != null &&
+                    cloudOnlySaveDestination == CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
+                buildCloudOnlyCanvas(
+                    userId = userId,
+                    regionId = regionId,
+                    info = CanvasInfo(title = name, notes = notes),
+                    drawings = drawings,
+                    origin = cloudOnlyOrigin,
+                    createdAtEpochMs = now,
+                    updatedAtEpochMs = now,
+                ).let { seededCanvas ->
+                    seededCanvas.copy(cloud = seededCanvas.cloud.markLocalSave())
+                }
+
+            else -> buildNewLocalCanvas(
                 userId = userId,
                 regionId = regionId,
-                info = CanvasInfo(
-                    title = name,
-                    notes = notes,
-                ),
-                createdAtEpochMs = now,
-                updatedAtEpochMs = now,
-                drawings = drawings.map { it.deepCopy() },
+                name = name,
+                notes = notes,
+                drawings = drawings,
+                now = now,
+                syncEnabled = cloudOnlyOrigin != null &&
+                        cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY &&
+                        syncLocalCopy,
             )
         }
         persistCanvas(savedCanvas)
+        if (cloudOnlyOrigin != null &&
+            cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY
+        ) {
+            drawingCanvasSession.replaceCanvasSourceId(
+                oldCanvasId = cloudOnlyOrigin.documentId,
+                newCanvasId = savedCanvas.id,
+            )
+        }
         if (savedCanvas.cloud.syncEnabled) {
             scheduleSync(
                 userId = userId,
@@ -660,28 +688,75 @@ class GeoJsonSyncCoordinator(
     ): SavedCanvas {
         val payload = downloadPrivatePayload(remote.documentId)
         val now = nowProvider()
-        return SavedCanvas(
-            id = remote.documentId,
+        return buildCloudOnlyCanvas(
             userId = userId,
             regionId = payload.regionId.ifBlank { regionIdFallback.orEmpty() },
             info = payload.info,
+            drawings = payload.drawings,
+            origin = remote.toCloudOnlyPlanOrigin(),
             createdAtEpochMs = existingCanvas?.createdAtEpochMs ?: now,
             updatedAtEpochMs = now,
-            drawings = payload.drawings.map { it.deepCopy() },
-            cloud = SavedCanvasCloudState(
-                syncEnabled = true,
-                cloudDocumentId = remote.documentId,
-                cloudVersion = remote.version,
-                cloudSizeBytes = remote.sizeBytes,
-                cloudSyncDirty = false,
-                syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
-                lastSyncAttemptAtEpochMs = existingCanvas?.cloud?.lastSyncAttemptAtEpochMs,
-                lastSyncSucceededAtEpochMs = now,
-                deleteState = SavedCanvasCloudDeleteState.NONE,
-            ),
-            publish = existingCanvas?.publish ?: SavedCanvasPublishState(),
-        ).withPublishedSlug(remote.publishedSlug)
+            existingCanvas = existingCanvas,
+        )
     }
+
+    private fun buildNewLocalCanvas(
+        userId: String,
+        regionId: String,
+        name: String,
+        notes: String,
+        drawings: List<MapDrawing>,
+        now: Long,
+        syncEnabled: Boolean,
+    ): SavedCanvas = SavedCanvas(
+        id = uuidProvider(),
+        userId = userId,
+        regionId = regionId,
+        info = CanvasInfo(title = name, notes = notes),
+        createdAtEpochMs = now,
+        updatedAtEpochMs = now,
+        drawings = drawings.map { it.deepCopy() },
+        cloud = if (syncEnabled) {
+            SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudSyncDirty = true,
+                syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+            )
+        } else {
+            SavedCanvasCloudState()
+        },
+    )
+
+    private fun buildCloudOnlyCanvas(
+        userId: String,
+        regionId: String,
+        info: CanvasInfo,
+        drawings: List<MapDrawing>,
+        origin: CloudOnlyPlanOrigin,
+        createdAtEpochMs: Long,
+        updatedAtEpochMs: Long,
+        existingCanvas: SavedCanvas? = null,
+    ): SavedCanvas = SavedCanvas(
+        id = origin.documentId,
+        userId = userId,
+        regionId = regionId,
+        info = info,
+        createdAtEpochMs = createdAtEpochMs,
+        updatedAtEpochMs = updatedAtEpochMs,
+        drawings = drawings.map { it.deepCopy() },
+        cloud = SavedCanvasCloudState(
+            syncEnabled = true,
+            cloudDocumentId = origin.documentId,
+            cloudVersion = origin.version,
+            cloudSizeBytes = origin.sizeBytes,
+            cloudSyncDirty = false,
+            syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+            lastSyncAttemptAtEpochMs = existingCanvas?.cloud?.lastSyncAttemptAtEpochMs,
+            lastSyncSucceededAtEpochMs = updatedAtEpochMs,
+            deleteState = SavedCanvasCloudDeleteState.NONE,
+        ),
+        publish = existingCanvas?.publish ?: SavedCanvasPublishState(),
+    ).withPublishedSlug(origin.publishedSlug)
 
     private suspend fun downloadPrivatePayload(documentId: String) =
         DrawingGeoJsonImporter.parseGeoJson(
@@ -906,6 +981,14 @@ private fun Exception.toCloudErrorCode(): SavedCanvasCloudErrorCode = when (this
     is GeoJsonCloudException.NetworkFailure -> SavedCanvasCloudErrorCode.NETWORK_ERROR
     else -> SavedCanvasCloudErrorCode.UNKNOWN
 }
+
+private fun GeoJsonPrivateDocumentListItem.toCloudOnlyPlanOrigin(): CloudOnlyPlanOrigin =
+    CloudOnlyPlanOrigin(
+        documentId = documentId,
+        version = version,
+        sizeBytes = sizeBytes,
+        publishedSlug = publishedSlug,
+    )
 
 private fun SavedCanvas.deepCopy(): SavedCanvas = copy(
     drawings = drawings.map { it.deepCopy() },

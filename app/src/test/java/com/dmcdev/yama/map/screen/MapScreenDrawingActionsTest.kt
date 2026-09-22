@@ -1,5 +1,7 @@
 package com.dmcdev.yama.map.screen
 
+import com.dmcdev.yama.cloud.CloudOnlyPlanOrigin
+import com.dmcdev.yama.community.loadTransientCanvasIntoSession
 import com.dmcdev.yama.draw.CanvasDraft
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
@@ -7,6 +9,7 @@ import com.dmcdev.yama.draw.DrawingCanvasState
 import com.dmcdev.yama.draw.SavedCanvas
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MapScreenDrawingActionsTest {
@@ -94,6 +97,77 @@ class MapScreenDrawingActionsTest {
 
         assertEquals(CanvasInfoEditorTarget.Draft, editor?.target)
         assertEquals(false, editor?.isEditable)
+    }
+
+    @Test
+    fun openCurrentCanvasInfoEditor_cloudOnlyPlanCarriesRestoreSummary() {
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "cloud-1"
+            currentCloudOnlyOrigin = CloudOnlyPlanOrigin("cloud-1", 3, 100, null)
+            currentCanvasName = "Cloud plan"
+        }
+        var editor: CanvasInfoEditorSession? = null
+
+        openCurrentCanvasInfoEditor(
+            drawingCanvasSession = session,
+            savedCanvases = emptyList(),
+            setCanvasInfoEditor = { editor = it },
+            setCanvasInfoTitle = {},
+            setCanvasInfoNotes = {},
+            isDraftEditable = true,
+        )
+
+        assertEquals("cloud-1", editor?.cloudOnlyPlan?.documentId)
+        assertEquals(false, editor?.isCommunityPublished)
+    }
+
+    @Test
+    fun openCurrentCanvasInfoEditor_communityPlanFlagsSaveAction() {
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasCommunityPublished = true
+            currentCanvasName = "Community plan"
+        }
+        var editor: CanvasInfoEditorSession? = null
+
+        openCurrentCanvasInfoEditor(
+            drawingCanvasSession = session,
+            savedCanvases = emptyList(),
+            setCanvasInfoEditor = { editor = it },
+            setCanvasInfoTitle = {},
+            setCanvasInfoNotes = {},
+            isDraftEditable = true,
+        )
+
+        assertNull(editor?.cloudOnlyPlan)
+        assertTrue(editor?.isCommunityPublished == true)
+    }
+
+    @Test
+    fun loadTransientPlanThenOpenInfo_carriesPlanActions() {
+        val session = DrawingCanvasSessionState()
+        loadTransientCanvasIntoSession(
+            plan = com.dmcdev.yama.cloud.TransientPlan(
+                cloudDocumentId = "cloud-1",
+                regionId = "region-1",
+                title = "Cloud plan",
+                notes = "",
+                drawings = emptyList(),
+                cloudOnlyOrigin = CloudOnlyPlanOrigin("cloud-1", 1, 10, null),
+            ),
+            drawingCanvasSession = session,
+        )
+        var editor: CanvasInfoEditorSession? = null
+
+        openCurrentCanvasInfoEditor(
+            drawingCanvasSession = session,
+            savedCanvases = emptyList(),
+            setCanvasInfoEditor = { editor = it },
+            setCanvasInfoTitle = {},
+            setCanvasInfoNotes = {},
+            isDraftEditable = true,
+        )
+
+        assertEquals("cloud-1", editor?.cloudOnlyPlan?.documentId)
     }
 
     @Test

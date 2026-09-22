@@ -95,6 +95,8 @@ internal fun showRoute(
         recordedDurationMillis = payload.recordedDurationMillis,
         stats = payload.stats,
         points = payload.points,
+        cloudOnlyActivity = payload.cloudOnlyActivity,
+        transientRoute = payload.transientRoute,
     )
     routeDisplayState.isDisplayedSavedRouteVisible.value = true
     if (payload.startTrackingOnDisplay) {

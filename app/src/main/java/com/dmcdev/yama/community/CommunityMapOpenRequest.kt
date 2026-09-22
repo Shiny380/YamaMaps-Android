@@ -19,6 +19,9 @@ internal fun loadTransientCanvasIntoSession(
         drawings = copiedDrawings.map(MapDrawing::deepCopy),
     )
     val draft = CanvasDraft(
+        sourceCanvasId = plan.cloudOnlyOrigin?.documentId,
+        cloudOnlyOrigin = plan.cloudOnlyOrigin,
+        isCommunityPublished = plan.cloudOnlyOrigin == null,
         info = info,
         drawings = copiedDrawings.map(MapDrawing::deepCopy),
         baseline = baseline,

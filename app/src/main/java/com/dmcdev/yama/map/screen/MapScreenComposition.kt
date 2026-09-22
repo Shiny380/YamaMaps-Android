@@ -66,6 +66,7 @@ import com.dmcdev.yama.map.screen.route.resolveTrackedLineDrawing
 import com.dmcdev.yama.map.screen.route.startDrawingLineTracking
 import com.dmcdev.yama.map.screen.route.startSavedRouteLineTracking
 import com.dmcdev.yama.map.screen.route.stopLineTracking
+import com.dmcdev.yama.map.screen.route.transientActivityRouteDisplayPayload
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.RememberRegionSelection
 import com.dmcdev.yama.parseOfflineRegionMetadata
@@ -78,7 +79,6 @@ import com.dmcdev.yama.record.RouteRecordingStatus
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.record.buildActivityCloudSyncUiState
 import com.dmcdev.yama.record.calculateLiveRouteRecordingStats
-import com.dmcdev.yama.record.calculateRecordedRouteStats
 import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
 import com.dmcdev.yama.record.cloudOnlyActivitiesForRegion
 import com.dmcdev.yama.resolveAvailableBaseMapStyles
@@ -1014,20 +1014,7 @@ internal fun MapScreenEffectsHost(
             }
         },
         onActivityOpenRequested = { target ->
-            val route = target.activity.route
-            routeCallbacks.showRoute(
-                RouteDisplayPayload(
-                    recording = null,
-                    recordingId = "cloud:${target.activity.cloudActivityId}",
-                    regionId = route.regionMetadata?.regionId,
-                    name = route.name,
-                    notes = route.notes,
-                    recordedDurationMillis = route.recordedDurationMillis,
-                    stats = calculateRecordedRouteStats(route),
-                    points = route.points,
-                    startTrackingOnDisplay = false,
-                ),
-            )
+            routeCallbacks.showRoute(transientActivityRouteDisplayPayload(target.activity))
         },
         onPendingTransientMapOpenRequestConsumed = onPendingTransientMapOpenRequestConsumed,
     )
@@ -1336,15 +1323,29 @@ internal fun MapScreenRenderHost(
             },
             clearDisplayedSavedRoute = routeCallbacks.clearDisplayedSavedRoute,
             openDisplayedSavedRouteInfoEditor = {
-                ui.routeDisplay.displayedSavedRoute.value?.recording?.let { savedRecording ->
-                    openSavedRecordingInfoEditor(
-                        savedRecording = savedRecording,
-                        displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
-                        setRecordingInfoEditor = { ui.updateRecordingInfoEditorSession(it) },
-                        setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
-                        setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
-                        setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
-                    )
+                val displayedRoute = ui.routeDisplay.displayedSavedRoute.value
+                when {
+                    displayedRoute?.recording != null -> {
+                        openSavedRecordingInfoEditor(
+                            savedRecording = displayedRoute.recording,
+                            displayedSavedRoute = displayedRoute,
+                            setRecordingInfoEditor = { ui.updateRecordingInfoEditorSession(it) },
+                            setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
+                            setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
+                            setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
+                        )
+                    }
+
+                    displayedRoute?.cloudOnlyActivity != null && displayedRoute.transientRoute != null -> {
+                        openCloudOnlyRecordingInfoEditor(
+                            route = displayedRoute.transientRoute,
+                            summary = displayedRoute.cloudOnlyActivity,
+                            setRecordingInfoEditor = { ui.updateRecordingInfoEditorSession(it) },
+                            setRecordingInfoTitle = { ui.recordingInfoTitle.value = it },
+                            setRecordingInfoNotes = { ui.recordingInfoNotes.value = it },
+                            setRecordingInfoStatsState = { ui.recordingInfoStatsState.value = it },
+                        )
+                    }
                 }
             },
             openSelectedDrawingStats = { drawing, focusTitleOnOpen ->
@@ -1394,11 +1395,13 @@ internal fun MapScreenRenderHost(
         env.currentUserId,
         ui.activeCanvasRegionId.value,
         cloudSyncChangeToken,
+        ui.savedCanvases.value,
     ) { mutableStateOf(emptyList<com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem>()) }
     LaunchedEffect(
         env.currentUserId,
         ui.activeCanvasRegionId.value,
         cloudSyncChangeToken,
+        ui.savedCanvases.value,
     ) {
         val userId = env.currentUserId
         cloudOnlyPlans.value = if (userId == null) {
@@ -1456,6 +1459,7 @@ internal fun MapScreenRenderHost(
         showUnsavedCanvasChangesDialog = ui.showUnsavedCanvasChangesDialog.value,
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
+        showCloudOnlySaveChoices = env.drawingCanvasSession.currentCloudOnlyOrigin != null,
         showSaveRouteDialog = ui.showSaveRouteDialog.value,
         recordingTitle = ui.recordingTitle.value,
         showRecordingCancelDialog = ui.showRecordingCancelDialog.value,

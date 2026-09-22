@@ -6,20 +6,43 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.dmcdev.yama.cloud.TransientActivity
 import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.LineTrackingResult
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.formatMeasurementDistance
 import com.dmcdev.yama.map.featureTypel.MapActivityState
+import com.dmcdev.yama.record.RecordedRoute
 import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordedTrackPoint
 import com.dmcdev.yama.record.SavedRouteRecording
+import com.dmcdev.yama.record.calculateRecordedRouteStats
+import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 
 private const val TRACKED_LINE_TARGET_KIND_NONE = "none"
 private const val TRACKED_LINE_TARGET_KIND_DRAWING = "drawing"
 private const val TRACKED_LINE_TARGET_KIND_SAVED_ROUTE = "saved_route"
 private const val TRACKED_LINE_TARGET_NULL_REGION = "__null_region__"
+
+internal fun transientActivityRouteDisplayPayload(
+    activity: TransientActivity,
+): RouteDisplayPayload {
+    val route = activity.route
+    return RouteDisplayPayload(
+        recording = null,
+        recordingId = "cloud:${activity.cloudActivityId}",
+        regionId = route.regionMetadata?.regionId,
+        name = route.name,
+        notes = route.notes,
+        recordedDurationMillis = route.recordedDurationMillis,
+        stats = calculateRecordedRouteStats(route),
+        points = route.points,
+        startTrackingOnDisplay = false,
+        cloudOnlyActivity = activity.cloudSummary,
+        transientRoute = route,
+    )
+}
 
 internal data class DisplayedSavedRoute(
     val recording: SavedRouteRecording?,
@@ -30,7 +53,28 @@ internal data class DisplayedSavedRoute(
     val recordedDurationMillis: Long?,
     val stats: RecordedRouteStats,
     val points: List<RecordedTrackPoint>,
+    val cloudOnlyActivity: ActivityCloudSummary? = null,
+    val transientRoute: RecordedRoute? = null,
 )
+
+internal fun replaceCloudOnlyActivityWithSavedRecording(
+    displayedSavedRoute: DisplayedSavedRoute?,
+    cloudActivityId: String,
+    recording: SavedRouteRecording,
+): DisplayedSavedRoute? {
+    if (displayedSavedRoute?.cloudOnlyActivity?.activityId != cloudActivityId) {
+        return displayedSavedRoute
+    }
+    return displayedSavedRoute.copy(
+        recording = recording,
+        recordingId = recording.id,
+        regionId = recording.regionMetadata.regionId,
+        name = recording.name,
+        notes = recording.notes,
+        cloudOnlyActivity = null,
+        transientRoute = null,
+    )
+}
 
 internal fun applyUpdatedRecordingInfoToDisplayedSavedRoute(
     displayedSavedRoute: DisplayedSavedRoute?,
@@ -61,6 +105,8 @@ internal data class RouteDisplayPayload(
     val stats: RecordedRouteStats,
     val points: List<RecordedTrackPoint>,
     val startTrackingOnDisplay: Boolean,
+    val cloudOnlyActivity: ActivityCloudSummary? = null,
+    val transientRoute: RecordedRoute? = null,
 )
 
 internal sealed interface PendingRouteDisplayRequest {

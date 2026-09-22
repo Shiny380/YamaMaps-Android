@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.dmcdev.yama.cloud.CloudOnlyPlanOrigin
 
 /**
  * In-memory owner for drawing session state that should survive configuration changes
@@ -16,6 +17,8 @@ class DrawingCanvasSessionState {
     var loadedCanvasRegionId by mutableStateOf<String?>(null)
     var lastOpenedMapRegionKey by mutableStateOf<String?>(null)
     var currentCanvasSourceId by mutableStateOf<String?>(null)
+    var currentCloudOnlyOrigin by mutableStateOf<CloudOnlyPlanOrigin?>(null)
+    var currentCanvasCommunityPublished by mutableStateOf(false)
     var currentCanvasInfo by mutableStateOf<CanvasInfo?>(null)
     var currentCanvasBaseline by mutableStateOf<CanvasDraftBaseline>(CanvasDraftBaseline.Empty)
     var isCurrentCanvasTransient by mutableStateOf(false)
@@ -46,11 +49,15 @@ class DrawingCanvasSessionState {
 
     fun snapshotCurrentDraft(
         sourceCanvasId: String? = currentCanvasSourceId,
+        cloudOnlyOrigin: CloudOnlyPlanOrigin? = currentCloudOnlyOrigin,
+        isCommunityPublished: Boolean = currentCanvasCommunityPublished,
         name: String? = currentCanvasName,
         notes: String = currentCanvasNotes,
         baseline: CanvasDraftBaseline = currentCanvasBaseline,
     ): CanvasDraft = CanvasDraft(
         sourceCanvasId = sourceCanvasId,
+        cloudOnlyOrigin = cloudOnlyOrigin,
+        isCommunityPublished = isCommunityPublished,
         info = normalizeCanvasInfo(
             title = name,
             notes = notes,
@@ -67,6 +74,8 @@ class DrawingCanvasSessionState {
             historySnapshot = draft.history,
         )
         currentCanvasSourceId = draft.sourceCanvasId
+        currentCloudOnlyOrigin = draft.cloudOnlyOrigin
+        currentCanvasCommunityPublished = draft.isCommunityPublished
         currentCanvasInfo = draft.info.takeUnless(CanvasInfo::isEmpty)
         currentCanvasBaseline = draft.baseline
         isCurrentCanvasTransient = false
@@ -75,12 +84,16 @@ class DrawingCanvasSessionState {
     fun clearActiveCanvas(resetHistory: Boolean = true) {
         canvasState.clear(resetHistory = resetHistory)
         currentCanvasSourceId = null
+        currentCloudOnlyOrigin = null
+        currentCanvasCommunityPublished = false
         currentCanvasInfo = null
         currentCanvasBaseline = CanvasDraftBaseline.Empty
         isCurrentCanvasTransient = false
     }
 
     fun markCurrentCanvasPersistent() {
+        currentCloudOnlyOrigin = null
+        currentCanvasCommunityPublished = false
         isCurrentCanvasTransient = false
     }
 

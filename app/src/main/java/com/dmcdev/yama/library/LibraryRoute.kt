@@ -301,8 +301,9 @@ internal fun LibraryRoute(
             pendingInfoDismissTarget = null
             return
         }
+        val recording = editor.savedRecording ?: return
         libraryViewModel.updateRecordingInfo(
-            recording = editor.savedRecording,
+            recording = recording,
             requestedTitle = requestedTitle,
             requestedNotes = recordingInfoNotes,
         )
@@ -506,12 +507,15 @@ internal fun LibraryRoute(
     }
 
     recordingInfoEditor?.let { editor ->
-        val sync = uiState.content.recordingGroups
-            .asSequence()
-            .flatMap { it.items.asSequence() }
-            .firstOrNull { it.recording.id == editor.savedRecording.id }
-            ?.sync
-            ?: buildActivityCloudSyncUiState(null)
+        val savedRecording = editor.savedRecording
+        val sync = savedRecording?.let {
+            uiState.content.recordingGroups
+                .asSequence()
+                .flatMap { group -> group.items.asSequence() }
+                .firstOrNull { row -> row.recording.id == it.id }
+                ?.sync
+                ?: buildActivityCloudSyncUiState(null)
+        }
         EntityInfoDialog(
             title = recordingInfoTitle,
             notes = recordingInfoNotes,
@@ -533,23 +537,25 @@ internal fun LibraryRoute(
             ),
             footerContent = {
                 Column {
-                    ActivityCloudSyncControls(
-                        sync = sync,
-                        isActionRunning = editor.savedRecording.id in uiState.syncingRecordingIds,
-                        onEnableSyncRequested = {
-                            runActivitySyncIfAllowed {
-                                libraryViewModel.enableRecordingSync(editor.savedRecording)
-                            }
-                        },
-                        onRetrySyncRequested = {
-                            runActivitySyncIfAllowed {
-                                libraryViewModel.retryRecordingSync(editor.savedRecording)
-                            }
-                        },
-                        onDisableSyncRequested = {
-                            libraryViewModel.disableRecordingSync(editor.savedRecording)
-                        },
-                    )
+                    savedRecording?.let { recording ->
+                        ActivityCloudSyncControls(
+                            sync = sync ?: buildActivityCloudSyncUiState(null),
+                            isActionRunning = recording.id in uiState.syncingRecordingIds,
+                            onEnableSyncRequested = {
+                                runActivitySyncIfAllowed {
+                                    libraryViewModel.enableRecordingSync(recording)
+                                }
+                            },
+                            onRetrySyncRequested = {
+                                runActivitySyncIfAllowed {
+                                    libraryViewModel.retryRecordingSync(recording)
+                                }
+                            },
+                            onDisableSyncRequested = {
+                                libraryViewModel.disableRecordingSync(recording)
+                            },
+                        )
+                    }
                     RecordingInfoStatsFooter(
                         state = recordingInfoStatsState,
                         onLoad = {

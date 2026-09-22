@@ -1,5 +1,10 @@
 package com.dmcdev.yama.draw
 
+enum class CloudOnlySaveDestination {
+    UPDATE_CLOUD_PLAN,
+    CREATE_LOCAL_COPY,
+}
+
 internal fun resolveCanvasIdForSave(
     currentCanvasId: String?,
     currentCanvasName: String?,
