@@ -422,15 +422,9 @@ internal fun MapScreenDialogs(
             },
         )
     }
-    state.pendingInfoDismissTarget?.let { dismissTarget ->
+    state.pendingInfoDismissTarget?.let {
         SaveChangesDialog(
-            body = when (dismissTarget) {
-                PendingInfoDismissTarget.Canvas ->
-                    "Canvas info has unsaved changes. Save before closing?"
-
-                PendingInfoDismissTarget.Recording ->
-                    "Activity info has unsaved changes. Save before closing?"
-            },
+            body = "Activity info has unsaved changes. Save before closing?",
             onDismiss = events.onDismissInfoChanges,
             onSave = events.onConfirmInfoChangesSave,
             onDiscard = events.onConfirmInfoChangesDiscard,
