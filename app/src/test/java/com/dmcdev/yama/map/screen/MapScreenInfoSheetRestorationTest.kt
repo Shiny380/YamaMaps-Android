@@ -7,6 +7,8 @@ import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudState
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.replaceManagedSavedCanvas
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.SavedRouteRecording
@@ -33,6 +35,32 @@ class MapScreenInfoSheetRestorationTest {
         assertNotNull(restored)
         assertEquals(savedCanvas.id, restored?.savedCanvas?.id)
         assertEquals(savedCanvas.regionId, restored?.savedCanvas?.regionId)
+    }
+
+    @Test
+    fun restoreCanvasInfoEditor_restoresDraftManagedCanvasForLocalAndSyncedPlans() {
+        val localCanvas = savedCanvas(id = "local", regionId = "region-a")
+        val syncedCanvas = savedCanvas(id = "synced", regionId = "region-a").copy(
+            cloud = SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "synced",
+                syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+            ),
+        )
+
+        listOf(localCanvas, syncedCanvas).forEach { savedCanvas ->
+            val restored = restoreCanvasInfoEditor(
+                restoreState = CanvasInfoEditorRestoreState(
+                    target = CanvasInfoEditorTarget.Draft,
+                    savedCanvasId = savedCanvas.id,
+                    savedCanvasRegionId = savedCanvas.regionId,
+                ),
+                savedCanvases = listOf(localCanvas, syncedCanvas),
+            )
+
+            assertEquals(CanvasInfoEditorTarget.Draft, restored?.target)
+            assertEquals(savedCanvas, restored?.savedCanvas)
+        }
     }
 
     @Test

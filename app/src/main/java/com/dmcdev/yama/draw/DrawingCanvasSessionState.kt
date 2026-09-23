@@ -97,6 +97,36 @@ class DrawingCanvasSessionState {
         isCurrentCanvasTransient = false
     }
 
+    /** Promotes an open cloud-only plan after its remote copy has been restored locally. */
+    fun promoteCloudOnlyPlanToSavedCanvas(savedCanvas: SavedCanvas) {
+        val canvasId = savedCanvas.id
+        val baseline = baselineFromSavedCanvas(savedCanvas)
+        if (currentCanvasSourceId == canvasId ||
+            currentCloudOnlyOrigin?.documentId == canvasId
+        ) {
+            currentCanvasSourceId = canvasId
+            currentCloudOnlyOrigin = null
+            currentCanvasCommunityPublished = false
+            currentCanvasInfo = savedCanvas.info
+            currentCanvasBaseline = baseline
+            isCurrentCanvasTransient = false
+        }
+        wipCanvasesByRegion.keys.toList().forEach { regionId ->
+            val draft = wipCanvasesByRegion[regionId] ?: return@forEach
+            if (draft.sourceCanvasId == canvasId ||
+                draft.cloudOnlyOrigin?.documentId == canvasId
+            ) {
+                wipCanvasesByRegion[regionId] = draft.copy(
+                    sourceCanvasId = canvasId,
+                    cloudOnlyOrigin = null,
+                    isCommunityPublished = false,
+                    info = savedCanvas.info,
+                    baseline = baseline,
+                )
+            }
+        }
+    }
+
     fun replaceCanvasSourceId(
         oldCanvasId: String,
         newCanvasId: String,

@@ -165,7 +165,7 @@ internal fun buildMapScreenDialogEvents(
         openCloudOnlyPlan(state, callbacks, summary)
     },
     onCloudPlanRestoreRequested = { summary, onComplete ->
-        restoreCloudOnlyPlan(state, callbacks, summary, onComplete)
+        restoreCloudOnlyPlan(state, callbacks, summary, onComplete = onComplete)
     },
     onDismissCollabPlanDialog = { callbacks.setShowCollabPlanDialog(false) },
     onNewCanvas = {
@@ -549,19 +549,7 @@ internal fun buildMapScreenDialogEvents(
     },
     onCanvasInfoRestoreCloudOnlyPlan = {
         val summary = callbacks.getCanvasInfoEditor()?.cloudOnlyPlan ?: return@MapScreenDialogEvents
-        val userId = state.currentUserId ?: return@MapScreenDialogEvents
-        val regionId = state.activeCanvasRegionId ?: return@MapScreenDialogEvents
-        state.coroutineScope.launch {
-            runCatching { state.geoJsonSyncCoordinator.restoreCloudOnlyPlan(userId, summary) }
-                .onSuccess {
-                    callbacks.refreshSavedCanvases(regionId)
-                    callbacks.dismissCanvasInfoEditor()
-                    showShortToast(state.context, "Plan restored.")
-                }.onFailure { error ->
-                    Log.e(MAP_SCREEN_TAG, "Failed to restore cloud plan.", error)
-                    showShortToast(state.context, error.message ?: "Couldn't restore this plan.")
-                }
-        }
+        restoreCloudOnlyPlanFromInfo(state, callbacks, summary)
     },
     onCanvasInfoSaveCommunityPlan = {
         val userId = state.currentUserId ?: return@MapScreenDialogEvents

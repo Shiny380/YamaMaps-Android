@@ -19,6 +19,15 @@ internal data class MapRouteDisplayRenderState(
     val lineTrackingDisplay: String?,
 )
 
+internal fun availableSavedRouteTrackingIds(
+    savedRecordings: List<SavedRouteRecording>,
+    displayedSavedRoute: DisplayedSavedRoute?,
+): Set<String> = savedRecordings.mapTo(mutableSetOf()) { it.id }.apply {
+    displayedSavedRoute?.takeIf { it.cloudOnlyActivity != null }?.let {
+        add(it.recordingId)
+    }
+}
+
 internal fun deriveMapRouteDisplayRenderState(
     routeDisplayState: MapRouteDisplayState,
     drawings: List<MapDrawing>,
@@ -26,13 +35,17 @@ internal fun deriveMapRouteDisplayRenderState(
     savedRecordings: List<SavedRouteRecording>,
 ): MapRouteDisplayRenderState {
     val trackedLineTarget = routeDisplayState.trackedLineTarget.value
+    val displayedSavedRoute = routeDisplayState.displayedSavedRoute.value
+    val availableSavedRouteRecordingIds = availableSavedRouteTrackingIds(
+        savedRecordings = savedRecordings,
+        displayedSavedRoute = displayedSavedRoute,
+    )
     val trackedLineDrawing = resolveTrackedLineDrawing(
         drawings = drawings,
         trackedLineTarget = trackedLineTarget,
         activeRecordingRegionId = activeRecordingRegionId,
-        availableSavedRouteRecordingIds = savedRecordings.map(SavedRouteRecording::id).toSet(),
+        availableSavedRouteRecordingIds = availableSavedRouteRecordingIds,
     )
-    val displayedSavedRoute = routeDisplayState.displayedSavedRoute.value
     val isLineTrackingActive = trackedLineTarget != null
     return MapRouteDisplayRenderState(
         displayedSavedRoute = displayedSavedRoute,

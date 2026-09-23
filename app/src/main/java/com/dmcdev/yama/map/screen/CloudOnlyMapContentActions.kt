@@ -3,6 +3,7 @@ package com.dmcdev.yama.map.screen
 import android.util.Log
 import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.community.loadTransientCanvasIntoSession
+import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.map.screen.route.replaceCloudOnlyActivityWithSavedRecording
 import com.dmcdev.yama.record.SavedRouteRecording
@@ -41,6 +42,7 @@ internal fun restoreCloudOnlyPlan(
     state: MapScreenDialogEventBuilderState,
     callbacks: MapScreenDialogEventBuilderCallbacks,
     summary: GeoJsonPrivateDocumentListItem,
+    onRestored: (SavedCanvas) -> Unit = {},
     onComplete: () -> Unit,
 ) {
     val userId = state.currentUserId ?: run {
@@ -50,7 +52,8 @@ internal fun restoreCloudOnlyPlan(
     state.coroutineScope.launch {
         try {
             runCatching { state.geoJsonSyncCoordinator.restoreCloudOnlyPlan(userId, summary) }
-                .onSuccess {
+                .onSuccess { restoredCanvas ->
+                    onRestored(restoredCanvas)
                     callbacks.refreshSavedCanvases(state.activeCanvasRegionId)
                     showShortToast(state.context, "Plan restored.")
                 }.onFailure { error ->
@@ -61,6 +64,23 @@ internal fun restoreCloudOnlyPlan(
             onComplete()
         }
     }
+}
+
+internal fun restoreCloudOnlyPlanFromInfo(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+    summary: GeoJsonPrivateDocumentListItem,
+) {
+    restoreCloudOnlyPlan(
+        state = state,
+        callbacks = callbacks,
+        summary = summary,
+        onRestored = { restoredCanvas ->
+            state.drawingCanvasSession.promoteCloudOnlyPlanToSavedCanvas(restoredCanvas)
+            callbacks.openSavedCanvasInfoEditor(restoredCanvas)
+        },
+        onComplete = {},
+    )
 }
 
 internal fun openCloudOnlyActivity(

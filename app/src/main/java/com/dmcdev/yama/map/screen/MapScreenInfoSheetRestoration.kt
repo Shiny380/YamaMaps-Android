@@ -155,6 +155,7 @@ internal fun restoreCanvasInfoEditor(
     null -> null
     CanvasInfoEditorTarget.Draft -> CanvasInfoEditorSession(
         target = CanvasInfoEditorTarget.Draft,
+        savedCanvas = resolveRestoredCanvas(restoreState, savedCanvases),
         isEditable = restoreState.isEditable,
         cloudOnlyPlan = restoreState.cloudOnlyDocumentId?.let { documentId ->
             GeoJsonPrivateDocumentListItem(
@@ -168,10 +169,7 @@ internal fun restoreCanvasInfoEditor(
     )
 
     CanvasInfoEditorTarget.SavedCanvas -> {
-        savedCanvases.firstOrNull { savedCanvas ->
-            savedCanvas.id == restoreState.savedCanvasId &&
-                    savedCanvas.regionId == restoreState.savedCanvasRegionId
-        }?.let { savedCanvas ->
+        resolveRestoredCanvas(restoreState, savedCanvases)?.let { savedCanvas ->
             CanvasInfoEditorSession(
                 target = CanvasInfoEditorTarget.SavedCanvas,
                 savedCanvas = savedCanvas,
@@ -179,6 +177,14 @@ internal fun restoreCanvasInfoEditor(
             )
         }
     }
+}
+
+private fun resolveRestoredCanvas(
+    restoreState: CanvasInfoEditorRestoreState,
+    savedCanvases: List<SavedCanvas>,
+): SavedCanvas? = savedCanvases.firstOrNull { savedCanvas ->
+    savedCanvas.id == restoreState.savedCanvasId &&
+            savedCanvas.regionId == restoreState.savedCanvasRegionId
 }
 
 internal fun retainOpenCanvasInfoEditor(

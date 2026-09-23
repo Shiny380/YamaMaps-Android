@@ -6,9 +6,12 @@ import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.LineTrackingResult
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.map.featureTypel.MapActivityState
+import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.map.screen.route.LineTrackingEffectUpdate
 import com.dmcdev.yama.map.screen.route.MapRouteDisplayState
 import com.dmcdev.yama.map.screen.route.TrackedLineTarget
+import com.dmcdev.yama.map.screen.route.availableSavedRouteTrackingIds
+import com.dmcdev.yama.map.screen.route.deriveMapRouteDisplayRenderState
 import com.dmcdev.yama.map.screen.route.resolveLineTrackingEffectUpdate
 import com.dmcdev.yama.map.screen.route.resolveTrackedLineDrawing
 import com.dmcdev.yama.map.screen.route.resolveTrackedLineDrawingId
@@ -19,7 +22,9 @@ import com.dmcdev.yama.map.screen.route.savedRouteToTrackedLineTarget
 import com.dmcdev.yama.map.screen.route.startDrawingLineTracking
 import com.dmcdev.yama.map.screen.route.startSavedRouteLineTracking
 import com.dmcdev.yama.map.screen.route.stopLineTracking
+import com.dmcdev.yama.record.RecordedRouteStats
 import com.dmcdev.yama.record.RecordedTrackPoint
+import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -109,6 +114,68 @@ class MapScreenLineTrackingTest {
         )
 
         assertEquals(trackedTarget.points, resolved?.points)
+    }
+
+    @Test
+    fun deriveMapRouteDisplayRenderState_tracksCloudOnlyActivityWhileDisplayed() {
+        val routeDisplayState = routeDisplayState()
+        val points = listOf(recordedPoint(0.0, 0.0), recordedPoint(0.0, 1.0))
+        routeDisplayState.displayedSavedRoute.value = cloudOnlyDisplayedRoute(points)
+        startSavedRouteLineTracking(
+            routeDisplayState = routeDisplayState,
+            recordingId = "cloud:activity-1",
+            routeRegionId = "region-1",
+            points = points,
+        )
+
+        val tracking = deriveMapRouteDisplayRenderState(
+            routeDisplayState = routeDisplayState,
+            drawings = emptyList(),
+            activeRecordingRegionId = "region-1",
+            savedRecordings = emptyList(),
+        )
+
+        assertEquals(listOf(origin, GeoPoint(0.0, 1.0)), tracking.trackedLineDrawing?.points)
+        routeDisplayState.displayedSavedRoute.value = null
+        assertNull(
+            deriveMapRouteDisplayRenderState(
+                routeDisplayState = routeDisplayState,
+                drawings = emptyList(),
+                activeRecordingRegionId = "region-1",
+                savedRecordings = emptyList(),
+            ).trackedLineDrawing,
+        )
+    }
+
+    @Test
+    fun availableSavedRouteTrackingIds_allowsOnlyDisplayedCloudActivity() {
+        val points = listOf(recordedPoint(0.0, 0.0), recordedPoint(0.0, 1.0))
+        val displayedCloudActivity = cloudOnlyDisplayedRoute(points)
+        val trackedTarget = savedRouteToTrackedLineTarget(
+            recordingId = displayedCloudActivity.recordingId,
+            routeRegionId = displayedCloudActivity.regionId,
+            points = points,
+        ) ?: error("expected trackable route")
+
+        val activeIds = availableSavedRouteTrackingIds(emptyList(), displayedCloudActivity)
+        assertEquals(setOf("cloud:activity-1"), activeIds)
+        assertEquals(
+            trackedTarget.points,
+            resolveTrackedLineDrawing(
+                drawings = emptyList(),
+                trackedLineTarget = trackedTarget,
+                activeRecordingRegionId = "region-1",
+                availableSavedRouteRecordingIds = activeIds,
+            )?.points,
+        )
+        assertNull(
+            resolveTrackedLineDrawing(
+                drawings = emptyList(),
+                trackedLineTarget = trackedTarget,
+                activeRecordingRegionId = "region-1",
+                availableSavedRouteRecordingIds = availableSavedRouteTrackingIds(emptyList(), null),
+            ),
+        )
     }
 
     @Test
@@ -300,6 +367,25 @@ class MapScreenLineTrackingTest {
         pendingRouteDisplayRequest = mutableStateOf(null),
         trackedLineTarget = mutableStateOf(trackedLineTarget),
         trackedLineDistances = mutableStateOf(trackedLineDistances),
+    )
+
+    private fun cloudOnlyDisplayedRoute(points: List<RecordedTrackPoint>) = DisplayedSavedRoute(
+        recording = null,
+        recordingId = "cloud:activity-1",
+        regionId = "region-1",
+        name = "Cloud activity",
+        notes = "",
+        recordedDurationMillis = null,
+        stats = RecordedRouteStats(0.0, 0.0, 0.0, null),
+        points = points,
+        cloudOnlyActivity = ActivityCloudSummary(
+            activityId = "activity-1",
+            name = "Cloud activity",
+            version = 1,
+            sizeBytes = 1L,
+            createdAt = "2025-01-01T00:00:00Z",
+            updatedAt = "2025-01-01T00:00:00Z",
+        ),
     )
 
     private fun lineDrawing(id: String) = MapDrawing(

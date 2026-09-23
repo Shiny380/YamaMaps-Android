@@ -3,6 +3,7 @@ package com.dmcdev.yama.map.screen
 import com.dmcdev.yama.cloud.CloudOnlyPlanOrigin
 import com.dmcdev.yama.community.loadTransientCanvasIntoSession
 import com.dmcdev.yama.draw.CanvasDraft
+import com.dmcdev.yama.draw.CanvasDraftBaseline
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.DrawingCanvasState
@@ -168,6 +169,58 @@ class MapScreenDrawingActionsTest {
         )
 
         assertEquals("cloud-1", editor?.cloudOnlyPlan?.documentId)
+    }
+
+    @Test
+    fun promoteCloudOnlyPlanToSavedCanvas_replacesCloudOnlySessionAndDraft() {
+        val session = DrawingCanvasSessionState()
+        loadTransientCanvasIntoSession(
+            plan = com.dmcdev.yama.cloud.TransientPlan(
+                cloudDocumentId = "cloud-1",
+                regionId = "region-1",
+                title = "Cloud plan",
+                notes = "Cloud notes",
+                drawings = emptyList(),
+                cloudOnlyOrigin = CloudOnlyPlanOrigin("cloud-1", 1, 10, null),
+            ),
+            drawingCanvasSession = session,
+        )
+        val restoredCanvas = SavedCanvas(
+            id = "cloud-1",
+            userId = "user-1",
+            regionId = "region-1",
+            info = CanvasInfo(title = "Cloud plan", notes = "Cloud notes"),
+            createdAtEpochMs = 1L,
+            updatedAtEpochMs = 2L,
+            drawings = emptyList(),
+        )
+
+        session.promoteCloudOnlyPlanToSavedCanvas(restoredCanvas)
+
+        assertNull(session.currentCloudOnlyOrigin)
+        assertNull(session.wipCanvasesByRegion["region-1"]?.cloudOnlyOrigin)
+        assertEquals(restoredCanvas.info, session.currentCanvasInfo)
+        assertEquals(restoredCanvas.info, session.wipCanvasesByRegion["region-1"]?.info)
+        assertEquals(
+            CanvasDraftBaseline.Saved(
+                canvasId = restoredCanvas.id,
+                info = restoredCanvas.info,
+                drawings = restoredCanvas.drawings,
+            ),
+            session.currentCanvasBaseline,
+        )
+        var editor: CanvasInfoEditorSession? = null
+        openCurrentCanvasInfoEditor(
+            drawingCanvasSession = session,
+            savedCanvases = listOf(restoredCanvas),
+            setCanvasInfoEditor = { editor = it },
+            setCanvasInfoTitle = {},
+            setCanvasInfoNotes = {},
+            isDraftEditable = true,
+        )
+
+        assertEquals(restoredCanvas, editor?.savedCanvas)
+        assertNull(editor?.cloudOnlyPlan)
     }
 
     @Test

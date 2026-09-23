@@ -58,6 +58,7 @@ import com.dmcdev.yama.map.screen.route.MapRouteDisplayState
 import com.dmcdev.yama.map.screen.route.RouteDisplayPayload
 import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionCallbacks
 import com.dmcdev.yama.map.screen.route.SavedRouteDisplaySelectionState
+import com.dmcdev.yama.map.screen.route.availableSavedRouteTrackingIds
 import com.dmcdev.yama.map.screen.route.deriveMapRouteDisplayRenderState
 import com.dmcdev.yama.map.screen.route.isTrackableLineDrawing
 import com.dmcdev.yama.map.screen.route.isTrackingSelectedDrawing
@@ -782,9 +783,10 @@ internal fun MapScreenEffectsHost(
             drawings = env.drawingCanvasState.drawings,
             trackedLineTarget = ui.routeDisplay.trackedLineTarget.value,
             activeRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
-            availableSavedRouteRecordingIds = ui.savedRecordings.value
-                .map(SavedRouteRecording::id)
-                .toSet(),
+            availableSavedRouteRecordingIds = availableSavedRouteTrackingIds(
+                savedRecordings = ui.savedRecordings.value,
+                displayedSavedRoute = ui.routeDisplay.displayedSavedRoute.value,
+            ),
         )
     }
     val selectedDrawingForEffects = env.drawingCanvasState.selectedDrawingId?.let { selectedId ->
