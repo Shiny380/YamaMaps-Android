@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,7 +42,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -53,6 +51,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dmcdev.yama.auth.AuthSessionHealth
+import com.dmcdev.yama.auth.SupabaseClientProvider
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.auth.didRecoverSession
 import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
@@ -96,6 +95,11 @@ import com.dmcdev.yama.map.screen.resolveCanvasCloseDialogPrefillName
 import com.dmcdev.yama.map.screen.resolveCanvasCloseSaveDecision
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.profile.DataStoreProfileCacheStore
+import com.dmcdev.yama.profile.ProfileRepository
+import com.dmcdev.yama.profile.ProfileRoute
+import com.dmcdev.yama.profile.ProfileViewModel
+import com.dmcdev.yama.profile.SupabaseProfileRemoteDataSource
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.cloud.ActivityCloudApi
 import com.dmcdev.yama.record.cloud.ActivityCloudStateStore
@@ -211,6 +215,17 @@ internal fun MainScreen(
             geoJsonSyncCoordinator = geoJsonSyncCoordinator,
             activityCloudSyncCoordinator = activityCloudSyncCoordinator,
         ),
+    )
+    val profileRepository = remember(applicationContext) {
+        ProfileRepository(
+            remote = SupabaseProfileRemoteDataSource(
+                SupabaseClientProvider.requireClient(),
+            ),
+            cache = DataStoreProfileCacheStore(applicationContext),
+        )
+    }
+    val profileViewModel: ProfileViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+        factory = ProfileViewModel.factory(profileRepository),
     )
     val uiState by mapViewModel.uiState.collectAsState()
     val navController = rememberNavController()
@@ -794,6 +809,8 @@ internal fun MainScreen(
                             },
                             userId = user.id,
                             userEmail = user.email,
+                            userDisplayName = user.displayName,
+                            profileViewModel = profileViewModel,
                             onSubmitFeedback = { name, email, feedback ->
                                 submitFeedback(
                                     name = name,
@@ -1205,6 +1222,8 @@ private fun MainMenuScreen(
     onActiveColorPresetChange: (ActiveColorPreset) -> Unit,
     userId: String?,
     userEmail: String?,
+    userDisplayName: String?,
+    profileViewModel: ProfileViewModel,
     onSubmitFeedback: suspend (name: String?, email: String?, feedback: String) -> Unit,
     currentServerBaseUrl: String,
     onApplyServerBaseUrl: (String) -> Unit,
@@ -1336,24 +1355,13 @@ private fun MainMenuScreen(
             }
 
             MAIN_MENU_TAB_PROFILE -> {
-                MainMenuPlaceholderScreen(
-                    title = "Profile",
+                ProfileRoute(
+                    userId = userId,
+                    defaultDisplayName = userDisplayName,
+                    isOffline = hasServerConnectionIssue,
+                    viewModel = profileViewModel,
                     modifier = Modifier.padding(innerPadding),
-                ) {
-                    Text(
-                        text = "Profile features coming soon!",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    PlaceholderBulletList(
-                        items = listOf(
-                            "Sync your activities and plans with your account",
-                            "See metrics on your activities",
-                        ),
-                    )
-                }
+                )
             }
 
             MAIN_MENU_TAB_SETTINGS -> {
@@ -1382,31 +1390,3 @@ private fun MainMenuScreen(
         }
     }
 }
-
-@Composable
-private fun PlaceholderBulletList(items: List<String>) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items.forEach { item ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "\u2022",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = item,
-                    modifier = Modifier.padding(start = 8.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Start,
-                )
-            }
-        }
-    }
-}
-
