@@ -16,6 +16,14 @@ class ProfileValidationTest {
     }
 
     @Test
+    fun normalizeUsername_capsAtMaximumLength() {
+        assertEquals(
+            PROFILE_USERNAME_MAX_LENGTH,
+            normalizeProfileUsernameInput("a".repeat(PROFILE_USERNAME_MAX_LENGTH + 20)).length,
+        )
+    }
+
+    @Test
     fun validateProfileDraft_acceptsValidBoundaries() {
         val errors = validateProfileDraft(
             ProfileDraft(

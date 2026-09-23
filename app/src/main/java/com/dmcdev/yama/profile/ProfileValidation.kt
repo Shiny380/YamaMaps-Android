@@ -9,9 +9,12 @@ internal const val PROFILE_WEBSITE_MAX_LENGTH = 250
 private val PROFILE_USERNAME_REGEX = Regex("^[a-z0-9_]{3,30}$")
 
 internal fun normalizeProfileUsernameInput(value: String): String =
-    value.lowercase().filter { character ->
-        character in 'a'..'z' || character in '0'..'9' || character == '_'
-    }
+    value
+        .lowercase()
+        .filter { character ->
+            character in 'a'..'z' || character in '0'..'9' || character == '_'
+        }
+        .take(PROFILE_USERNAME_MAX_LENGTH)
 
 internal fun validateProfileDraft(draft: ProfileDraft): ProfileFieldErrors {
     val username = draft.username.trim()
