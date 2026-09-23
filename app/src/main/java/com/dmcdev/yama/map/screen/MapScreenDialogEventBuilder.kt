@@ -880,22 +880,7 @@ private fun requestCanvasInfoDismiss(
     state: MapScreenDialogEventBuilderState,
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ) {
-    val editor = callbacks.getCanvasInfoEditor()
-    val title = callbacks.getCanvasInfoTitle()
-    val notes = callbacks.getCanvasInfoNotes()
-    if (
-        hasCanvasInfoChanges(
-            editor = editor,
-            currentCanvasName = state.currentCanvasName,
-            currentCanvasNotes = state.currentCanvasNotes,
-            title = title,
-            notes = notes,
-        )
-    ) {
-        callbacks.setPendingInfoDismissTarget(PendingInfoDismissTarget.Canvas)
-    } else {
-        callbacks.dismissCanvasInfoEditor()
-    }
+    confirmCanvasInfo(state, callbacks)
 }
 
 internal fun dismissDrawingInfoSheet(
@@ -934,10 +919,8 @@ private fun confirmPendingInfoDismissSave(
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ) {
     callbacks.setPendingInfoDismissTarget(null)
-    when (state.pendingInfoDismissTarget) {
-        PendingInfoDismissTarget.Canvas -> confirmCanvasInfo(state, callbacks)
-        PendingInfoDismissTarget.Recording -> confirmRecordingInfo(state, callbacks)
-        null -> Unit
+    if (state.pendingInfoDismissTarget == PendingInfoDismissTarget.Recording) {
+        confirmRecordingInfo(state, callbacks)
     }
 }
 
@@ -946,10 +929,8 @@ private fun discardPendingInfoDismiss(
     callbacks: MapScreenDialogEventBuilderCallbacks,
 ) {
     callbacks.setPendingInfoDismissTarget(null)
-    when (state.pendingInfoDismissTarget) {
-        PendingInfoDismissTarget.Canvas -> callbacks.dismissCanvasInfoEditor()
-        PendingInfoDismissTarget.Recording -> callbacks.dismissRecordingInfoEditor()
-        null -> Unit
+    if (state.pendingInfoDismissTarget == PendingInfoDismissTarget.Recording) {
+        callbacks.dismissRecordingInfoEditor()
     }
 }
 

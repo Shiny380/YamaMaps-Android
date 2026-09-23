@@ -26,6 +26,7 @@ internal fun openDraftCanvasInfoEditor(
     setCanvasInfoEditor: (CanvasInfoEditorSession?) -> Unit,
     setCanvasInfoTitle: (String) -> Unit,
     setCanvasInfoNotes: (String) -> Unit,
+    savedCanvas: SavedCanvas? = null,
     isEditable: Boolean = true,
     cloudOnlyPlan: GeoJsonPrivateDocumentListItem? = null,
     isCommunityPublished: Boolean = false,
@@ -33,6 +34,7 @@ internal fun openDraftCanvasInfoEditor(
     setCanvasInfoEditor(
         CanvasInfoEditorSession(
             target = CanvasInfoEditorTarget.Draft,
+            savedCanvas = savedCanvas,
             isEditable = isEditable,
             cloudOnlyPlan = cloudOnlyPlan,
             isCommunityPublished = isCommunityPublished,
@@ -53,30 +55,22 @@ internal fun openCurrentCanvasInfoEditor(
     val savedCanvas = drawingCanvasSession.currentCanvasSourceId?.let { sourceId ->
         savedCanvases.firstOrNull { it.id == sourceId }
     }
-    if (savedCanvas != null) {
-        openSavedCanvasInfoEditor(
-            savedCanvas = savedCanvas,
-            setCanvasInfoEditor = setCanvasInfoEditor,
-            setCanvasInfoTitle = setCanvasInfoTitle,
-            setCanvasInfoNotes = setCanvasInfoNotes,
-        )
-    } else {
-        val origin = drawingCanvasSession.currentCloudOnlyOrigin
-        val cloudOnlyPlan = origin?.toPrivateDocumentSummary(
-            name = drawingCanvasSession.currentCanvasName.orEmpty(),
-        )
-        val isCommunityPublished = origin == null &&
-                drawingCanvasSession.currentCanvasCommunityPublished
-        openDraftCanvasInfoEditor(
-            drawingCanvasSession = drawingCanvasSession,
-            setCanvasInfoEditor = setCanvasInfoEditor,
-            setCanvasInfoTitle = setCanvasInfoTitle,
-            setCanvasInfoNotes = setCanvasInfoNotes,
-            isEditable = isDraftEditable,
-            cloudOnlyPlan = cloudOnlyPlan,
-            isCommunityPublished = isCommunityPublished,
-        )
-    }
+    val origin = drawingCanvasSession.currentCloudOnlyOrigin
+    val cloudOnlyPlan = origin?.toPrivateDocumentSummary(
+        name = drawingCanvasSession.currentCanvasName.orEmpty(),
+    )
+    val isCommunityPublished = origin == null &&
+            drawingCanvasSession.currentCanvasCommunityPublished
+    openDraftCanvasInfoEditor(
+        drawingCanvasSession = drawingCanvasSession,
+        setCanvasInfoEditor = setCanvasInfoEditor,
+        setCanvasInfoTitle = setCanvasInfoTitle,
+        setCanvasInfoNotes = setCanvasInfoNotes,
+        savedCanvas = savedCanvas,
+        isEditable = isDraftEditable,
+        cloudOnlyPlan = cloudOnlyPlan,
+        isCommunityPublished = isCommunityPublished,
+    )
 }
 
 internal fun openSavedCanvasInfoEditor(

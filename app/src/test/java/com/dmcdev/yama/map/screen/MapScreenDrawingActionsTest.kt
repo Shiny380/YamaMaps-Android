@@ -43,7 +43,7 @@ class MapScreenDrawingActionsTest {
     }
 
     @Test
-    fun openCurrentCanvasInfoEditor_opensSavedCanvasWhenSourceMatches() {
+    fun openCurrentCanvasInfoEditor_opensDraftWithSavedCanvasWhenSourceMatches() {
         val session = DrawingCanvasSessionState().apply {
             currentCanvasSourceId = "canvas-1"
             currentCanvasName = "Draft title"
@@ -71,10 +71,10 @@ class MapScreenDrawingActionsTest {
             isDraftEditable = false,
         )
 
-        assertEquals(CanvasInfoEditorTarget.SavedCanvas, editor?.target)
+        assertEquals(CanvasInfoEditorTarget.Draft, editor?.target)
         assertEquals(savedCanvas, editor?.savedCanvas)
-        assertEquals("Saved title", title)
-        assertEquals("Saved notes", notes)
+        assertEquals("Draft title", title)
+        assertEquals("Draft notes", notes)
     }
 
     @Test
@@ -209,6 +209,7 @@ class MapScreenDrawingActionsTest {
             CanvasInfo(title = null, notes = "Fresh notes"),
             drawingCanvasSession.wipCanvasesByRegion["region-1"]?.info,
         )
+        assertTrue(hasUnsavedCanvasChanges(drawingCanvasSession))
     }
 
     @Test

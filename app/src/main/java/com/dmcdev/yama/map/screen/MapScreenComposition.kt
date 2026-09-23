@@ -1443,19 +1443,12 @@ internal fun MapScreenRenderHost(
         recordingInfoNotes = ui.recordingInfoNotes.value,
         showCollabPlanDialog = ui.showCollabPlanDialog.value,
         pendingInfoDismissTarget = ui.pendingInfoDismissTarget.value,
-        canConfirmPendingInfoDismissSave = when (ui.pendingInfoDismissTarget.value) {
-            PendingInfoDismissTarget.Canvas -> canConfirmCanvasInfo(
-                ui.canvasInfoEditor.value,
-                ui.canvasInfoTitle.value,
-            )
-
-            PendingInfoDismissTarget.Recording -> canConfirmRecordingInfo(
-                ui.recordingInfoEditor.value,
-                ui.recordingInfoTitle.value,
-            )
-
-            null -> false
-        },
+        canConfirmPendingInfoDismissSave =
+            ui.pendingInfoDismissTarget.value == PendingInfoDismissTarget.Recording &&
+                    canConfirmRecordingInfo(
+                        ui.recordingInfoEditor.value,
+                        ui.recordingInfoTitle.value,
+                    ),
         showUnsavedCanvasChangesDialog = ui.showUnsavedCanvasChangesDialog.value,
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
