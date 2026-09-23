@@ -145,8 +145,12 @@ dependencies {
     implementation(libs.supabase.realtime.kt)
     implementation(libs.ktor.client.okhttp)
 
-    implementation("org.ramani-maps:ramani-maplibre:0.11.0-local.2")
-    implementation("org.maplibre.gl:android-plugin-offline-v9:3.0.2")
+    implementation("org.ramani-maps:ramani-maplibre:0.11.0") {
+        exclude(group = "org.maplibre.gl", module = "android-sdk")
+    }
+    implementation("org.maplibre.gl:android-plugin-offline-v9:3.0.2") {
+        exclude(group = "org.maplibre.gl", module = "android-sdk")
+    }
     // JPX 4.x still not needed here; keep existing line until map upgrade settled.
     implementation("io.jenetics:jpx:3.2.1")
     implementation("com.fasterxml.woodstox:woodstox-core:7.1.1")
