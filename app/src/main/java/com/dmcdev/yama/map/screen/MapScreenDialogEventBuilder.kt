@@ -1093,7 +1093,7 @@ private fun currentSavedCanvasForSave(
     state.savedCanvases.firstOrNull { it.id == sourceId }
 }
 
-private fun applySavedCanvasSaveResult(
+private suspend fun applySavedCanvasSaveResult(
     state: MapScreenDialogEventBuilderState,
     callbacks: MapScreenDialogEventBuilderCallbacks,
     regionId: String,
