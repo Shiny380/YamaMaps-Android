@@ -265,7 +265,9 @@ interface SavedCanvasStore {
         userId: String,
         regionId: String,
         canvasId: String,
-    )
+    ) {
+        throw UnsupportedOperationException("Canvas deletion is not supported by this store")
+    }
 }
 
 class CanvasRepository(
