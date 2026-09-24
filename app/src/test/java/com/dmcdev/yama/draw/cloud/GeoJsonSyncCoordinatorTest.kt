@@ -818,6 +818,14 @@ private class FakeSavedCanvasStore : SavedCanvasStore {
         return canvas
     }
 
+    override suspend fun deleteCanvas(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ) {
+        canvases.remove(canvasId)
+    }
+
     fun deleteCanvas(canvasId: String) {
         canvases.remove(canvasId)
     }
@@ -833,16 +841,35 @@ private class FakeGeoJsonPrivateCloudDataSource(
         created = true,
     ),
     val downloads: MutableMap<String, String> = mutableMapOf(),
+    val details: MutableMap<String, GeoJsonPrivateDocumentDetail> = mutableMapOf(),
+    var detailError: Exception? = null,
     var updateError: Exception? = null,
 ) : GeoJsonPrivateCloudDataSource {
     val deletedDocumentIds = mutableListOf<String>()
     val createdPayloads = mutableListOf<String>()
     val updatedDocumentIds = mutableListOf<String>()
+    val requestedDetailTokens = mutableListOf<Pair<String, String?>>()
+    val requestedDownloadTokens = mutableListOf<Pair<String, String?>>()
+    val updateShareTokens = mutableListOf<String?>()
 
     override suspend fun listPrivateDocuments(): GeoJsonPrivateDocumentListResponse = listResponse
 
-    override suspend fun downloadPrivateDocument(documentId: String): String =
-        requireNotNull(downloads[documentId]) { "No download payload for $documentId" }
+    override suspend fun getPrivateDocument(
+        documentId: String,
+        shareToken: String?,
+    ): GeoJsonPrivateDocumentDetail {
+        requestedDetailTokens += documentId to shareToken
+        detailError?.let { throw it }
+        return requireNotNull(details[documentId]) { "No detail payload for $documentId" }
+    }
+
+    override suspend fun downloadPrivateDocument(
+        documentId: String,
+        shareToken: String?,
+    ): String {
+        requestedDownloadTokens += documentId to shareToken
+        return requireNotNull(downloads[documentId]) { "No download payload for $documentId" }
+    }
 
     override suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse {
         createdPayloads += geoJson
@@ -853,8 +880,10 @@ private class FakeGeoJsonPrivateCloudDataSource(
         documentId: String,
         geoJson: String,
         expectedVersion: Int?,
+        shareToken: String?,
     ): GeoJsonPrivateDocumentUpsertResponse {
         updatedDocumentIds += documentId
+        updateShareTokens += shareToken
         updateError?.let { throw it }
         return GeoJsonPrivateDocumentUpsertResponse(
             documentId = documentId,
