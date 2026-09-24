@@ -837,17 +837,19 @@ class GeoJsonSyncCoordinator(
                 persistWithPreviousCanvasId
             }
             persistCanvasWithoutBump(merged, previousCanvasId = previousCanvasId)
-            summaryStore?.upsert(
-                userId = merged.userId,
-                summary = GeoJsonPrivateDocumentListItem(
-                    documentId = response.documentId,
-                    ownerUserId = merged.cloud.ownerUserId ?: merged.userId,
-                    name = merged.name,
-                    version = response.version,
-                    permission = merged.cloud.permission,
-                    sizeBytes = payload.toByteArray().size.toLong(),
-                ),
-            )
+            if (!merged.isLinkOnlyCloudAccess()) {
+                summaryStore?.upsert(
+                    userId = merged.userId,
+                    summary = GeoJsonPrivateDocumentListItem(
+                        documentId = response.documentId,
+                        ownerUserId = merged.cloud.ownerUserId ?: merged.userId,
+                        name = merged.name,
+                        version = response.version,
+                        permission = merged.cloud.directPermission ?: merged.cloud.permission,
+                        sizeBytes = payload.toByteArray().size.toLong(),
+                    ),
+                )
+            }
             if (replaceCanvasSourceId && merged.id != syncingCanvas.id) {
                 drawingCanvasSession.replaceCanvasSourceId(
                     oldCanvasId = syncingCanvas.id,
@@ -946,7 +948,10 @@ class GeoJsonSyncCoordinator(
         remote: GeoJsonPrivateDocumentListItem,
         existingCanvas: SavedCanvas?,
     ): SavedCanvas {
-        val payload = downloadPrivatePayload(remote.documentId)
+        val payload = downloadPrivatePayload(
+            documentId = remote.documentId,
+            shareToken = existingCanvas?.cloud?.shareToken,
+        )
         val now = nowProvider()
         return buildCloudOnlyCanvas(
             userId = userId,
@@ -1011,6 +1016,8 @@ class GeoJsonSyncCoordinator(
             cloudSizeBytes = origin.sizeBytes,
             ownerUserId = origin.ownerUserId,
             permission = origin.permission,
+            shareToken = existingCanvas?.cloud?.shareToken,
+            directPermission = existingCanvas?.cloud?.directPermission,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
             lastSyncAttemptAtEpochMs = existingCanvas?.cloud?.lastSyncAttemptAtEpochMs,
@@ -1020,14 +1027,86 @@ class GeoJsonSyncCoordinator(
         publish = existingCanvas?.publish ?: SavedCanvasPublishState(),
     ).withPublishedSlug(origin.publishedSlug)
 
-    private suspend fun downloadPrivatePayload(documentId: String) =
-        DrawingGeoJsonImporter.parseGeoJson(
-            geoJson = cloudApi.downloadPrivateDocument(documentId),
-            fileDisplayName = null,
-        )
+    private suspend fun downloadPrivatePayload(
+        documentId: String,
+        shareToken: String? = null,
+    ) = DrawingGeoJsonImporter.parseGeoJson(
+        geoJson = cloudApi.downloadPrivateDocument(documentId, shareToken),
+        fileDisplayName = null,
+    )
 
-    private suspend fun findRemoteDocument(documentId: String): GeoJsonPrivateDocumentListItem? =
-        cloudApi.listPrivateDocuments().documents.firstOrNull { it.documentId == documentId }
+    private suspend fun resolveCurrentRemoteAccess(
+        canvas: SavedCanvas,
+    ): RemoteAccessResolution {
+        val documentId = requireNotNull(canvas.cloud.cloudDocumentId)
+        val directRemote = cloudApi.listPrivateDocuments().documents
+            .firstOrNull { it.documentId == documentId }
+        val shareToken = canvas.cloud.shareToken?.takeIf(String::isNotBlank)
+            ?: return RemoteAccessResolution(canvas = canvas, remote = directRemote)
+
+        return try {
+            val tokenRemote = cloudApi
+                .getPrivateDocument(documentId, shareToken)
+                .toPrivateDocumentSummary()
+            val keepToken = directRemote == null ||
+                    tokenRemote.permission.accessRank() > directRemote.permission.accessRank()
+            if (keepToken) {
+                RemoteAccessResolution(
+                    canvas = canvas.copy(
+                        cloud = canvas.cloud.copy(
+                            shareToken = shareToken,
+                            directPermission = directRemote?.permission,
+                        ),
+                    ),
+                    remote = tokenRemote,
+                )
+            } else {
+                RemoteAccessResolution(
+                    canvas = canvas.copy(
+                        cloud = canvas.cloud.copy(
+                            shareToken = null,
+                            directPermission = null,
+                        ),
+                    ),
+                    remote = directRemote ?: tokenRemote,
+                )
+            }
+        } catch (error: GeoJsonCloudException.NotFound) {
+            if (directRemote == null) {
+                RemoteAccessResolution(canvas = canvas, remote = null)
+            } else {
+                RemoteAccessResolution(
+                    canvas = canvas.copy(
+                        cloud = canvas.cloud.copy(
+                            shareToken = null,
+                            directPermission = null,
+                        ),
+                    ),
+                    remote = directRemote,
+                )
+            }
+        } catch (error: GeoJsonCloudException.InvalidRequest) {
+            if (directRemote == null) {
+                RemoteAccessResolution(canvas = canvas, remote = null)
+            } else {
+                RemoteAccessResolution(
+                    canvas = canvas.copy(
+                        cloud = canvas.cloud.copy(
+                            shareToken = null,
+                            directPermission = null,
+                        ),
+                    ),
+                    remote = directRemote,
+                )
+            }
+        }
+    }
+
+    private suspend fun removeRevokedLinkCanvas(canvas: SavedCanvas) {
+        canvasRepository.deleteCanvas(canvas.userId, canvas.regionId, canvas.id)
+        canvas.cloud.cloudDocumentId?.let { summaryStore?.remove(canvas.userId, it) }
+        bumpChangeToken()
+    }
 
     private suspend fun loadCanvasByEitherId(
         userId: String,
