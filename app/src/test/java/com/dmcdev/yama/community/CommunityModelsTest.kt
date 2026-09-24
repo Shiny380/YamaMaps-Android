@@ -3,6 +3,7 @@ package com.dmcdev.yama.community
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.SavedCanvasPublishState
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedVisibility
@@ -57,12 +58,21 @@ class CommunityModelsTest {
             centroid = null,
             createdAt = "2026-06-15T00:00:00Z",
             updatedAt = "2026-06-15T01:00:00Z",
+            author = GeoJsonPublishedAuthor(
+                userId = "user-1",
+                username = "dan",
+                displayName = "Daniel",
+                avatarPath = "user-1/avatar.webp",
+            ),
         ).toCommunityListItem()
 
         assertEquals("ridge-plan", item.slug)
         assertEquals("Ridge Plan", item.title)
         assertEquals("Contours and water points", item.description)
         assertEquals("2026-06-15T01:00:00Z", item.updatedAt)
+        assertEquals("user-1", item.author?.userId)
+        assertEquals("@dan", communityAuthorLabel(item.author))
+        assertEquals("Daniel", communityAuthorFallbackText(item.author))
     }
 
     @Test
@@ -144,6 +154,22 @@ class CommunityModelsTest {
             ),
         )
     }
+
+    @Test
+    fun communityAuthorFallbacks_handleMissingProfile() {
+        assertEquals("Yama user", communityAuthorLabel(null))
+        assertEquals("Yama user", communityAuthorFallbackText(null))
+
+        val author = CommunityAuthor(
+            userId = "user-2",
+            username = null,
+            displayName = null,
+            avatarPath = null,
+        )
+        assertEquals("Yama user", communityAuthorLabel(author))
+        assertEquals("Yama user", communityAuthorFallbackText(author))
+    }
+
 }
 
 private fun savedCanvasWithPublishedSlug(slug: String?): SavedCanvas = SavedCanvas(

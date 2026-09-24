@@ -173,6 +173,13 @@ data class GeoJsonPublishedListQuery(
     }
 }
 
+data class GeoJsonPublishedAuthor(
+    val userId: String,
+    val username: String?,
+    val displayName: String?,
+    val avatarPath: String?,
+)
+
 data class GeoJsonPublishedDocumentListItem(
     val slug: String,
     val title: String,
@@ -182,6 +189,7 @@ data class GeoJsonPublishedDocumentListItem(
     val centroid: GeoJsonCoordinate?,
     val createdAt: String,
     val updatedAt: String,
+    val author: GeoJsonPublishedAuthor? = null,
 )
 
 data class GeoJsonPublishedDocumentListResponse(
@@ -203,6 +211,7 @@ data class GeoJsonPublishedDocumentDetail(
     val createdAt: String?,
     val updatedAt: String?,
     val geoJson: String,
+    val author: GeoJsonPublishedAuthor? = null,
 )
 
 data class GeoJsonPublishedReportRequest(
@@ -356,6 +365,7 @@ internal fun parseGeoJsonPublishedDocumentListResponse(body: String): GeoJsonPub
                     centroid = GeoJsonCoordinate.fromJsonArray(item.optJSONArray("centroid")),
                     createdAt = item.requireString("createdAt"),
                     updatedAt = item.requireString("updatedAt"),
+                    author = item.optJSONObject("author")?.toGeoJsonPublishedAuthor(),
                 )
             },
             limit = json.requireInt("limit"),
@@ -379,6 +389,7 @@ internal fun parseGeoJsonPublishedDocumentDetail(body: String): GeoJsonPublished
             createdAt = json.optStringOrNull("createdAt"),
             updatedAt = json.optStringOrNull("updatedAt"),
             geoJson = json.extractGeoJsonPayload(),
+            author = json.optJSONObject("author")?.toGeoJsonPublishedAuthor(),
         )
     }
 
@@ -461,6 +472,14 @@ private fun JSONObject.requireBoolean(key: String): Boolean {
     }
     return getBoolean(key)
 }
+
+private fun JSONObject.toGeoJsonPublishedAuthor(): GeoJsonPublishedAuthor =
+    GeoJsonPublishedAuthor(
+        userId = requireString("userId"),
+        username = optStringOrNull("username"),
+        displayName = optStringOrNull("displayName"),
+        avatarPath = optStringOrNull("avatarPath"),
+    )
 
 private fun JSONObject.extractGeoJsonPayload(): String {
     listOf("geoJson", "geojson", "featureCollection").forEach { key ->

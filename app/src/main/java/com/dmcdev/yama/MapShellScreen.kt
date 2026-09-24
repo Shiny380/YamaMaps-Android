@@ -811,6 +811,7 @@ internal fun MainScreen(
                             userEmail = user.email,
                             userDisplayName = user.displayName,
                             profileViewModel = profileViewModel,
+                            profileAvatarUrlForPath = profileRepository::avatarUrl,
                             onSubmitFeedback = { name, email, feedback ->
                                 submitFeedback(
                                     name = name,
@@ -1224,6 +1225,7 @@ private fun MainMenuScreen(
     userEmail: String?,
     userDisplayName: String?,
     profileViewModel: ProfileViewModel,
+    profileAvatarUrlForPath: (String?) -> String?,
     onSubmitFeedback: suspend (name: String?, email: String?, feedback: String) -> Unit,
     currentServerBaseUrl: String,
     onApplyServerBaseUrl: (String) -> Unit,
@@ -1350,6 +1352,7 @@ private fun MainMenuScreen(
                     offlineRegion = selectedOfflineRegion,
                     communityViewModel = communityViewModel,
                     onOpenPublishedDocumentRequested = onCommunityCanvasOpenRequested,
+                    avatarUrlForPath = profileAvatarUrlForPath,
                     modifier = Modifier.padding(innerPadding),
                 )
             }

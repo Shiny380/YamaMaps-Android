@@ -4,6 +4,7 @@ import com.dmcdev.yama.draw.DrawingGeoJsonImporter
 import com.dmcdev.yama.draw.ImportedCanvasPayload
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonBoundingBox
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentListItem
 import com.dmcdev.yama.offline.NavRegion
@@ -15,12 +16,20 @@ internal data class CommunityRegionFilter(
     val bbox: GeoJsonBoundingBox,
 )
 
+internal data class CommunityAuthor(
+    val userId: String,
+    val username: String?,
+    val displayName: String?,
+    val avatarPath: String?,
+)
+
 internal data class CommunityListItem(
     val slug: String,
     val title: String,
     val description: String,
     val updatedAt: String,
     val bbox: GeoJsonBoundingBox?,
+    val author: CommunityAuthor? = null,
 )
 
 internal fun resolveCommunityRegionFilter(
@@ -49,6 +58,7 @@ internal fun GeoJsonPublishedDocumentListItem.toCommunityListItem(): CommunityLi
         description = description,
         updatedAt = updatedAt,
         bbox = bbox,
+        author = author?.toCommunityAuthor(),
     )
 
 internal fun parsePublishedCanvasPayload(
@@ -84,3 +94,24 @@ private fun org.maplibre.android.geometry.LatLngBounds.toGeoJsonBoundingBox(): G
         maxLongitude = longitudeEast,
         maxLatitude = latitudeNorth,
     )
+
+
+private fun GeoJsonPublishedAuthor.toCommunityAuthor(): CommunityAuthor =
+    CommunityAuthor(
+        userId = userId,
+        username = username,
+        displayName = displayName,
+        avatarPath = avatarPath,
+    )
+
+internal fun communityAuthorLabel(author: CommunityAuthor?): String =
+    author?.username
+        ?.trim()
+        ?.takeIf(String::isNotEmpty)
+        ?.let { "@$it" }
+        ?: "Yama user"
+
+internal fun communityAuthorFallbackText(author: CommunityAuthor?): String =
+    author?.displayName?.trim()?.takeIf(String::isNotEmpty)
+        ?: author?.username?.trim()?.takeIf(String::isNotEmpty)
+        ?: "Yama user"

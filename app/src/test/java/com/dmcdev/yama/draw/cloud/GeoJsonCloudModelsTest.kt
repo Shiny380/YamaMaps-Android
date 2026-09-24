@@ -96,6 +96,12 @@ class GeoJsonCloudModelsTest {
                   "reportCount": 2,
                   "createdAt": "2026-06-15T00:00:00Z",
                   "updatedAt": "2026-06-15T01:00:00Z",
+                  "author": {
+                    "userId": "user-2",
+                    "username": "mountain_user",
+                    "displayName": null,
+                    "avatarPath": null
+                  },
                   "geoJson": {
                     "type": "FeatureCollection",
                     "metadata": {"canvasName": "Ridge survey"},
@@ -108,6 +114,10 @@ class GeoJsonCloudModelsTest {
         assertEquals("ridge-survey-a1", detail.slug)
         assertEquals(GeoJsonPublishedVisibility.PUBLIC, detail.visibility)
         assertEquals(54321L, detail.sizeBytes)
+        assertEquals("user-2", detail.author?.userId)
+        assertEquals("mountain_user", detail.author?.username)
+        assertEquals(null, detail.author?.displayName)
+        assertEquals(null, detail.author?.avatarPath)
         assertTrue(detail.geoJson.contains("\"FeatureCollection\""))
     }
 
@@ -125,7 +135,13 @@ class GeoJsonCloudModelsTest {
                       "bbox": null,
                       "centroid": null,
                       "createdAt": "2026-06-15T00:00:00Z",
-                      "updatedAt": "2026-06-15T01:00:00Z"
+                      "updatedAt": "2026-06-15T01:00:00Z",
+                      "author": {
+                        "userId": "user-1",
+                        "username": "dan",
+                        "displayName": "Daniel",
+                        "avatarPath": "user-1/avatar.webp"
+                      }
                     }
                   ],
                   "limit": 20,
@@ -158,8 +174,13 @@ class GeoJsonCloudModelsTest {
 
         assertEquals("", listResponse.documents.single().description)
         assertEquals(2048L, listResponse.documents.single().sizeBytes)
+        assertEquals("user-1", listResponse.documents.single().author?.userId)
+        assertEquals("dan", listResponse.documents.single().author?.username)
+        assertEquals("Daniel", listResponse.documents.single().author?.displayName)
+        assertEquals("user-1/avatar.webp", listResponse.documents.single().author?.avatarPath)
         assertEquals("", detail.description)
         assertEquals(4096L, detail.sizeBytes)
+        assertEquals(null, detail.author)
     }
 
     @Test

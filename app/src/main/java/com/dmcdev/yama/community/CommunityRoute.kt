@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +59,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -65,6 +68,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
@@ -72,10 +76,12 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
+import coil3.compose.AsyncImage
 import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedReportReason
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.profile.profileInitials
 import com.dmcdev.yama.utils.formatDocumentSize
 import java.text.DateFormat
 import java.time.OffsetDateTime
@@ -93,6 +99,7 @@ internal fun CommunityRoute(
     offlineRegion: OfflineRegionItem?,
     communityViewModel: CommunityViewModel,
     onOpenPublishedDocumentRequested: (PendingTransientMapOpenRequest) -> Unit,
+    avatarUrlForPath: (String?) -> String? = { null },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -387,6 +394,7 @@ internal fun CommunityRoute(
                                                         title = item.title,
                                                     )
                                                 },
+                                                avatarUrlForPath = avatarUrlForPath,
                                             )
                                         }
                                     }
@@ -737,6 +745,7 @@ private fun CommunityPlanCard(
     onInfo: () -> Unit,
     onSaveToLocal: () -> Unit,
     onReport: () -> Unit,
+    avatarUrlForPath: (String?) -> String?,
 ) {
     var isMenuExpanded by remember { mutableStateOf(false) }
 
@@ -756,6 +765,22 @@ private fun CommunityPlanCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CommunityAuthorAvatar(
+                        model = avatarUrlForPath(item.author?.avatarPath),
+                        fallbackText = communityAuthorFallbackText(item.author),
+                    )
+                    Text(
+                        text = communityAuthorLabel(item.author),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     text = item.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -820,6 +845,42 @@ private fun CommunityPlanCard(
                         },
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommunityAuthorAvatar(
+    model: Any?,
+    fallbackText: String,
+) {
+    var imageFailed by remember(model) { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier.size(32.dp),
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        if (model != null && !imageFailed) {
+            AsyncImage(
+                model = model,
+                contentDescription = "Author profile photo",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                onError = { imageFailed = true },
+            )
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = profileInitials(fallbackText),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
