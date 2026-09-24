@@ -119,6 +119,14 @@ fun getGeoJsonDocumentMemberURL(documentId: String, userId: String): String = bu
     pathSegments = listOf("geojson", documentId, "members", userId),
 )
 
+fun getGeoJsonDocumentShareLinksURL(documentId: String): String = buildBackendUrl(
+    pathSegments = listOf("geojson", documentId, "share-links"),
+)
+
+fun getGeoJsonDocumentShareLinkURL(documentId: String, linkId: String): String = buildBackendUrl(
+    pathSegments = listOf("geojson", documentId, "share-links", linkId),
+)
+
 fun getUserSearchURL(query: String): String = buildBackendUrl(
     pathSegments = listOf("users", "search"),
     queryParameters = listOf("q" to query),
