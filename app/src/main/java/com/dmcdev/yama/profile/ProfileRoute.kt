@@ -1,10 +1,12 @@
 package com.dmcdev.yama.profile
 
+import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.yalantis.ucrop.UCrop
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,24 +56,66 @@ internal fun ProfileRoute(
         }
     }
 
+    val avatarCropper = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        when (result.resultCode) {
+            Activity.RESULT_OK -> {
+                val croppedUri = result.data?.let(UCrop::getOutput)
+                if (croppedUri == null) {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar("Unable to crop the selected image.")
+                    }
+                    return@rememberLauncherForActivityResult
+                }
+
+                coroutineScope.launch {
+                    isAvatarProcessing = true
+                    try {
+                        viewModel.selectAvatar(avatarProcessor.process(croppedUri))
+                    } catch (error: ProfileAvatarProcessingException) {
+                        snackbarHostState.showSnackbar(
+                            error.message ?: "Unable to process the cropped image.",
+                        )
+                    } catch (_: Throwable) {
+                        snackbarHostState.showSnackbar(
+                            "Unable to process the cropped image.",
+                        )
+                    } finally {
+                        isAvatarProcessing = false
+                    }
+                }
+            }
+
+            UCrop.RESULT_ERROR -> {
+                val message = result.data
+                    ?.let(UCrop::getError)
+                    ?.message
+                    ?: "Unable to crop the selected image."
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(message)
+                }
+            }
+        }
+    }
+
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        coroutineScope.launch {
-            isAvatarProcessing = true
-            try {
-                viewModel.selectAvatar(avatarProcessor.process(uri))
-            } catch (error: ProfileAvatarProcessingException) {
+
+        runCatching {
+            profileAvatarCropIntent(
+                context = context,
+                sourceUri = uri,
+            )
+        }.onSuccess { intent ->
+            avatarCropper.launch(intent)
+        }.onFailure {
+            coroutineScope.launch {
                 snackbarHostState.showSnackbar(
-                    error.message ?: "Unable to process the selected image.",
+                    "Unable to open the selected image for cropping.",
                 )
-            } catch (_: Throwable) {
-                snackbarHostState.showSnackbar(
-                    "Unable to process the selected image.",
-                )
-            } finally {
-                isAvatarProcessing = false
             }
         }
     }

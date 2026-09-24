@@ -78,6 +78,10 @@
                 <data android:pathPattern=".*\\..*\\.geojson" />
             </intent-filter>
         </activity>
+        <activity
+            android:name="com.yalantis.ucrop.UCropActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar" />
         <service
             android:name=".record.RouteRecordingForegroundService"
             android:exported="false"
