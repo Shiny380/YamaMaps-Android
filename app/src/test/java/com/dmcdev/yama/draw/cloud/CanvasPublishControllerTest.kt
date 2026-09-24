@@ -118,6 +118,14 @@ private class CanvasPublishFakeSavedCanvasStore(initialCanvas: SavedCanvas) : Sa
         return canvas
     }
 
+    override suspend fun deleteCanvas(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ) {
+        canvases.remove(canvasId)
+    }
+
     fun requireCanvas(canvasId: String): SavedCanvas = requireNotNull(canvases[canvasId])
 }
 
