@@ -68,6 +68,7 @@ import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.PublishedGeoJsonApi
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
+import com.dmcdev.yama.draw.resolveCanvasSaveMode
 import com.dmcdev.yama.feedback.submitFeedback
 import com.dmcdev.yama.files.ExternalFileOpenKind
 import com.dmcdev.yama.files.ExternalFileOpenRequest
@@ -1148,8 +1149,14 @@ internal fun MainScreen(
                         continuePendingCanvasNavigation(discardCurrentDraft = true)
                     }
                 },
-                showCloudOnlySaveChoices =
-                    mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin != null,
+                saveMode = resolveCanvasSaveMode(
+                    savedCanvas = pendingCanvasNavigation
+                        ?.currentSavedCanvases
+                        ?.firstOrNull {
+                            it.id == mapViewModel.drawingCanvasSession.currentCanvasSourceId
+                        },
+                    cloudOnlyOrigin = mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin,
+                ),
             )
         }
     }
