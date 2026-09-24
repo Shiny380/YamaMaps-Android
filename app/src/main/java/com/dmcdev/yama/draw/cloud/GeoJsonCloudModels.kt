@@ -91,6 +91,36 @@ data class GeoJsonPrivateDocumentListResponse(
     val documents: List<GeoJsonPrivateDocumentListItem>,
 )
 
+data class GeoJsonPrivateDocumentDetail(
+    val documentId: String,
+    val ownerUserId: String,
+    val name: String,
+    val version: Int,
+    val permission: GeoJsonDocumentPermission,
+    val sizeBytes: Long,
+    val createdAt: String,
+    val updatedAt: String,
+    val publishedSlug: String?,
+    val bbox: GeoJsonBoundingBox?,
+    val centroid: GeoJsonCoordinate?,
+    val geoJson: String,
+)
+
+fun GeoJsonPrivateDocumentDetail.toPrivateDocumentSummary(): GeoJsonPrivateDocumentListItem =
+    GeoJsonPrivateDocumentListItem(
+        documentId = documentId,
+        ownerUserId = ownerUserId,
+        name = name,
+        version = version,
+        permission = permission,
+        sizeBytes = sizeBytes,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        publishedSlug = publishedSlug,
+        bbox = bbox,
+        centroid = centroid,
+    )
+
 fun CloudOnlyPlanOrigin.toPrivateDocumentSummary(name: String): GeoJsonPrivateDocumentListItem =
     GeoJsonPrivateDocumentListItem(
         documentId = documentId,
@@ -319,6 +349,24 @@ internal fun parseGeoJsonPrivateDocumentListResponse(body: String): GeoJsonPriva
                     centroid = GeoJsonCoordinate.fromJsonArray(item.optJSONArray("centroid")),
                 )
             },
+        )
+    }
+
+internal fun parseGeoJsonPrivateDocumentDetail(body: String): GeoJsonPrivateDocumentDetail =
+    parseJsonObject(body, "private document detail") { json ->
+        GeoJsonPrivateDocumentDetail(
+            documentId = json.requireString("documentId"),
+            ownerUserId = json.requireString("ownerUserId"),
+            name = json.requireString("name"),
+            version = json.requireInt("version"),
+            permission = GeoJsonDocumentPermission.fromWireValue(json.requireString("permission")),
+            sizeBytes = json.requireLong("sizeBytes"),
+            createdAt = json.requireString("createdAt"),
+            updatedAt = json.requireString("updatedAt"),
+            publishedSlug = json.optStringOrNull("publishedSlug"),
+            bbox = GeoJsonBoundingBox.fromJsonArray(json.optJSONArray("bbox")),
+            centroid = GeoJsonCoordinate.fromJsonArray(json.optJSONArray("centroid")),
+            geoJson = json.extractGeoJsonPayload(),
         )
     }
 
