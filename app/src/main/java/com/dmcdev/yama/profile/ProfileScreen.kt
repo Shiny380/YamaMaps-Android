@@ -1,5 +1,7 @@
 package com.dmcdev.yama.profile
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.AlertDialog
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -50,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,6 +86,7 @@ internal fun ProfileScreen(
     modifier: Modifier = Modifier,
 ) {
     val editor = state.editor
+    var showAvatarPreview by remember(avatarModel) { mutableStateOf(false) }
     val editingEnabled = !state.isOffline &&
         editor?.isSaving != true &&
         !isAvatarProcessing &&
@@ -167,6 +174,11 @@ internal fun ProfileScreen(
                     avatarFallbackText = avatarFallbackText,
                     onCreate = onCreate,
                     onEdit = onEdit,
+                    onAvatarClick = {
+                        if (avatarModel != null) {
+                            showAvatarPreview = true
+                        }
+                    },
                     onWebsiteClick = onWebsiteClick,
                     onRetry = onRefresh,
                     modifier = Modifier.fillMaxSize(),
@@ -221,6 +233,13 @@ internal fun ProfileScreen(
             },
         )
     }
+
+    if (showAvatarPreview && avatarModel != null) {
+        ProfileAvatarPreview(
+            model = avatarModel,
+            onDismiss = { showAvatarPreview = false },
+        )
+    }
 }
 
 @Composable
@@ -230,6 +249,7 @@ private fun ProfileViewContent(
     avatarFallbackText: String,
     onCreate: () -> Unit,
     onEdit: () -> Unit,
+    onAvatarClick: () -> Unit,
     onWebsiteClick: (String) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -265,6 +285,10 @@ private fun ProfileViewContent(
                             model = avatarModel,
                             fallbackText = avatarFallbackText,
                             size = 96,
+                            modifier = Modifier.clickable(
+                                enabled = avatarModel != null,
+                                onClick = onAvatarClick,
+                            ),
                         )
 
                         Column(
@@ -285,7 +309,7 @@ private fun ProfileViewContent(
                                 } else {
                                     MaterialTheme.typography.bodyLarge
                                 },
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                             )
                         }
                     }
@@ -702,11 +726,12 @@ private fun ProfileAvatar(
     model: Any?,
     fallbackText: String,
     size: Int,
+    modifier: Modifier = Modifier,
 ) {
     var imageFailed by remember(model) { mutableStateOf(false) }
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .size(size.dp)
             .clip(CircleShape),
         shape = CircleShape,
@@ -730,6 +755,46 @@ private fun ProfileAvatar(
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileAvatarPreview(
+    model: Any,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable(onClick = onDismiss),
+        ) {
+            AsyncImage(
+                model = model,
+                contentDescription = "Profile avatar full screen",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentScale = ContentScale.Fit,
+            )
+
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Close profile photo",
+                    tint = Color.White,
                 )
             }
         }
