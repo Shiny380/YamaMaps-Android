@@ -25,11 +25,30 @@ class GeoJsonCloudApi(
         return parseGeoJsonPrivateDocumentListResponse(response.body)
     }
 
-    override suspend fun downloadPrivateDocument(documentId: String): String {
+    override suspend fun getPrivateDocument(
+        documentId: String,
+        shareToken: String?,
+    ): GeoJsonPrivateDocumentDetail {
+        val response = executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonPrivateDocumentURL(documentId))
+                .applyGeoJsonShareToken(shareToken)
+                .get()
+                .build(),
+        )
+        return parseGeoJsonPrivateDocumentDetail(response.body)
+    }
+
+    override suspend fun downloadPrivateDocument(
+        documentId: String,
+        shareToken: String?,
+    ): String {
         return executeGeoJsonRequest(
             httpClient = httpClient,
             request = Request.Builder()
                 .url(com.dmcdev.yama.utils.getGeoJsonPrivateDocumentDownloadURL(documentId))
+                .applyGeoJsonShareToken(shareToken)
                 .get()
                 .build(),
         ).body
@@ -50,11 +69,13 @@ class GeoJsonCloudApi(
         documentId: String,
         geoJson: String,
         expectedVersion: Int?,
+        shareToken: String?,
     ): GeoJsonPrivateDocumentUpsertResponse {
         val response = executeGeoJsonRequest(
             httpClient = httpClient,
             request = Request.Builder()
                 .url(com.dmcdev.yama.utils.getGeoJsonPrivateDocumentURL(documentId))
+                .applyGeoJsonShareToken(shareToken)
                 .apply { expectedVersion?.let { header("If-Match", "\"$it\"") } }
                 .put(geoJson.toRequestBody(GEOJSON_MEDIA_TYPE.toMediaType()))
                 .build(),
@@ -176,6 +197,54 @@ class GeoJsonCloudApi(
         )
         return parseGeoJsonUserSearchResponse(response.body)
     }
+
+    override suspend fun listDocumentShareLinks(
+        documentId: String,
+    ): List<GeoJsonDocumentShareLink> {
+        val response = executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonDocumentShareLinksURL(documentId))
+                .get()
+                .build(),
+        )
+        return parseGeoJsonDocumentShareLinksResponse(response.body)
+    }
+
+    override suspend fun createDocumentShareLink(
+        documentId: String,
+        permission: GeoJsonDocumentPermission,
+        expiresAt: String?,
+    ): GeoJsonDocumentShareLinkCreateResponse {
+        require(permission != GeoJsonDocumentPermission.MANAGER) {
+            "Share links only support viewer or editor permission"
+        }
+        val json = org.json.JSONObject()
+            .put("permission", permission.wireValue)
+            .put("expiresAt", expiresAt ?: org.json.JSONObject.NULL)
+        val response = executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonDocumentShareLinksURL(documentId))
+                .post(json.toString().toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
+                .build(),
+        )
+        return parseGeoJsonDocumentShareLinkCreateResponse(response.body)
+    }
+
+    override suspend fun revokeDocumentShareLink(documentId: String, linkId: String) {
+        executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonDocumentShareLinkURL(documentId, linkId))
+                .delete()
+                .build(),
+        )
+    }
+}
+
+private fun Request.Builder.applyGeoJsonShareToken(shareToken: String?): Request.Builder = apply {
+    shareToken?.takeIf(String::isNotBlank)?.let { header("X-GeoJSON-Share-Token", it) }
 }
 
 internal data class GeoJsonHttpResponse(
