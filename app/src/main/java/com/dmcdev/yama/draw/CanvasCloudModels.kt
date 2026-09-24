@@ -1,5 +1,7 @@
 package com.dmcdev.yama.draw
 
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
+
 enum class SavedCanvasCloudSyncStatus {
     LOCAL_ONLY,
     CLEAN,
@@ -14,6 +16,7 @@ enum class SavedCanvasCloudErrorCode {
     UNAUTHORIZED,
     INVALID_REQUEST,
     NOT_FOUND,
+    CONFLICT,
     TOO_LARGE,
     SERVER_ERROR,
     NETWORK_ERROR,
@@ -31,6 +34,8 @@ data class SavedCanvasCloudState(
     val cloudDocumentId: String? = null,
     val cloudVersion: Int? = null,
     val cloudSizeBytes: Long? = null,
+    val ownerUserId: String? = null,
+    val permission: GeoJsonDocumentPermission = GeoJsonDocumentPermission.MANAGER,
     val cloudSyncDirty: Boolean = false,
     val syncStatus: SavedCanvasCloudSyncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
     val syncErrorCode: SavedCanvasCloudErrorCode? = null,

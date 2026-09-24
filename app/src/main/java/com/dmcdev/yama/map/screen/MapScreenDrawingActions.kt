@@ -15,6 +15,7 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.buildDrawingExportFileName
 import com.dmcdev.yama.draw.canExportCommittedDrawings
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.canEditCloudDocument
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.cloud.toPrivateDocumentSummary
 import com.dmcdev.yama.draw.drawingSessionExportScopes
@@ -70,7 +71,10 @@ internal fun openCurrentCanvasInfoEditor(
         setCanvasInfoTitle = setCanvasInfoTitle,
         setCanvasInfoNotes = setCanvasInfoNotes,
         savedCanvas = savedCanvas,
-        isEditable = isDraftEditable,
+        isEditable = isDraftEditable &&
+                (savedCanvas?.canEditCloudDocument()
+                    ?: origin?.permission?.canEditDocument
+                    ?: true),
         cloudOnlyPlan = cloudOnlyPlan,
         isCommunityPublished = isCommunityPublished,
         communityPublishedAuthor = drawingCanvasSession.currentCanvasCommunityPublishedAuthor,
@@ -87,6 +91,7 @@ internal fun openSavedCanvasInfoEditor(
         CanvasInfoEditorSession(
             target = CanvasInfoEditorTarget.SavedCanvas,
             savedCanvas = savedCanvas,
+            isEditable = savedCanvas.canEditCloudDocument(),
         )
     )
     setCanvasInfoTitle(savedCanvas.name)

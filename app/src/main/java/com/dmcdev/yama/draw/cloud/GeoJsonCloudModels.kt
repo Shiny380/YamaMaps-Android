@@ -70,8 +70,10 @@ enum class GeoJsonPublishedReportReason(val wireValue: String) {
 
 data class GeoJsonPrivateDocumentListItem(
     val documentId: String,
+    val ownerUserId: String? = null,
     val name: String,
     val version: Int,
+    val permission: GeoJsonDocumentPermission = GeoJsonDocumentPermission.MANAGER,
     val sizeBytes: Long,
     val createdAt: String? = null,
     val updatedAt: String? = null,
@@ -92,8 +94,10 @@ data class GeoJsonPrivateDocumentListResponse(
 fun CloudOnlyPlanOrigin.toPrivateDocumentSummary(name: String): GeoJsonPrivateDocumentListItem =
     GeoJsonPrivateDocumentListItem(
         documentId = documentId,
+        ownerUserId = ownerUserId,
         name = name,
         version = version,
+        permission = permission,
         sizeBytes = sizeBytes,
         publishedSlug = publishedSlug,
     )
@@ -255,6 +259,12 @@ sealed class GeoJsonCloudException(
         responseBody = responseBody,
     )
 
+    class Conflict(responseBody: String?) : GeoJsonCloudException(
+        message = "The cloud plan changed. Refresh and try again.",
+        statusCode = 409,
+        responseBody = responseBody,
+    )
+
     class DocumentTooLarge(responseBody: String?) : GeoJsonCloudException(
         message = "GeoJSON document exceeded the server size limit",
         statusCode = 413,
@@ -295,8 +305,10 @@ internal fun parseGeoJsonPrivateDocumentListResponse(body: String): GeoJsonPriva
             documents = json.getJSONArray("documents").toJsonObjectList().map { item ->
                 GeoJsonPrivateDocumentListItem(
                     documentId = item.requireString("documentId"),
+                    ownerUserId = item.requireString("ownerUserId"),
                     name = item.requireString("name"),
                     version = item.requireInt("version"),
+                    permission = GeoJsonDocumentPermission.fromWireValue(item.requireString("permission")),
                     sizeBytes = item.requireLong("sizeBytes"),
                     createdAt = item.optStringOrNull("created_at")
                         ?: item.optStringOrNull("createdAt"),
@@ -410,6 +422,7 @@ internal fun mapGeoJsonCloudException(
     400 -> GeoJsonCloudException.InvalidRequest(responseBody)
     401 -> GeoJsonCloudException.Unauthorized(responseBody)
     404 -> GeoJsonCloudException.NotFound(responseBody)
+    409 -> GeoJsonCloudException.Conflict(responseBody)
     413 -> GeoJsonCloudException.DocumentTooLarge(responseBody)
     in 500..599 -> GeoJsonCloudException.ServerFailure(statusCode, responseBody)
     else -> GeoJsonCloudException.UnexpectedResponse(statusCode, responseBody)

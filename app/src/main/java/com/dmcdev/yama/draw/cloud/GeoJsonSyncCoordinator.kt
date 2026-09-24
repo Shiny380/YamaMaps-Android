@@ -127,9 +127,10 @@ interface GeoJsonPrivateCloudDataSource {
     suspend fun updatePrivateDocument(
         documentId: String,
         geoJson: String,
+        expectedVersion: Int? = null,
     ): GeoJsonPrivateDocumentUpsertResponse
 
-    suspend fun deletePrivateDocument(documentId: String)
+    suspend fun deletePrivateDocument(documentId: String, expectedVersion: Int? = null)
 }
 
 class GeoJsonSyncCoordinator(
@@ -288,8 +289,25 @@ class GeoJsonSyncCoordinator(
             canvasRepository.loadCanvas(userId, regionId, existingId)
         }
         val now = nowProvider()
+        val effectiveCloudOnlySaveDestination =
+            if (cloudOnlyOrigin?.permission?.canEditDocument == false) {
+                CloudOnlySaveDestination.CREATE_LOCAL_COPY
+            } else {
+                cloudOnlySaveDestination
+            }
         val savedCanvas = when {
-            existingCanvas != null -> existingCanvas.copy(
+            existingCanvas != null -> {
+                if (!existingCanvas.canEditCloudDocument()) {
+                    buildNewLocalCanvas(
+                        userId = userId,
+                        regionId = regionId,
+                        name = name,
+                        notes = notes,
+                        drawings = drawings,
+                        now = now,
+                        syncEnabled = false,
+                    )
+                } else existingCanvas.copy(
                 info = CanvasInfo(
                     title = name,
                     notes = notes,
@@ -298,9 +316,10 @@ class GeoJsonSyncCoordinator(
                 drawings = drawings.map { it.deepCopy() },
                 cloud = existingCanvas.cloud.markLocalSave(),
             )
+            }
 
             cloudOnlyOrigin != null &&
-                    cloudOnlySaveDestination == CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
+                    effectiveCloudOnlySaveDestination == CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
                 buildCloudOnlyCanvas(
                     userId = userId,
                     regionId = regionId,
@@ -321,13 +340,13 @@ class GeoJsonSyncCoordinator(
                 drawings = drawings,
                 now = now,
                 syncEnabled = cloudOnlyOrigin != null &&
-                        cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY &&
+                        effectiveCloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY &&
                         syncLocalCopy,
             )
         }
         persistCanvas(savedCanvas)
         if (cloudOnlyOrigin != null &&
-            cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY
+            effectiveCloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY
         ) {
             drawingCanvasSession.replaceCanvasSourceId(
                 oldCanvasId = cloudOnlyOrigin.documentId,
@@ -393,7 +412,13 @@ class GeoJsonSyncCoordinator(
             val latestDocumentId = latest.cloud.cloudDocumentId
                 ?: return@withLock persistAndReturn(normalizeLocalOnlyCanvas(latest))
             try {
-                cloudApi.deletePrivateDocument(latestDocumentId)
+                if (latest.isSharedPlan()) {
+                    throw IllegalStateException("Use Leave plan to remove a shared plan.")
+                }
+                cloudApi.deletePrivateDocument(
+                    documentId = latestDocumentId,
+                    expectedVersion = latest.cloud.cloudVersion,
+                )
                 summaryStore?.remove(userId, latestDocumentId)
                 val updated = normalizeLocalOnlyCanvas(
                     latest.withCloudState {
@@ -543,8 +568,13 @@ class GeoJsonSyncCoordinator(
             canvas = canvas,
             executeRequest = { payload ->
                 cloudApi.updatePrivateDocument(
-                    documentId,
-                    payload
+                    documentId = documentId,
+                    geoJson = payload,
+                    expectedVersion = if (ignoreRemoteVersionConflict) {
+                        remote.version
+                    } else {
+                        localVersion ?: remote.version
+                    },
                 )
             },
             updateCanvasId = false,
@@ -588,8 +618,10 @@ class GeoJsonSyncCoordinator(
                 userId = merged.userId,
                 summary = GeoJsonPrivateDocumentListItem(
                     documentId = response.documentId,
+                    ownerUserId = merged.cloud.ownerUserId ?: merged.userId,
                     name = merged.name,
                     version = response.version,
+                    permission = merged.cloud.permission,
                     sizeBytes = payload.toByteArray().size.toLong(),
                 ),
             )
@@ -624,6 +656,8 @@ class GeoJsonSyncCoordinator(
             cloudDocumentId = response.documentId,
             cloudVersion = response.version,
             cloudSizeBytes = latestLocal.cloud.cloudSizeBytes,
+            ownerUserId = latestLocal.cloud.ownerUserId ?: latestLocal.userId,
+            permission = latestLocal.cloud.permission,
             cloudSyncDirty = changedDuringUpload,
             syncStatus = if (changedDuringUpload) {
                 SavedCanvasCloudSyncStatus.DIRTY
@@ -749,6 +783,8 @@ class GeoJsonSyncCoordinator(
             cloudDocumentId = origin.documentId,
             cloudVersion = origin.version,
             cloudSizeBytes = origin.sizeBytes,
+            ownerUserId = origin.ownerUserId,
+            permission = origin.permission,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
             lastSyncAttemptAtEpochMs = existingCanvas?.cloud?.lastSyncAttemptAtEpochMs,
@@ -820,6 +856,8 @@ class GeoJsonSyncCoordinator(
                 cloudDocumentId = null,
                 cloudVersion = null,
                 cloudSizeBytes = null,
+                ownerUserId = null,
+                permission = GeoJsonDocumentPermission.MANAGER,
                 cloudSyncDirty = false,
                 syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
                 syncErrorCode = null,
@@ -848,6 +886,8 @@ class GeoJsonSyncCoordinator(
     ): SavedCanvas = canvas.withCloudState {
         copy(
             cloudSizeBytes = remote?.sizeBytes ?: cloudSizeBytes,
+            ownerUserId = remote?.ownerUserId ?: ownerUserId,
+            permission = remote?.permission ?: permission,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
             syncErrorCode = null,
@@ -862,6 +902,8 @@ class GeoJsonSyncCoordinator(
     ): SavedCanvas = canvas.withCloudState {
         copy(
             cloudSizeBytes = remote?.sizeBytes ?: cloudSizeBytes,
+            ownerUserId = remote?.ownerUserId ?: ownerUserId,
+            permission = remote?.permission ?: permission,
             cloudSyncDirty = true,
             syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
             syncErrorCode = null,
@@ -875,6 +917,8 @@ class GeoJsonSyncCoordinator(
     ): SavedCanvas = canvas.withCloudState {
         copy(
             cloudSizeBytes = remote.sizeBytes,
+            ownerUserId = remote.ownerUserId,
+            permission = remote.permission,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.OUT_OF_DATE,
             syncErrorCode = null,
@@ -888,6 +932,8 @@ class GeoJsonSyncCoordinator(
     ): SavedCanvas = canvas.withCloudState {
         copy(
             cloudSizeBytes = remote.sizeBytes,
+            ownerUserId = remote.ownerUserId,
+            permission = remote.permission,
             cloudSyncDirty = true,
             syncStatus = SavedCanvasCloudSyncStatus.CONFLICT,
             syncErrorCode = null,
@@ -901,6 +947,8 @@ class GeoJsonSyncCoordinator(
             cloudDocumentId = null,
             cloudVersion = null,
             cloudSizeBytes = null,
+            ownerUserId = null,
+            permission = GeoJsonDocumentPermission.MANAGER,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
             syncErrorCode = null,
@@ -974,6 +1022,7 @@ private fun Exception.toCloudErrorCode(): SavedCanvasCloudErrorCode = when (this
     is GeoJsonCloudException.Unauthorized -> SavedCanvasCloudErrorCode.UNAUTHORIZED
     is GeoJsonCloudException.InvalidRequest -> SavedCanvasCloudErrorCode.INVALID_REQUEST
     is GeoJsonCloudException.NotFound -> SavedCanvasCloudErrorCode.NOT_FOUND
+    is GeoJsonCloudException.Conflict -> SavedCanvasCloudErrorCode.CONFLICT
     is GeoJsonCloudException.DocumentTooLarge -> SavedCanvasCloudErrorCode.TOO_LARGE
     is GeoJsonCloudException.ServerFailure,
     is GeoJsonCloudException.UnexpectedResponse -> SavedCanvasCloudErrorCode.SERVER_ERROR
@@ -988,6 +1037,8 @@ private fun GeoJsonPrivateDocumentListItem.toCloudOnlyPlanOrigin(): CloudOnlyPla
         version = version,
         sizeBytes = sizeBytes,
         publishedSlug = publishedSlug,
+        ownerUserId = ownerUserId,
+        permission = permission,
     )
 
 private fun SavedCanvas.deepCopy(): SavedCanvas = copy(

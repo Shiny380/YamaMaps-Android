@@ -15,6 +15,7 @@ import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.library.PendingLibraryMapOpenRequest
@@ -72,6 +73,7 @@ internal data class ExportDialogContext(
 internal fun MapScreen(
     mapViewModel: MapViewModel,
     geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+    sharingDataSource: GeoJsonSharingCloudDataSource,
     canvasPublishController: CanvasPublishController,
     routeGpxRepository: RouteGpxRepository,
     activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
@@ -694,6 +696,7 @@ internal fun MapScreen(
     MapScreenRenderHost(
         mapViewModel = mapViewModel,
         geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+        sharingDataSource = sharingDataSource,
         canvasPublishController = canvasPublishController,
         activityCloudSyncCoordinator = activityCloudSyncCoordinator,
         env = env,

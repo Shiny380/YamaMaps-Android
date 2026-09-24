@@ -980,7 +980,14 @@ internal fun MapScreenEffectsHost(
                     requestDrawingCamera(canvas.drawings)
                 },
                 dismissPicker = {},
-                enterDrawSession = drawingCallbacks.enterDrawSession,
+                enterDrawSession = if (canvas.canEditCloudDocument()) {
+                    drawingCallbacks.enterDrawSession
+                } else {
+                    {
+                        ui.isDrawingCanvasVisible.value = true
+                        ui.activityState.value = MapActivityState.DEFAULT
+                    }
+                },
             )
         },
         onRecordingOpenRequested = { _, recording, startTrackingOnDisplay ->
@@ -1034,6 +1041,7 @@ internal fun MapScreenEffectsHost(
 internal fun MapScreenRenderHost(
     mapViewModel: MapViewModel,
     geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+    sharingDataSource: GeoJsonSharingCloudDataSource,
     canvasPublishController: CanvasPublishController,
     activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
     env: MapScreenEnvironment,
@@ -1433,6 +1441,8 @@ internal fun MapScreenRenderHost(
         canvasInfoTitle = ui.canvasInfoTitle.value,
         canvasInfoNotes = ui.canvasInfoNotes.value,
         canvasPublishController = canvasPublishController,
+        currentUserId = env.currentUserId,
+        sharingDataSource = sharingDataSource,
         profileAvatarUrlForPath = profileAvatarUrlForPath,
         showRecordingPicker = ui.showRecordingPicker.value,
         savedRecordings = ui.savedRecordings.value,
@@ -1456,7 +1466,8 @@ internal fun MapScreenRenderHost(
         showUnsavedCanvasChangesDialog = ui.showUnsavedCanvasChangesDialog.value,
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
-        showCloudOnlySaveChoices = env.drawingCanvasSession.currentCloudOnlyOrigin != null,
+        showCloudOnlySaveChoices =
+            env.drawingCanvasSession.currentCloudOnlyOrigin?.permission?.canEditDocument == true,
         showSaveRouteDialog = ui.showSaveRouteDialog.value,
         recordingTitle = ui.recordingTitle.value,
         showRecordingCancelDialog = ui.showRecordingCancelDialog.value,
@@ -1519,6 +1530,10 @@ internal fun MapScreenRenderHost(
         ),
         callbacks = MapScreenDialogEventBuilderCallbacks(
             enterDrawSession = drawingCallbacks.enterDrawSession,
+            enterReadOnlyCanvasSession = {
+                ui.isDrawingCanvasVisible.value = true
+                ui.activityState.value = MapActivityState.DEFAULT
+            },
             loadDraftForRegion = drawingCallbacks.loadDraftForRegion,
             requestCanvasCloseIfDirty = drawingCallbacks.requestCanvasCloseIfDirty,
             continuePendingCanvasClose = drawingCallbacks.continuePendingCanvasClose,

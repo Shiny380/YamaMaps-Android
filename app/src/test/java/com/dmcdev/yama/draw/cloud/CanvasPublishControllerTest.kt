@@ -136,6 +136,7 @@ private class FakePublishDataSource(
     override suspend fun publishOrRebuildDocument(
         documentId: String,
         requestBody: GeoJsonPublishUpsertRequest?,
+        expectedVersion: Int?,
     ): GeoJsonPublishUpsertResponse {
         lastPublishedDocumentId = documentId
         lastPublishRequest = requestBody

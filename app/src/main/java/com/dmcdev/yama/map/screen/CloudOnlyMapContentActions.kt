@@ -28,7 +28,11 @@ internal fun openCloudOnlyPlan(
                         loadTransientCanvasIntoSession(plan, state.drawingCanvasSession)
                         callbacks.requestDrawingCamera(plan.drawings)
                         callbacks.setShowCanvasPicker(false)
-                        callbacks.enterDrawSession()
+                        if (summary.permission.canEditDocument) {
+                            callbacks.enterDrawSession()
+                        } else {
+                            callbacks.enterReadOnlyCanvasSession()
+                        }
                     }
                 }
             }.onFailure { error ->

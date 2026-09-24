@@ -33,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.cloud.isSharedPlan
 
 @Composable
 fun SavedCanvasList(
@@ -110,6 +111,9 @@ fun SavedCanvasCard(
                     LibraryCanvasSyncBadge(sync = sync)
                     if (canvas.publish.isPublished) {
                         LibraryCanvasPublishedBadge()
+                    }
+                    if (canvas.isSharedPlan()) {
+                        SharedPlanIndicator()
                     }
                 }
                 Text(

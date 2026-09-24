@@ -21,6 +21,8 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.savedplan.GeoJsonSyncConflictDialog
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
 import com.dmcdev.yama.draw.savedplan.buildLibraryDisableSyncDialogCopy
@@ -49,6 +51,8 @@ internal data class MapScreenDialogState(
     val canvasInfoTitle: String,
     val canvasInfoNotes: String,
     val canvasPublishController: CanvasPublishController,
+    val currentUserId: String?,
+    val sharingDataSource: GeoJsonSharingCloudDataSource,
     val showRecordingPicker: Boolean,
     val savedRecordings: List<SavedRouteRecording>,
     val recordingSyncById: Map<String, ActivityCloudSyncUiState>,
@@ -111,6 +115,9 @@ internal data class MapScreenDialogEvents(
     val onCanvasInfoSavedCanvasUpdated: (SavedCanvas) -> Unit,
     val onCanvasInfoRestoreCloudOnlyPlan: () -> Unit,
     val onCanvasInfoSaveCommunityPlan: () -> Unit,
+    val onCanvasInfoSaveSharedCopy: () -> Unit,
+    val onCanvasSharingChanged: () -> Unit,
+    val onCanvasLeftSharedPlan: () -> Unit,
     val onDismissCanvasInfo: () -> Unit,
     val onConfirmCanvasInfo: () -> Unit,
     val onRecordingInfoTitleChange: (String) -> Unit,
@@ -182,6 +189,7 @@ internal fun MapScreenDialogs(
             cloudOnlyPlans = state.cloudOnlyPlans,
             restoringPlanIds = restoringPlanIds,
             onCloudPlanOpenRequested = events.onCloudPlanOpenRequested,
+            currentUserId = state.currentUserId,
             onCloudPlanRestoreRequested = { summary ->
                 restoringPlanIds += summary.documentId
                 events.onCloudPlanRestoreRequested(summary) {
@@ -246,6 +254,12 @@ internal fun MapScreenDialogs(
             } else {
                 null
             },
+            onSaveSharedPlanCopy = events.onCanvasInfoSaveSharedCopy,
+            cloudOnlyPlan = canvasInfoEditor.cloudOnlyPlan,
+            currentUserId = state.currentUserId,
+            sharingDataSource = state.sharingDataSource,
+            onSharingChanged = events.onCanvasSharingChanged,
+            onLeftSharedPlan = events.onCanvasLeftSharedPlan,
             onEnableSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
                 {
                     syncingCanvasId = savedCanvas.id
@@ -359,13 +373,15 @@ internal fun MapScreenDialogs(
         LibraryDeleteConfirmationDialog(
             itemLabel = "plan",
             deleteCloudCopy = deleteCloudCopy,
-            showCloudCopyOption = savedCanvas.cloud.canDeletePrivateCloudCopy,
+            showCloudCopyOption = savedCanvas.cloud.canDeletePrivateCloudCopy &&
+                    !savedCanvas.isSharedPlan(),
             onDeleteCloudCopyChange = { deleteCloudCopy = it },
             onDismiss = { pendingCanvasDelete = null },
             onConfirm = {
                 events.onCanvasDeleteRequested(
                     savedCanvas,
-                    deleteCloudCopy && savedCanvas.cloud.canDeletePrivateCloudCopy,
+                    deleteCloudCopy && savedCanvas.cloud.canDeletePrivateCloudCopy &&
+                            !savedCanvas.isSharedPlan(),
                 )
                 pendingCanvasDelete = null
             },

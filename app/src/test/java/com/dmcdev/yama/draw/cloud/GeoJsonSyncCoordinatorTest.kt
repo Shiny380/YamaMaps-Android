@@ -758,6 +758,7 @@ private class FakeGeoJsonPrivateCloudDataSource(
     override suspend fun updatePrivateDocument(
         documentId: String,
         geoJson: String,
+        expectedVersion: Int?,
     ): GeoJsonPrivateDocumentUpsertResponse {
         updatedDocumentIds += documentId
         return GeoJsonPrivateDocumentUpsertResponse(
@@ -767,7 +768,7 @@ private class FakeGeoJsonPrivateCloudDataSource(
         )
     }
 
-    override suspend fun deletePrivateDocument(documentId: String) {
+    override suspend fun deletePrivateDocument(documentId: String, expectedVersion: Int?) {
         deletedDocumentIds += documentId
     }
 }

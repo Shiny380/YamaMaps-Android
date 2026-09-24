@@ -21,6 +21,7 @@ import com.dmcdev.yama.draw.buildSavedCanvasDisableSyncSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasEnableSyncSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasRetrySyncSuccessMessage
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
+import com.dmcdev.yama.draw.cloud.canEditCloudDocument
 import com.dmcdev.yama.draw.normalizeDrawingExportFileName
 import com.dmcdev.yama.draw.requireManagedSavedCanvas
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
@@ -92,6 +93,7 @@ internal data class MapScreenDialogEventBuilderState(
 
 internal data class MapScreenDialogEventBuilderCallbacks(
     val enterDrawSession: () -> Unit,
+    val enterReadOnlyCanvasSession: () -> Unit,
     val loadDraftForRegion: (String) -> Unit,
     val requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
     val continuePendingCanvasClose: () -> Unit,
@@ -216,7 +218,11 @@ internal fun buildMapScreenDialogEvents(
                 callbacks.requestDrawingCamera(savedCanvas.drawings)
             },
             dismissPicker = { callbacks.setShowCanvasPicker(false) },
-            enterDrawSession = callbacks.enterDrawSession,
+            enterDrawSession = if (savedCanvas.canEditCloudDocument()) {
+                callbacks.enterDrawSession
+            } else {
+                callbacks.enterReadOnlyCanvasSession
+            },
         )
     },
     onCanvasExportRequested = { savedCanvas ->
@@ -574,6 +580,62 @@ internal fun buildMapScreenDialogEvents(
                 Log.e(MAP_SCREEN_TAG, "Failed to save community plan.", error)
                 showShortToast(state.context, error.message ?: "Couldn't save this plan.")
             }
+        }
+    },
+    onCanvasInfoSaveSharedCopy = {
+        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        val editor = callbacks.getCanvasInfoEditor() ?: return@MapScreenDialogEvents
+        val savedCanvas = editor.savedCanvas
+        val regionId = savedCanvas?.regionId ?: state.activeCanvasRegionId
+            ?: return@MapScreenDialogEvents
+        val name = callbacks.getCanvasInfoTitle().trim().ifEmpty {
+            savedCanvas?.name ?: "Shared plan copy"
+        }
+        val notes = callbacks.getCanvasInfoNotes()
+        val drawings = savedCanvas?.drawings ?: state.drawingCanvasState.snapshotDrawings()
+        state.coroutineScope.launch {
+            runCatching {
+                state.geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
+                    userId = userId,
+                    regionId = regionId,
+                    canvasId = null,
+                    name = name,
+                    notes = notes,
+                    drawings = drawings,
+                )
+            }.onSuccess {
+                callbacks.refreshSavedCanvases(regionId)
+                showShortToast(state.context, "Plan copy saved.")
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to save shared plan copy.", error)
+                showShortToast(state.context, error.message ?: "Couldn't save a copy.")
+            }
+        }
+    },
+    onCanvasSharingChanged = {
+        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        state.coroutineScope.launch {
+            runCatching {
+                state.geoJsonSyncCoordinator.reconcileLibraryCanvases(
+                    userId = userId,
+                    regionRoot = state.rootNavRegion,
+                )
+            }
+            callbacks.refreshSavedCanvases(state.activeCanvasRegionId)
+        }
+    },
+    onCanvasLeftSharedPlan = {
+        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        callbacks.dismissCanvasInfoEditor()
+        state.coroutineScope.launch {
+            runCatching {
+                state.geoJsonSyncCoordinator.reconcileLibraryCanvases(
+                    userId = userId,
+                    regionRoot = state.rootNavRegion,
+                )
+            }
+            callbacks.refreshSavedCanvases(state.activeCanvasRegionId)
+            showShortToast(state.context, "Left shared plan.")
         }
     },
     onDismissCanvasInfo = { requestCanvasInfoDismiss(state, callbacks) },

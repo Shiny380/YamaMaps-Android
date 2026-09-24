@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,9 +37,18 @@ import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.canManageCloudPublication
+import com.dmcdev.yama.draw.cloud.isSharedPlan
+import com.dmcdev.yama.draw.cloud.isSharedWith
+import com.dmcdev.yama.draw.savedplan.GeoJsonSharingSection
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasPublishSection
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasSyncSection
 import com.dmcdev.yama.draw.savedplan.SavedCanvasList
+import com.dmcdev.yama.draw.savedplan.PlanOwnershipFilter
+import com.dmcdev.yama.draw.savedplan.PlanOwnershipFilterChips
+import com.dmcdev.yama.draw.savedplan.SharedPlanIndicator
+import com.dmcdev.yama.draw.savedplan.matchesPlanOwnershipFilter
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
 import com.dmcdev.yama.ui.DialogStatItem
 import com.dmcdev.yama.ui.DialogStatsGrid
@@ -72,7 +82,13 @@ fun CanvasPickerSheet(
     restoringPlanIds: Set<String> = emptySet(),
     onCloudPlanOpenRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
     onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
+    currentUserId: String? = null,
 ) {
+    var ownershipFilter by rememberSaveable { mutableStateOf(PlanOwnershipFilter.ALL) }
+    val visibleCanvases = canvases.filter { it.matchesPlanOwnershipFilter(ownershipFilter) }
+    val visibleCloudPlans = cloudOnlyPlans.filter {
+        it.matchesPlanOwnershipFilter(ownershipFilter, currentUserId)
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -102,16 +118,24 @@ fun CanvasPickerSheet(
                     Text("New canvas")
                 }
             }
+            PlanOwnershipFilterChips(
+                selected = ownershipFilter,
+                onSelected = { ownershipFilter = it },
+            )
             SavedCanvasList(
-                canvases = canvases,
+                canvases = visibleCanvases,
                 currentCanvasId = currentCanvasId,
-                emptyMessage = "No saved canvases for this region yet.",
+                emptyMessage = when (ownershipFilter) {
+                    PlanOwnershipFilter.ALL -> "No saved canvases for this region yet."
+                    PlanOwnershipFilter.MINE -> "No plans owned by you in this region."
+                    PlanOwnershipFilter.SHARED -> "No shared plans in this region."
+                },
                 onCanvasSelected = onCanvasSelected,
                 onCanvasExportRequested = onCanvasExportRequested,
                 onCanvasInfoRequested = onCanvasInfoRequested,
                 onCanvasDeleteRequested = onCanvasDeleteRequested,
             )
-            cloudOnlyPlans.forEach { summary ->
+            visibleCloudPlans.forEach { summary ->
                 val isRestoring = summary.documentId in restoringPlanIds
                 androidx.compose.material3.Card(
                     modifier = Modifier
@@ -130,7 +154,13 @@ fun CanvasPickerSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(summary.name, style = MaterialTheme.typography.titleMedium)
-                            LibrarySyncStatusChip("Cloud", LibrarySyncStatusChipStyle.CLOUD)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                LibrarySyncStatusChip("Cloud", LibrarySyncStatusChipStyle.CLOUD)
+                                if (summary.isSharedWith(currentUserId)) SharedPlanIndicator()
+                            }
                         }
                         TextButton(
                             enabled = !isRestoring,
@@ -426,6 +456,12 @@ internal fun CanvasInfoDialog(
     onSavedCanvasUpdated: ((SavedCanvas) -> Unit)? = null,
     onRestoreCloudOnlyPlan: (() -> Unit)? = null,
     onSaveCommunityPlan: (() -> Unit)? = null,
+    onSaveSharedPlanCopy: (() -> Unit)? = null,
+    cloudOnlyPlan: GeoJsonPrivateDocumentListItem? = null,
+    currentUserId: String? = null,
+    sharingDataSource: GeoJsonSharingCloudDataSource? = null,
+    onSharingChanged: () -> Unit = {},
+    onLeftSharedPlan: () -> Unit = {},
     onEnableSyncRequested: (() -> Unit)? = null,
     onDisableSyncRequested: (() -> Unit)? = null,
     onRetrySyncRequested: (() -> Unit)? = null,
@@ -497,6 +533,14 @@ internal fun CanvasInfoDialog(
                     Text("Restore plan")
                 }
             }
+            if (onSaveSharedPlanCopy != null &&
+                ((savedCanvas?.isSharedPlan() == true) ||
+                    (cloudOnlyPlan?.isSharedWith(currentUserId) == true))
+            ) {
+                TextButton(onClick = onSaveSharedPlanCopy) {
+                    Text("Save a copy")
+                }
+            }
             if (savedCanvas == null && onSaveCommunityPlan != null) {
                 EntityInfoSectionDivider()
                 TextButton(onClick = onSaveCommunityPlan) {
@@ -514,7 +558,20 @@ internal fun CanvasInfoDialog(
                     onRetrySyncRequested = onRetrySyncRequested,
                     onResolveSyncRequested = onResolveSyncRequested,
                 )
-                publishController?.let { controller ->
+                val sharingDocumentId = persistedCanvas.cloud.cloudDocumentId
+                if (sharingDocumentId != null && currentUserId != null && sharingDataSource != null) {
+                    EntityInfoSectionDivider()
+                    GeoJsonSharingSection(
+                        documentId = sharingDocumentId,
+                        currentUserId = currentUserId,
+                        dataSource = sharingDataSource,
+                        avatarUrlForPath = avatarUrlForPath,
+                        onMembershipChanged = onSharingChanged,
+                        onLeftPlan = onLeftSharedPlan,
+                    )
+                }
+                if (persistedCanvas.canManageCloudPublication()) {
+                    publishController?.let { controller ->
                     onSavedCanvasUpdated?.let { updateCallback ->
                         LibraryCanvasPublishSection(
                             canvas = persistedCanvas,
@@ -522,7 +579,20 @@ internal fun CanvasInfoDialog(
                             onCanvasUpdated = updateCallback,
                         )
                     }
+                    }
                 }
+            }
+            val transientSharingDocumentId = if (savedCanvas == null) cloudOnlyPlan?.documentId else null
+            if (transientSharingDocumentId != null && currentUserId != null && sharingDataSource != null) {
+                EntityInfoSectionDivider()
+                GeoJsonSharingSection(
+                    documentId = transientSharingDocumentId,
+                    currentUserId = currentUserId,
+                    dataSource = sharingDataSource,
+                    avatarUrlForPath = avatarUrlForPath,
+                    onMembershipChanged = onSharingChanged,
+                    onLeftPlan = onLeftSharedPlan,
+                )
             }
         },
         onTitleChange = onTitleChange,

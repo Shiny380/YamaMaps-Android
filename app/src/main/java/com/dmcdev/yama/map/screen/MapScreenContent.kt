@@ -124,6 +124,7 @@ internal data class MapScreenSceneState(
     val trackedLineDrawingId: String?,
     val trackedSavedRouteRecordingId: String?,
     val isDrawingCanvasVisible: Boolean,
+    val canEditCurrentCanvas: Boolean,
     val displayedSavedRoute: DisplayedSavedRoute?,
     val isDisplayedSavedRouteVisible: Boolean,
     val recordingSnapshot: RouteRecordingSessionSnapshot,
@@ -145,6 +146,7 @@ internal data class MapScreenActionState(
     val activityStateState: MutableState<MapActivityState>,
     val downloadRegionSelection: MutableState<RememberRegionSelection>,
     val isDrawingCanvasVisible: Boolean,
+    val canEditCurrentCanvas: Boolean,
     val displayedSavedRoute: DisplayedSavedRoute?,
     val isDisplayedSavedRouteVisible: Boolean,
     val recordingSnapshot: RouteRecordingSessionSnapshot,
@@ -283,7 +285,8 @@ internal fun MapScreenContent(
                         canvasState = sceneState.drawingCanvasState,
                         handleSnapshot = sceneState.drawingHandleSnapshot,
                         trackedLineDrawingId = sceneState.trackedLineDrawingId,
-                        editingEnabled = sceneState.activityState == MapActivityState.DRAW,
+                        editingEnabled = sceneState.activityState == MapActivityState.DRAW &&
+                                sceneState.canEditCurrentCanvas,
                     )
                 }
                 if (sceneState.isDisplayedSavedRouteVisible) {
@@ -327,7 +330,7 @@ internal fun MapScreenContent(
                 map = sceneState.mapLibreMap,
                 layerGroups = sceneState.layerGroups,
                 canvasState = actionState.drawingCanvasState,
-                enabled = true,
+                enabled = actionState.canEditCurrentCanvas,
             )
         }
         if (sceneState.onlineRegion != null &&
@@ -504,7 +507,7 @@ private fun MapScreenActionArea(
                 MapActionDock(
                     dockOnLeft = actionState.dockOnLeft,
                     expanded = actionState.isActionDockExpanded,
-                    canDraw = actionState.activeRegionId != null,
+                    canDraw = actionState.activeRegionId != null && actionState.canEditCurrentCanvas,
                     canRecord = actionState.activeRegionId != null,
                     canDownloadRegion = actionState.onlineRegion != null,
                     onExpandedChange = events.onActionDockExpandedChange,

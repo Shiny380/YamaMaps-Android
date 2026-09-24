@@ -108,8 +108,10 @@ class GeoJsonCloudSummaryStore(private val filesDir: File) {
 
     private fun GeoJsonPrivateDocumentListItem.copyFrom(remote: GeoJsonPrivateDocumentListItem) =
         copy(
+            ownerUserId = remote.ownerUserId,
             name = remote.name,
             version = remote.version,
+            permission = remote.permission,
             sizeBytes = remote.sizeBytes,
             createdAt = remote.createdAt,
             updatedAt = remote.updatedAt,
@@ -126,8 +128,12 @@ class GeoJsonCloudSummaryStore(private val filesDir: File) {
 
 private fun JSONObject.toSummary() = GeoJsonPrivateDocumentListItem(
     documentId = getString("documentId"),
+    ownerUserId = optString("ownerUserId").takeIf(String::isNotBlank),
     name = getString("name"),
     version = getInt("version"),
+    permission = optString("permission").takeIf(String::isNotBlank)
+        ?.let(GeoJsonDocumentPermission::fromWireValue)
+        ?: GeoJsonDocumentPermission.MANAGER,
     sizeBytes = getLong("sizeBytes"),
     createdAt = optString("createdAt").takeIf(String::isNotBlank),
     updatedAt = optString("updatedAt").takeIf(String::isNotBlank),
@@ -143,8 +149,10 @@ private fun JSONObject.toSummary() = GeoJsonPrivateDocumentListItem(
 
 private fun GeoJsonPrivateDocumentListItem.toJson() = JSONObject().apply {
     put("documentId", documentId)
+    put("ownerUserId", ownerUserId)
     put("name", name)
     put("version", version)
+    put("permission", permission.wireValue)
     put("sizeBytes", sizeBytes)
     put("createdAt", createdAt)
     put("updatedAt", updatedAt)

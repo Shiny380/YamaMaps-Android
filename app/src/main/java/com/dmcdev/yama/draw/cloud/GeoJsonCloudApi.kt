@@ -13,7 +13,7 @@ private const val GEOJSON_MEDIA_TYPE = "application/geo+json; charset=utf-8"
 
 class GeoJsonCloudApi(
     private val httpClient: OkHttpClient,
-) : GeoJsonPrivateCloudDataSource, GeoJsonPublishCloudDataSource {
+) : GeoJsonPrivateCloudDataSource, GeoJsonPublishCloudDataSource, GeoJsonSharingCloudDataSource {
     override suspend fun listPrivateDocuments(): GeoJsonPrivateDocumentListResponse {
         val response = executeGeoJsonRequest(
             httpClient = httpClient,
@@ -49,22 +49,25 @@ class GeoJsonCloudApi(
     override suspend fun updatePrivateDocument(
         documentId: String,
         geoJson: String,
+        expectedVersion: Int?,
     ): GeoJsonPrivateDocumentUpsertResponse {
         val response = executeGeoJsonRequest(
             httpClient = httpClient,
             request = Request.Builder()
                 .url(com.dmcdev.yama.utils.getGeoJsonPrivateDocumentURL(documentId))
+                .apply { expectedVersion?.let { header("If-Match", "\"$it\"") } }
                 .put(geoJson.toRequestBody(GEOJSON_MEDIA_TYPE.toMediaType()))
                 .build(),
         )
         return parseGeoJsonPrivateDocumentUpsertResponse(response.body)
     }
 
-    override suspend fun deletePrivateDocument(documentId: String) {
+    override suspend fun deletePrivateDocument(documentId: String, expectedVersion: Int?) {
         executeGeoJsonRequest(
             httpClient = httpClient,
             request = Request.Builder()
                 .url(com.dmcdev.yama.utils.getGeoJsonPrivateDocumentURL(documentId))
+                .apply { expectedVersion?.let { header("If-Match", "\"$it\"") } }
                 .delete()
                 .build(),
         )
@@ -84,9 +87,11 @@ class GeoJsonCloudApi(
     override suspend fun publishOrRebuildDocument(
         documentId: String,
         requestBody: GeoJsonPublishUpsertRequest?,
+        expectedVersion: Int?,
     ): GeoJsonPublishUpsertResponse {
         val request = Request.Builder()
             .url(com.dmcdev.yama.utils.getGeoJsonPublishURL(documentId))
+            .apply { expectedVersion?.let { header("If-Match", "\"$it\"") } }
             .put(
                 requestBody
                     ?.toJson()
@@ -120,6 +125,56 @@ class GeoJsonCloudApi(
                 .delete()
                 .build(),
         )
+    }
+
+    override suspend fun listDocumentMembers(documentId: String): GeoJsonDocumentMembersResponse {
+        val response = executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonDocumentMembersURL(documentId))
+                .get()
+                .build(),
+        )
+        return parseGeoJsonDocumentMembersResponse(response.body)
+    }
+
+    override suspend fun putDocumentMember(
+        documentId: String,
+        userId: String,
+        permission: GeoJsonDocumentPermission,
+    ) {
+        val body = org.json.JSONObject()
+            .put("permission", permission.wireValue)
+            .toString()
+            .toRequestBody(JSON_MEDIA_TYPE.toMediaType())
+        executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonDocumentMemberURL(documentId, userId))
+                .put(body)
+                .build(),
+        )
+    }
+
+    override suspend fun deleteDocumentMember(documentId: String, userId: String) {
+        executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonDocumentMemberURL(documentId, userId))
+                .delete()
+                .build(),
+        )
+    }
+
+    override suspend fun searchUsers(query: String): List<GeoJsonUserSearchResult> {
+        val response = executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getUserSearchURL(query))
+                .get()
+                .build(),
+        )
+        return parseGeoJsonUserSearchResponse(response.body)
     }
 }
 

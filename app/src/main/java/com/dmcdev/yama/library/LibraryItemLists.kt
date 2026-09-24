@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.savedplan.SavedCanvasCard
+import com.dmcdev.yama.draw.savedplan.SharedPlanIndicator
+import com.dmcdev.yama.draw.cloud.isSharedWith
 import com.dmcdev.yama.record.SavedRecordingCard
 import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 import com.dmcdev.yama.ui.LibrarySyncStatusChip
@@ -43,6 +45,7 @@ fun LibraryCanvasGroupList(
     onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
     restoringPlanIds: Set<String> = emptySet(),
     openingPlanIds: Set<String> = emptySet(),
+    currentUserId: String? = null,
 ) {
     val planGroups = buildPlanLibraryGroups(
         localRows = groups.flatMap(LibraryRegionGroup<LibraryCanvasRow>::items),
@@ -75,6 +78,7 @@ fun LibraryCanvasGroupList(
                         isOpening = row.summary.documentId in openingPlanIds,
                         onOpen = { onCloudPlanOpenRequested(row.summary) },
                         onRestore = { onCloudPlanRestoreRequested(row.summary) },
+                        isShared = row.summary.isSharedWith(currentUserId),
                     )
                 }
             }
@@ -87,6 +91,7 @@ private fun CloudOnlyItemCard(
     name: String,
     createdAt: String?,
     isRestoring: Boolean,
+    isShared: Boolean = false,
     isOpening: Boolean,
     onOpen: () -> Unit,
     onRestore: () -> Unit,
@@ -105,7 +110,13 @@ private fun CloudOnlyItemCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
-                LibrarySyncStatusChip(label = "Cloud", style = LibrarySyncStatusChipStyle.CLOUD)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LibrarySyncStatusChip(label = "Cloud", style = LibrarySyncStatusChipStyle.CLOUD)
+                    if (isShared) SharedPlanIndicator()
+                }
                 createdAt?.let { value ->
                     Text(
                         text = value.toLibraryDateTime(),

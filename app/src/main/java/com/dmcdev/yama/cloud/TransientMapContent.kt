@@ -1,6 +1,7 @@
 package com.dmcdev.yama.cloud
 
 import com.dmcdev.yama.draw.MapDrawing
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.record.RecordedRoute
 import com.dmcdev.yama.record.cloud.ActivityCloudSummary
@@ -11,6 +12,8 @@ data class CloudOnlyPlanOrigin(
     val version: Int,
     val sizeBytes: Long,
     val publishedSlug: String?,
+    val ownerUserId: String? = null,
+    val permission: GeoJsonDocumentPermission = GeoJsonDocumentPermission.MANAGER,
 )
 
 internal data class TransientPlan(

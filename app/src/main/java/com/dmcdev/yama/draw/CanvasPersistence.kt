@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.gson.Gson
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +81,8 @@ private data class StoredCanvasCloudState(
     val cloudDocumentId: String? = null,
     val cloudVersion: Int? = null,
     val cloudSizeBytes: Long? = null,
+    val ownerUserId: String? = null,
+    val permission: GeoJsonDocumentPermission? = null,
     val cloudSyncDirty: Boolean? = null,
     val syncStatus: SavedCanvasCloudSyncStatus? = null,
     val syncErrorCode: SavedCanvasCloudErrorCode? = null,
@@ -94,6 +97,8 @@ private data class StoredCanvasCloudState(
         cloudDocumentId = cloudDocumentId,
         cloudVersion = cloudVersion,
         cloudSizeBytes = cloudSizeBytes,
+        ownerUserId = ownerUserId,
+        permission = permission ?: GeoJsonDocumentPermission.MANAGER,
         cloudSyncDirty = cloudSyncDirty ?: false,
         syncStatus = syncStatus ?: SavedCanvasCloudSyncStatus.LOCAL_ONLY,
         syncErrorCode = syncErrorCode,
@@ -155,6 +160,8 @@ internal fun encodeSavedCanvases(
                 cloudDocumentId = canvas.cloud.cloudDocumentId,
                 cloudVersion = canvas.cloud.cloudVersion,
                 cloudSizeBytes = canvas.cloud.cloudSizeBytes,
+                ownerUserId = canvas.cloud.ownerUserId,
+                permission = canvas.cloud.permission,
                 cloudSyncDirty = canvas.cloud.cloudSyncDirty,
                 syncStatus = canvas.cloud.syncStatus,
                 syncErrorCode = canvas.cloud.syncErrorCode,

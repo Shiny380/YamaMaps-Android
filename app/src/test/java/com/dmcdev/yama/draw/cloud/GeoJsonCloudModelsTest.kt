@@ -13,8 +13,10 @@ class GeoJsonCloudModelsTest {
                   "documents": [
                     {
                       "documentId": "doc-1",
+                      "ownerUserId": "user-1",
                       "name": "Ridge survey",
                       "version": 3,
+                      "permission": "manager",
                       "sizeBytes": 12345,
                       "created_at": "2026-06-15T00:00:00Z",
                       "updated_at": "2026-06-15T01:00:00Z",
@@ -24,8 +26,10 @@ class GeoJsonCloudModelsTest {
                     },
                     {
                       "documentId": "doc-2",
+                      "ownerUserId": "user-9",
                       "name": "Creek survey",
                       "version": 4,
+                      "permission": "viewer",
                       "sizeBytes": 67890,
                       "publishedSlug": null
                     }
@@ -36,8 +40,10 @@ class GeoJsonCloudModelsTest {
 
         assertEquals(2, response.documents.size)
         assertEquals("doc-1", response.documents.first().documentId)
+        assertEquals("user-1", response.documents.first().ownerUserId)
         assertEquals("Ridge survey", response.documents.first().name)
         assertEquals(3, response.documents.first().version)
+        assertEquals(GeoJsonDocumentPermission.MANAGER, response.documents.first().permission)
         assertEquals(12345L, response.documents.first().sizeBytes)
         assertEquals("2026-06-15T00:00:00Z", response.documents.first().createdAt)
         assertEquals("2026-06-15T01:00:00Z", response.documents.first().updatedAt)
@@ -45,6 +51,8 @@ class GeoJsonCloudModelsTest {
         assertEquals(listOf(147.0, -37.0, 149.0, -35.0), response.documents.first().bbox?.toList())
         assertEquals(listOf(148.0, -36.0), response.documents.first().centroid?.toList())
         assertEquals("doc-2", response.documents.last().documentId)
+        assertEquals("user-9", response.documents.last().ownerUserId)
+        assertEquals(GeoJsonDocumentPermission.VIEWER, response.documents.last().permission)
         assertEquals(67890L, response.documents.last().sizeBytes)
         assertEquals(null, response.documents.last().publishedSlug)
     }
@@ -193,3 +201,39 @@ class GeoJsonCloudModelsTest {
     }
 
 }
+
+
+    @Test
+    fun parseGeoJsonDocumentMembersResponse_readsEmbeddedProfiles() {
+        val response = parseGeoJsonDocumentMembersResponse(
+            """
+            {
+              "owner": {
+                "userId": "owner-1",
+                "username": "dan",
+                "displayName": "Daniel",
+                "avatarPath": "owner-1/avatar.webp"
+              },
+              "members": [
+                {
+                  "user": {
+                    "userId": "member-1",
+                    "username": "joey",
+                    "displayName": "Joey",
+                    "avatarPath": null
+                  },
+                  "permission": "editor",
+                  "grantedBy": "owner-1",
+                  "createdAt": "2026-09-24T00:00:00Z",
+                  "updatedAt": "2026-09-24T00:00:00Z"
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+        assertEquals("owner-1", response.owner.userId)
+        assertEquals("Daniel", response.owner.displayName)
+        assertEquals(1, response.members.size)
+        assertEquals(GeoJsonDocumentPermission.EDITOR, response.members.single().permission)
+        assertEquals("joey", response.members.single().user.username)
+    }

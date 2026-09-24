@@ -64,6 +64,7 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudApi
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudSummaryStore
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.PublishedGeoJsonApi
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
@@ -597,6 +598,7 @@ internal fun MainScreen(
                     MapScreen(
                         mapViewModel = mapViewModel,
                         geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+                        sharingDataSource = geoJsonCloudApi,
                         canvasPublishController = canvasPublishController,
                         routeGpxRepository = routeGpxRepository,
                         activityCloudSyncCoordinator = activityCloudSyncCoordinator,
@@ -1001,6 +1003,8 @@ internal fun MainScreen(
                             canvasRepository = canvasRepository,
                             communityViewModel = communityViewModel,
                             libraryViewModel = libraryViewModel,
+                            geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+                            geoJsonSharingDataSource = geoJsonCloudApi,
                             canvasPublishController = canvasPublishController,
                         )
                     }
@@ -1243,6 +1247,8 @@ private fun MainMenuScreen(
     canvasRepository: CanvasRepository,
     communityViewModel: CommunityViewModel,
     libraryViewModel: LibraryViewModel,
+    geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+    geoJsonSharingDataSource: GeoJsonSharingCloudDataSource,
     canvasPublishController: CanvasPublishController,
 ) {
     val currentTab = MAIN_MENU_TABS.firstOrNull { it.key == selectedTab }
@@ -1339,6 +1345,9 @@ private fun MainMenuScreen(
                     onTransientMapOpenRequested = onTransientMapOpenRequested,
                     canvasRepository = canvasRepository,
                     canvasPublishController = canvasPublishController,
+                    geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+                    sharingDataSource = geoJsonSharingDataSource,
+                    profileAvatarUrlForPath = profileAvatarUrlForPath,
                     libraryViewModel = libraryViewModel,
                     canSyncActivities = canSyncActivities,
                     onActivitySyncLocked = onActivitySyncLocked,
