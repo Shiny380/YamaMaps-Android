@@ -117,6 +117,7 @@ fun GeoJsonSharingSection(
     var isSearching by remember(documentId) { mutableStateOf(false) }
     var editingMember by remember(documentId) { mutableStateOf<GeoJsonDocumentMember?>(null) }
     var addingUser by remember(documentId) { mutableStateOf<GeoJsonUserSearchResult?>(null) }
+    var showAddPeople by remember(documentId) { mutableStateOf(false) }
     var actionRunning by remember(documentId) { mutableStateOf(false) }
 
     fun refreshRoster() {
@@ -150,11 +151,11 @@ fun GeoJsonSharingSection(
         }
     }.orEmpty()
 
-    LaunchedEffect(query, excludedUserIds) {
+    LaunchedEffect(query, excludedUserIds, showAddPeople) {
         val normalized = query.trim()
         searchResults = emptyList()
         isSearching = false
-        if (!canManage || normalized.length < 3) return@LaunchedEffect
+        if (!canManage || !showAddPeople || normalized.length < 3) return@LaunchedEffect
         delay(600)
         isSearching = true
         runCatching { dataSource.searchUsers(normalized) }
@@ -224,36 +225,16 @@ fun GeoJsonSharingSection(
 
             if (canManage) {
                 Spacer(modifier = Modifier.size(2.dp))
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("Add people") },
-                    supportingText = {
-                        Text(
-                            if (query.trim().length < 3) {
-                                "Search by username, display name or exact email."
-                            } else if (isSearching) {
-                                "Searching…"
-                            } else {
-                                "Results update after you stop typing."
-                            },
-                        )
+                TextButton(
+                    enabled = !actionRunning,
+                    onClick = {
+                        query = ""
+                        searchResults = emptyList()
+                        errorMessage = null
+                        showAddPeople = true
                     },
-                )
-                searchResults.forEach { result ->
-                    SharingUserRow(
-                        user = GeoJsonDocumentMemberUser(
-                            userId = result.userId,
-                            username = result.username,
-                            displayName = result.displayName,
-                            avatarPath = result.avatarPath,
-                        ),
-                        roleLabel = "Add",
-                        avatarUrlForPath = avatarUrlForPath,
-                        onRoleClick = { addingUser = result },
-                    )
+                ) {
+                    Text("Add")
                 }
             }
 
@@ -279,12 +260,75 @@ fun GeoJsonSharingSection(
         }
     }
 
+    if (showAddPeople) {
+        AlertDialog(
+            onDismissRequest = {
+                showAddPeople = false
+                query = ""
+                searchResults = emptyList()
+            },
+            title = { Text("Add people") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Search people") },
+                        supportingText = {
+                            Text(
+                                if (isSearching) {
+                                    "Searching…"
+                                } else {
+                                    "Search by username, display name or email."
+                                },
+                            )
+                        },
+                    )
+                    searchResults.forEach { result ->
+                        SharingUserRow(
+                            user = GeoJsonDocumentMemberUser(
+                                userId = result.userId,
+                                username = result.username,
+                                displayName = result.displayName,
+                                avatarPath = result.avatarPath,
+                            ),
+                            roleLabel = "Add",
+                            avatarUrlForPath = avatarUrlForPath,
+                            onRoleClick = {
+                                showAddPeople = false
+                                addingUser = result
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showAddPeople = false
+                        query = ""
+                        searchResults = emptyList()
+                    },
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
     addingUser?.let { candidate ->
         PermissionPickerDialog(
             title = "Add ${candidate.displayName ?: "@${candidate.username}"}",
             includeRemove = false,
             actionRunning = actionRunning,
-            onDismiss = { addingUser = null },
+            onDismiss = {
+                addingUser = null
+                query = ""
+                searchResults = emptyList()
+            },
             onPermission = { permission ->
                 scope.launch {
                     actionRunning = true
@@ -293,6 +337,7 @@ fun GeoJsonSharingSection(
                     }.onSuccess {
                         addingUser = null
                         query = ""
+                        searchResults = emptyList()
                         onMembershipChanged()
                         refreshRoster()
                     }.onFailure { errorMessage = it.message ?: "Couldn't add this member." }
