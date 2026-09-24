@@ -1,0 +1,132 @@
+package com.dmcdev.yama.draw.cloud
+
+import com.dmcdev.yama.draw.CanvasInfo
+import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GeoJsonSharingModelsTest {
+    @Test
+    fun parseShareLinks_acceptsNullExpiryAndDoesNotRequireToken() {
+        val links = parseGeoJsonDocumentShareLinksResponse(
+            """
+            {
+              "shareLinks": [
+                {
+                  "id": "link-1",
+                  "permission": "viewer",
+                  "expiresAt": null,
+                  "createdBy": null,
+                  "createdAt": "2026-09-25T00:00:00Z"
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals(1, links.size)
+        assertEquals(GeoJsonDocumentPermission.VIEWER, links.single().permission)
+        assertNull(links.single().expiresAt)
+        assertNull(links.single().createdBy)
+    }
+
+    @Test
+    fun parseShareLinkCreate_requiresAndReturnsToken() {
+        val response = parseGeoJsonDocumentShareLinkCreateResponse(
+            """
+            {
+              "id": "link-1",
+              "permission": "editor",
+              "expiresAt": "2026-10-02T00:00:00Z",
+              "createdBy": "user-1",
+              "createdAt": "2026-09-25T00:00:00Z",
+              "token": "abc123"
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals(GeoJsonDocumentPermission.EDITOR, response.permission)
+        assertEquals("abc123", response.token)
+    }
+
+    @Test
+    fun shareLinkModels_rejectManagerPermission() {
+        val failure = runCatching {
+            GeoJsonDocumentShareLink(
+                id = "link-1",
+                permission = GeoJsonDocumentPermission.MANAGER,
+                expiresAt = null,
+                createdBy = null,
+                createdAt = "created",
+            )
+        }
+
+        assertTrue(failure.isFailure)
+    }
+
+    @Test
+    fun linkOnlyAccess_canEditButCannotManageSharingOrPublication() {
+        val canvas = sharedCanvas(
+            permission = GeoJsonDocumentPermission.EDITOR,
+            shareToken = "token",
+            directPermission = null,
+        )
+
+        assertTrue(canvas.isLinkOnlyCloudAccess())
+        assertTrue(canvas.canEditCloudDocument())
+        assertFalse(canvas.canManageCloudSharing())
+        assertFalse(canvas.canManageCloudPublication())
+    }
+
+    @Test
+    fun directManagerPlusToken_keepsDirectManagementCapability() {
+        val canvas = sharedCanvas(
+            permission = GeoJsonDocumentPermission.MANAGER,
+            shareToken = "token",
+            directPermission = GeoJsonDocumentPermission.MANAGER,
+        )
+
+        assertFalse(canvas.isLinkOnlyCloudAccess())
+        assertTrue(canvas.canManageCloudSharing())
+        assertTrue(canvas.canManageCloudPublication())
+    }
+
+    @Test
+    fun directViewerPlusEditorToken_usesEffectiveEditButNotManagement() {
+        val canvas = sharedCanvas(
+            permission = GeoJsonDocumentPermission.EDITOR,
+            shareToken = "token",
+            directPermission = GeoJsonDocumentPermission.VIEWER,
+        )
+
+        assertTrue(canvas.canEditCloudDocument())
+        assertFalse(canvas.canManageCloudSharing())
+        assertFalse(canvas.canManageCloudPublication())
+    }
+
+    private fun sharedCanvas(
+        permission: GeoJsonDocumentPermission,
+        shareToken: String?,
+        directPermission: GeoJsonDocumentPermission?,
+    ) = SavedCanvas(
+        id = "doc-1",
+        userId = "user-1",
+        regionId = "region-1",
+        info = CanvasInfo(title = "Shared"),
+        createdAtEpochMs = 1,
+        updatedAtEpochMs = 2,
+        drawings = emptyList(),
+        cloud = SavedCanvasCloudState(
+            syncEnabled = true,
+            cloudDocumentId = "doc-1",
+            ownerUserId = "owner-1",
+            permission = permission,
+            shareToken = shareToken,
+            directPermission = directPermission,
+        ),
+    )
+}
