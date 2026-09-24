@@ -552,6 +552,13 @@ class GeoJsonSyncCoordinator(
             ?: return persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
 
         val localVersion = canvas.cloud.cloudVersion
+        if (!remote.permission.canEditDocument) {
+            return if (canvas.cloud.cloudSyncDirty || localVersion != remote.version) {
+                overwriteLocalWithRemote(canvas = canvas, remote = remote)
+            } else {
+                persistAndReturn(markClean(canvas, remote))
+            }
+        }
         if (!ignoreRemoteVersionConflict && localVersion != null && remote.version > localVersion) {
             val conflicted = if (canvas.cloud.cloudSyncDirty) {
                 markConflict(canvas, remote)

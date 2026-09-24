@@ -10,6 +10,8 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.SavedCanvasCloudState
 import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.replaceManagedSavedCanvas
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.SavedRouteRecording
@@ -99,6 +101,28 @@ class MapScreenInfoSheetRestorationTest {
 
         assertEquals(true, restored?.isCommunityPublished)
         assertEquals(author, restored?.communityPublishedAuthor)
+    }
+
+    @Test
+    fun restoreCanvasInfoEditor_preservesCloudOnlySharingAccess() {
+        val editor = CanvasInfoEditorSession(
+            target = CanvasInfoEditorTarget.Draft,
+            isEditable = false,
+            cloudOnlyPlan = GeoJsonPrivateDocumentListItem(
+                documentId = "shared-doc",
+                ownerUserId = "owner-user",
+                name = "Shared plan",
+                version = 7,
+                permission = GeoJsonDocumentPermission.VIEWER,
+                sizeBytes = 123L,
+            ),
+        )
+
+        val restored = restoreCanvasInfoEditor(editor.toRestoreState(), emptyList())
+
+        assertEquals(false, restored?.isEditable)
+        assertEquals("owner-user", restored?.cloudOnlyPlan?.ownerUserId)
+        assertEquals(GeoJsonDocumentPermission.VIEWER, restored?.cloudOnlyPlan?.permission)
     }
 
     @Test

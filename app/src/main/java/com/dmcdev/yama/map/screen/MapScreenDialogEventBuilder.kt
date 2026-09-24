@@ -22,6 +22,7 @@ import com.dmcdev.yama.draw.buildSavedCanvasEnableSyncSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasRetrySyncSuccessMessage
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.canEditCloudDocument
+import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.normalizeDrawingExportFileName
 import com.dmcdev.yama.draw.requireManagedSavedCanvas
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
@@ -626,8 +627,25 @@ internal fun buildMapScreenDialogEvents(
     },
     onCanvasLeftSharedPlan = {
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        val sharedCanvas = callbacks.getCanvasInfoEditor()
+            ?.savedCanvas
+            ?.takeIf { it.isSharedPlan() }
         callbacks.dismissCanvasInfoEditor()
         state.coroutineScope.launch {
+            if (sharedCanvas != null) {
+                runCatching {
+                    state.canvasRepository.deleteCanvas(
+                        userId = userId,
+                        regionId = sharedCanvas.regionId,
+                        canvasId = sharedCanvas.id,
+                    )
+                }.onSuccess {
+                    callbacks.detachDeletedCanvasFromDrafts(
+                        sharedCanvas.regionId,
+                        sharedCanvas.id,
+                    )
+                }
+            }
             runCatching {
                 state.geoJsonSyncCoordinator.reconcileLibraryCanvases(
                     userId = userId,

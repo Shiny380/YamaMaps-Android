@@ -3,6 +3,7 @@ package com.dmcdev.yama.map.screen
 import androidx.compose.runtime.saveable.Saver
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.replaceManagedSavedCanvas
@@ -23,6 +24,8 @@ internal data class CanvasInfoEditorRestoreState(
     val communityAuthorUsername: String? = null,
     val communityAuthorDisplayName: String? = null,
     val communityAuthorAvatarPath: String? = null,
+    val cloudOnlyOwnerUserId: String? = null,
+    val cloudOnlyPermission: GeoJsonDocumentPermission? = null,
 ) {
     companion object {
         val Saver: Saver<CanvasInfoEditorRestoreState?, Any> = Saver(
@@ -42,6 +45,8 @@ internal data class CanvasInfoEditorRestoreState(
                         it.communityAuthorUsername.orEmpty(),
                         it.communityAuthorDisplayName.orEmpty(),
                         it.communityAuthorAvatarPath.orEmpty(),
+                        it.cloudOnlyOwnerUserId.orEmpty(),
+                        it.cloudOnlyPermission?.name.orEmpty(),
                     )
                 }
             },
@@ -64,6 +69,10 @@ internal data class CanvasInfoEditorRestoreState(
                     communityAuthorUsername = (values.getOrNull(10) as? String)?.ifBlank { null },
                     communityAuthorDisplayName = (values.getOrNull(11) as? String)?.ifBlank { null },
                     communityAuthorAvatarPath = (values.getOrNull(12) as? String)?.ifBlank { null },
+                    cloudOnlyOwnerUserId = (values.getOrNull(13) as? String)?.ifBlank { null },
+                    cloudOnlyPermission = (values.getOrNull(14) as? String)
+                        ?.ifBlank { null }
+                        ?.let { raw -> runCatching { enumValueOf<GeoJsonDocumentPermission>(raw) }.getOrNull() },
                 )
             },
         )
@@ -147,6 +156,8 @@ internal fun CanvasInfoEditorSession.toRestoreState(): CanvasInfoEditorRestoreSt
         communityAuthorUsername = communityPublishedAuthor?.username,
         communityAuthorDisplayName = communityPublishedAuthor?.displayName,
         communityAuthorAvatarPath = communityPublishedAuthor?.avatarPath,
+        cloudOnlyOwnerUserId = cloudOnlyPlan?.ownerUserId,
+        cloudOnlyPermission = cloudOnlyPlan?.permission,
     )
 
 internal fun RecordingInfoEditorSession.toRestoreState(): RecordingInfoEditorRestoreState =
@@ -177,8 +188,10 @@ internal fun restoreCanvasInfoEditor(
         cloudOnlyPlan = restoreState.cloudOnlyDocumentId?.let { documentId ->
             GeoJsonPrivateDocumentListItem(
                 documentId = documentId,
+                ownerUserId = restoreState.cloudOnlyOwnerUserId,
                 name = restoreState.cloudOnlyName.orEmpty(),
                 version = restoreState.cloudOnlyVersion ?: 0,
+                permission = restoreState.cloudOnlyPermission ?: GeoJsonDocumentPermission.MANAGER,
                 sizeBytes = restoreState.cloudOnlySizeBytes ?: 0L,
             )
         },

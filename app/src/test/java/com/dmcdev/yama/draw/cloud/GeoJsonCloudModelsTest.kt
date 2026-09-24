@@ -200,9 +200,6 @@ class GeoJsonCloudModelsTest {
         assertEquals("too big", exception.responseBody)
     }
 
-}
-
-
     @Test
     fun parseGeoJsonDocumentMembersResponse_readsEmbeddedProfiles() {
         val response = parseGeoJsonDocumentMembersResponse(
@@ -237,3 +234,4 @@ class GeoJsonCloudModelsTest {
         assertEquals(GeoJsonDocumentPermission.EDITOR, response.members.single().permission)
         assertEquals("joey", response.members.single().user.username)
     }
+}
