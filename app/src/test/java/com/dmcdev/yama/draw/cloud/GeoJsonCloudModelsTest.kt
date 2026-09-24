@@ -192,6 +192,38 @@ class GeoJsonCloudModelsTest {
     }
 
     @Test
+    fun parseGeoJsonPrivateDocumentDetail_readsEffectivePermissionAndGeoJson() {
+        val detail = parseGeoJsonPrivateDocumentDetail(
+            """
+            {
+              "documentId": "doc-1",
+              "ownerUserId": "owner-1",
+              "name": "Shared ridge",
+              "version": 8,
+              "permission": "editor",
+              "sizeBytes": 2048,
+              "bbox": [147.0, -37.0, 149.0, -35.0],
+              "centroid": [148.0, -36.0],
+              "createdAt": "2026-09-20T00:00:00Z",
+              "updatedAt": "2026-09-25T00:00:00Z",
+              "publishedSlug": null,
+              "geojson": {
+                "type": "FeatureCollection",
+                "metadata": {"canvasName": "Shared ridge"},
+                "features": []
+              }
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("doc-1", detail.documentId)
+        assertEquals("owner-1", detail.ownerUserId)
+        assertEquals(8, detail.version)
+        assertEquals(GeoJsonDocumentPermission.EDITOR, detail.permission)
+        assertTrue(detail.geoJson.contains("\"FeatureCollection\""))
+    }
+
+    @Test
     fun mapGeoJsonCloudException_maps413Explicitly() {
         val exception = mapGeoJsonCloudException(413, "too big")
 
