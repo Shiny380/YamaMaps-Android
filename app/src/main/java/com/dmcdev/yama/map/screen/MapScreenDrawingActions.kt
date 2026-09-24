@@ -15,6 +15,7 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.buildDrawingExportFileName
 import com.dmcdev.yama.draw.canExportCommittedDrawings
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.cloud.toPrivateDocumentSummary
 import com.dmcdev.yama.draw.drawingSessionExportScopes
 import com.dmcdev.yama.draw.resolveInitialExportScope
@@ -30,6 +31,7 @@ internal fun openDraftCanvasInfoEditor(
     isEditable: Boolean = true,
     cloudOnlyPlan: GeoJsonPrivateDocumentListItem? = null,
     isCommunityPublished: Boolean = false,
+    communityPublishedAuthor: GeoJsonPublishedAuthor? = null,
 ) {
     setCanvasInfoEditor(
         CanvasInfoEditorSession(
@@ -38,6 +40,7 @@ internal fun openDraftCanvasInfoEditor(
             isEditable = isEditable,
             cloudOnlyPlan = cloudOnlyPlan,
             isCommunityPublished = isCommunityPublished,
+            communityPublishedAuthor = communityPublishedAuthor.takeIf { isCommunityPublished },
         )
     )
     setCanvasInfoTitle(drawingCanvasSession.currentCanvasName.orEmpty())
@@ -70,6 +73,7 @@ internal fun openCurrentCanvasInfoEditor(
         isEditable = isDraftEditable,
         cloudOnlyPlan = cloudOnlyPlan,
         isCommunityPublished = isCommunityPublished,
+        communityPublishedAuthor = drawingCanvasSession.currentCanvasCommunityPublishedAuthor,
     )
 }
 

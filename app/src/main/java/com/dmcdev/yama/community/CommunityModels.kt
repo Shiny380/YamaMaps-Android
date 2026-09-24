@@ -9,6 +9,9 @@ import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentListItem
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.ui.publishedAuthorDisplayName
+import com.dmcdev.yama.ui.publishedAuthorFallbackText
+import com.dmcdev.yama.ui.publishedAuthorUsername
 
 internal data class CommunityRegionFilter(
     val regionId: String,
@@ -104,14 +107,11 @@ private fun GeoJsonPublishedAuthor.toCommunityAuthor(): CommunityAuthor =
         avatarPath = avatarPath,
     )
 
-internal fun communityAuthorLabel(author: CommunityAuthor?): String =
-    author?.username
-        ?.trim()
-        ?.takeIf(String::isNotEmpty)
-        ?.let { "@$it" }
-        ?: "Yama user"
+internal fun communityAuthorDisplayName(author: CommunityAuthor?): String =
+    publishedAuthorDisplayName(author?.displayName, author?.username)
+
+internal fun communityAuthorUsername(author: CommunityAuthor?): String? =
+    publishedAuthorUsername(author?.username)
 
 internal fun communityAuthorFallbackText(author: CommunityAuthor?): String =
-    author?.displayName?.trim()?.takeIf(String::isNotEmpty)
-        ?: author?.username?.trim()?.takeIf(String::isNotEmpty)
-        ?: "Yama user"
+    publishedAuthorFallbackText(author?.displayName, author?.username)

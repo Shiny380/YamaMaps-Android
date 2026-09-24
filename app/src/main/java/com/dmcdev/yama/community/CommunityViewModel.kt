@@ -341,6 +341,7 @@ internal class CommunityViewModel(
                             title = payload.canvasName,
                             notes = payload.canvasNotes,
                             drawings = payload.drawings,
+                            publishedAuthor = detail.author,
                         ),
                     ),
                 )

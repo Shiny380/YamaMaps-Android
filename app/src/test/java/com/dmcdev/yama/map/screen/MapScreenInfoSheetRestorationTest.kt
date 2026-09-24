@@ -10,6 +10,7 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.SavedCanvasCloudState
 import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.replaceManagedSavedCanvas
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.SavedRouteRecording
 import org.junit.Assert.assertEquals
@@ -75,6 +76,29 @@ class MapScreenInfoSheetRestorationTest {
         )
 
         assertNull(restored)
+    }
+
+    @Test
+    fun restoreCanvasInfoEditor_restoresCommunityAuthor() {
+        val author = GeoJsonPublishedAuthor(
+            userId = "user-1",
+            username = "dan",
+            displayName = "Daniel",
+            avatarPath = "user-1/avatar.webp",
+        )
+        val editor = CanvasInfoEditorSession(
+            target = CanvasInfoEditorTarget.Draft,
+            isCommunityPublished = true,
+            communityPublishedAuthor = author,
+        )
+
+        val restored = restoreCanvasInfoEditor(
+            restoreState = editor.toRestoreState(),
+            savedCanvases = emptyList(),
+        )
+
+        assertEquals(true, restored?.isCommunityPublished)
+        assertEquals(author, restored?.communityPublishedAuthor)
     }
 
     @Test

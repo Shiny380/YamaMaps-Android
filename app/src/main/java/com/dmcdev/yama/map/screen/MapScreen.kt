@@ -95,6 +95,7 @@ internal fun MapScreen(
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit = {},
     canSyncActivities: Boolean = false,
     onActivitySyncLocked: () -> Unit = {},
+    profileAvatarUrlForPath: (String?) -> String? = { null },
 ) {
     val env = rememberMapScreenEnvironment(
         mapViewModel = mapViewModel,
@@ -713,6 +714,7 @@ internal fun MapScreen(
         onLockedLayerClick = onLockedLayerClick,
         canSyncActivities = canSyncActivities,
         onActivitySyncLocked = onActivitySyncLocked,
+        profileAvatarUrlForPath = profileAvatarUrlForPath,
         modifier = modifier,
     )
 }

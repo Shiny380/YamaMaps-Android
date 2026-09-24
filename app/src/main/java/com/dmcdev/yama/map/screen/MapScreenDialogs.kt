@@ -75,6 +75,7 @@ internal data class MapScreenDialogState(
     val exportScope: ExportScope,
     val exportFormat: DrawingExportFormat,
     val exportFileName: String,
+    val profileAvatarUrlForPath: (String?) -> String? = { null },
 )
 
 internal data class MapScreenDialogEvents(
@@ -233,6 +234,8 @@ internal fun MapScreenDialogs(
             savedCanvas = canvasInfoEditor.savedCanvas,
             isSyncActionRunning = canvasInfoEditor.savedCanvas?.id == syncingCanvasId,
             publishController = state.canvasPublishController,
+            publishedAuthor = canvasInfoEditor.communityPublishedAuthor,
+            avatarUrlForPath = state.profileAvatarUrlForPath,
             canEdit = canvasInfoEditor.isEditable,
             onSavedCanvasUpdated = events.onCanvasInfoSavedCanvasUpdated,
             onRestoreCloudOnlyPlan = canvasInfoEditor.cloudOnlyPlan?.let {

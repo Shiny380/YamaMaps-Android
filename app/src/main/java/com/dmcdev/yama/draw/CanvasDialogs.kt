@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasPublishSection
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasSyncSection
 import com.dmcdev.yama.draw.savedplan.SavedCanvasList
@@ -47,6 +48,8 @@ import com.dmcdev.yama.ui.EntityInfoDialogStrings
 import com.dmcdev.yama.ui.EntityInfoSectionDivider
 import com.dmcdev.yama.ui.LibrarySyncStatusChip
 import com.dmcdev.yama.ui.LibrarySyncStatusChipStyle
+import com.dmcdev.yama.ui.PublishedAuthorSummary
+import com.dmcdev.yama.ui.publishedAuthorUsername
 import com.dmcdev.yama.ui.entityInfoDisplayValue
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -432,6 +435,8 @@ internal fun CanvasInfoDialog(
     onNotesChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    publishedAuthor: GeoJsonPublishedAuthor? = null,
+    avatarUrlForPath: (String?) -> String? = { null },
 ) {
     EntityInfoDialog(
         title = title,
@@ -450,6 +455,20 @@ internal fun CanvasInfoDialog(
         ),
         canEdit = canEdit,
         exitEditModeAfterConfirm = true,
+        topContent = if (onSaveCommunityPlan != null) {
+            {
+                PublishedAuthorSummary(
+                    displayName = publishedAuthor?.displayName,
+                    username = publishedAuthor?.username,
+                    avatarModel = avatarUrlForPath(publishedAuthor?.avatarPath),
+                    secondaryText = publishedAuthorUsername(publishedAuthor?.username),
+                    avatarSize = 44.dp,
+                )
+                EntityInfoSectionDivider()
+            }
+        } else {
+            null
+        },
         footerContent = {
             DialogStatsSection(title = "Stats") {
                 DialogStatsGrid(

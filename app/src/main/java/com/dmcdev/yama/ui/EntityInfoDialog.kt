@@ -74,6 +74,7 @@ fun EntityInfoSheet(
     onNotesChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    topContent: (@Composable () -> Unit)? = null,
 ) {
     val isEditing = rememberSaveable { mutableStateOf(initiallyEditing) }
     val titleFocusRequester = remember { FocusRequester() }
@@ -129,6 +130,7 @@ fun EntityInfoSheet(
                 onConfirm = confirmWithFocusClear,
                 onToggleEditing = { isEditing.value = !isEditing.value },
             )
+            topContent?.invoke()
             EntityInfoPrimarySection(
                 isEditing = isEditing.value,
                 value = title,
@@ -179,6 +181,7 @@ fun EntityInfoDialog(
     onNotesChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    topContent: (@Composable () -> Unit)? = null,
 ) = EntityInfoSheet(
     title = title,
     notes = notes,
@@ -189,6 +192,7 @@ fun EntityInfoDialog(
     initiallyEditing = initiallyEditing,
     focusTitleWhenEditing = focusTitleWhenEditing,
     exitEditModeAfterConfirm = exitEditModeAfterConfirm,
+    topContent = topContent,
     footerContent = footerContent,
     onTitleChange = onTitleChange,
     onNotesChange = onNotesChange,

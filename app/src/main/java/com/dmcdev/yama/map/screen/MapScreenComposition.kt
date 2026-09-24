@@ -1055,6 +1055,7 @@ internal fun MapScreenRenderHost(
     canSyncActivities: Boolean,
     onActivitySyncLocked: () -> Unit,
     modifier: androidx.compose.ui.Modifier,
+    profileAvatarUrlForPath: (String?) -> String? = { null },
 ) {
     BackHandler(enabled = backNavigationEnabled) {
         drawingCallbacks.requestCanvasCloseIfDirty(
@@ -1432,6 +1433,7 @@ internal fun MapScreenRenderHost(
         canvasInfoTitle = ui.canvasInfoTitle.value,
         canvasInfoNotes = ui.canvasInfoNotes.value,
         canvasPublishController = canvasPublishController,
+        profileAvatarUrlForPath = profileAvatarUrlForPath,
         showRecordingPicker = ui.showRecordingPicker.value,
         savedRecordings = ui.savedRecordings.value,
         recordingSyncById = recordingSyncById,

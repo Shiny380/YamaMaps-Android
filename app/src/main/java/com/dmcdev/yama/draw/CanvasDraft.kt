@@ -1,6 +1,7 @@
 package com.dmcdev.yama.draw
 
 import com.dmcdev.yama.cloud.CloudOnlyPlanOrigin
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 
 /**
  * In-memory draft state for the active editing session.
@@ -47,6 +48,7 @@ data class CanvasDraft(
     val sourceCanvasId: String? = null,
     val cloudOnlyOrigin: CloudOnlyPlanOrigin? = null,
     val isCommunityPublished: Boolean = false,
+    val communityPublishedAuthor: GeoJsonPublishedAuthor? = null,
     val info: CanvasInfo = CanvasInfo(),
     val drawings: List<MapDrawing> = emptyList(),
     val history: DrawingHistorySnapshot = DrawingHistorySnapshot(),

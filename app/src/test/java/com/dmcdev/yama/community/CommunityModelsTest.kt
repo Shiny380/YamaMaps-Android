@@ -71,7 +71,8 @@ class CommunityModelsTest {
         assertEquals("Contours and water points", item.description)
         assertEquals("2026-06-15T01:00:00Z", item.updatedAt)
         assertEquals("user-1", item.author?.userId)
-        assertEquals("@dan", communityAuthorLabel(item.author))
+        assertEquals("Daniel", communityAuthorDisplayName(item.author))
+        assertEquals("@dan", communityAuthorUsername(item.author))
         assertEquals("Daniel", communityAuthorFallbackText(item.author))
     }
 
@@ -157,7 +158,8 @@ class CommunityModelsTest {
 
     @Test
     fun communityAuthorFallbacks_handleMissingProfile() {
-        assertEquals("Yama user", communityAuthorLabel(null))
+        assertEquals("Yama user", communityAuthorDisplayName(null))
+        assertNull(communityAuthorUsername(null))
         assertEquals("Yama user", communityAuthorFallbackText(null))
 
         val author = CommunityAuthor(
@@ -166,7 +168,8 @@ class CommunityModelsTest {
             displayName = null,
             avatarPath = null,
         )
-        assertEquals("Yama user", communityAuthorLabel(author))
+        assertEquals("Yama user", communityAuthorDisplayName(author))
+        assertNull(communityAuthorUsername(author))
         assertEquals("Yama user", communityAuthorFallbackText(author))
     }
 

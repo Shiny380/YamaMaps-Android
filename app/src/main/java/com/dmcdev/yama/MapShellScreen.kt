@@ -642,6 +642,7 @@ internal fun MainScreen(
                         onActivitySyncLocked = {
                             proFeaturePrompt = ProFeaturePrompt.ActivitySync
                         },
+                        profileAvatarUrlForPath = profileRepository::avatarUrl,
                     )
                 }
             } else {

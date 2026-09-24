@@ -11,6 +11,7 @@ import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.DrawingFeatureType
 import com.dmcdev.yama.draw.GeoPoint
 import com.dmcdev.yama.draw.MapDrawing
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -40,6 +41,35 @@ class CommunityMapOpenRequestTest {
         )
 
         assertEquals(request.target, action)
+    }
+
+    @Test
+    fun loadTransientCanvasIntoSession_preservesPublishedAuthor() {
+        val author = GeoJsonPublishedAuthor(
+            userId = "user-1",
+            username = "dan",
+            displayName = "Daniel",
+            avatarPath = "user-1/avatar.webp",
+        )
+        val plan = TransientPlan(
+            cloudDocumentId = "community-plan",
+            regionId = "region-1",
+            title = "Community plan",
+            notes = "Notes",
+            drawings = emptyList(),
+            publishedAuthor = author,
+        )
+        val session = DrawingCanvasSessionState()
+
+        loadTransientCanvasIntoSession(plan, session)
+
+        assertEquals(author, session.currentCanvasCommunityPublishedAuthor)
+        assertEquals(
+            author,
+            session.wipCanvasesByRegion[plan.regionId]?.communityPublishedAuthor,
+        )
+        session.loadDraftForRegion(plan.regionId)
+        assertEquals(author, session.currentCanvasCommunityPublishedAuthor)
     }
 
     @Test

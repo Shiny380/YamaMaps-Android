@@ -4,6 +4,7 @@ import androidx.compose.runtime.saveable.Saver
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.replaceManagedSavedCanvas
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
 import com.dmcdev.yama.record.SavedRouteRecording
@@ -18,6 +19,10 @@ internal data class CanvasInfoEditorRestoreState(
     val cloudOnlyVersion: Int? = null,
     val cloudOnlySizeBytes: Long? = null,
     val isCommunityPublished: Boolean = false,
+    val communityAuthorUserId: String? = null,
+    val communityAuthorUsername: String? = null,
+    val communityAuthorDisplayName: String? = null,
+    val communityAuthorAvatarPath: String? = null,
 ) {
     companion object {
         val Saver: Saver<CanvasInfoEditorRestoreState?, Any> = Saver(
@@ -33,6 +38,10 @@ internal data class CanvasInfoEditorRestoreState(
                         it.cloudOnlyVersion?.toString().orEmpty(),
                         it.cloudOnlySizeBytes?.toString().orEmpty(),
                         it.isCommunityPublished.toString(),
+                        it.communityAuthorUserId.orEmpty(),
+                        it.communityAuthorUsername.orEmpty(),
+                        it.communityAuthorDisplayName.orEmpty(),
+                        it.communityAuthorAvatarPath.orEmpty(),
                     )
                 }
             },
@@ -51,6 +60,10 @@ internal data class CanvasInfoEditorRestoreState(
                         ?.ifBlank { null }?.toLongOrNull(),
                     isCommunityPublished = values.getOrNull(8)?.toString()
                         ?.toBooleanStrictOrNull() ?: false,
+                    communityAuthorUserId = (values.getOrNull(9) as? String)?.ifBlank { null },
+                    communityAuthorUsername = (values.getOrNull(10) as? String)?.ifBlank { null },
+                    communityAuthorDisplayName = (values.getOrNull(11) as? String)?.ifBlank { null },
+                    communityAuthorAvatarPath = (values.getOrNull(12) as? String)?.ifBlank { null },
                 )
             },
         )
@@ -130,6 +143,10 @@ internal fun CanvasInfoEditorSession.toRestoreState(): CanvasInfoEditorRestoreSt
         cloudOnlyVersion = cloudOnlyPlan?.version,
         cloudOnlySizeBytes = cloudOnlyPlan?.sizeBytes,
         isCommunityPublished = isCommunityPublished,
+        communityAuthorUserId = communityPublishedAuthor?.userId,
+        communityAuthorUsername = communityPublishedAuthor?.username,
+        communityAuthorDisplayName = communityPublishedAuthor?.displayName,
+        communityAuthorAvatarPath = communityPublishedAuthor?.avatarPath,
     )
 
 internal fun RecordingInfoEditorSession.toRestoreState(): RecordingInfoEditorRestoreState =
@@ -166,6 +183,14 @@ internal fun restoreCanvasInfoEditor(
             )
         },
         isCommunityPublished = restoreState.isCommunityPublished,
+        communityPublishedAuthor = restoreState.communityAuthorUserId?.let { userId ->
+            GeoJsonPublishedAuthor(
+                userId = userId,
+                username = restoreState.communityAuthorUsername,
+                displayName = restoreState.communityAuthorDisplayName,
+                avatarPath = restoreState.communityAuthorAvatarPath,
+            )
+        },
     )
 
     CanvasInfoEditorTarget.SavedCanvas -> {
