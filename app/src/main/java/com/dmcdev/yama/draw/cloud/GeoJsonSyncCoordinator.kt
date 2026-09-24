@@ -232,8 +232,8 @@ class GeoJsonSyncCoordinator(
 
                 remoteById[documentId] != null -> {
                     val directRemote = requireNotNull(remoteById[documentId])
-                    val accessCanvas: SavedCanvas
-                    val effectiveRemote: GeoJsonPrivateDocumentListItem
+                    var accessCanvas = canvas
+                    var effectiveRemote = directRemote
                     try {
                         val tokenDetail = cloudApi.getPrivateDocument(documentId, shareToken)
                         val tokenRemote = tokenDetail.toPrivateDocumentSummary()
