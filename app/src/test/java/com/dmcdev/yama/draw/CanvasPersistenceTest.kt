@@ -2,6 +2,7 @@ package com.dmcdev.yama.draw
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -85,6 +86,8 @@ class CanvasPersistenceTest {
                         cloudDocumentId = null,
                         cloudVersion = 7,
                         cloudSizeBytes = 8192,
+                        shareToken = "share-token",
+                        directPermission = com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission.VIEWER,
                         cloudSyncDirty = true,
                         syncStatus = SavedCanvasCloudSyncStatus.ERROR,
                         syncErrorCode = SavedCanvasCloudErrorCode.TOO_LARGE,
@@ -118,6 +121,11 @@ class CanvasPersistenceTest {
         assertEquals(false, decoded.syncEnabled)
         assertEquals(7, decoded.cloudVersion)
         assertEquals(8192L, decoded.cloud.cloudSizeBytes)
+        assertEquals("share-token", decoded.cloud.shareToken)
+        assertEquals(
+            com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission.VIEWER,
+            decoded.cloud.directPermission,
+        )
         assertTrue(decoded.cloud.cloudSyncDirty)
         assertEquals(SavedCanvasCloudSyncStatus.ERROR, decoded.cloud.syncStatus)
         assertEquals(
@@ -130,6 +138,34 @@ class CanvasPersistenceTest {
         assertTrue(decoded.publish.isPublished)
         assertTrue(encoded.contains("\"cloud\""))
         assertTrue(encoded.contains("\"publish\""))
+    }
+
+    @Test
+    fun decodeSavedCanvases_readsLegacyCloudStateWithoutShareToken() {
+        val decoded = decodeSavedCanvases(
+            """
+            [
+              {
+                "id": "doc-legacy",
+                "userId": "user-1",
+                "regionId": "region-1",
+                "info": {"title": "Legacy"},
+                "createdAtEpochMs": 10,
+                "updatedAtEpochMs": 20,
+                "drawings": [],
+                "cloud": {
+                  "syncEnabled": true,
+                  "cloudDocumentId": "doc-legacy",
+                  "cloudVersion": 2,
+                  "permission": "EDITOR"
+                }
+              }
+            ]
+            """.trimIndent(),
+        ).single()
+
+        assertNull(decoded.cloud.shareToken)
+        assertNull(decoded.cloud.directPermission)
     }
 
     @Test
