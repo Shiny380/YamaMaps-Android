@@ -5,6 +5,10 @@ on:
     branches:
       - feature/doc-share
 
+concurrency:
+  group: android-feature-doc-share
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
