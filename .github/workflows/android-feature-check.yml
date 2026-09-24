@@ -14,12 +14,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Shiny380/maplibre-native
+          ref: port-query-dem-13.6.1
+          path: ci-deps/maplibre-native
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Shiny380/ramani-maps
+          ref: local-maplibre-maven-build
+          path: ci-deps/ramani-maps
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - name: Use published MapLibre dependency on CI
-        run: sed -i '/exclude(group = "org.maplibre.gl", module = "android-sdk")/d' app/build.gradle.kts
+
+      - name: Publish custom MapLibre to Maven local
+        run: ci-deps/maplibre-native/scripts/build-android-local.sh --abis x86_64
+
+      - name: Publish custom Ramani to Maven local
+        run: ci-deps/ramani-maps/scripts/build-android-local.sh
+
       - name: Unit tests and debug compile
         run: ./gradlew testDebugUnitTest --stacktrace
