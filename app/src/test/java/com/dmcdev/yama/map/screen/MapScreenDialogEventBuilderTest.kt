@@ -543,6 +543,7 @@ class MapScreenDialogEventBuilderTest {
         setDrawingStatsSheetState: (DrawingStatsSheetState?) -> Unit = {},
     ) = MapScreenDialogEventBuilderCallbacks(
         enterDrawSession = {},
+        enterReadOnlyCanvasSession = {},
         loadDraftForRegion = { _ -> },
         requestCanvasCloseIfDirty = {},
         continuePendingCanvasClose = {},
