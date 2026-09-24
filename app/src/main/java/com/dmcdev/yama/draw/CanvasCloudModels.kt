@@ -36,6 +36,8 @@ data class SavedCanvasCloudState(
     val cloudSizeBytes: Long? = null,
     val ownerUserId: String? = null,
     val permission: GeoJsonDocumentPermission = GeoJsonDocumentPermission.MANAGER,
+    val shareToken: String? = null,
+    val directPermission: GeoJsonDocumentPermission? = null,
     val cloudSyncDirty: Boolean = false,
     val syncStatus: SavedCanvasCloudSyncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
     val syncErrorCode: SavedCanvasCloudErrorCode? = null,
