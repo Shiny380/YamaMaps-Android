@@ -63,9 +63,11 @@ import com.dmcdev.yama.draw.CanvasSaveDialog
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudApi
+import com.dmcdev.yama.draw.cloud.GeoJsonCloudException
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudSummaryStore
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
+import com.dmcdev.yama.draw.cloud.PendingGeoJsonShareLink
 import com.dmcdev.yama.draw.cloud.PublishedGeoJsonApi
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
 import com.dmcdev.yama.draw.resolveCanvasSaveMode
@@ -154,6 +156,8 @@ internal fun MainScreen(
     sessionHealth: AuthSessionHealth,
     onSignOut: () -> Unit,
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
+    pendingGeoJsonShareLink: PendingGeoJsonShareLink? = null,
+    onGeoJsonShareLinkConsumed: (PendingGeoJsonShareLink) -> Unit = {},
 ) {
     val context = LocalContext.current
     val applicationContext = context.applicationContext
@@ -433,6 +437,65 @@ internal fun MainScreen(
         }
     }
 
+    fun requestOpenSavedCanvas(canvas: SavedCanvas) {
+        val requestToken = nextLibraryRequestToken
+        nextLibraryRequestToken += 1
+        coroutineScope.launch {
+            val targetRegionId = mapViewModel.resolvePlanOpenRegionId(
+                storedRegionId = canvas.regionId,
+                drawings = canvas.drawings,
+            ) ?: run {
+                showLibraryRegionUnavailableToast()
+                return@launch
+            }
+            val request = PendingLibraryMapOpenRequest(
+                requestToken = requestToken,
+                regionId = targetRegionId,
+                target = LibraryMapOpenTarget.Canvas(canvas),
+            )
+            val currentRegionId = mapViewModel.drawingCanvasSession.loadedCanvasRegionId
+            val currentSavedCanvases = if (currentRegionId != null) {
+                withContext(Dispatchers.IO) {
+                    canvasRepository.loadCanvases(
+                        userId = user.id,
+                        regionId = currentRegionId,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            val shouldGateRegionChange =
+                currentRegionId != null &&
+                        currentRegionId != targetRegionId &&
+                        hasUnsavedCanvasChanges(
+                            drawingCanvasSession = mapViewModel.drawingCanvasSession,
+                        )
+            if (shouldGateRegionChange) {
+                pendingCanvasNavigation = PendingCanvasNavigation(
+                    currentRegionId = currentRegionId,
+                    currentSavedCanvases = currentSavedCanvases,
+                    continueNavigation = {
+                        navigateToMapForLibraryRequest(
+                            request = request,
+                            openRegionImmediately = true,
+                        )
+                    },
+                )
+                libraryCanvasSaveName = resolveCanvasCloseDialogPrefillName(
+                    currentCanvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
+                    currentCanvasName = mapViewModel.drawingCanvasSession.currentCanvasName,
+                    savedCanvases = currentSavedCanvases,
+                )
+                showLibraryCanvasCloseDialog = true
+            } else {
+                navigateToMapForLibraryRequest(
+                    request = request,
+                    openRegionImmediately = true,
+                )
+            }
+        }
+    }
+
     fun navigateToMapForTransientPlanRequest(
         request: PendingTransientMapOpenRequest,
         returnTab: String,
@@ -474,6 +537,51 @@ internal fun MainScreen(
         pendingTransientMapOpenRequest = request
         mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_LIBRARY)
         navController.navigate(Destination.MAP.route) { launchSingleTop = true }
+    }
+
+    LaunchedEffect(
+        pendingGeoJsonShareLink?.documentId,
+        pendingGeoJsonShareLink?.token,
+        user.id,
+        uiState.rootNavRegion?.id,
+    ) {
+        val link = pendingGeoJsonShareLink ?: return@LaunchedEffect
+        if (uiState.rootNavRegion == null) return@LaunchedEffect
+        try {
+            val openedCanvas = withContext(Dispatchers.IO) {
+                geoJsonSyncCoordinator.openShareLink(user.id, link)
+            }
+            libraryViewModel.refreshLibrary()
+            requestOpenSavedCanvas(openedCanvas)
+            onGeoJsonShareLinkConsumed(link)
+        } catch (error: GeoJsonCloudException.NotFound) {
+            Toast.makeText(
+                context,
+                "This share link has expired or been revoked.",
+                Toast.LENGTH_LONG,
+            ).show()
+            onGeoJsonShareLinkConsumed(link)
+        } catch (error: GeoJsonCloudException.InvalidRequest) {
+            Toast.makeText(
+                context,
+                "This share link has expired or been revoked.",
+                Toast.LENGTH_LONG,
+            ).show()
+            onGeoJsonShareLinkConsumed(link)
+        } catch (error: GeoJsonCloudException.NetworkFailure) {
+            Toast.makeText(
+                context,
+                "Unable to open the shared plan while offline.",
+                Toast.LENGTH_SHORT,
+            ).show()
+        } catch (error: Exception) {
+            Log.e(MAP_SCREEN_TAG, "Failed to open GeoJSON share link", error)
+            Toast.makeText(
+                context,
+                error.message ?: "Couldn't open shared plan.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
     }
 
     fun continuePendingCanvasNavigation(discardCurrentDraft: Boolean) {
@@ -847,64 +955,7 @@ internal fun MainScreen(
                                 selectedLibraryTabKey = it.name
                             },
                             onLibraryCanvasOpenRequested = { row ->
-                                val requestToken = nextLibraryRequestToken
-                                nextLibraryRequestToken += 1
-                                coroutineScope.launch {
-                                    val targetRegionId = mapViewModel.resolvePlanOpenRegionId(
-                                        storedRegionId = row.canvas.regionId,
-                                        drawings = row.canvas.drawings,
-                                    ) ?: run {
-                                        showLibraryRegionUnavailableToast()
-                                        return@launch
-                                    }
-                                    val request = PendingLibraryMapOpenRequest(
-                                        requestToken = requestToken,
-                                        regionId = targetRegionId,
-                                        target = LibraryMapOpenTarget.Canvas(row.canvas),
-                                    )
-                                    val currentRegionId =
-                                        mapViewModel.drawingCanvasSession.loadedCanvasRegionId
-                                    val currentSavedCanvases =
-                                        if (currentRegionId != null) {
-                                            withContext(Dispatchers.IO) {
-                                                canvasRepository.loadCanvases(
-                                                    userId = user.id,
-                                                    regionId = currentRegionId,
-                                                )
-                                            }
-                                        } else {
-                                            emptyList()
-                                        }
-                                    val shouldGateRegionChange =
-                                        currentRegionId != null &&
-                                                currentRegionId != targetRegionId &&
-                                                hasUnsavedCanvasChanges(
-                                                    drawingCanvasSession = mapViewModel.drawingCanvasSession,
-                                                )
-                                    if (shouldGateRegionChange) {
-                                        pendingCanvasNavigation = PendingCanvasNavigation(
-                                            currentRegionId = currentRegionId,
-                                            currentSavedCanvases = currentSavedCanvases,
-                                            continueNavigation = {
-                                                navigateToMapForLibraryRequest(
-                                                    request = request,
-                                                    openRegionImmediately = true,
-                                                )
-                                            },
-                                        )
-                                        libraryCanvasSaveName = resolveCanvasCloseDialogPrefillName(
-                                            currentCanvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
-                                            currentCanvasName = mapViewModel.drawingCanvasSession.currentCanvasName,
-                                            savedCanvases = currentSavedCanvases,
-                                        )
-                                        showLibraryCanvasCloseDialog = true
-                                    } else {
-                                        navigateToMapForLibraryRequest(
-                                            request = request,
-                                            openRegionImmediately = true,
-                                        )
-                                    }
-                                }
+                                requestOpenSavedCanvas(row.canvas)
                             },
                             onLibraryRecordingOpenRequested = { row ->
                                 val request = PendingLibraryMapOpenRequest(
