@@ -24,8 +24,11 @@ import com.dmcdev.yama.offline.NavRegion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -42,6 +45,11 @@ private fun logGeoJsonSync(message: String) {
 
 class GeoJsonShareLinkUnavailableException :
     IllegalStateException("This share link has expired or been revoked.")
+
+data class GeoJsonShareLinkAccessLostEvent(
+    val canvasId: String,
+    val documentId: String,
+)
 
 enum class GeoJsonSyncConflictAction {
     SYNC_LOCAL,
@@ -163,8 +171,13 @@ class GeoJsonSyncCoordinator(
 ) {
     private val docMutexes = ConcurrentHashMap<String, Mutex>()
     private val _changeToken = MutableStateFlow(0L)
+    private val _shareLinkAccessLostEvents = MutableSharedFlow<GeoJsonShareLinkAccessLostEvent>(
+        extraBufferCapacity = 1,
+    )
 
     val changeToken: StateFlow<Long> = _changeToken.asStateFlow()
+    val shareLinkAccessLostEvents: SharedFlow<GeoJsonShareLinkAccessLostEvent> =
+        _shareLinkAccessLostEvents.asSharedFlow()
 
     private data class RemoteAccessResolution(
         val canvas: SavedCanvas,
@@ -292,13 +305,11 @@ class GeoJsonSyncCoordinator(
                     } catch (error: GeoJsonCloudException.NetworkFailure) {
                         reconciled = canvas
                     } catch (error: GeoJsonCloudException.NotFound) {
-                        canvasRepository.deleteCanvas(userId, canvas.regionId, canvas.id)
-                        summaryStore?.remove(userId, documentId)
+                        removeRevokedLinkCanvas(canvas, bumpToken = false)
                         revokedShareLinkCount += 1
                         changed = true
                     } catch (error: GeoJsonCloudException.InvalidRequest) {
-                        canvasRepository.deleteCanvas(userId, canvas.regionId, canvas.id)
-                        summaryStore?.remove(userId, documentId)
+                        removeRevokedLinkCanvas(canvas, bumpToken = false)
                         revokedShareLinkCount += 1
                         changed = true
                     }
@@ -1102,10 +1113,24 @@ class GeoJsonSyncCoordinator(
         }
     }
 
-    private suspend fun removeRevokedLinkCanvas(canvas: SavedCanvas) {
+    private suspend fun removeRevokedLinkCanvas(
+        canvas: SavedCanvas,
+        bumpToken: Boolean = true,
+    ) {
         canvasRepository.deleteCanvas(canvas.userId, canvas.regionId, canvas.id)
-        canvas.cloud.cloudDocumentId?.let { summaryStore?.remove(canvas.userId, it) }
-        bumpChangeToken()
+        val documentId = canvas.cloud.cloudDocumentId
+        documentId?.let { summaryStore?.remove(canvas.userId, it) }
+        if (documentId != null) {
+            _shareLinkAccessLostEvents.emit(
+                GeoJsonShareLinkAccessLostEvent(
+                    canvasId = canvas.id,
+                    documentId = documentId,
+                ),
+            )
+        }
+        if (bumpToken) {
+            bumpChangeToken()
+        }
     }
 
     private suspend fun loadCanvasByEitherId(
