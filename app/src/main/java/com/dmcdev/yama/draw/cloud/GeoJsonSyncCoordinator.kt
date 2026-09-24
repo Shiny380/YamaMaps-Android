@@ -1163,6 +1163,8 @@ class GeoJsonSyncCoordinator(
                 cloudSizeBytes = null,
                 ownerUserId = null,
                 permission = GeoJsonDocumentPermission.MANAGER,
+                shareToken = null,
+                directPermission = null,
                 cloudSyncDirty = false,
                 syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
                 syncErrorCode = null,
