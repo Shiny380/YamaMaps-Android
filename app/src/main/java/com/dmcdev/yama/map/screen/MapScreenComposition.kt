@@ -35,10 +35,10 @@ import com.dmcdev.yama.draw.DrawingVisibleHandleSnapshot
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
+import com.dmcdev.yama.draw.resolveCanvasSaveMode
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
-import com.dmcdev.yama.draw.cloud.canEditCloudDocument
 import com.dmcdev.yama.emptyOnlineStyleBucket
 import com.dmcdev.yama.map.chrome.rememberCompassBearing
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
@@ -1436,9 +1436,10 @@ internal fun MapScreenRenderHost(
     val currentSavedCanvasForSave = ui.savedCanvases.value.firstOrNull {
         it.id == env.drawingCanvasSession.currentCanvasSourceId
     }
-    val forceCreateLocalCanvasCopy =
-        env.drawingCanvasSession.currentCloudOnlyOrigin?.permission?.canEditDocument == false ||
-                currentSavedCanvasForSave?.canEditCloudDocument() == false
+    val canvasSaveMode = resolveCanvasSaveMode(
+        savedCanvas = currentSavedCanvasForSave,
+        cloudOnlyOrigin = env.drawingCanvasSession.currentCloudOnlyOrigin,
+    )
 
     val dialogState = MapScreenDialogState(
         showCanvasPicker = ui.showCanvasPicker.value,
@@ -1484,10 +1485,7 @@ internal fun MapScreenRenderHost(
         showUnsavedCanvasChangesDialog = ui.showUnsavedCanvasChangesDialog.value,
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
-        showCloudOnlySaveChoices =
-            env.drawingCanvasSession.currentCloudOnlyOrigin != null ||
-                    forceCreateLocalCanvasCopy,
-        forceCreateLocalCanvasCopy = forceCreateLocalCanvasCopy,
+        canvasSaveMode = canvasSaveMode,
         showSaveRouteDialog = ui.showSaveRouteDialog.value,
         recordingTitle = ui.recordingTitle.value,
         showRecordingCancelDialog = ui.showRecordingCancelDialog.value,

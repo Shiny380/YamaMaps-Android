@@ -1,23 +1,16 @@
 package com.dmcdev.yama.draw.savedplan
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,76 +22,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMember
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMemberUser
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMembersResponse
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
-import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonUserSearchResult
-import com.dmcdev.yama.draw.cloud.isSharedPlan
-import com.dmcdev.yama.draw.cloud.isSharedWith
-import com.dmcdev.yama.profile.profileInitials
+import com.dmcdev.yama.ui.PublishedAuthorSummary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-enum class PlanOwnershipFilter(val label: String) {
-    ALL("All"),
-    MINE("Mine"),
-    SHARED("Shared"),
-}
-
-fun SavedCanvas.matchesPlanOwnershipFilter(filter: PlanOwnershipFilter): Boolean = when (filter) {
-    PlanOwnershipFilter.ALL -> true
-    PlanOwnershipFilter.MINE -> !isSharedPlan()
-    PlanOwnershipFilter.SHARED -> isSharedPlan()
-}
-
-fun GeoJsonPrivateDocumentListItem.matchesPlanOwnershipFilter(
-    filter: PlanOwnershipFilter,
-    currentUserId: String?,
-): Boolean = when (filter) {
-    PlanOwnershipFilter.ALL -> true
-    PlanOwnershipFilter.MINE -> !isSharedWith(currentUserId)
-    PlanOwnershipFilter.SHARED -> isSharedWith(currentUserId)
-}
-
-@Composable
-fun PlanOwnershipFilterChips(
-    selected: PlanOwnershipFilter,
-    onSelected: (PlanOwnershipFilter) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        PlanOwnershipFilter.entries.forEach { filter ->
-            FilterChip(
-                selected = selected == filter,
-                onClick = { onSelected(filter) },
-                label = { Text(filter.label) },
-            )
-        }
-    }
-}
-
-@Composable
-fun SharedPlanIndicator(
-    modifier: Modifier = Modifier,
-) {
-    Icon(
-        imageVector = Icons.Default.Group,
-        contentDescription = "Shared plan",
-        modifier = modifier.size(18.dp),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
 
 @Composable
 fun GeoJsonSharingSection(
@@ -106,7 +39,6 @@ fun GeoJsonSharingSection(
     currentUserId: String,
     dataSource: GeoJsonSharingCloudDataSource,
     avatarUrlForPath: (String?) -> String?,
-    onMembershipChanged: () -> Unit = {},
     onLeftPlan: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
@@ -121,24 +53,21 @@ fun GeoJsonSharingSection(
     var showAddPeople by remember(documentId) { mutableStateOf(false) }
     var actionRunning by remember(documentId) { mutableStateOf(false) }
 
-    fun refreshRoster() {
-        scope.launch {
-            isLoading = true
-            errorMessage = null
-            runCatching { dataSource.listDocumentMembers(documentId) }
-                .onSuccess { roster = it }
-                .onFailure { errorMessage = it.message ?: "Couldn't load sharing details." }
-            isLoading = false
-        }
-    }
-
-    LaunchedEffect(documentId) {
+    suspend fun loadRoster() {
         isLoading = true
         errorMessage = null
         runCatching { dataSource.listDocumentMembers(documentId) }
             .onSuccess { roster = it }
             .onFailure { errorMessage = it.message ?: "Couldn't load sharing details." }
         isLoading = false
+    }
+
+    fun refreshRoster() {
+        scope.launch { loadRoster() }
+    }
+
+    LaunchedEffect(documentId) {
+        loadRoster()
     }
 
     val currentRoster = roster
@@ -247,7 +176,6 @@ fun GeoJsonSharingSection(
                             actionRunning = true
                             runCatching { dataSource.deleteDocumentMember(documentId, currentUserId) }
                                 .onSuccess {
-                                    onMembershipChanged()
                                     onLeftPlan()
                                 }
                                 .onFailure { errorMessage = it.message ?: "Couldn't leave this plan." }
@@ -340,7 +268,6 @@ fun GeoJsonSharingSection(
                         addingUser = null
                         query = ""
                         searchResults = emptyList()
-                        onMembershipChanged()
                         refreshRoster()
                     }.onFailure {
                         addingUser = null
@@ -367,7 +294,6 @@ fun GeoJsonSharingSection(
                         dataSource.putDocumentMember(documentId, member.user.userId, permission)
                     }.onSuccess {
                         editingMember = null
-                        onMembershipChanged()
                         refreshRoster()
                     }.onFailure {
                         editingMember = null
@@ -383,7 +309,6 @@ fun GeoJsonSharingSection(
                         dataSource.deleteDocumentMember(documentId, member.user.userId)
                     }.onSuccess {
                         editingMember = null
-                        onMembershipChanged()
                         if (member.user.userId == currentUserId) onLeftPlan()
                         else refreshRoster()
                     }.onFailure {
@@ -409,23 +334,16 @@ private fun SharingUserRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SharingAvatar(
-            model = avatarUrlForPath(user.avatarPath),
-            fallback = user.displayName ?: user.username.orEmpty(),
+        PublishedAuthorSummary(
+            displayName = user.displayName,
+            username = user.username,
+            avatarModel = avatarUrlForPath(user.avatarPath),
+            secondaryText = user.username
+                ?.takeIf { user.displayName != null }
+                ?.let { "@$it" },
+            modifier = Modifier.weight(1f),
+            avatarSize = 40.dp,
         )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = user.displayName ?: user.username?.let { "@$it" } ?: "Yama user",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            user.username?.takeIf { user.displayName != null }?.let {
-                Text(
-                    text = "@$it",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         if (onRoleClick != null) {
             TextButton(onClick = onRoleClick) { Text(roleLabel) }
         } else {
@@ -434,35 +352,6 @@ private fun SharingUserRow(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-@Composable
-private fun SharingAvatar(
-    model: Any?,
-    fallback: String,
-) {
-    Surface(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        if (model != null) {
-            AsyncImage(
-                model = model,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-            )
-        } else {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = profileInitials(fallback),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
         }
     }
 }

@@ -13,6 +13,7 @@ import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasPickerSheet
 import com.dmcdev.yama.draw.CanvasSaveDialog
+import com.dmcdev.yama.draw.CanvasSaveMode
 import com.dmcdev.yama.draw.CloudOnlySaveDestination
 import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingStatsSheet
@@ -70,7 +71,7 @@ internal data class MapScreenDialogState(
     val showUnsavedCanvasChangesDialog: Boolean,
     val showSaveCanvasDialog: Boolean,
     val saveCanvasName: String,
-    val showCloudOnlySaveChoices: Boolean,
+    val canvasSaveMode: CanvasSaveMode,
     val showSaveRouteDialog: Boolean,
     val recordingTitle: String,
     val showRecordingCancelDialog: Boolean,
@@ -80,7 +81,6 @@ internal data class MapScreenDialogState(
     val exportFormat: DrawingExportFormat,
     val exportFileName: String,
     val profileAvatarUrlForPath: (String?) -> String? = { null },
-    val forceCreateLocalCanvasCopy: Boolean = false,
 )
 
 internal data class MapScreenDialogEvents(
@@ -117,7 +117,6 @@ internal data class MapScreenDialogEvents(
     val onCanvasInfoRestoreCloudOnlyPlan: () -> Unit,
     val onCanvasInfoSaveCommunityPlan: () -> Unit,
     val onCanvasInfoSaveSharedCopy: () -> Unit,
-    val onCanvasSharingChanged: () -> Unit,
     val onCanvasLeftSharedPlan: () -> Unit,
     val onDismissCanvasInfo: () -> Unit,
     val onConfirmCanvasInfo: () -> Unit,
@@ -259,7 +258,6 @@ internal fun MapScreenDialogs(
             cloudOnlyPlan = canvasInfoEditor.cloudOnlyPlan,
             currentUserId = state.currentUserId,
             sharingDataSource = state.sharingDataSource,
-            onSharingChanged = events.onCanvasSharingChanged,
             onLeftSharedPlan = events.onCanvasLeftSharedPlan,
             onEnableSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
                 {
@@ -466,8 +464,7 @@ internal fun MapScreenDialogs(
             onCanvasNameChange = events.onSaveCanvasNameChange,
             onDismiss = events.onDismissSaveCanvas,
             onConfirm = events.onConfirmSaveCanvas,
-            showCloudOnlySaveChoices = state.showCloudOnlySaveChoices,
-            forceCreateLocalCopy = state.forceCreateLocalCanvasCopy,
+            saveMode = state.canvasSaveMode,
         )
     }
     if (state.showSaveRouteDialog) {

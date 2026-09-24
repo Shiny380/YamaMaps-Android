@@ -185,20 +185,15 @@ fun CanvasSaveDialog(
     onCanvasNameChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (CloudOnlySaveDestination, Boolean) -> Unit,
-    showCloudOnlySaveChoices: Boolean = false,
-    forceCreateLocalCopy: Boolean = false,
+    saveMode: CanvasSaveMode = CanvasSaveMode.STANDARD,
 ) {
     val trimmedName = canvasName.trim()
     var canvasNameValue by remember {
         mutableStateOf(TextFieldValue(canvasName, selection = TextRange(canvasName.length)))
     }
-    var cloudOnlySaveDestination by remember(forceCreateLocalCopy) {
+    var cloudOnlySaveDestination by remember(saveMode) {
         mutableStateOf(
-            if (forceCreateLocalCopy) {
-                CloudOnlySaveDestination.CREATE_LOCAL_COPY
-            } else {
-                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN
-            },
+            saveMode.resolveDestination(CloudOnlySaveDestination.UPDATE_CLOUD_PLAN),
         )
     }
     var syncLocalCopy by remember { mutableStateOf(false) }
@@ -228,9 +223,9 @@ fun CanvasSaveDialog(
                     supportingText = {
                         Text(
                             when {
-                                forceCreateLocalCopy ->
+                                saveMode.requiresCopy ->
                                     "A name is required. Saving creates a separate copy of this shared plan."
-                                showCloudOnlySaveChoices &&
+                                saveMode.showsCloudOptions &&
                                         cloudOnlySaveDestination ==
                                         CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
                                     "A name is required. This updates the cloud plan, including its name."
@@ -243,10 +238,10 @@ fun CanvasSaveDialog(
                         capitalization = KeyboardCapitalization.Sentences,
                     ),
                 )
-                if (showCloudOnlySaveChoices) {
+                if (saveMode.showsCloudOptions) {
                     Text("Save destination", style = MaterialTheme.typography.titleSmall)
-                    if (!forceCreateLocalCopy) {
-                        CloudOnlySaveDestinationRow(
+                    if (!saveMode.requiresCopy) {
+                        CanvasSaveDestinationRow(
                             selected = cloudOnlySaveDestination ==
                                     CloudOnlySaveDestination.UPDATE_CLOUD_PLAN,
                             label = "Update cloud plan",
@@ -258,7 +253,7 @@ fun CanvasSaveDialog(
                             },
                         )
                     }
-                    CloudOnlySaveDestinationRow(
+                    CanvasSaveDestinationRow(
                         selected = cloudOnlySaveDestination ==
                                 CloudOnlySaveDestination.CREATE_LOCAL_COPY,
                         label = "Create local copy",
@@ -297,7 +292,7 @@ fun CanvasSaveDialog(
                 onClick = {
                     onConfirm(
                         cloudOnlySaveDestination,
-                        showCloudOnlySaveChoices && syncLocalCopy,
+                        saveMode.showsCloudOptions && syncLocalCopy,
                     )
                 },
                 enabled = trimmedName.isNotEmpty(),
@@ -314,7 +309,7 @@ fun CanvasSaveDialog(
 }
 
 @Composable
-private fun CloudOnlySaveDestinationRow(
+private fun CanvasSaveDestinationRow(
     selected: Boolean,
     label: String,
     description: String,
@@ -471,7 +466,6 @@ internal fun CanvasInfoDialog(
     cloudOnlyPlan: GeoJsonPrivateDocumentListItem? = null,
     currentUserId: String? = null,
     sharingDataSource: GeoJsonSharingCloudDataSource? = null,
-    onSharingChanged: () -> Unit = {},
     onLeftSharedPlan: () -> Unit = {},
     onEnableSyncRequested: (() -> Unit)? = null,
     onDisableSyncRequested: (() -> Unit)? = null,
@@ -577,7 +571,6 @@ internal fun CanvasInfoDialog(
                         currentUserId = currentUserId,
                         dataSource = sharingDataSource,
                         avatarUrlForPath = avatarUrlForPath,
-                        onMembershipChanged = onSharingChanged,
                         onLeftPlan = onLeftSharedPlan,
                     )
                 }
@@ -601,7 +594,6 @@ internal fun CanvasInfoDialog(
                     currentUserId = currentUserId,
                     dataSource = sharingDataSource,
                     avatarUrlForPath = avatarUrlForPath,
-                    onMembershipChanged = onSharingChanged,
                     onLeftPlan = onLeftSharedPlan,
                 )
             }

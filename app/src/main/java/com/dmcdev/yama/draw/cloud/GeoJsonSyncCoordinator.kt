@@ -19,6 +19,7 @@ import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.SavedCanvasPublishState
 import com.dmcdev.yama.draw.SavedCanvasStore
 import com.dmcdev.yama.draw.deepCopy
+import com.dmcdev.yama.draw.resolveCanvasSaveMode
 import com.dmcdev.yama.offline.NavRegion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -289,25 +290,15 @@ class GeoJsonSyncCoordinator(
             canvasRepository.loadCanvas(userId, regionId, existingId)
         }
         val now = nowProvider()
-        val effectiveCloudOnlySaveDestination =
-            if (cloudOnlyOrigin?.permission?.canEditDocument == false) {
-                CloudOnlySaveDestination.CREATE_LOCAL_COPY
-            } else {
-                cloudOnlySaveDestination
-            }
+        val saveMode = resolveCanvasSaveMode(
+            savedCanvas = existingCanvas,
+            cloudOnlyOrigin = cloudOnlyOrigin,
+        )
+        val effectiveSaveDestination = saveMode.resolveDestination(cloudOnlySaveDestination)
+        val isCreatingCopy =
+            effectiveSaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY
         val savedCanvas = when {
-            existingCanvas != null -> {
-                if (!existingCanvas.canEditCloudDocument()) {
-                    buildNewLocalCanvas(
-                        userId = userId,
-                        regionId = regionId,
-                        name = name,
-                        notes = notes,
-                        drawings = drawings,
-                        now = now,
-                        syncEnabled = syncLocalCopy,
-                    )
-                } else existingCanvas.copy(
+            existingCanvas != null && !saveMode.requiresCopy -> existingCanvas.copy(
                 info = CanvasInfo(
                     title = name,
                     notes = notes,
@@ -316,10 +307,9 @@ class GeoJsonSyncCoordinator(
                 drawings = drawings.map { it.deepCopy() },
                 cloud = existingCanvas.cloud.markLocalSave(),
             )
-            }
 
             cloudOnlyOrigin != null &&
-                    effectiveCloudOnlySaveDestination == CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
+                    effectiveSaveDestination == CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
                 buildCloudOnlyCanvas(
                     userId = userId,
                     regionId = regionId,
@@ -339,18 +329,14 @@ class GeoJsonSyncCoordinator(
                 notes = notes,
                 drawings = drawings,
                 now = now,
-                syncEnabled = cloudOnlyOrigin != null &&
-                        effectiveCloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY &&
-                        syncLocalCopy,
+                syncEnabled = isCreatingCopy && syncLocalCopy,
             )
         }
         persistCanvas(savedCanvas)
-        val copiedSourceId = when {
-            existingCanvas != null && !existingCanvas.canEditCloudDocument() -> existingCanvas.id
-            cloudOnlyOrigin != null &&
-                    effectiveCloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY ->
-                cloudOnlyOrigin.documentId
-            else -> null
+        val copiedSourceId = if (isCreatingCopy) {
+            existingCanvas?.id ?: cloudOnlyOrigin?.documentId
+        } else {
+            null
         }
         copiedSourceId?.let { sourceId ->
             drawingCanvasSession.replaceCanvasSourceId(

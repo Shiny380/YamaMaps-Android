@@ -496,9 +496,6 @@ internal fun LibraryRoute(
             currentUserId = userId,
             sharingDataSource = sharingDataSource,
             avatarUrlForPath = profileAvatarUrlForPath,
-            onSharingChanged = {
-                libraryViewModel.refreshLibraryFromRemote()
-            },
             onLeftSharedPlan = {
                 dismissCanvasInfoEditorState()
                 libraryViewModel.refreshLibraryFromRemote()
