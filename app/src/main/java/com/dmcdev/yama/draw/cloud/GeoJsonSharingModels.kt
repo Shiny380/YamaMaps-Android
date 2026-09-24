@@ -50,6 +50,36 @@ data class GeoJsonUserSearchResult(
     val avatarPath: String?,
 )
 
+data class GeoJsonDocumentShareLink(
+    val id: String,
+    val permission: GeoJsonDocumentPermission,
+    val expiresAt: String?,
+    val createdBy: String?,
+    val createdAt: String,
+) {
+    init {
+        require(permission != GeoJsonDocumentPermission.MANAGER) {
+            "Share links only support viewer or editor permission"
+        }
+    }
+}
+
+data class GeoJsonDocumentShareLinkCreateResponse(
+    val id: String,
+    val permission: GeoJsonDocumentPermission,
+    val expiresAt: String?,
+    val createdBy: String?,
+    val createdAt: String,
+    val token: String,
+) {
+    init {
+        require(permission != GeoJsonDocumentPermission.MANAGER) {
+            "Share links only support viewer or editor permission"
+        }
+        require(token.isNotBlank()) { "Share link token is required" }
+    }
+}
+
 interface GeoJsonSharingCloudDataSource {
     suspend fun listDocumentMembers(documentId: String): GeoJsonDocumentMembersResponse
     suspend fun putDocumentMember(
@@ -59,6 +89,13 @@ interface GeoJsonSharingCloudDataSource {
     )
     suspend fun deleteDocumentMember(documentId: String, userId: String)
     suspend fun searchUsers(query: String): List<GeoJsonUserSearchResult>
+    suspend fun listDocumentShareLinks(documentId: String): List<GeoJsonDocumentShareLink>
+    suspend fun createDocumentShareLink(
+        documentId: String,
+        permission: GeoJsonDocumentPermission,
+        expiresAt: String?,
+    ): GeoJsonDocumentShareLinkCreateResponse
+    suspend fun revokeDocumentShareLink(documentId: String, linkId: String)
 }
 
 internal fun parseGeoJsonDocumentMembersResponse(body: String): GeoJsonDocumentMembersResponse {
@@ -87,6 +124,31 @@ internal fun parseGeoJsonUserSearchResponse(body: String): List<GeoJsonUserSearc
         )
     }
 
+internal fun parseGeoJsonDocumentShareLinksResponse(body: String): List<GeoJsonDocumentShareLink> =
+    JSONObject(body).getJSONArray("shareLinks").toObjectList().map { item ->
+        GeoJsonDocumentShareLink(
+            id = item.getString("id"),
+            permission = GeoJsonDocumentPermission.fromWireValue(item.getString("permission")),
+            expiresAt = item.optNullableString("expiresAt"),
+            createdBy = item.optNullableString("createdBy"),
+            createdAt = item.getString("createdAt"),
+        )
+    }
+
+internal fun parseGeoJsonDocumentShareLinkCreateResponse(
+    body: String,
+): GeoJsonDocumentShareLinkCreateResponse {
+    val item = JSONObject(body)
+    return GeoJsonDocumentShareLinkCreateResponse(
+        id = item.getString("id"),
+        permission = GeoJsonDocumentPermission.fromWireValue(item.getString("permission")),
+        expiresAt = item.optNullableString("expiresAt"),
+        createdBy = item.optNullableString("createdBy"),
+        createdAt = item.getString("createdAt"),
+        token = item.getString("token"),
+    )
+}
+
 private fun JSONObject.toMemberUser(): GeoJsonDocumentMemberUser = GeoJsonDocumentMemberUser(
     userId = getString("userId"),
     username = optNullableString("username"),
@@ -111,8 +173,26 @@ fun SavedCanvas.isSharedPlan(): Boolean =
 fun SavedCanvas.canEditCloudDocument(): Boolean =
     !isSharedPlan() || cloud.permission.canEditDocument
 
-fun SavedCanvas.canManageCloudSharing(): Boolean =
-    !isSharedPlan() || cloud.permission.canManageSharing
+fun SavedCanvas.isLinkOnlyCloudAccess(): Boolean =
+    cloud.hasCloudLinkage && !cloud.shareToken.isNullOrBlank() && cloud.directPermission == null
 
-fun SavedCanvas.canManageCloudPublication(): Boolean =
-    !isSharedPlan() || cloud.permission.canManagePublication
+fun SavedCanvas.hasDirectCloudAccess(): Boolean =
+    !isLinkOnlyCloudAccess()
+
+fun SavedCanvas.canManageCloudSharing(): Boolean = when {
+    isLinkOnlyCloudAccess() -> false
+    !cloud.shareToken.isNullOrBlank() -> cloud.directPermission?.canManageSharing == true
+    else -> !isSharedPlan() || cloud.permission.canManageSharing
+}
+
+fun SavedCanvas.canManageCloudPublication(): Boolean = when {
+    isLinkOnlyCloudAccess() -> false
+    !cloud.shareToken.isNullOrBlank() -> cloud.directPermission?.canManagePublication == true
+    else -> !isSharedPlan() || cloud.permission.canManagePublication
+}
+
+internal fun GeoJsonDocumentPermission.accessRank(): Int = when (this) {
+    GeoJsonDocumentPermission.VIEWER -> 1
+    GeoJsonDocumentPermission.EDITOR -> 2
+    GeoJsonDocumentPermission.MANAGER -> 3
+}
