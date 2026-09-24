@@ -1,5 +1,9 @@
 package com.dmcdev.yama.draw.savedplan
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,16 +26,33 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMember
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMemberUser
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMembersResponse
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentShareLink
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonUserSearchResult
+import com.dmcdev.yama.draw.cloud.buildGeoJsonShareUrl
 import com.dmcdev.yama.ui.PublishedAuthorSummary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+
+private enum class ShareLinkExpiryOption(
+    val label: String,
+    val days: Long?,
+) {
+    NONE("No expiry", null),
+    ONE_DAY("1 day", 1),
+    SEVEN_DAYS("7 days", 7),
+    THIRTY_DAYS("30 days", 30),
+}
 
 @Composable
 fun GeoJsonSharingSection(
@@ -41,17 +62,29 @@ fun GeoJsonSharingSection(
     avatarUrlForPath: (String?) -> String?,
     onLeftPlan: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var roster by remember(documentId) { mutableStateOf<GeoJsonDocumentMembersResponse?>(null) }
     var isLoading by remember(documentId) { mutableStateOf(true) }
     var errorMessage by remember(documentId) { mutableStateOf<String?>(null) }
     var query by remember(documentId) { mutableStateOf("") }
-    var searchResults by remember(documentId) { mutableStateOf<List<GeoJsonUserSearchResult>>(emptyList()) }
+    var searchResults by remember(documentId) {
+        mutableStateOf<List<GeoJsonUserSearchResult>>(emptyList())
+    }
     var isSearching by remember(documentId) { mutableStateOf(false) }
     var editingMember by remember(documentId) { mutableStateOf<GeoJsonDocumentMember?>(null) }
     var addingUser by remember(documentId) { mutableStateOf<GeoJsonUserSearchResult?>(null) }
     var showAddPeople by remember(documentId) { mutableStateOf(false) }
     var actionRunning by remember(documentId) { mutableStateOf(false) }
+    var shareLinks by remember(documentId) {
+        mutableStateOf<List<GeoJsonDocumentShareLink>>(emptyList())
+    }
+    var shareLinksLoading by remember(documentId) { mutableStateOf(false) }
+    var showCreateShareLink by remember(documentId) { mutableStateOf(false) }
+    var createdShareUrl by remember(documentId) { mutableStateOf<String?>(null) }
+    var pendingRevokeLink by remember(documentId) {
+        mutableStateOf<GeoJsonDocumentShareLink?>(null)
+    }
 
     suspend fun loadRoster() {
         isLoading = true
@@ -60,6 +93,14 @@ fun GeoJsonSharingSection(
             .onSuccess { roster = it }
             .onFailure { errorMessage = it.message ?: "Couldn't load sharing details." }
         isLoading = false
+    }
+
+    suspend fun loadShareLinks() {
+        shareLinksLoading = true
+        runCatching { dataSource.listDocumentShareLinks(documentId) }
+            .onSuccess { shareLinks = it }
+            .onFailure { errorMessage = it.message ?: "Couldn't load share links." }
+        shareLinksLoading = false
     }
 
     fun refreshRoster() {
@@ -80,6 +121,14 @@ fun GeoJsonSharingSection(
             response.members.forEach { add(it.user.userId) }
         }
     }.orEmpty()
+
+    LaunchedEffect(documentId, canManage) {
+        if (canManage) {
+            loadShareLinks()
+        } else {
+            shareLinks = emptyList()
+        }
+    }
 
     LaunchedEffect(query, excludedUserIds, showAddPeople) {
         val normalized = query.trim()
@@ -103,7 +152,9 @@ fun GeoJsonSharingSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Sharing", style = MaterialTheme.typography.titleMedium)
-            if (isLoading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            if (isLoading) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            }
         }
 
         errorMessage?.let {
@@ -112,7 +163,17 @@ fun GeoJsonSharingSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
-            TextButton(onClick = ::refreshRoster) { Text("Retry") }
+            TextButton(
+                onClick = {
+                    errorMessage = null
+                    scope.launch {
+                        loadRoster()
+                        if (canManage) loadShareLinks()
+                    }
+                },
+            ) {
+                Text("Retry")
+            }
         }
 
         currentRoster?.let { response ->
@@ -127,7 +188,10 @@ fun GeoJsonSharingSection(
             GeoJsonDocumentPermission.entries.reversed().forEach { permission ->
                 val members = response.members
                     .filter { it.permission == permission }
-                    .sortedBy { it.user.displayName?.lowercase() ?: it.user.username?.lowercase().orEmpty() }
+                    .sortedBy {
+                        it.user.displayName?.lowercase()
+                            ?: it.user.username?.lowercase().orEmpty()
+                    }
                 if (members.isNotEmpty()) {
                     Text(
                         text = permission.label,
@@ -166,6 +230,55 @@ fun GeoJsonSharingSection(
                 ) {
                     Text("Add")
                 }
+
+                Spacer(modifier = Modifier.size(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Share links", style = MaterialTheme.typography.titleMedium)
+                    if (shareLinksLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                }
+                shareLinks.forEach { link ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                link.permission.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                formatShareLinkExpiry(link.expiresAt),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(
+                            enabled = !actionRunning,
+                            onClick = { pendingRevokeLink = link },
+                        ) {
+                            Text("Revoke", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+                TextButton(
+                    enabled = !actionRunning,
+                    onClick = {
+                        errorMessage = null
+                        showCreateShareLink = true
+                    },
+                ) {
+                    Text("Create link")
+                }
             }
 
             if (!isOwner) {
@@ -174,11 +287,13 @@ fun GeoJsonSharingSection(
                     onClick = {
                         scope.launch {
                             actionRunning = true
-                            runCatching { dataSource.deleteDocumentMember(documentId, currentUserId) }
-                                .onSuccess {
-                                    onLeftPlan()
-                                }
-                                .onFailure { errorMessage = it.message ?: "Couldn't leave this plan." }
+                            runCatching {
+                                dataSource.deleteDocumentMember(documentId, currentUserId)
+                            }.onSuccess {
+                                onLeftPlan()
+                            }.onFailure {
+                                errorMessage = it.message ?: "Couldn't leave this plan."
+                            }
                             actionRunning = false
                         }
                     },
@@ -320,6 +435,205 @@ fun GeoJsonSharingSection(
             },
         )
     }
+
+    if (showCreateShareLink) {
+        CreateShareLinkDialog(
+            actionRunning = actionRunning,
+            onDismiss = { showCreateShareLink = false },
+            onCreate = { permission, expiry ->
+                scope.launch {
+                    actionRunning = true
+                    val expiresAt = expiry.days?.let { days ->
+                        OffsetDateTime.now().plus(days, ChronoUnit.DAYS).toString()
+                    }
+                    runCatching {
+                        dataSource.createDocumentShareLink(
+                            documentId = documentId,
+                            permission = permission,
+                            expiresAt = expiresAt,
+                        )
+                    }.onSuccess { response ->
+                        showCreateShareLink = false
+                        createdShareUrl = buildGeoJsonShareUrl(documentId, response.token)
+                        loadShareLinks()
+                    }.onFailure {
+                        showCreateShareLink = false
+                        errorMessage = it.message ?: "Couldn't create share link."
+                    }
+                    actionRunning = false
+                }
+            },
+        )
+    }
+
+    pendingRevokeLink?.let { link ->
+        AlertDialog(
+            onDismissRequest = { pendingRevokeLink = null },
+            title = { Text("Revoke share link?") },
+            text = {
+                Text("Anyone relying on this link will lose access after their app next validates it.")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !actionRunning,
+                    onClick = {
+                        scope.launch {
+                            actionRunning = true
+                            runCatching {
+                                dataSource.revokeDocumentShareLink(documentId, link.id)
+                            }.onSuccess {
+                                pendingRevokeLink = null
+                                loadShareLinks()
+                            }.onFailure {
+                                pendingRevokeLink = null
+                                errorMessage = it.message ?: "Couldn't revoke share link."
+                            }
+                            actionRunning = false
+                        }
+                    },
+                ) {
+                    Text("Revoke", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !actionRunning,
+                    onClick = { pendingRevokeLink = null },
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    createdShareUrl?.let { url ->
+        AlertDialog(
+            onDismissRequest = { createdShareUrl = null },
+            title = { Text("Share link created") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This link can only be copied from this screen.")
+                    Text(
+                        url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        shareText(context, url)
+                    },
+                ) {
+                    Text("Share link")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            copyText(context, url)
+                        },
+                    ) {
+                        Text("Copy link")
+                    }
+                    TextButton(onClick = { createdShareUrl = null }) {
+                        Text("Done")
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CreateShareLinkDialog(
+    actionRunning: Boolean,
+    onDismiss: () -> Unit,
+    onCreate: (GeoJsonDocumentPermission, ShareLinkExpiryOption) -> Unit,
+) {
+    var permission by remember { mutableStateOf(GeoJsonDocumentPermission.VIEWER) }
+    var expiry by remember { mutableStateOf(ShareLinkExpiryOption.NONE) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Create share link") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Permission",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                listOf(
+                    GeoJsonDocumentPermission.VIEWER,
+                    GeoJsonDocumentPermission.EDITOR,
+                ).forEach { option ->
+                    SelectionRow(
+                        selected = permission == option,
+                        label = option.label,
+                        enabled = !actionRunning,
+                        onClick = { permission = option },
+                    )
+                }
+                Text(
+                    "Expiry",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ShareLinkExpiryOption.entries.forEach { option ->
+                    SelectionRow(
+                        selected = expiry == option,
+                        label = option.label,
+                        enabled = !actionRunning,
+                        onClick = { expiry = option },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !actionRunning,
+                onClick = { onCreate(permission, expiry) },
+            ) {
+                Text("Create")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !actionRunning,
+                onClick = onDismiss,
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun SelectionRow(
+    selected: Boolean,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = selected,
+            enabled = enabled,
+            onClick = onClick,
+        )
+        TextButton(
+            enabled = enabled,
+            onClick = onClick,
+        ) {
+            Text(label)
+        }
+    }
 }
 
 @Composable
@@ -381,22 +695,12 @@ private fun PermissionPickerDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 GeoJsonDocumentPermission.entries.forEach { permission ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = selectedPermission == permission,
-                            enabled = !actionRunning,
-                            onClick = { selectedPermission = permission },
-                        )
-                        TextButton(
-                            enabled = !actionRunning,
-                            onClick = { selectedPermission = permission },
-                        ) {
-                            Text(permission.label)
-                        }
-                    }
+                    SelectionRow(
+                        selected = selectedPermission == permission,
+                        label = permission.label,
+                        enabled = !actionRunning,
+                        onClick = { selectedPermission = permission },
+                    )
                 }
                 if (includeRemove) {
                     TextButton(
@@ -425,4 +729,26 @@ private fun PermissionPickerDialog(
             }
         },
     )
+}
+
+private fun formatShareLinkExpiry(expiresAt: String?): String {
+    if (expiresAt.isNullOrBlank()) return "No expiry"
+    return runCatching {
+        val date = OffsetDateTime.parse(expiresAt)
+            .atZoneSameInstant(ZoneId.systemDefault())
+            .toLocalDate()
+        "Expires " + date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))
+    }.getOrDefault("Expires ${expiresAt.trim()}")
+}
+
+private fun copyText(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("Yama share link", text))
+}
+
+private fun shareText(context: Context, text: String) {
+    val intent = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(intent, "Share Yama plan"))
 }
