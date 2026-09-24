@@ -36,6 +36,10 @@ import com.dmcdev.yama.auth.currentUserOrNull
 import com.dmcdev.yama.auth.getGoogleIdToken
 import com.dmcdev.yama.auth.isBootstrapping
 import com.dmcdev.yama.auth.sessionHealth
+import com.dmcdev.yama.draw.cloud.PendingGeoJsonShareLink
+import com.dmcdev.yama.draw.cloud.PendingGeoJsonShareLinkStore
+import com.dmcdev.yama.draw.cloud.isGeoJsonShareLinkIntentUrl
+import com.dmcdev.yama.draw.cloud.parseGeoJsonShareLinkUrl
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.files.isUnsupportedExternalFileOpenIntent
 import com.dmcdev.yama.files.parseExternalFileOpenRequest
@@ -51,11 +55,16 @@ class MainActivity : ComponentActivity() {
     private var lastExternalFileOpenAtMillis: Long = 0L
     private var nextExternalFileOpenRequestId: Long = 0L
     private val pendingExternalFileOpenRequestState = mutableStateOf<ExternalFileOpenRequest?>(null)
+    private val pendingGeoJsonShareLinkState = mutableStateOf<PendingGeoJsonShareLink?>(null)
+    private lateinit var pendingGeoJsonShareLinkStore: PendingGeoJsonShareLinkStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         UserManager.init(this)
         SupabaseClientProvider.init(this)
+        pendingGeoJsonShareLinkStore = PendingGeoJsonShareLinkStore(this)
+        pendingGeoJsonShareLinkState.value = pendingGeoJsonShareLinkStore.load()
+        queueGeoJsonShareLink(intent)
         queueExternalFileOpenRequest(intent)
 
         setContent {
@@ -231,6 +240,13 @@ class MainActivity : ComponentActivity() {
                                 sessionHealth = sessionHealth,
                                 onSignOut = signOut,
                                 pendingExternalFileOpenRequest = pendingExternalFileOpenRequestState.value,
+                                pendingGeoJsonShareLink = pendingGeoJsonShareLinkState.value,
+                                onGeoJsonShareLinkConsumed = { handledLink ->
+                                    if (pendingGeoJsonShareLinkState.value == handledLink) {
+                                        pendingGeoJsonShareLinkStore.clear()
+                                        pendingGeoJsonShareLinkState.value = null
+                                    }
+                                },
                             )
                         }
 
@@ -261,7 +277,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        queueGeoJsonShareLink(intent)
         queueExternalFileOpenRequest(intent)
+    }
+
+    private fun queueGeoJsonShareLink(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val rawUrl = intent.dataString ?: return
+        if (!isGeoJsonShareLinkIntentUrl(rawUrl)) return
+
+        val link = parseGeoJsonShareLinkUrl(rawUrl)
+        if (link == null) {
+            Toast.makeText(this, "Invalid share link.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingGeoJsonShareLinkStore.save(link)
+        pendingGeoJsonShareLinkState.value = link
     }
 
     private fun queueExternalFileOpenRequest(intent: Intent?) {
