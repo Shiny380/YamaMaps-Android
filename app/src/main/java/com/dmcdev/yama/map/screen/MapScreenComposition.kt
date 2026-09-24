@@ -1433,6 +1433,13 @@ internal fun MapScreenRenderHost(
                 .filter { it.inferredRegionId == ui.activeCanvasRegionId.value }
         }
     }
+    val currentSavedCanvasForSave = ui.savedCanvases.value.firstOrNull {
+        it.id == env.drawingCanvasSession.currentCanvasSourceId
+    }
+    val forceCreateLocalCanvasCopy =
+        env.drawingCanvasSession.currentCloudOnlyOrigin?.permission?.canEditDocument == false ||
+                currentSavedCanvasForSave?.canEditCloudDocument() == false
+
     val dialogState = MapScreenDialogState(
         showCanvasPicker = ui.showCanvasPicker.value,
         savedCanvases = ui.savedCanvases.value,
@@ -1478,7 +1485,9 @@ internal fun MapScreenRenderHost(
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
         showCloudOnlySaveChoices =
-            env.drawingCanvasSession.currentCloudOnlyOrigin?.permission?.canEditDocument == true,
+            env.drawingCanvasSession.currentCloudOnlyOrigin != null ||
+                    forceCreateLocalCanvasCopy,
+        forceCreateLocalCanvasCopy = forceCreateLocalCanvasCopy,
         showSaveRouteDialog = ui.showSaveRouteDialog.value,
         recordingTitle = ui.recordingTitle.value,
         showRecordingCancelDialog = ui.showRecordingCancelDialog.value,

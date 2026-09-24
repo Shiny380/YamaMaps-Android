@@ -305,7 +305,7 @@ class GeoJsonSyncCoordinator(
                         notes = notes,
                         drawings = drawings,
                         now = now,
-                        syncEnabled = false,
+                        syncEnabled = syncLocalCopy,
                     )
                 } else existingCanvas.copy(
                 info = CanvasInfo(
@@ -345,11 +345,16 @@ class GeoJsonSyncCoordinator(
             )
         }
         persistCanvas(savedCanvas)
-        if (cloudOnlyOrigin != null &&
-            effectiveCloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY
-        ) {
+        val copiedSourceId = when {
+            existingCanvas != null && !existingCanvas.canEditCloudDocument() -> existingCanvas.id
+            cloudOnlyOrigin != null &&
+                    effectiveCloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY ->
+                cloudOnlyOrigin.documentId
+            else -> null
+        }
+        copiedSourceId?.let { sourceId ->
             drawingCanvasSession.replaceCanvasSourceId(
-                oldCanvasId = cloudOnlyOrigin.documentId,
+                oldCanvasId = sourceId,
                 newCanvasId = savedCanvas.id,
             )
         }
@@ -571,24 +576,31 @@ class GeoJsonSyncCoordinator(
             return persistAndReturn(markClean(canvas, remote))
         }
 
-        return performCloudUpsert(
-            canvas = canvas,
-            executeRequest = { payload ->
-                cloudApi.updatePrivateDocument(
-                    documentId = documentId,
-                    geoJson = payload,
-                    expectedVersion = if (ignoreRemoteVersionConflict) {
-                        remote.version
-                    } else {
-                        localVersion ?: remote.version
-                    },
-                )
-            },
-            updateCanvasId = false,
-            persistWithPreviousCanvasId = false,
-            replaceCanvasSourceId = false,
-            bumpBeforeReschedule = true,
-        )
+        return try {
+            performCloudUpsert(
+                canvas = canvas,
+                executeRequest = { payload ->
+                    cloudApi.updatePrivateDocument(
+                        documentId = documentId,
+                        geoJson = payload,
+                        expectedVersion = if (ignoreRemoteVersionConflict) {
+                            remote.version
+                        } else {
+                            localVersion ?: remote.version
+                        },
+                    )
+                },
+                updateCanvasId = false,
+                persistWithPreviousCanvasId = false,
+                replaceCanvasSourceId = false,
+                bumpBeforeReschedule = true,
+                propagateConflict = true,
+            )
+        } catch (error: GeoJsonCloudException.Conflict) {
+            val refreshedRemote = findRemoteDocument(documentId)
+                ?: return persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+            persistAndReturn(markConflict(canvas, refreshedRemote))
+        }
     }
 
     private suspend fun performCloudUpsert(
@@ -598,6 +610,7 @@ class GeoJsonSyncCoordinator(
         persistWithPreviousCanvasId: Boolean,
         replaceCanvasSourceId: Boolean,
         bumpBeforeReschedule: Boolean,
+        propagateConflict: Boolean = false,
     ): SavedCanvas {
         val syncingCanvas = markSyncing(canvas)
         persistCanvas(syncingCanvas)
@@ -646,6 +659,9 @@ class GeoJsonSyncCoordinator(
             maybeScheduleFollowUpSync(merged, changedDuringUpload)
             bumpChangeToken()
             merged
+        } catch (error: GeoJsonCloudException.Conflict) {
+            if (propagateConflict) throw error
+            handleSyncFailure(syncingCanvas, error)
         } catch (error: Exception) {
             handleSyncFailure(syncingCanvas, error)
         }

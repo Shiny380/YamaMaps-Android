@@ -710,7 +710,17 @@ internal fun buildMapScreenDialogEvents(
             currentCanvasName = state.currentCanvasName,
             savedCanvases = state.savedCanvases,
         )
-        if (regionId != null && userId != null && saveDecision.shouldOverwriteCurrent) {
+        val currentSavedCanvas = state.currentCanvasSourceId?.let { sourceId ->
+            state.savedCanvases.firstOrNull { it.id == sourceId }
+        }
+        val requiresCopy =
+            currentSavedCanvas?.canEditCloudDocument() == false ||
+                    state.drawingCanvasSession.currentCloudOnlyOrigin?.permission?.canEditDocument == false
+        if (regionId != null &&
+            userId != null &&
+            saveDecision.shouldOverwriteCurrent &&
+            !requiresCopy
+        ) {
             val drawingsToSave = state.drawingCanvasState.snapshotDrawings()
             callbacks.setShowUnsavedCanvasChangesDialog(false)
             state.coroutineScope.launch {
@@ -761,20 +771,36 @@ internal fun buildMapScreenDialogEvents(
         val requestedName = state.saveCanvasName.trim()
         if (regionId != null && userId != null && requestedName.isNotEmpty()) {
             val drawingsToSave = state.drawingCanvasState.snapshotDrawings()
+            val currentSavedCanvas = state.currentCanvasSourceId?.let { sourceId ->
+                state.savedCanvases.firstOrNull { it.id == sourceId }
+            }
+            val requiresCopy =
+                currentSavedCanvas?.canEditCloudDocument() == false ||
+                        state.drawingCanvasSession.currentCloudOnlyOrigin?.permission?.canEditDocument == false
+            val effectiveSaveDestination = if (requiresCopy) {
+                com.dmcdev.yama.draw.CloudOnlySaveDestination.CREATE_LOCAL_COPY
+            } else {
+                cloudOnlySaveDestination
+            }
+            val canvasIdForSave = if (currentSavedCanvas?.canEditCloudDocument() == false) {
+                currentSavedCanvas.id
+            } else {
+                resolveCanvasIdForSave(
+                    currentCanvasId = state.currentCanvasSourceId,
+                    currentCanvasName = state.currentCanvasName,
+                    requestedName = requestedName,
+                )
+            }
             state.coroutineScope.launch {
                 val savedCanvas = state.geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
                     userId = userId,
                     regionId = regionId,
-                    canvasId = resolveCanvasIdForSave(
-                        currentCanvasId = state.currentCanvasSourceId,
-                        currentCanvasName = state.currentCanvasName,
-                        requestedName = requestedName,
-                    ),
+                    canvasId = canvasIdForSave,
                     name = requestedName,
                     notes = state.currentCanvasNotes,
                     drawings = drawingsToSave,
                     cloudOnlyOrigin = state.drawingCanvasSession.currentCloudOnlyOrigin,
-                    cloudOnlySaveDestination = cloudOnlySaveDestination,
+                    cloudOnlySaveDestination = effectiveSaveDestination,
                     syncLocalCopy = syncLocalCopy,
                 )
                 state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id

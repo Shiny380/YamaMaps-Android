@@ -342,7 +342,10 @@ fun GeoJsonSharingSection(
                         searchResults = emptyList()
                         onMembershipChanged()
                         refreshRoster()
-                    }.onFailure { errorMessage = it.message ?: "Couldn't add this member." }
+                    }.onFailure {
+                        addingUser = null
+                        errorMessage = it.message ?: "Couldn't add this member."
+                    }
                     actionRunning = false
                 }
             },
@@ -366,7 +369,10 @@ fun GeoJsonSharingSection(
                         editingMember = null
                         onMembershipChanged()
                         refreshRoster()
-                    }.onFailure { errorMessage = it.message ?: "Couldn't update this member." }
+                    }.onFailure {
+                        editingMember = null
+                        errorMessage = it.message ?: "Couldn't update this member."
+                    }
                     actionRunning = false
                 }
             },
@@ -380,7 +386,10 @@ fun GeoJsonSharingSection(
                         onMembershipChanged()
                         if (member.user.userId == currentUserId) onLeftPlan()
                         else refreshRoster()
-                    }.onFailure { errorMessage = it.message ?: "Couldn't remove this member." }
+                    }.onFailure {
+                        editingMember = null
+                        errorMessage = it.message ?: "Couldn't remove this member."
+                    }
                     actionRunning = false
                 }
             },

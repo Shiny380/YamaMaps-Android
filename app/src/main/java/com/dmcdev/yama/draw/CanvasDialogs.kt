@@ -186,13 +186,20 @@ fun CanvasSaveDialog(
     onDismiss: () -> Unit,
     onConfirm: (CloudOnlySaveDestination, Boolean) -> Unit,
     showCloudOnlySaveChoices: Boolean = false,
+    forceCreateLocalCopy: Boolean = false,
 ) {
     val trimmedName = canvasName.trim()
     var canvasNameValue by remember {
         mutableStateOf(TextFieldValue(canvasName, selection = TextRange(canvasName.length)))
     }
-    var cloudOnlySaveDestination by remember {
-        mutableStateOf(CloudOnlySaveDestination.UPDATE_CLOUD_PLAN)
+    var cloudOnlySaveDestination by remember(forceCreateLocalCopy) {
+        mutableStateOf(
+            if (forceCreateLocalCopy) {
+                CloudOnlySaveDestination.CREATE_LOCAL_COPY
+            } else {
+                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN
+            },
+        )
     }
     var syncLocalCopy by remember { mutableStateOf(false) }
     LaunchedEffect(canvasName) {
@@ -220,13 +227,15 @@ fun CanvasSaveDialog(
                     label = { Text("Canvas name") },
                     supportingText = {
                         Text(
-                            if (showCloudOnlySaveChoices &&
-                                cloudOnlySaveDestination ==
-                                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN
-                            ) {
-                                "A name is required. This updates the cloud plan, including its name."
-                            } else {
-                                "A name is required. Saving with a different name creates a new canvas."
+                            when {
+                                forceCreateLocalCopy ->
+                                    "A name is required. Saving creates a separate copy of this shared plan."
+                                showCloudOnlySaveChoices &&
+                                        cloudOnlySaveDestination ==
+                                        CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
+                                    "A name is required. This updates the cloud plan, including its name."
+                                else ->
+                                    "A name is required. Saving with a different name creates a new canvas."
                             },
                         )
                     },
@@ -236,17 +245,19 @@ fun CanvasSaveDialog(
                 )
                 if (showCloudOnlySaveChoices) {
                     Text("Save destination", style = MaterialTheme.typography.titleSmall)
-                    CloudOnlySaveDestinationRow(
-                        selected = cloudOnlySaveDestination ==
-                                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN,
-                        label = "Update cloud plan",
-                        description = "Apply these changes to original cloud plan.",
-                        onClick = {
-                            cloudOnlySaveDestination =
-                                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN
-                            syncLocalCopy = false
-                        },
-                    )
+                    if (!forceCreateLocalCopy) {
+                        CloudOnlySaveDestinationRow(
+                            selected = cloudOnlySaveDestination ==
+                                    CloudOnlySaveDestination.UPDATE_CLOUD_PLAN,
+                            label = "Update cloud plan",
+                            description = "Apply these changes to original cloud plan.",
+                            onClick = {
+                                cloudOnlySaveDestination =
+                                    CloudOnlySaveDestination.UPDATE_CLOUD_PLAN
+                                syncLocalCopy = false
+                            },
+                        )
+                    }
                     CloudOnlySaveDestinationRow(
                         selected = cloudOnlySaveDestination ==
                                 CloudOnlySaveDestination.CREATE_LOCAL_COPY,

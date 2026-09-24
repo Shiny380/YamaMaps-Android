@@ -613,6 +613,99 @@ class GeoJsonSyncCoordinatorTest {
     }
 
     @Test
+    fun saveViewerPlan_createsSyncedCopyInsteadOfUpdatingSharedDocument() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "shared-local",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "shared-doc",
+                    cloudVersion = 3,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.VIEWER,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+        )
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "shared-local"
+        }
+        val api = FakeGeoJsonPrivateCloudDataSource()
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = session,
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+            uuidProvider = { "viewer-copy" },
+        )
+
+        coordinator.saveCanvasAndScheduleSync(
+            userId = "user-1",
+            regionId = "region-1",
+            canvasId = "shared-local",
+            name = "Viewer copy",
+            drawings = emptyList(),
+            cloudOnlySaveDestination = CloudOnlySaveDestination.CREATE_LOCAL_COPY,
+            syncLocalCopy = true,
+        )
+
+        assertTrue(api.updatedDocumentIds.isEmpty())
+        assertEquals(1, api.createdPayloads.size)
+        assertNotNull(store.loadCanvas("user-1", "region-1", "shared-local"))
+        assertNotNull(store.loadCanvas("user-1", "region-1", "created-doc"))
+        assertEquals("created-doc", session.currentCanvasSourceId)
+    }
+
+    @Test
+    fun retrySync_mapsServerVersionConflictToConflictState() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "shared-edit",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "shared-edit",
+                    cloudVersion = 4,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.EDITOR,
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(
+                listOf(
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "shared-edit",
+                        ownerUserId = "owner-1",
+                        name = "Shared edit",
+                        version = 4,
+                        permission = GeoJsonDocumentPermission.EDITOR,
+                        sizeBytes = 100,
+                    ),
+                ),
+            ),
+            updateError = GeoJsonCloudException.Conflict("version conflict"),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val result = coordinator.retrySync("user-1", "region-1", "shared-edit")
+
+        assertEquals(SavedCanvasCloudSyncStatus.CONFLICT, result?.cloud?.syncStatus)
+        assertEquals(
+            SavedCanvasCloudSyncStatus.CONFLICT,
+            store.loadCanvas("user-1", "region-1", "shared-edit")?.cloud?.syncStatus,
+        )
+    }
+
+    @Test
     fun loadCloudOnlyPlan_parsesWithoutSavingOrChangingSession() = runBlocking {
         val store = FakeSavedCanvasStore()
         val session = DrawingCanvasSessionState()
@@ -740,6 +833,7 @@ private class FakeGeoJsonPrivateCloudDataSource(
         created = true,
     ),
     val downloads: MutableMap<String, String> = mutableMapOf(),
+    var updateError: Exception? = null,
 ) : GeoJsonPrivateCloudDataSource {
     val deletedDocumentIds = mutableListOf<String>()
     val createdPayloads = mutableListOf<String>()
@@ -761,6 +855,7 @@ private class FakeGeoJsonPrivateCloudDataSource(
         expectedVersion: Int?,
     ): GeoJsonPrivateDocumentUpsertResponse {
         updatedDocumentIds += documentId
+        updateError?.let { throw it }
         return GeoJsonPrivateDocumentUpsertResponse(
             documentId = documentId,
             version = 9,

@@ -80,6 +80,7 @@ internal data class MapScreenDialogState(
     val exportFormat: DrawingExportFormat,
     val exportFileName: String,
     val profileAvatarUrlForPath: (String?) -> String? = { null },
+    val forceCreateLocalCanvasCopy: Boolean = false,
 )
 
 internal data class MapScreenDialogEvents(
@@ -466,6 +467,7 @@ internal fun MapScreenDialogs(
             onDismiss = events.onDismissSaveCanvas,
             onConfirm = events.onConfirmSaveCanvas,
             showCloudOnlySaveChoices = state.showCloudOnlySaveChoices,
+            forceCreateLocalCopy = state.forceCreateLocalCanvasCopy,
         )
     }
     if (state.showSaveRouteDialog) {
