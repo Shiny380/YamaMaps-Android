@@ -40,6 +40,9 @@ private fun logGeoJsonSync(message: String) {
     runCatching { Log.d(SYNC_TAG, message) }
 }
 
+class GeoJsonShareLinkUnavailableException :
+    IllegalStateException("This share link has expired or been revoked.")
+
 enum class GeoJsonSyncConflictAction {
     SYNC_LOCAL,
     COPY_AND_SYNC,
@@ -162,6 +165,11 @@ class GeoJsonSyncCoordinator(
     private val _changeToken = MutableStateFlow(0L)
 
     val changeToken: StateFlow<Long> = _changeToken.asStateFlow()
+
+    private data class RemoteAccessResolution(
+        val canvas: SavedCanvas,
+        val remote: GeoJsonPrivateDocumentListItem?,
+    )
 
     suspend fun reconcileLibraryCanvases(
         userId: String,
