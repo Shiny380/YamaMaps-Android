@@ -1,0 +1,21 @@
+name: Android feature check
+
+on:
+  push:
+    branches:
+      - feature/doc-share
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - name: Use published MapLibre dependency on CI
+        run: sed -i '/exclude(group = "org.maplibre.gl", module = "android-sdk")/d' app/build.gradle.kts
+      - name: Unit tests and debug compile
+        run: ./gradlew testDebugUnitTest --stacktrace
