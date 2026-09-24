@@ -1,7 +1,9 @@
 package com.dmcdev.yama.map.screen
 
 import android.annotation.SuppressLint
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -116,6 +118,28 @@ internal fun MapScreen(
     )
     val ui = rememberMapScreenUiState(env, routeDisplay)
     val syncChangeToken by geoJsonSyncCoordinator.changeToken.collectAsState()
+
+    LaunchedEffect(geoJsonSyncCoordinator, env.drawingCanvasSession) {
+        geoJsonSyncCoordinator.shareLinkAccessLostEvents.collect { event ->
+            if (env.drawingCanvasSession.currentCanvasSourceId == event.canvasId) {
+                env.drawingCanvasSession.loadedCanvasRegionId?.let { regionId ->
+                    val draft = env.drawingCanvasSession.wipCanvasesByRegion[regionId]
+                    if (draft?.sourceCanvasId == event.canvasId) {
+                        env.drawingCanvasSession.wipCanvasesByRegion.remove(regionId)
+                    }
+                }
+                env.drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+                ui.isDrawingCanvasVisible.value = false
+                ui.activityState.value = MapActivityState.DEFAULT
+                Toast.makeText(
+                    env.context,
+                    "This share link has expired or been revoked.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
     val resolveCurrentRecordingRegionId = {
         resolveCurrentRecordingRegionId(
             onlineRegion = onlineRegion,
