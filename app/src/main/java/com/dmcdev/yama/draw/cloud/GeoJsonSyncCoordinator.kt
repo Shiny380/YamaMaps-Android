@@ -373,6 +373,71 @@ class GeoJsonSyncCoordinator(
         return cloudOnly
     }
 
+    suspend fun openShareLink(
+        userId: String,
+        link: PendingGeoJsonShareLink,
+    ): SavedCanvas {
+        val detail = cloudApi.getPrivateDocument(
+            documentId = link.documentId,
+            shareToken = link.token,
+        )
+        val directRemote = runCatching {
+            cloudApi.listPrivateDocuments().documents
+                .firstOrNull { it.documentId == link.documentId }
+        }.getOrNull()
+        val keepToken = directRemote == null ||
+                detail.permission.accessRank() > directRemote.permission.accessRank()
+        val payload = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = detail.geoJson,
+            fileDisplayName = null,
+        )
+        val existingCanvases = canvasRepository.loadAllCanvases(userId)
+        val matchingCanvases = existingCanvases.filter {
+            it.cloud.cloudDocumentId == detail.documentId || it.id == detail.documentId
+        }
+        val existing = matchingCanvases.maxByOrNull(SavedCanvas::updatedAtEpochMs)
+        val now = nowProvider()
+        val targetRegionId = payload.regionId.ifBlank { existing?.regionId.orEmpty() }
+        val opened = SavedCanvas(
+            id = existing?.id ?: detail.documentId,
+            userId = userId,
+            regionId = targetRegionId,
+            info = payload.info,
+            createdAtEpochMs = existing?.createdAtEpochMs ?: now,
+            updatedAtEpochMs = now,
+            drawings = payload.drawings.map { it.deepCopy() },
+            cloud = SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = detail.documentId,
+                cloudVersion = detail.version,
+                cloudSizeBytes = detail.sizeBytes,
+                ownerUserId = detail.ownerUserId,
+                permission = if (keepToken) detail.permission else directRemote?.permission
+                    ?: detail.permission,
+                shareToken = link.token.takeIf { keepToken },
+                directPermission = directRemote?.permission.takeIf { keepToken },
+                cloudSyncDirty = false,
+                syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                lastSyncAttemptAtEpochMs = existing?.cloud?.lastSyncAttemptAtEpochMs,
+                lastSyncSucceededAtEpochMs = now,
+                deleteState = SavedCanvasCloudDeleteState.NONE,
+            ),
+            publish = existing?.publish ?: SavedCanvasPublishState(),
+        ).withPublishedSlug(detail.publishedSlug)
+
+        matchingCanvases.forEach { duplicate ->
+            if (duplicate.id != opened.id || duplicate.regionId != opened.regionId) {
+                canvasRepository.deleteCanvas(userId, duplicate.regionId, duplicate.id)
+            }
+        }
+        if (existing != null && existing.regionId != opened.regionId) {
+            canvasRepository.deleteCanvas(userId, existing.regionId, existing.id)
+        }
+        canvasRepository.saveCanvas(opened)
+        bumpChangeToken()
+        return opened
+    }
+
     suspend fun restoreCloudOnlyPlan(
         userId: String,
         summary: GeoJsonPrivateDocumentListItem,
