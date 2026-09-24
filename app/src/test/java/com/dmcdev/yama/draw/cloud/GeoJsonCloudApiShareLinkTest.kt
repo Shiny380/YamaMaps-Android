@@ -1,0 +1,182 @@
+package com.dmcdev.yama.draw.cloud
+
+import com.dmcdev.yama.utils.resetDebugServerBaseUrlOverride
+import com.dmcdev.yama.utils.setDebugServerBaseUrlOverride
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class GeoJsonCloudApiShareLinkTest {
+    private val requests = mutableListOf<Request>()
+
+    @Before
+    fun setUp() {
+        setDebugServerBaseUrlOverride("https://maps.example.test")
+    }
+
+    @After
+    fun tearDown() {
+        resetDebugServerBaseUrlOverride()
+    }
+
+    @Test
+    fun detailDownloadAndUpdate_attachTokenOnlyWhenProvided() = runBlocking {
+        val client = client { request ->
+            when {
+                request.method == "GET" && request.url.encodedPath.endsWith("/geojson") ->
+                    success(request, sampleGeoJson())
+
+                request.method == "GET" ->
+                    success(request, sampleDetail())
+
+                request.method == "PUT" ->
+                    success(
+                        request,
+                        """{"documentId":"doc-1","version":4,"created":false}""",
+                    )
+
+                else -> error("Unexpected request: ${request.method} ${request.url}")
+            }
+        }
+        val api = GeoJsonCloudApi(client)
+
+        api.getPrivateDocument("doc-1", "token-1")
+        api.downloadPrivateDocument("doc-1", "token-2")
+        api.updatePrivateDocument(
+            documentId = "doc-1",
+            geoJson = sampleGeoJson(),
+            expectedVersion = 3,
+            shareToken = "token-3",
+        )
+        api.getPrivateDocument("doc-1", null)
+
+        assertEquals("token-1", requests[0].header("X-GeoJSON-Share-Token"))
+        assertEquals("token-2", requests[1].header("X-GeoJSON-Share-Token"))
+        assertEquals("token-3", requests[2].header("X-GeoJSON-Share-Token"))
+        assertEquals("\"3\"", requests[2].header("If-Match"))
+        assertNull(requests[3].header("X-GeoJSON-Share-Token"))
+    }
+
+    @Test
+    fun shareLinkManagement_usesExpectedPathsMethodsAndBody() = runBlocking {
+        val client = client { request ->
+            when (request.method) {
+                "GET" -> success(request, """{"shareLinks":[]}""")
+                "POST" -> success(
+                    request,
+                    """
+                    {
+                      "id":"link-1",
+                      "permission":"editor",
+                      "expiresAt":null,
+                      "createdBy":"user-1",
+                      "createdAt":"2026-09-25T00:00:00Z",
+                      "token":"token-created"
+                    }
+                    """.trimIndent(),
+                    code = 201,
+                )
+                "DELETE" -> success(request, "", code = 204)
+                else -> error("Unexpected method ${request.method}")
+            }
+        }
+        val api = GeoJsonCloudApi(client)
+
+        api.listDocumentShareLinks("doc-1")
+        val created = api.createDocumentShareLink(
+            documentId = "doc-1",
+            permission = GeoJsonDocumentPermission.EDITOR,
+            expiresAt = null,
+        )
+        api.revokeDocumentShareLink("doc-1", "link-1")
+
+        assertTrue(requests[0].url.encodedPath.endsWith("/geojson/doc-1/share-links"))
+        assertEquals("GET", requests[0].method)
+        assertTrue(requests[1].url.encodedPath.endsWith("/geojson/doc-1/share-links"))
+        assertEquals("POST", requests[1].method)
+        assertTrue(requestBody(requests[1]).contains("\"permission\":\"editor\""))
+        assertTrue(requestBody(requests[1]).contains("\"expiresAt\":null"))
+        assertEquals("token-created", created.token)
+        assertTrue(requests[2].url.encodedPath.endsWith("/geojson/doc-1/share-links/link-1"))
+        assertEquals("DELETE", requests[2].method)
+    }
+
+    @Test
+    fun createShareLink_rejectsManagerBeforeRequest() = runBlocking {
+        val api = GeoJsonCloudApi(client { request -> success(request, "{}") })
+
+        val result = runCatching {
+            api.createDocumentShareLink(
+                documentId = "doc-1",
+                permission = GeoJsonDocumentPermission.MANAGER,
+                expiresAt = null,
+            )
+        }
+
+        assertTrue(result.isFailure)
+        assertTrue(requests.isEmpty())
+    }
+
+    private fun client(
+        responder: (Request) -> Response,
+    ): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val request = chain.request()
+            requests += request
+            responder(request)
+        }
+        .build()
+
+    private fun success(
+        request: Request,
+        body: String,
+        code: Int = 200,
+    ): Response = Response.Builder()
+        .request(request)
+        .protocol(Protocol.HTTP_1_1)
+        .code(code)
+        .message("OK")
+        .body(body.toResponseBody())
+        .build()
+
+    private fun requestBody(request: Request): String {
+        val buffer = Buffer()
+        request.body?.writeTo(buffer)
+        return buffer.readUtf8()
+    }
+
+    private fun sampleDetail(): String = """
+        {
+          "documentId":"doc-1",
+          "ownerUserId":"owner-1",
+          "name":"Shared",
+          "version":3,
+          "permission":"editor",
+          "sizeBytes":100,
+          "bbox":null,
+          "centroid":null,
+          "createdAt":"2026-09-24T00:00:00Z",
+          "updatedAt":"2026-09-25T00:00:00Z",
+          "publishedSlug":null,
+          "geojson":${sampleGeoJson()}
+        }
+    """.trimIndent()
+
+    private fun sampleGeoJson(): String = """
+        {
+          "type":"FeatureCollection",
+          "metadata":{"canvasName":"Shared","regionId":"region-1"},
+          "features":[]
+        }
+    """.trimIndent()
+}
