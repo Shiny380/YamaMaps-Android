@@ -288,6 +288,8 @@ class MainActivity : ComponentActivity() {
 
         val link = parseGeoJsonShareLinkUrl(rawUrl)
         if (link == null) {
+            pendingGeoJsonShareLinkStore.clear()
+            pendingGeoJsonShareLinkState.value = null
             Toast.makeText(this, "Invalid share link.", Toast.LENGTH_SHORT).show()
             return
         }
