@@ -20,6 +20,7 @@ jobs:
           repository: Shiny380/maplibre-native
           ref: port-query-dem-13.6.1
           path: ci-deps/maplibre-native
+          submodules: recursive
 
       - uses: actions/checkout@v4
         with:
