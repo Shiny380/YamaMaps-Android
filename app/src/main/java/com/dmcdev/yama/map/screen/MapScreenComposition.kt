@@ -36,7 +36,9 @@ import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
+import com.dmcdev.yama.draw.cloud.canEditCloudDocument
 import com.dmcdev.yama.emptyOnlineStyleBucket
 import com.dmcdev.yama.map.chrome.rememberCompassBearing
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
@@ -1149,6 +1151,13 @@ internal fun MapScreenRenderHost(
         val draft = env.drawingCanvasSession.wipCanvasesByRegion[regionId]
         draft?.drawings?.isNotEmpty() == true || draft?.sourceCanvasId != null
     } == true
+    val currentSavedCanvas = env.drawingCanvasSession.currentCanvasSourceId?.let { sourceId ->
+        ui.savedCanvases.value.firstOrNull { it.id == sourceId }
+    }
+    val canEditCurrentCanvas =
+        env.drawingCanvasSession.currentCloudOnlyOrigin?.permission?.canEditDocument
+            ?: currentSavedCanvas?.canEditCloudDocument()
+            ?: true
 
     val sceneState = MapScreenSceneState(
         styleBuilder = runtime.styleBuilder,
@@ -1168,6 +1177,7 @@ internal fun MapScreenRenderHost(
         trackedLineDrawingId = routeDisplayRenderState.trackedLineDrawingId,
         trackedSavedRouteRecordingId = routeDisplayRenderState.trackedSavedRouteRecordingId,
         isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
+        canEditCurrentCanvas = canEditCurrentCanvas,
         displayedSavedRoute = displayedSavedRoute,
         isDisplayedSavedRouteVisible = ui.routeDisplay.isDisplayedSavedRouteVisible.value,
         recordingSnapshot = env.recordingSnapshot,
@@ -1191,6 +1201,7 @@ internal fun MapScreenRenderHost(
         activityStateState = ui.activityState,
         downloadRegionSelection = runtime.downloadRegionSelection,
         isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
+        canEditCurrentCanvas = canEditCurrentCanvas,
         displayedSavedRoute = displayedSavedRoute,
         isDisplayedSavedRouteVisible = ui.routeDisplay.isDisplayedSavedRouteVisible.value,
         recordingSnapshot = env.recordingSnapshot,
