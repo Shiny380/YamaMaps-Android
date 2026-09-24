@@ -16,6 +16,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -322,6 +323,7 @@ fun GeoJsonSharingSection(
     addingUser?.let { candidate ->
         PermissionPickerDialog(
             title = "Add ${candidate.displayName ?: "@${candidate.username}"}",
+            initialPermission = GeoJsonDocumentPermission.VIEWER,
             includeRemove = false,
             actionRunning = actionRunning,
             onDismiss = {
@@ -351,6 +353,7 @@ fun GeoJsonSharingSection(
     editingMember?.let { member ->
         PermissionPickerDialog(
             title = member.user.displayName ?: member.user.username?.let { "@$it" } ?: "Member",
+            initialPermission = member.permission,
             includeRemove = true,
             actionRunning = actionRunning,
             onDismiss = { editingMember = null },
@@ -458,23 +461,43 @@ private fun SharingAvatar(
 @Composable
 private fun PermissionPickerDialog(
     title: String,
+    initialPermission: GeoJsonDocumentPermission,
     includeRemove: Boolean,
     actionRunning: Boolean,
     onDismiss: () -> Unit,
     onPermission: (GeoJsonDocumentPermission) -> Unit,
     onRemove: () -> Unit,
 ) {
+    var selectedPermission by remember(title, initialPermission) {
+        mutableStateOf(initialPermission)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Permission",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 GeoJsonDocumentPermission.entries.forEach { permission ->
-                    TextButton(
-                        enabled = !actionRunning,
-                        onClick = { onPermission(permission) },
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(permission.label)
+                        RadioButton(
+                            selected = selectedPermission == permission,
+                            enabled = !actionRunning,
+                            onClick = { selectedPermission = permission },
+                        )
+                        TextButton(
+                            enabled = !actionRunning,
+                            onClick = { selectedPermission = permission },
+                        ) {
+                            Text(permission.label)
+                        }
                     }
                 }
                 if (includeRemove) {
@@ -487,7 +510,21 @@ private fun PermissionPickerDialog(
                 }
             }
         },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(
+                enabled = !actionRunning,
+                onClick = { onPermission(selectedPermission) },
+            ) {
+                Text(if (includeRemove) "Save" else "Add")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !actionRunning,
+                onClick = onDismiss,
+            ) {
+                Text("Cancel")
+            }
+        },
     )
 }
