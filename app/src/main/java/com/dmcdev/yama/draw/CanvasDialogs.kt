@@ -39,6 +39,7 @@ import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.canManageCloudPublication
+import com.dmcdev.yama.draw.cloud.isLinkOnlyCloudAccess
 import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.cloud.isSharedWith
 import com.dmcdev.yama.draw.savedplan.GeoJsonSharingSection
@@ -566,13 +567,24 @@ internal fun CanvasInfoDialog(
                 val sharingDocumentId = persistedCanvas.cloud.cloudDocumentId
                 if (sharingDocumentId != null && currentUserId != null && sharingDataSource != null) {
                     EntityInfoSectionDivider()
-                    GeoJsonSharingSection(
-                        documentId = sharingDocumentId,
-                        currentUserId = currentUserId,
-                        dataSource = sharingDataSource,
-                        avatarUrlForPath = avatarUrlForPath,
-                        onLeftPlan = onLeftSharedPlan,
-                    )
+                    if (persistedCanvas.isLinkOnlyCloudAccess()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Shared via link", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                persistedCanvas.cloud.permission.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        GeoJsonSharingSection(
+                            documentId = sharingDocumentId,
+                            currentUserId = currentUserId,
+                            dataSource = sharingDataSource,
+                            avatarUrlForPath = avatarUrlForPath,
+                            onLeftPlan = onLeftSharedPlan,
+                        )
+                    }
                 }
                 if (persistedCanvas.canManageCloudPublication()) {
                     publishController?.let { controller ->
