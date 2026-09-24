@@ -332,6 +332,26 @@ class GeoJsonSyncCoordinator(
         )
     }
 
+    private fun reconcileCanvasAgainstRemote(
+        canvas: SavedCanvas,
+        remote: GeoJsonPrivateDocumentListItem,
+    ): SavedCanvas = when {
+        canvas.cloud.cloudVersion == null -> markDirtyPendingSync(canvas, remote)
+
+        remote.version > canvas.cloud.cloudVersion -> {
+            if (canvas.cloud.cloudSyncDirty) {
+                markConflict(canvas, remote)
+            } else {
+                markOutOfDate(canvas, remote)
+            }
+        }
+
+        remote.version == canvas.cloud.cloudVersion && canvas.cloud.cloudSyncDirty ->
+            markDirtyPendingSync(canvas, remote)
+
+        else -> markClean(canvas, remote)
+    }.withPublishedSlug(remote.publishedSlug)
+
     suspend fun cloudOnlySummaries(
         userId: String,
         regionRoot: NavRegion? = null,
