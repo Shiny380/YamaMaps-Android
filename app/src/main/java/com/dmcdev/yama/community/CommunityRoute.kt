@@ -76,6 +76,7 @@ import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedReportReason
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.profile.ProfileAvatarPreview
 import com.dmcdev.yama.ui.PublishedAuthorSummary
 import com.dmcdev.yama.ui.publishedAuthorUsername
 import com.dmcdev.yama.utils.formatDocumentSize
@@ -771,17 +772,13 @@ private fun CommunityPlanCard(
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (item.description.isBlank()) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 )
                 PublishedAuthorSummary(
                     displayName = item.author?.displayName,
                     username = item.author?.username,
                     avatarModel = avatarUrlForPath(item.author?.avatarPath),
-                    secondaryText = "Updated ${item.updatedAt.toDisplayDate()}",
+                    secondaryText = item.updatedAt.toDisplayDate(),
                 )
             }
             if (isActionInProgress) {
@@ -904,6 +901,8 @@ private fun CommunityInfoSheet(
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    var previewAvatarModel by remember { mutableStateOf<Any?>(null) }
+
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -944,12 +943,16 @@ private fun CommunityInfoSheet(
 
                 state.detail != null -> {
                     val detail = state.detail
+                    val avatarModel = avatarUrlForPath(detail.author?.avatarPath)
                     PublishedAuthorSummary(
                         displayName = detail.author?.displayName,
                         username = detail.author?.username,
-                        avatarModel = avatarUrlForPath(detail.author?.avatarPath),
+                        avatarModel = avatarModel,
                         secondaryText = publishedAuthorUsername(detail.author?.username),
                         avatarSize = 44.dp,
+                        onAvatarClick = avatarModel?.let { model ->
+                            { previewAvatarModel = model }
+                        },
                     )
                     HorizontalDivider()
                     Text(
@@ -981,6 +984,13 @@ private fun CommunityInfoSheet(
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    previewAvatarModel?.let { model ->
+        ProfileAvatarPreview(
+            model = model,
+            onDismiss = { previewAvatarModel = null },
+        )
     }
 }
 

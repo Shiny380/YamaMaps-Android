@@ -762,7 +762,7 @@ private fun ProfileAvatar(
 }
 
 @Composable
-private fun ProfileAvatarPreview(
+internal fun ProfileAvatarPreview(
     model: Any,
     onDismiss: () -> Unit,
 ) {

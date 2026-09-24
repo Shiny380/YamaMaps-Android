@@ -1,5 +1,6 @@
 package com.dmcdev.yama.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +60,7 @@ internal fun PublishedAuthorSummary(
     secondaryText: String?,
     modifier: Modifier = Modifier,
     avatarSize: Dp = 40.dp,
+    onAvatarClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier,
@@ -69,6 +71,7 @@ internal fun PublishedAuthorSummary(
             model = avatarModel,
             fallbackText = publishedAuthorFallbackText(displayName, username),
             size = avatarSize,
+            onClick = onAvatarClick,
         )
         Column(
             modifier = Modifier.height(avatarSize),
@@ -85,7 +88,7 @@ internal fun PublishedAuthorSummary(
                 Text(
                     text = text,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -99,13 +102,18 @@ private fun PublishedAuthorAvatar(
     model: Any?,
     fallbackText: String,
     size: Dp,
+    onClick: (() -> Unit)?,
 ) {
     var imageFailed by remember(model) { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier
             .size(size)
-            .clip(androidx.compose.foundation.shape.CircleShape),
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clickable(
+                enabled = model != null && onClick != null,
+                onClick = { onClick?.invoke() },
+            ),
         shape = androidx.compose.foundation.shape.CircleShape,
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
