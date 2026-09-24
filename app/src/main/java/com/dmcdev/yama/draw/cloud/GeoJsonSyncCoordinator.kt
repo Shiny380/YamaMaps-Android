@@ -63,6 +63,7 @@ data class GeoJsonSyncReconcileResult(
     val remoteMissingCount: Int = 0,
     val outOfDateCount: Int = 0,
     val conflictCount: Int = 0,
+    val revokedShareLinkCount: Int = 0,
 ) {
     val userMessage: String?
         get() {
@@ -73,6 +74,11 @@ data class GeoJsonSyncReconcileResult(
                                 if (remoteMissingCount == 1) " was" else "s were" +
                                         " kept locally"
                     )
+                }
+                if (revokedShareLinkCount == 1) {
+                    add("This share link has expired or been revoked")
+                } else if (revokedShareLinkCount > 1) {
+                    add("$revokedShareLinkCount shared plans are no longer accessible")
                 }
             }
             return parts.takeIf { it.isNotEmpty() }?.joinToString(separator = ". ", postfix = ".")
@@ -121,7 +127,15 @@ fun SavedCanvas.toGeoJsonSyncConflictPrompt(): GeoJsonSyncConflictPrompt? =
 interface GeoJsonPrivateCloudDataSource {
     suspend fun listPrivateDocuments(): GeoJsonPrivateDocumentListResponse
 
-    suspend fun downloadPrivateDocument(documentId: String): String
+    suspend fun getPrivateDocument(
+        documentId: String,
+        shareToken: String? = null,
+    ): GeoJsonPrivateDocumentDetail
+
+    suspend fun downloadPrivateDocument(
+        documentId: String,
+        shareToken: String? = null,
+    ): String
 
     suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse
 
@@ -129,6 +143,7 @@ interface GeoJsonPrivateCloudDataSource {
         documentId: String,
         geoJson: String,
         expectedVersion: Int? = null,
+        shareToken: String? = null,
     ): GeoJsonPrivateDocumentUpsertResponse
 
     suspend fun deletePrivateDocument(documentId: String, expectedVersion: Int? = null)
