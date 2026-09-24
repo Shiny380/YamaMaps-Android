@@ -89,13 +89,21 @@ interface GeoJsonSharingCloudDataSource {
     )
     suspend fun deleteDocumentMember(documentId: String, userId: String)
     suspend fun searchUsers(query: String): List<GeoJsonUserSearchResult>
-    suspend fun listDocumentShareLinks(documentId: String): List<GeoJsonDocumentShareLink>
+    suspend fun listDocumentShareLinks(documentId: String): List<GeoJsonDocumentShareLink> {
+        throw UnsupportedOperationException("Share links are not supported by this data source")
+    }
+
     suspend fun createDocumentShareLink(
         documentId: String,
         permission: GeoJsonDocumentPermission,
         expiresAt: String?,
-    ): GeoJsonDocumentShareLinkCreateResponse
-    suspend fun revokeDocumentShareLink(documentId: String, linkId: String)
+    ): GeoJsonDocumentShareLinkCreateResponse {
+        throw UnsupportedOperationException("Share links are not supported by this data source")
+    }
+
+    suspend fun revokeDocumentShareLink(documentId: String, linkId: String) {
+        throw UnsupportedOperationException("Share links are not supported by this data source")
+    }
 }
 
 internal fun parseGeoJsonDocumentMembersResponse(body: String): GeoJsonDocumentMembersResponse {
