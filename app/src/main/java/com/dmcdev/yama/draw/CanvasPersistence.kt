@@ -83,6 +83,8 @@ private data class StoredCanvasCloudState(
     val cloudSizeBytes: Long? = null,
     val ownerUserId: String? = null,
     val permission: GeoJsonDocumentPermission? = null,
+    val shareToken: String? = null,
+    val directPermission: GeoJsonDocumentPermission? = null,
     val cloudSyncDirty: Boolean? = null,
     val syncStatus: SavedCanvasCloudSyncStatus? = null,
     val syncErrorCode: SavedCanvasCloudErrorCode? = null,
@@ -99,6 +101,8 @@ private data class StoredCanvasCloudState(
         cloudSizeBytes = cloudSizeBytes,
         ownerUserId = ownerUserId,
         permission = permission ?: GeoJsonDocumentPermission.MANAGER,
+        shareToken = shareToken,
+        directPermission = directPermission,
         cloudSyncDirty = cloudSyncDirty ?: false,
         syncStatus = syncStatus ?: SavedCanvasCloudSyncStatus.LOCAL_ONLY,
         syncErrorCode = syncErrorCode,
@@ -162,6 +166,8 @@ internal fun encodeSavedCanvases(
                 cloudSizeBytes = canvas.cloud.cloudSizeBytes,
                 ownerUserId = canvas.cloud.ownerUserId,
                 permission = canvas.cloud.permission,
+                shareToken = canvas.cloud.shareToken,
+                directPermission = canvas.cloud.directPermission,
                 cloudSyncDirty = canvas.cloud.cloudSyncDirty,
                 syncStatus = canvas.cloud.syncStatus,
                 syncErrorCode = canvas.cloud.syncErrorCode,
@@ -254,6 +260,12 @@ interface SavedCanvasStore {
         canvas: SavedCanvas,
         previousCanvasId: String? = null,
     ): SavedCanvas
+
+    suspend fun deleteCanvas(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    )
 }
 
 class CanvasRepository(
@@ -354,7 +366,7 @@ class CanvasRepository(
         return savedCanvas
     }
 
-    suspend fun deleteCanvas(
+    override suspend fun deleteCanvas(
         userId: String,
         regionId: String,
         canvasId: String,
