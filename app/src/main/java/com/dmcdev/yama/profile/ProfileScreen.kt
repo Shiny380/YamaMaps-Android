@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -116,6 +119,16 @@ internal fun ProfileScreen(
                             enabled = editingEnabled,
                         ) {
                             Text("Save")
+                        }
+                    } else if (state.profile != null) {
+                        IconButton(
+                            onClick = onEdit,
+                            enabled = !state.isOffline && !state.isDeleting,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit profile",
+                            )
                         }
                     }
                 },
@@ -240,57 +253,71 @@ private fun ProfileViewContent(
                     vertical = 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                horizontalAlignment = Alignment.Start,
             ) {
                 item {
-                    ProfileAvatar(
-                        model = avatarModel,
-                        fallbackText = avatarFallbackText,
-                        size = 112,
-                    )
-                }
-
-                item {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        profile.displayName?.takeIf { it.isNotBlank() }?.let {
+                        ProfileAvatar(
+                            model = avatarModel,
+                            fallbackText = avatarFallbackText,
+                            size = 96,
+                        )
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            profile.displayName?.takeIf { it.isNotBlank() }?.let {
+                                Text(
+                                    text = it,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                             Text(
-                                text = it,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
+                                text = "@${profile.username}",
+                                style = if (profile.displayName.isNullOrBlank()) {
+                                    MaterialTheme.typography.headlineSmall
+                                } else {
+                                    MaterialTheme.typography.bodyLarge
+                                },
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            text = "@${profile.username}",
-                            style = if (profile.displayName.isNullOrBlank()) {
-                                MaterialTheme.typography.headlineSmall
-                            } else {
-                                MaterialTheme.typography.bodyLarge
-                            },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
                     }
                 }
 
                 profile.bio?.takeIf { it.isNotBlank() }?.let { bio ->
                     item {
-                        Text(
-                            text = bio,
+                        ExpandableProfileBio(
+                            bio = bio,
                             modifier = Modifier.fillMaxWidth(),
-                            style = MaterialTheme.typography.bodyLarge,
-                            textAlign = TextAlign.Center,
                         )
                     }
                 }
 
                 profile.websiteUrl?.takeIf { it.isNotBlank() }?.let { website ->
                     item {
-                        TextButton(onClick = { onWebsiteClick(website) }) {
-                            Text(website)
+                        TextButton(
+                            onClick = { onWebsiteClick(website) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Link,
+                                contentDescription = null,
+                            )
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text(
+                                text = website,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Start,
+                            )
                         }
                     }
                 }
@@ -301,23 +328,15 @@ private fun ProfileViewContent(
                     }
                 }
 
-                item {
-                    Button(
-                        onClick = onEdit,
-                        enabled = !state.isOffline && !state.isDeleting,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Edit profile")
-                    }
-                }
-
                 if (state.isDeleting) {
                     item {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.size(8.dp))
                             Text("Deleting profile…")
                         }
                     }
@@ -427,34 +446,49 @@ private fun ProfileEditorContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ProfileAvatar(
-                    model = avatarModel,
-                    fallbackText = avatarFallbackText,
-                    size = 104,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(
-                        onClick = onPickAvatar,
-                        enabled = enabled,
+                Box {
+                    ProfileAvatar(
+                        model = avatarModel,
+                        fallbackText = avatarFallbackText,
+                        size = 104,
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(34.dp),
+                        shape = CircleShape,
+                        tonalElevation = 3.dp,
                     ) {
-                        Text(
-                            when {
-                                isAvatarProcessing -> "Processing…"
-                                hasAvatar -> "Change photo"
-                                else -> "Add photo"
-                            },
-                        )
-                    }
-                    if (hasAvatar) {
-                        TextButton(
-                            onClick = onRemoveAvatar,
+                        IconButton(
+                            onClick = onPickAvatar,
                             enabled = enabled,
                         ) {
-                            Text("Remove photo")
+                            if (isAvatarProcessing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = if (hasAvatar) {
+                                        "Change profile photo"
+                                    } else {
+                                        "Add profile photo"
+                                    },
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
+                    }
+                }
+
+                if (hasAvatar) {
+                    TextButton(
+                        onClick = onRemoveAvatar,
+                        enabled = enabled,
+                    ) {
+                        Text("Remove photo")
                     }
                 }
             }
@@ -610,6 +644,37 @@ private fun ProfileEditorContent(
                         Text("Deleting profile…")
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableProfileBio(
+    bio: String,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember(bio) { mutableStateOf(false) }
+    var hasOverflow by remember(bio) { mutableStateOf(false) }
+
+    Column(modifier = modifier) {
+        Text(
+            text = bio,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { result ->
+                if (!expanded) {
+                    hasOverflow = result.hasVisualOverflow
+                }
+            },
+        )
+
+        if (hasOverflow) {
+            TextButton(
+                onClick = { expanded = !expanded },
+            ) {
+                Text(if (expanded) "Show less" else "Show more")
             }
         }
     }
