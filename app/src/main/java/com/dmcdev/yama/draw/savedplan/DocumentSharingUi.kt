@@ -1,5 +1,6 @@
 package com.dmcdev.yama.draw.savedplan
 
+import android.app.DatePickerDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -17,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -45,10 +47,11 @@ import com.dmcdev.yama.draw.cloud.buildGeoJsonShareUrl
 import com.dmcdev.yama.ui.PublishedAuthorSummary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 
 private enum class ShareLinkExpiryOption(
     val label: String,
@@ -57,7 +60,7 @@ private enum class ShareLinkExpiryOption(
     NONE("No expiry", null),
     ONE_DAY("1 day", 1),
     SEVEN_DAYS("7 days", 7),
-    THIRTY_DAYS("30 days", 30),
+    CUSTOM("Custom", null),
 }
 
 @Composable
@@ -186,6 +189,12 @@ fun GeoJsonSharingSection(
         }
 
         currentRoster?.let { response ->
+            Text(
+                text = "Direct",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
             if (!isOwner) {
                 SharingUserRow(
                     user = response.owner,
@@ -242,13 +251,17 @@ fun GeoJsonSharingSection(
                     Text("Add")
                 }
 
-                Spacer(modifier = Modifier.size(4.dp))
+                Spacer(modifier = Modifier.size(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Share links", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Link",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     if (shareLinksLoading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
@@ -464,11 +477,19 @@ fun GeoJsonSharingSection(
         CreateShareLinkDialog(
             actionRunning = actionRunning,
             onDismiss = { showCreateShareLink = false },
-            onCreate = { permission, expiry ->
+            onCreate = { permission, expiry, customExpiryDate ->
                 scope.launch {
                     actionRunning = true
-                    val expiresAt = expiry.days?.let { days ->
-                        OffsetDateTime.now().plus(days, ChronoUnit.DAYS).toString()
+                    val expiresAt = when {
+                        expiry.days != null -> OffsetDateTime.now()
+                            .plusDays(expiry.days)
+                            .toString()
+                        expiry == ShareLinkExpiryOption.CUSTOM -> customExpiryDate
+                            .atTime(LocalTime.of(23, 59, 59))
+                            .atZone(ZoneId.systemDefault())
+                            .toOffsetDateTime()
+                            .toString()
+                        else -> null
                     }
                     runCatching {
                         dataSource.createDocumentShareLink(
@@ -575,10 +596,14 @@ fun GeoJsonSharingSection(
 private fun CreateShareLinkDialog(
     actionRunning: Boolean,
     onDismiss: () -> Unit,
-    onCreate: (GeoJsonDocumentPermission, ShareLinkExpiryOption) -> Unit,
+    onCreate: (GeoJsonDocumentPermission, ShareLinkExpiryOption, LocalDate) -> Unit,
 ) {
+    val context = LocalContext.current
     var permission by remember { mutableStateOf(GeoJsonDocumentPermission.VIEWER) }
     var expiry by remember { mutableStateOf(ShareLinkExpiryOption.NONE) }
+    var customExpiryDate by remember {
+        mutableStateOf(LocalDate.now().plusDays(30))
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -614,12 +639,30 @@ private fun CreateShareLinkDialog(
                         onClick = { expiry = option },
                     )
                 }
+                if (expiry == ShareLinkExpiryOption.CUSTOM) {
+                    OutlinedButton(
+                        enabled = !actionRunning,
+                        onClick = {
+                            showShareLinkDatePicker(
+                                context = context,
+                                initialDate = customExpiryDate,
+                                onDateSelected = { customExpiryDate = it },
+                            )
+                        },
+                    ) {
+                        Text(
+                            "Expiry date: " + customExpiryDate.format(
+                                DateTimeFormatter.ofPattern("d MMM yyyy"),
+                            ),
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
                 enabled = !actionRunning,
-                onClick = { onCreate(permission, expiry) },
+                onClick = { onCreate(permission, expiry, customExpiryDate) },
             ) {
                 Text("Create")
             }
@@ -790,6 +833,28 @@ private fun PermissionPickerDialog(
             }
         },
     )
+}
+
+private fun showShareLinkDatePicker(
+    context: Context,
+    initialDate: LocalDate,
+    onDateSelected: (LocalDate) -> Unit,
+) {
+    val minimumDate = LocalDate.now().plusDays(1)
+    DatePickerDialog(
+        context,
+        { _, year, month, dayOfMonth ->
+            onDateSelected(LocalDate.of(year, month + 1, dayOfMonth))
+        },
+        initialDate.year,
+        initialDate.monthValue - 1,
+        initialDate.dayOfMonth,
+    ).apply {
+        datePicker.minDate = minimumDate
+            .atStartOfDay(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+    }.show()
 }
 
 private fun formatShareLinkExpiry(expiresAt: String?): String {
