@@ -15,14 +15,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -774,11 +778,10 @@ private fun CommunityPlanCard(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 )
-                PublishedAuthorSummary(
-                    displayName = item.author?.displayName,
-                    username = item.author?.username,
-                    avatarModel = avatarUrlForPath(item.author?.avatarPath),
-                    secondaryText = item.updatedAt.toDisplayDate(),
+                CommunityPlanAuthorSummary(
+                    author = item.author,
+                    avatarUrlForPath = avatarUrlForPath,
+                    updatedAt = item.updatedAt,
                 )
             }
             if (isActionInProgress) {
@@ -825,6 +828,66 @@ private fun CommunityPlanCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CommunityPlanAuthorSummary(
+    author: CommunityAuthor?,
+    avatarUrlForPath: (String?) -> String?,
+    updatedAt: String,
+) {
+    val hasProfile = !author?.username.isNullOrBlank() || !author?.displayName.isNullOrBlank()
+    if (hasProfile) {
+        PublishedAuthorSummary(
+            displayName = author?.displayName,
+            username = author?.username,
+            avatarModel = avatarUrlForPath(author?.avatarPath),
+            secondaryText = updatedAt.toDisplayDate(),
+        )
+        return
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier.size(40.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.height(40.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            Text(
+                text = "Anon User",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = updatedAt.toDisplayDate(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
