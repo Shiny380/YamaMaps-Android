@@ -403,6 +403,19 @@ class GeoJsonSyncCoordinator(
         }
         val existing = matchingCanvases.maxByOrNull(SavedCanvas::updatedAtEpochMs)
 
+        suspend fun removeMatchingCachedLinkIfDirectAccessIsConfirmedAbsent() {
+            val cached = existing?.takeIf { canvas ->
+                canvas.cloud.cloudDocumentId == link.documentId &&
+                        canvas.cloud.shareToken == link.token
+            } ?: return
+            val directLookup = runCatching { cloudApi.listPrivateDocuments() }
+            if (directLookup.isSuccess &&
+                directLookup.getOrThrow().documents.none { it.documentId == link.documentId }
+            ) {
+                removeRevokedLinkCanvas(cached)
+            }
+        }
+
         val detail = try {
             cloudApi.getPrivateDocument(
                 documentId = link.documentId,
@@ -422,6 +435,12 @@ class GeoJsonSyncCoordinator(
             if (cached != null) {
                 return cached
             }
+            throw error
+        } catch (error: GeoJsonCloudException.NotFound) {
+            removeMatchingCachedLinkIfDirectAccessIsConfirmedAbsent()
+            throw error
+        } catch (error: GeoJsonCloudException.InvalidRequest) {
+            removeMatchingCachedLinkIfDirectAccessIsConfirmedAbsent()
             throw error
         }
 
