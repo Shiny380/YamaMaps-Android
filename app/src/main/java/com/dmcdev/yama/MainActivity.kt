@@ -298,6 +298,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun queueExternalFileOpenRequest(intent: Intent?) {
+        if (isGeoJsonShareLinkIntentUrl(intent?.dataString)) return
         if (isUnsupportedExternalFileOpenIntent(intent)) {
             pendingExternalFileOpenRequestState.value = null
             Toast.makeText(this, "Unsupported file type.", Toast.LENGTH_SHORT).show()
