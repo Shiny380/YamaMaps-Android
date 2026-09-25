@@ -480,16 +480,16 @@ fun GeoJsonSharingSection(
             onCreate = { permission, expiry, customExpiryDate ->
                 scope.launch {
                     actionRunning = true
-                    val expiresAt = when {
-                        expiry.days != null -> OffsetDateTime.now()
-                            .plusDays(expiry.days)
-                            .toString()
-                        expiry == ShareLinkExpiryOption.CUSTOM -> customExpiryDate
+                    val expiresAt = expiry.days?.let { days ->
+                        OffsetDateTime.now().plusDays(days).toString()
+                    } ?: if (expiry == ShareLinkExpiryOption.CUSTOM) {
+                        customExpiryDate
                             .atTime(LocalTime.of(23, 59, 59))
                             .atZone(ZoneId.systemDefault())
                             .toOffsetDateTime()
                             .toString()
-                        else -> null
+                    } else {
+                        null
                     }
                     runCatching {
                         dataSource.createDocumentShareLink(
