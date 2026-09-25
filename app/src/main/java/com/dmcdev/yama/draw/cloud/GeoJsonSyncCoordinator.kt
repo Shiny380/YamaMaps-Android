@@ -414,7 +414,7 @@ class GeoJsonSyncCoordinator(
                 val directPermission = canvas.cloud.directPermission
                     ?: canvas.cloud.permission.takeIf { canvas.cloud.shareToken == null }
                 val directAccessAlreadySufficient =
-                    directPermission?.accessRank() ?: 0 >=
+                    (directPermission?.accessRank() ?: 0) >=
                             GeoJsonDocumentPermission.EDITOR.accessRank()
                 canvas.cloud.cloudDocumentId == link.documentId &&
                         (alreadyUsesThisToken || directAccessAlreadySufficient)
