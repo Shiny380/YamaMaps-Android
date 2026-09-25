@@ -6,6 +6,7 @@ import com.dmcdev.yama.cloud.CloudOnlyPlanOrigin
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.CloudOnlySaveDestination
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.draw.DrawingGeoJsonImporter
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.SavedCanvasCloudDeleteState
 import com.dmcdev.yama.draw.SavedCanvasCloudState
