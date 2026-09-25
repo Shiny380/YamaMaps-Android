@@ -35,8 +35,11 @@ data class SavedCanvasCloudState(
     val cloudVersion: Int? = null,
     val cloudSizeBytes: Long? = null,
     val ownerUserId: String? = null,
+    /** Effective permission after combining direct membership/ownership and any share token. */
     val permission: GeoJsonDocumentPermission = GeoJsonDocumentPermission.MANAGER,
+    /** Remembered bearer token when this local plan still relies on link access. */
     val shareToken: String? = null,
+    /** Direct owner/member permission retained only while a token provides stronger access. */
     val directPermission: GeoJsonDocumentPermission? = null,
     val cloudSyncDirty: Boolean = false,
     val syncStatus: SavedCanvasCloudSyncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
