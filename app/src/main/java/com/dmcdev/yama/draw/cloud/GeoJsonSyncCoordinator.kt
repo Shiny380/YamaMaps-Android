@@ -410,12 +410,14 @@ class GeoJsonSyncCoordinator(
             )
         } catch (error: GeoJsonCloudException.NetworkFailure) {
             val cached = existing?.takeIf { canvas ->
+                val alreadyUsesThisToken = canvas.cloud.shareToken == link.token
+                val directPermission = canvas.cloud.directPermission
+                    ?: canvas.cloud.permission.takeIf { canvas.cloud.shareToken == null }
+                val directAccessAlreadySufficient =
+                    directPermission?.accessRank() ?: 0 >=
+                            GeoJsonDocumentPermission.EDITOR.accessRank()
                 canvas.cloud.cloudDocumentId == link.documentId &&
-                        (
-                                canvas.cloud.shareToken == link.token ||
-                                        canvas.cloud.shareToken == null ||
-                                        canvas.cloud.directPermission != null
-                                )
+                        (alreadyUsesThisToken || directAccessAlreadySufficient)
             }
             if (cached != null) {
                 return cached
