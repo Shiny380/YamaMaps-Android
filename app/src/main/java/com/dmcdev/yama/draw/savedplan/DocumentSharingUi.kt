@@ -513,7 +513,7 @@ fun GeoJsonSharingSection(
             title = { Text("Share link created") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This link can only be copied from this screen.")
+                    Text("This link is only available now. Copy or share it before closing.")
                     Text(
                         url,
                         style = MaterialTheme.typography.bodySmall,
