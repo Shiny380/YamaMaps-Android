@@ -28,7 +28,9 @@ fun parseGeoJsonShareLinkUrl(rawUrl: String?): PendingGeoJsonShareLink? {
     val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return null
     if (!uri.scheme.equals(GEOJSON_SHARE_LINK_SCHEME, ignoreCase = true)) return null
     if (!uri.host.equals(GEOJSON_SHARE_LINK_HOST, ignoreCase = true)) return null
-    if (uri.fragment != null) return null
+    if (uri.port != -1 && uri.port != 443) return null
+    if (uri.userInfo != null || uri.fragment != null) return null
+    if (uri.rawPath.endsWith('/')) return null
 
     val segments = uri.rawPath
         ?.split('/')
@@ -61,6 +63,8 @@ fun isGeoJsonShareLinkIntentUrl(rawUrl: String?): Boolean {
     val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return false
     return uri.scheme.equals(GEOJSON_SHARE_LINK_SCHEME, ignoreCase = true) &&
             uri.host.equals(GEOJSON_SHARE_LINK_HOST, ignoreCase = true) &&
+            (uri.port == -1 || uri.port == 443) &&
+            uri.userInfo == null &&
             uri.rawPath?.startsWith("/share/plan/") == true
 }
 
