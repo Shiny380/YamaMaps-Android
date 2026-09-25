@@ -397,10 +397,32 @@ class GeoJsonSyncCoordinator(
         userId: String,
         link: PendingGeoJsonShareLink,
     ): SavedCanvas {
-        val detail = cloudApi.getPrivateDocument(
-            documentId = link.documentId,
-            shareToken = link.token,
-        )
+        val existingCanvases = canvasRepository.loadAllCanvases(userId)
+        val matchingCanvases = existingCanvases.filter {
+            it.cloud.cloudDocumentId == link.documentId || it.id == link.documentId
+        }
+        val existing = matchingCanvases.maxByOrNull(SavedCanvas::updatedAtEpochMs)
+
+        val detail = try {
+            cloudApi.getPrivateDocument(
+                documentId = link.documentId,
+                shareToken = link.token,
+            )
+        } catch (error: GeoJsonCloudException.NetworkFailure) {
+            val cached = existing?.takeIf { canvas ->
+                canvas.cloud.cloudDocumentId == link.documentId &&
+                        (
+                                canvas.cloud.shareToken == link.token ||
+                                        canvas.cloud.shareToken == null ||
+                                        canvas.cloud.directPermission != null
+                                )
+            }
+            if (cached != null) {
+                return cached
+            }
+            throw error
+        }
+
         val listedDirectRemote = runCatching {
             cloudApi.listPrivateDocuments().documents
                 .firstOrNull { it.documentId == link.documentId }
@@ -416,17 +438,6 @@ class GeoJsonSyncCoordinator(
         } else {
             directPermission ?: detail.permission
         }
-        val payload = DrawingGeoJsonImporter.parseGeoJson(
-            geoJson = detail.geoJson,
-            fileDisplayName = null,
-        )
-        val existingCanvases = canvasRepository.loadAllCanvases(userId)
-        val matchingCanvases = existingCanvases.filter {
-            it.cloud.cloudDocumentId == detail.documentId || it.id == detail.documentId
-        }
-        val existing = matchingCanvases.maxByOrNull(SavedCanvas::updatedAtEpochMs)
-        val now = nowProvider()
-        val targetRegionId = payload.regionId.ifBlank { existing?.regionId.orEmpty() }
         val remoteSummary = detail.toPrivateDocumentSummary().copy(
             permission = effectivePermission,
         )
@@ -442,12 +453,18 @@ class GeoJsonSyncCoordinator(
             deletedAtEpochMs = null,
         )
 
+        val now = nowProvider()
         val opened = if (existing?.cloud?.cloudSyncDirty == true) {
             reconcileCanvasAgainstRemote(
                 canvas = existing.copy(cloud = accessCloudState),
                 remote = remoteSummary,
             ).withPublishedSlug(detail.publishedSlug)
         } else {
+            val payload = DrawingGeoJsonImporter.parseGeoJson(
+                geoJson = detail.geoJson,
+                fileDisplayName = null,
+            )
+            val targetRegionId = payload.regionId.ifBlank { existing?.regionId.orEmpty() }
             SavedCanvas(
                 id = existing?.id ?: detail.documentId,
                 userId = userId,
