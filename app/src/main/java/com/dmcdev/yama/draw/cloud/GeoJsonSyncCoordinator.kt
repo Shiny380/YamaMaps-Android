@@ -49,6 +49,7 @@ class GeoJsonShareLinkUnavailableException :
 data class GeoJsonShareLinkAccessLostEvent(
     val canvasId: String,
     val documentId: String,
+    val wasActive: Boolean,
 )
 
 enum class GeoJsonSyncConflictAction {
@@ -1143,11 +1144,21 @@ class GeoJsonSyncCoordinator(
         canvasRepository.deleteCanvas(canvas.userId, canvas.regionId, canvas.id)
         val documentId = canvas.cloud.cloudDocumentId
         documentId?.let { summaryStore?.remove(canvas.userId, it) }
+
+        val wasActive = drawingCanvasSession.currentCanvasSourceId == canvas.id
+        drawingCanvasSession.wipCanvasesByRegion.entries.removeAll { (_, draft) ->
+            draft.sourceCanvasId == canvas.id
+        }
+        if (wasActive) {
+            drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+        }
+
         if (documentId != null) {
             _shareLinkAccessLostEvents.emit(
                 GeoJsonShareLinkAccessLostEvent(
                     canvasId = canvas.id,
                     documentId = documentId,
+                    wasActive = wasActive,
                 ),
             )
         }
