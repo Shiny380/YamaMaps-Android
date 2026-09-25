@@ -430,7 +430,10 @@ class GeoJsonSyncCoordinator(
                 .firstOrNull { it.documentId == link.documentId }
         }.getOrNull()
         val directPermission = when {
-            detail.ownerUserId == userId -> GeoJsonDocumentPermission.MANAGER
+            detail.ownerUserId == userId ||
+                    detail.permission == GeoJsonDocumentPermission.MANAGER ->
+                GeoJsonDocumentPermission.MANAGER
+
             else -> listedDirectRemote?.permission
         }
         val keepToken = directPermission == null ||
