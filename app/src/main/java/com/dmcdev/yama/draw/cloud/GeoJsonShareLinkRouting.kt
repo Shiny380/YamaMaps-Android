@@ -30,12 +30,12 @@ fun parseGeoJsonShareLinkUrl(rawUrl: String?): PendingGeoJsonShareLink? {
     if (!uri.host.equals(GEOJSON_SHARE_LINK_HOST, ignoreCase = true)) return null
     if (uri.port != -1 && uri.port != 443) return null
     if (uri.userInfo != null || uri.fragment != null) return null
-    if (uri.rawPath.endsWith('/')) return null
+    val rawPath = uri.rawPath ?: return null
+    if (rawPath.endsWith('/')) return null
 
-    val segments = uri.rawPath
-        ?.split('/')
-        ?.filter(String::isNotEmpty)
-        .orEmpty()
+    val segments = rawPath
+        .split('/')
+        .filter(String::isNotEmpty)
     if (segments.size != 3 || segments[0] != "share" || segments[1] != "plan") return null
 
     val documentId = decodeQueryPart(segments[2])
