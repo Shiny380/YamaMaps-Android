@@ -122,14 +122,7 @@ internal fun MapScreen(
 
     LaunchedEffect(geoJsonSyncCoordinator, env.drawingCanvasSession) {
         geoJsonSyncCoordinator.shareLinkAccessLostEvents.collect { event ->
-            if (env.drawingCanvasSession.currentCanvasSourceId == event.canvasId) {
-                env.drawingCanvasSession.loadedCanvasRegionId?.let { regionId ->
-                    val draft = env.drawingCanvasSession.wipCanvasesByRegion[regionId]
-                    if (draft?.sourceCanvasId == event.canvasId) {
-                        env.drawingCanvasSession.wipCanvasesByRegion.remove(regionId)
-                    }
-                }
-                env.drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+            if (event.wasActive) {
                 ui.isDrawingCanvasVisible.value = false
                 ui.activityState.value = MapActivityState.DEFAULT
                 Toast.makeText(
