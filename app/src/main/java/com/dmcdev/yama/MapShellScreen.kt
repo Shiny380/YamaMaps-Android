@@ -555,6 +555,7 @@ internal fun MainScreen(
             requestOpenSavedCanvas(openedCanvas)
             onGeoJsonShareLinkConsumed(link)
         } catch (error: GeoJsonCloudException.NotFound) {
+            libraryViewModel.refreshLibrary()
             Toast.makeText(
                 context,
                 "This share link has expired or been revoked.",
@@ -562,6 +563,7 @@ internal fun MainScreen(
             ).show()
             onGeoJsonShareLinkConsumed(link)
         } catch (error: GeoJsonCloudException.InvalidRequest) {
+            libraryViewModel.refreshLibrary()
             Toast.makeText(
                 context,
                 "This share link has expired or been revoked.",
