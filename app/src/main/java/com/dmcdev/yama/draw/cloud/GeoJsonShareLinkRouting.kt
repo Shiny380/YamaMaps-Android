@@ -15,7 +15,7 @@ data class PendingGeoJsonShareLink(
 )
 
 fun buildGeoJsonShareUrl(documentId: String, token: String): String {
-    require(runCatching { UUID.fromString(documentId) }.isSuccess) {
+    require(isCanonicalUuid(documentId)) {
         "Share link document ID must be a UUID"
     }
     require(token.isNotBlank()) { "Share link token is required" }
@@ -37,7 +37,7 @@ fun parseGeoJsonShareLinkUrl(rawUrl: String?): PendingGeoJsonShareLink? {
     if (segments.size != 3 || segments[0] != "share" || segments[1] != "plan") return null
 
     val documentId = decodeQueryPart(segments[2])
-    if (runCatching { UUID.fromString(documentId) }.isFailure) return null
+    if (!isCanonicalUuid(documentId)) return null
 
     val tokens = uri.rawQuery
         ?.split('&')
@@ -62,6 +62,11 @@ fun isGeoJsonShareLinkIntentUrl(rawUrl: String?): Boolean {
     return uri.scheme.equals(GEOJSON_SHARE_LINK_SCHEME, ignoreCase = true) &&
             uri.host.equals(GEOJSON_SHARE_LINK_HOST, ignoreCase = true) &&
             uri.rawPath?.startsWith("/share/plan/") == true
+}
+
+private fun isCanonicalUuid(value: String): Boolean {
+    val parsed = runCatching { UUID.fromString(value) }.getOrNull() ?: return false
+    return parsed.toString().equals(value, ignoreCase = true)
 }
 
 private fun decodeQueryPart(value: String): String =
