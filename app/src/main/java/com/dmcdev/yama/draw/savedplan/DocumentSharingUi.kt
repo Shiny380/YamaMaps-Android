@@ -10,11 +10,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,6 +77,7 @@ fun GeoJsonSharingSection(
     var searchResults by remember(documentId) {
         mutableStateOf<List<GeoJsonUserSearchResult>>(emptyList())
     }
+    var completedSearchQuery by remember(documentId) { mutableStateOf("") }
     var isSearching by remember(documentId) { mutableStateOf(false) }
     var editingMember by remember(documentId) { mutableStateOf<GeoJsonDocumentMember?>(null) }
     var addingUser by remember(documentId) { mutableStateOf<GeoJsonUserSearchResult?>(null) }
@@ -134,6 +140,7 @@ fun GeoJsonSharingSection(
     LaunchedEffect(query, excludedUserIds, showAddPeople) {
         val normalized = query.trim()
         searchResults = emptyList()
+        completedSearchQuery = ""
         isSearching = false
         if (!canManage || !showAddPeople || normalized.length < 3) return@LaunchedEffect
         delay(600)
@@ -141,6 +148,7 @@ fun GeoJsonSharingSection(
         runCatching { dataSource.searchUsers(normalized) }
             .onSuccess { results ->
                 searchResults = results.filterNot { it.userId in excludedUserIds }
+                completedSearchQuery = normalized.lowercase()
             }
             .onFailure { errorMessage = it.message ?: "Couldn't search users." }
         isSearching = false
@@ -191,7 +199,9 @@ fun GeoJsonSharingSection(
                     .filter { it.permission == permission }
                     .sortedBy {
                         it.user.displayName?.lowercase()
-                            ?: it.user.username?.lowercase().orEmpty()
+                            ?: it.user.username?.lowercase()
+                            ?: it.user.email?.lowercase()
+                            ?: it.user.userId.lowercase()
                     }
                 if (members.isNotEmpty()) {
                     Text(
@@ -338,6 +348,11 @@ fun GeoJsonSharingSection(
                                 username = result.username,
                                 displayName = result.displayName,
                                 avatarPath = result.avatarPath,
+                                email = if (result.username == null) {
+                                    completedSearchQuery.takeIf { it.isNotBlank() }
+                                } else {
+                                    null
+                                },
                             ),
                             roleLabel = "Add",
                             avatarUrlForPath = avatarUrlForPath,
@@ -366,7 +381,12 @@ fun GeoJsonSharingSection(
 
     addingUser?.let { candidate ->
         PermissionPickerDialog(
-            title = "Add ${candidate.displayName ?: "@${candidate.username}"}",
+            title = "Add ${
+                candidate.displayName
+                    ?: candidate.username?.let { "@$it" }
+                    ?: completedSearchQuery.takeIf { it.isNotBlank() }
+                    ?: "Yama user"
+            }",
             initialPermission = GeoJsonDocumentPermission.VIEWER,
             includeRemove = false,
             actionRunning = actionRunning,
@@ -398,7 +418,10 @@ fun GeoJsonSharingSection(
 
     editingMember?.let { member ->
         PermissionPickerDialog(
-            title = member.user.displayName ?: member.user.username?.let { "@$it" } ?: "Member",
+            title = member.user.displayName
+                ?: member.user.username?.let { "@$it" }
+                ?: member.user.email
+                ?: "Yama user",
             initialPermission = member.permission,
             includeRemove = true,
             actionRunning = actionRunning,
@@ -649,16 +672,23 @@ private fun SharingUserRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PublishedAuthorSummary(
-            displayName = user.displayName,
-            username = user.username,
-            avatarModel = avatarUrlForPath(user.avatarPath),
-            secondaryText = user.username
-                ?.takeIf { user.displayName != null }
-                ?.let { "@$it" },
-            modifier = Modifier.weight(1f),
-            avatarSize = 40.dp,
-        )
+        if (user.username != null) {
+            PublishedAuthorSummary(
+                displayName = user.displayName,
+                username = user.username,
+                avatarModel = avatarUrlForPath(user.avatarPath),
+                secondaryText = user.username
+                    .takeIf { user.displayName != null }
+                    ?.let { "@$it" },
+                modifier = Modifier.weight(1f),
+                avatarSize = 40.dp,
+            )
+        } else {
+            ProfilelessSharingIdentity(
+                label = user.email ?: "Yama user",
+                modifier = Modifier.weight(1f),
+            )
+        }
         if (onRoleClick != null) {
             TextButton(onClick = onRoleClick) { Text(roleLabel) }
         } else {
@@ -668,6 +698,36 @@ private fun SharingUserRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun ProfilelessSharingIdentity(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier.size(40.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Person,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+        )
     }
 }
 

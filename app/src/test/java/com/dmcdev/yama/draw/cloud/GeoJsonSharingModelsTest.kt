@@ -11,6 +11,63 @@ import org.junit.Test
 
 class GeoJsonSharingModelsTest {
     @Test
+    fun parseUserSearch_acceptsProfilelessUser() {
+        val results = parseGeoJsonUserSearchResponse(
+            """
+            [
+              {
+                "id": "user-1",
+                "username": null,
+                "display_name": null,
+                "avatar_path": null
+              }
+            ]
+            """.trimIndent(),
+        )
+
+        assertEquals(1, results.size)
+        assertEquals("user-1", results.single().userId)
+        assertNull(results.single().username)
+        assertNull(results.single().displayName)
+        assertNull(results.single().avatarPath)
+    }
+
+    @Test
+    fun parseMembers_readsProfilelessEmailFallback() {
+        val response = parseGeoJsonDocumentMembersResponse(
+            """
+            {
+              "owner": {
+                "userId": "owner-1",
+                "username": "owner",
+                "displayName": "Owner",
+                "avatarPath": null,
+                "email": null
+              },
+              "members": [
+                {
+                  "user": {
+                    "userId": "member-1",
+                    "username": null,
+                    "displayName": null,
+                    "avatarPath": null,
+                    "email": "member@example.com"
+                  },
+                  "permission": "viewer",
+                  "grantedBy": "owner-1",
+                  "createdAt": "2026-09-25T00:00:00Z",
+                  "updatedAt": "2026-09-25T00:00:00Z"
+                }
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("member@example.com", response.members.single().user.email)
+        assertNull(response.owner.email)
+    }
+
+    @Test
     fun parseShareLinks_acceptsNullExpiryAndDoesNotRequireToken() {
         val links = parseGeoJsonDocumentShareLinksResponse(
             """

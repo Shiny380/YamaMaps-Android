@@ -28,6 +28,7 @@ data class GeoJsonDocumentMemberUser(
     val username: String?,
     val displayName: String?,
     val avatarPath: String?,
+    val email: String? = null,
 )
 
 data class GeoJsonDocumentMember(
@@ -45,7 +46,7 @@ data class GeoJsonDocumentMembersResponse(
 
 data class GeoJsonUserSearchResult(
     val userId: String,
-    val username: String,
+    val username: String?,
     val displayName: String?,
     val avatarPath: String?,
 )
@@ -126,7 +127,7 @@ internal fun parseGeoJsonUserSearchResponse(body: String): List<GeoJsonUserSearc
     JSONArray(body).toObjectList().map { item ->
         GeoJsonUserSearchResult(
             userId = item.getString("id"),
-            username = item.getString("username"),
+            username = item.optNullableString("username"),
             displayName = item.optNullableString("display_name"),
             avatarPath = item.optNullableString("avatar_path"),
         )
@@ -162,6 +163,7 @@ private fun JSONObject.toMemberUser(): GeoJsonDocumentMemberUser = GeoJsonDocume
     username = optNullableString("username"),
     displayName = optNullableString("displayName"),
     avatarPath = optNullableString("avatarPath"),
+    email = optNullableString("email"),
 )
 
 private fun JSONArray.toObjectList(): List<JSONObject> = buildList(length()) {
