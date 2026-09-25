@@ -826,6 +826,17 @@ class GeoJsonSyncCoordinator(
                 replaceCanvasSourceId = false,
                 bumpBeforeReschedule = true,
                 propagateConflict = true,
+                propagateNotFound = !accessCanvas.cloud.shareToken.isNullOrBlank(),
+            )
+        } catch (error: GeoJsonCloudException.NotFound) {
+            val refreshedAccess = resolveCurrentRemoteAccess(accessCanvas)
+            if (refreshedAccess.remote == null) {
+                removeRevokedLinkCanvas(accessCanvas)
+                throw GeoJsonShareLinkUnavailableException()
+            }
+            return syncExistingCanvas(
+                canvas = refreshedAccess.canvas,
+                ignoreRemoteVersionConflict = ignoreRemoteVersionConflict,
             )
         } catch (error: GeoJsonCloudException.Conflict) {
             val refreshedAccess = resolveCurrentRemoteAccess(accessCanvas)
@@ -849,6 +860,7 @@ class GeoJsonSyncCoordinator(
         replaceCanvasSourceId: Boolean,
         bumpBeforeReschedule: Boolean,
         propagateConflict: Boolean = false,
+        propagateNotFound: Boolean = false,
     ): SavedCanvas {
         val syncingCanvas = markSyncing(canvas)
         persistCanvas(syncingCanvas)
@@ -901,6 +913,9 @@ class GeoJsonSyncCoordinator(
             merged
         } catch (error: GeoJsonCloudException.Conflict) {
             if (propagateConflict) throw error
+            handleSyncFailure(syncingCanvas, error)
+        } catch (error: GeoJsonCloudException.NotFound) {
+            if (propagateNotFound) throw error
             handleSyncFailure(syncingCanvas, error)
         } catch (error: Exception) {
             handleSyncFailure(syncingCanvas, error)
