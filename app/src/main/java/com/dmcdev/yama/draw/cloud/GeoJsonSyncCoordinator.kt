@@ -396,71 +396,57 @@ class GeoJsonSyncCoordinator(
         userId: String,
         link: PendingGeoJsonShareLink,
     ): SavedCanvas {
-        val existingCanvases = canvasRepository.loadAllCanvases(userId)
-        val matchingCanvases = existingCanvases.filter {
-            it.cloud.cloudDocumentId == link.documentId || it.id == link.documentId
-        }
-        val existing = matchingCanvases.maxByOrNull(SavedCanvas::updatedAtEpochMs)
-
-        val detail = try {
-            cloudApi.getPrivateDocument(
-                documentId = link.documentId,
-                shareToken = link.token,
-            )
-        } catch (error: GeoJsonCloudException.NetworkFailure) {
-            val cached = existing?.takeIf { canvas ->
-                canvas.cloud.cloudDocumentId == link.documentId &&
-                        (
-                                canvas.cloud.shareToken == link.token ||
-                                        canvas.cloud.shareToken == null ||
-                                        canvas.cloud.directPermission != null
-                                )
-            }
-            if (cached != null) {
-                return cached
-            }
-            throw error
-        }
-
-        val directRemote = runCatching {
+        val detail = cloudApi.getPrivateDocument(
+            documentId = link.documentId,
+            shareToken = link.token,
+        )
+        val listedDirectRemote = runCatching {
             cloudApi.listPrivateDocuments().documents
                 .firstOrNull { it.documentId == link.documentId }
         }.getOrNull()
-        val keepToken = directRemote == null ||
-                detail.permission.accessRank() > directRemote.permission.accessRank()
+        val directPermission = when {
+            detail.ownerUserId == userId -> GeoJsonDocumentPermission.MANAGER
+            else -> listedDirectRemote?.permission
+        }
+        val keepToken = directPermission == null ||
+                detail.permission.accessRank() > directPermission.accessRank()
         val effectivePermission = if (keepToken) {
             detail.permission
         } else {
-            directRemote?.permission ?: detail.permission
+            directPermission ?: detail.permission
         }
-        val accessCanvas = existing?.copy(
-            cloud = existing.cloud.copy(
-                syncEnabled = true,
-                cloudDocumentId = detail.documentId,
-                cloudSizeBytes = detail.sizeBytes,
-                ownerUserId = detail.ownerUserId,
-                permission = effectivePermission,
-                shareToken = link.token.takeIf { keepToken },
-                directPermission = directRemote?.permission.takeIf { keepToken },
-                deleteState = SavedCanvasCloudDeleteState.NONE,
-            ),
+        val payload = DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = detail.geoJson,
+            fileDisplayName = null,
+        )
+        val existingCanvases = canvasRepository.loadAllCanvases(userId)
+        val matchingCanvases = existingCanvases.filter {
+            it.cloud.cloudDocumentId == detail.documentId || it.id == detail.documentId
+        }
+        val existing = matchingCanvases.maxByOrNull(SavedCanvas::updatedAtEpochMs)
+        val now = nowProvider()
+        val targetRegionId = payload.regionId.ifBlank { existing?.regionId.orEmpty() }
+        val remoteSummary = detail.toPrivateDocumentSummary().copy(
+            permission = effectivePermission,
+        )
+        val accessCloudState = (existing?.cloud ?: SavedCanvasCloudState()).copy(
+            syncEnabled = true,
+            cloudDocumentId = detail.documentId,
+            cloudSizeBytes = detail.sizeBytes,
+            ownerUserId = detail.ownerUserId,
+            permission = effectivePermission,
+            shareToken = link.token.takeIf { keepToken },
+            directPermission = directPermission.takeIf { keepToken },
+            deleteState = SavedCanvasCloudDeleteState.NONE,
+            deletedAtEpochMs = null,
         )
 
-        val now = nowProvider()
-        val opened = if (accessCanvas?.cloud?.cloudSyncDirty == true) {
-            when {
-                accessCanvas.cloud.cloudVersion != null &&
-                        detail.version > accessCanvas.cloud.cloudVersion ->
-                    markConflict(accessCanvas, detail.toPrivateDocumentSummary())
-
-                else -> markDirtyPendingSync(accessCanvas, detail.toPrivateDocumentSummary())
-            }.withPublishedSlug(detail.publishedSlug)
+        val opened = if (existing?.cloud?.cloudSyncDirty == true) {
+            reconcileCanvasAgainstRemote(
+                canvas = existing.copy(cloud = accessCloudState),
+                remote = remoteSummary,
+            ).withPublishedSlug(detail.publishedSlug)
         } else {
-            val payload = DrawingGeoJsonImporter.parseGeoJson(
-                geoJson = detail.geoJson,
-                fileDisplayName = null,
-            )
-            val targetRegionId = payload.regionId.ifBlank { existing?.regionId.orEmpty() }
             SavedCanvas(
                 id = existing?.id ?: detail.documentId,
                 userId = userId,
@@ -469,20 +455,13 @@ class GeoJsonSyncCoordinator(
                 createdAtEpochMs = existing?.createdAtEpochMs ?: now,
                 updatedAtEpochMs = now,
                 drawings = payload.drawings.map { it.deepCopy() },
-                cloud = SavedCanvasCloudState(
-                    syncEnabled = true,
-                    cloudDocumentId = detail.documentId,
+                cloud = accessCloudState.copy(
                     cloudVersion = detail.version,
-                    cloudSizeBytes = detail.sizeBytes,
-                    ownerUserId = detail.ownerUserId,
-                    permission = effectivePermission,
-                    shareToken = link.token.takeIf { keepToken },
-                    directPermission = directRemote?.permission.takeIf { keepToken },
                     cloudSyncDirty = false,
                     syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
-                    lastSyncAttemptAtEpochMs = existing?.cloud?.lastSyncAttemptAtEpochMs,
+                    syncErrorCode = null,
+                    syncErrorMessage = null,
                     lastSyncSucceededAtEpochMs = now,
-                    deleteState = SavedCanvasCloudDeleteState.NONE,
                 ),
                 publish = existing?.publish ?: SavedCanvasPublishState(),
             ).withPublishedSlug(detail.publishedSlug)
