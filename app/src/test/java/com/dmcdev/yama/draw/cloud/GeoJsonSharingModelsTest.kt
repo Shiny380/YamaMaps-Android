@@ -68,13 +68,14 @@ class GeoJsonSharingModelsTest {
     }
 
     @Test
-    fun parseShareLinks_acceptsNullExpiryAndDoesNotRequireToken() {
+    fun parseShareLinks_acceptsNullExpiryAndReturnsToken() {
         val links = parseGeoJsonDocumentShareLinksResponse(
             """
             {
               "shareLinks": [
                 {
                   "id": "link-1",
+                  "token": "listed-token",
                   "permission": "viewer",
                   "expiresAt": null,
                   "createdBy": null,
@@ -86,14 +87,15 @@ class GeoJsonSharingModelsTest {
         )
 
         assertEquals(1, links.size)
+        assertEquals("listed-token", links.single().token)
         assertEquals(GeoJsonDocumentPermission.VIEWER, links.single().permission)
         assertNull(links.single().expiresAt)
         assertNull(links.single().createdBy)
     }
 
     @Test
-    fun parseShareLinkCreate_requiresAndReturnsToken() {
-        val response = parseGeoJsonDocumentShareLinkCreateResponse(
+    fun parseShareLinkResponse_requiresAndReturnsToken() {
+        val response = parseGeoJsonDocumentShareLinkResponse(
             """
             {
               "id": "link-1",
@@ -115,7 +117,24 @@ class GeoJsonSharingModelsTest {
         val failure = runCatching {
             GeoJsonDocumentShareLink(
                 id = "link-1",
+                token = "token",
                 permission = GeoJsonDocumentPermission.MANAGER,
+                expiresAt = null,
+                createdBy = null,
+                createdAt = "created",
+            )
+        }
+
+        assertTrue(failure.isFailure)
+    }
+
+    @Test
+    fun shareLinkModel_rejectsBlankToken() {
+        val failure = runCatching {
+            GeoJsonDocumentShareLink(
+                id = "link-1",
+                token = " ",
+                permission = GeoJsonDocumentPermission.VIEWER,
                 expiresAt = null,
                 createdBy = null,
                 createdAt = "created",
