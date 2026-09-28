@@ -53,25 +53,11 @@ data class GeoJsonUserSearchResult(
 
 data class GeoJsonDocumentShareLink(
     val id: String,
-    val permission: GeoJsonDocumentPermission,
-    val expiresAt: String?,
-    val createdBy: String?,
-    val createdAt: String,
-) {
-    init {
-        require(permission != GeoJsonDocumentPermission.MANAGER) {
-            "Share links only support viewer or editor permission"
-        }
-    }
-}
-
-data class GeoJsonDocumentShareLinkCreateResponse(
-    val id: String,
-    val permission: GeoJsonDocumentPermission,
-    val expiresAt: String?,
-    val createdBy: String?,
-    val createdAt: String,
     val token: String,
+    val permission: GeoJsonDocumentPermission,
+    val expiresAt: String?,
+    val createdBy: String?,
+    val createdAt: String,
 ) {
     init {
         require(permission != GeoJsonDocumentPermission.MANAGER) {
@@ -98,7 +84,7 @@ interface GeoJsonSharingCloudDataSource {
         documentId: String,
         permission: GeoJsonDocumentPermission,
         expiresAt: String?,
-    ): GeoJsonDocumentShareLinkCreateResponse {
+    ): GeoJsonDocumentShareLink {
         throw UnsupportedOperationException("Share links are not supported by this data source")
     }
 
@@ -134,29 +120,20 @@ internal fun parseGeoJsonUserSearchResponse(body: String): List<GeoJsonUserSearc
     }
 
 internal fun parseGeoJsonDocumentShareLinksResponse(body: String): List<GeoJsonDocumentShareLink> =
-    JSONObject(body).getJSONArray("shareLinks").toObjectList().map { item ->
-        GeoJsonDocumentShareLink(
-            id = item.getString("id"),
-            permission = GeoJsonDocumentPermission.fromWireValue(item.getString("permission")),
-            expiresAt = item.optNullableString("expiresAt"),
-            createdBy = item.optNullableString("createdBy"),
-            createdAt = item.getString("createdAt"),
-        )
-    }
+    JSONObject(body).getJSONArray("shareLinks").toObjectList().map(JSONObject::toShareLink)
 
-internal fun parseGeoJsonDocumentShareLinkCreateResponse(
-    body: String,
-): GeoJsonDocumentShareLinkCreateResponse {
-    val item = JSONObject(body)
-    return GeoJsonDocumentShareLinkCreateResponse(
-        id = item.getString("id"),
-        permission = GeoJsonDocumentPermission.fromWireValue(item.getString("permission")),
-        expiresAt = item.optNullableString("expiresAt"),
-        createdBy = item.optNullableString("createdBy"),
-        createdAt = item.getString("createdAt"),
-        token = item.getString("token"),
+internal fun parseGeoJsonDocumentShareLinkResponse(body: String): GeoJsonDocumentShareLink =
+    JSONObject(body).toShareLink()
+
+private fun JSONObject.toShareLink(): GeoJsonDocumentShareLink =
+    GeoJsonDocumentShareLink(
+        id = getString("id"),
+        token = getString("token"),
+        permission = GeoJsonDocumentPermission.fromWireValue(getString("permission")),
+        expiresAt = optNullableString("expiresAt"),
+        createdBy = optNullableString("createdBy"),
+        createdAt = getString("createdAt"),
     )
-}
 
 private fun JSONObject.toMemberUser(): GeoJsonDocumentMemberUser = GeoJsonDocumentMemberUser(
     userId = getString("userId"),
