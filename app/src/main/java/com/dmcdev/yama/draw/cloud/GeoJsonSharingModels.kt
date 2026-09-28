@@ -120,7 +120,7 @@ internal fun parseGeoJsonUserSearchResponse(body: String): List<GeoJsonUserSearc
     }
 
 internal fun parseGeoJsonDocumentShareLinksResponse(body: String): List<GeoJsonDocumentShareLink> =
-    JSONObject(body).getJSONArray("shareLinks").toObjectList().map(JSONObject::toShareLink)
+    JSONObject(body).getJSONArray("shareLinks").toObjectList().map { it.toShareLink() }
 
 internal fun parseGeoJsonDocumentShareLinkResponse(body: String): GeoJsonDocumentShareLink =
     JSONObject(body).toShareLink()
