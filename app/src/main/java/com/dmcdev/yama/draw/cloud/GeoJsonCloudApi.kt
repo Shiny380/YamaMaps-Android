@@ -215,7 +215,7 @@ class GeoJsonCloudApi(
         documentId: String,
         permission: GeoJsonDocumentPermission,
         expiresAt: String?,
-    ): GeoJsonDocumentShareLinkCreateResponse {
+    ): GeoJsonDocumentShareLink {
         require(permission != GeoJsonDocumentPermission.MANAGER) {
             "Share links only support viewer or editor permission"
         }
@@ -229,7 +229,7 @@ class GeoJsonCloudApi(
                 .post(json.toString().toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
                 .build(),
         )
-        return parseGeoJsonDocumentShareLinkCreateResponse(response.body)
+        return parseGeoJsonDocumentShareLinkResponse(response.body)
     }
 
     override suspend fun revokeDocumentShareLink(documentId: String, linkId: String) {
