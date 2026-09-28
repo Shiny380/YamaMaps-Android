@@ -94,6 +94,29 @@ class GeoJsonSharingModelsTest {
     }
 
     @Test
+    fun parseShareLinks_rejectsMissingToken() {
+        val result = runCatching {
+            parseGeoJsonDocumentShareLinksResponse(
+                """
+                {
+                  "shareLinks": [
+                    {
+                      "id": "link-1",
+                      "permission": "viewer",
+                      "expiresAt": null,
+                      "createdBy": null,
+                      "createdAt": "2026-09-25T00:00:00Z"
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            )
+        }
+
+        assertTrue(result.isFailure)
+    }
+
+    @Test
     fun parseShareLinkResponse_requiresAndReturnsToken() {
         val response = parseGeoJsonDocumentShareLinkResponse(
             """
