@@ -13,10 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -95,6 +99,7 @@ fun GeoJsonSharingSection(
     var pendingRevokeLink by remember(documentId) {
         mutableStateOf<GeoJsonDocumentShareLink?>(null)
     }
+    var expandedShareLinkMenuId by remember(documentId) { mutableStateOf<String?>(null) }
 
     suspend fun loadRoster() {
         isLoading = true
@@ -286,11 +291,53 @@ fun GeoJsonSharingSection(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        TextButton(
-                            enabled = !actionRunning,
-                            onClick = { pendingRevokeLink = link },
-                        ) {
-                            Text("Revoke", color = MaterialTheme.colorScheme.error)
+                        androidx.compose.foundation.layout.Box {
+                            IconButton(
+                                enabled = !actionRunning,
+                                onClick = { expandedShareLinkMenuId = link.id },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.MoreVert,
+                                    contentDescription = "Share link actions",
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = expandedShareLinkMenuId == link.id,
+                                onDismissRequest = { expandedShareLinkMenuId = null },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Copy link") },
+                                    onClick = {
+                                        expandedShareLinkMenuId = null
+                                        copyText(
+                                            context,
+                                            buildGeoJsonShareUrl(documentId, link.token),
+                                        )
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Share link") },
+                                    onClick = {
+                                        expandedShareLinkMenuId = null
+                                        shareText(
+                                            context,
+                                            buildGeoJsonShareUrl(documentId, link.token),
+                                        )
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "Revoke",
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    },
+                                    onClick = {
+                                        expandedShareLinkMenuId = null
+                                        pendingRevokeLink = link
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -557,7 +604,7 @@ fun GeoJsonSharingSection(
             title = { Text("Share link created") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("This link is only available now. Copy or share it before closing.")
+                    Text("Copy or share this link now, or access it again later from Sharing.")
                     Text(
                         url,
                         style = MaterialTheme.typography.bodySmall,
