@@ -71,7 +71,23 @@ class GeoJsonCloudApiShareLinkTest {
     fun shareLinkManagement_usesExpectedPathsMethodsAndBody() = runBlocking {
         val client = client { request ->
             when (request.method) {
-                "GET" -> success(request, """{"shareLinks":[]}""")
+                "GET" -> success(
+                    request,
+                    """
+                    {
+                      "shareLinks":[
+                        {
+                          "id":"link-listed",
+                          "token":"token-listed",
+                          "permission":"viewer",
+                          "expiresAt":null,
+                          "createdBy":"user-1",
+                          "createdAt":"2026-09-25T00:00:00Z"
+                        }
+                      ]
+                    }
+                    """.trimIndent(),
+                )
                 "POST" -> success(
                     request,
                     """
@@ -92,7 +108,7 @@ class GeoJsonCloudApiShareLinkTest {
         }
         val api = GeoJsonCloudApi(client)
 
-        api.listDocumentShareLinks("doc-1")
+        val listed = api.listDocumentShareLinks("doc-1")
         val created = api.createDocumentShareLink(
             documentId = "doc-1",
             permission = GeoJsonDocumentPermission.EDITOR,
@@ -102,6 +118,7 @@ class GeoJsonCloudApiShareLinkTest {
 
         assertTrue(requests[0].url.encodedPath.endsWith("/geojson/doc-1/share-links"))
         assertEquals("GET", requests[0].method)
+        assertEquals("token-listed", listed.single().token)
         assertTrue(requests[1].url.encodedPath.endsWith("/geojson/doc-1/share-links"))
         assertEquals("POST", requests[1].method)
         assertTrue(requestBody(requests[1]).contains("\"permission\":\"editor\""))
