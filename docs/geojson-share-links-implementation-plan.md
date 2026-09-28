@@ -108,6 +108,7 @@ Response shape:
   "shareLinks": [
     {
       "id": "uuid",
+      "token": "<plaintext-token>",
       "permission": "viewer",
       "expiresAt": "2026-10-02T00:00:00Z",
       "createdBy": "uuid",
@@ -157,16 +158,13 @@ Response:
 }
 ```
 
-Important: **the plaintext token is only returned when the link is created**.
-
-The server stores only a SHA-256 hash. `GET /share-links` cannot return the token later.
+The plaintext token is returned both when the link is created and when active links are listed.
 
 Therefore:
-- immediately construct the public Yama URL after creation
-- offer Copy and native Share immediately
-- existing listed links can be inspected/revoked
-- do not expect an existing link to be re-copyable unless the client itself happened to remember its token
-- for initial implementation, do not add extra local storage just to remember creator-side generated tokens; creating a new link is acceptable
+- construct the public Yama URL from any returned share-link object
+- offer Copy and native Share immediately after creation
+- existing listed links can also be copied/shared later
+- no extra creator-side token storage is required
 
 ### Revoke link
 
@@ -330,19 +328,11 @@ Models:
 ```kotlin
 data class GeoJsonDocumentShareLink(
     val id: String,
+    val token: String,
     val permission: GeoJsonDocumentPermission, // validate viewer/editor only
     val expiresAt: String?,
     val createdBy: String?,
     val createdAt: String,
-)
-
-data class GeoJsonDocumentShareLinkCreateResponse(
-    val id: String,
-    val permission: GeoJsonDocumentPermission,
-    val expiresAt: String?,
-    val createdBy: String?,
-    val createdAt: String,
-    val token: String,
 )
 ```
 
@@ -356,7 +346,7 @@ Add URL builders beside the current members/publish GeoJSON URL helpers.
 Tests:
 - parser with null expiry
 - create response includes token
-- list response does not expect token
+- list response requires and returns token
 - viewer/editor accepted
 - manager rejected for link model/request construction
 
@@ -383,12 +373,15 @@ Sharing
 
   Add
 
-Share links
-  Viewer · No expiry
-  Editor · Expires 2 Oct
-  [Revoke actions]
+Sharing
+  Direct
+    [member rows]
+    Add
 
-  Create link
+  Link
+    Viewer · No expiry · [overflow: Copy / Share / Revoke]
+    Editor · Expires 2 Oct · [overflow: Copy / Share / Revoke]
+    Create link
 ```
 
 Keep it compact.
@@ -405,9 +398,9 @@ Fields:
   - No expiry (default)
   - 1 day
   - 7 days
-  - 30 days
+  - Custom date
 
-Do not implement custom date selection in v1 unless trivial. Backend already allows arbitrary expiry later.
+Custom expiry uses a date picker and sends the selected local date as an end-of-day timestamp.
 
 When confirmed:
 1. POST link
@@ -426,12 +419,13 @@ Use Android native sharing:
 Use clipboard manager for Copy.
 
 After creation:
+- keep the immediate result dialog for Copy / Share / Done
 - refresh listed links
-- do not attempt to recover token from future list calls
+- listed links remain copyable/shareable later because GET returns their token
 
 ## Revoke
 
-Existing link row should expose Revoke.
+Existing link rows show permission/expiry and expose Copy link, Share link and Revoke from a compact overflow menu.
 
 Recommended:
 - confirmation dialog
@@ -752,7 +746,7 @@ Add tests for:
 - PUT attaches token + If-Match
 - normal direct calls omit token
 - share-link list/create/revoke paths and bodies
-- create parser requires token
+- unified share-link parser requires token for both list and create responses
 
 ### reconciliation
 - link-only doc absent from `/list` is individually validated, not removed
@@ -783,7 +777,7 @@ Add tests for:
 - revoking link removes access after next online refresh
 - direct member remains accessible when an unrelated link is revoked
 - local deletion does not revoke link
-- existing link row cannot falsely offer "Copy" when token is unavailable
+- existing link row can Copy/Share using the token returned by the list endpoint
 
 ---
 
