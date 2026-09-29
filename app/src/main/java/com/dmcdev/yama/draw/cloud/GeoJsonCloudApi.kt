@@ -213,13 +213,19 @@ class GeoJsonCloudApi(
 
     override suspend fun createDocumentShareLink(
         documentId: String,
+        name: String,
         permission: GeoJsonDocumentPermission,
         expiresAt: String?,
     ): GeoJsonDocumentShareLink {
         require(permission != GeoJsonDocumentPermission.MANAGER) {
             "Share links only support viewer or editor permission"
         }
+        val normalizedName = name.trim()
+        require(normalizedName.isNotEmpty() && normalizedName.length <= 50) {
+            "Share link name must be 1-50 characters"
+        }
         val json = org.json.JSONObject()
+            .put("name", normalizedName)
             .put("permission", permission.wireValue)
             .put("expiresAt", expiresAt ?: org.json.JSONObject.NULL)
         val response = executeGeoJsonRequest(
@@ -227,6 +233,29 @@ class GeoJsonCloudApi(
             request = Request.Builder()
                 .url(com.dmcdev.yama.utils.getGeoJsonDocumentShareLinksURL(documentId))
                 .post(json.toString().toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
+                .build(),
+        )
+        return parseGeoJsonDocumentShareLinkResponse(response.body)
+    }
+
+    override suspend fun patchDocumentShareLink(
+        documentId: String,
+        linkId: String,
+        name: String,
+        expiresAt: String?,
+    ): GeoJsonDocumentShareLink {
+        val normalizedName = name.trim()
+        require(normalizedName.isNotEmpty() && normalizedName.length <= 50) {
+            "Share link name must be 1-50 characters"
+        }
+        val json = org.json.JSONObject()
+            .put("name", normalizedName)
+            .put("expiresAt", expiresAt ?: org.json.JSONObject.NULL)
+        val response = executeGeoJsonRequest(
+            httpClient = httpClient,
+            request = Request.Builder()
+                .url(com.dmcdev.yama.utils.getGeoJsonDocumentShareLinkURL(documentId, linkId))
+                .patch(json.toString().toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
                 .build(),
         )
         return parseGeoJsonDocumentShareLinkResponse(response.body)
