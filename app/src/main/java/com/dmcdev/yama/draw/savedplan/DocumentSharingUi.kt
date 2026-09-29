@@ -99,6 +99,9 @@ fun GeoJsonSharingSection(
     var pendingRevokeLink by remember(documentId) {
         mutableStateOf<GeoJsonDocumentShareLink?>(null)
     }
+    var editingShareLink by remember(documentId) {
+        mutableStateOf<GeoJsonDocumentShareLink?>(null)
+    }
     var expandedShareLinkMenuId by remember(documentId) { mutableStateOf<String?>(null) }
 
     suspend fun loadRoster() {
@@ -274,11 +277,12 @@ fun GeoJsonSharingSection(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                link.permission.label,
+                                link.name,
                                 style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
                             )
                             Text(
-                                formatShareLinkExpiry(link.expiresAt),
+                                "${link.permission.label} · ${formatShareLinkExpiry(link.expiresAt)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -315,6 +319,13 @@ fun GeoJsonSharingSection(
                                             context,
                                             buildGeoJsonShareUrl(documentId, link.token),
                                         )
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Edit") },
+                                    onClick = {
+                                        expandedShareLinkMenuId = null
+                                        editingShareLink = link
                                     },
                                 )
                                 DropdownMenuItem(
@@ -516,23 +527,14 @@ fun GeoJsonSharingSection(
         CreateShareLinkDialog(
             actionRunning = actionRunning,
             onDismiss = { showCreateShareLink = false },
-            onCreate = { permission, expiry, customExpiryDate ->
+            onCreate = { name, permission, expiry, customExpiryDate ->
                 scope.launch {
                     actionRunning = true
-                    val expiresAt = expiry.days?.let { days ->
-                        OffsetDateTime.now().plusDays(days).toString()
-                    } ?: if (expiry == ShareLinkExpiryOption.CUSTOM) {
-                        customExpiryDate
-                            .atTime(LocalTime.of(23, 59, 59))
-                            .atZone(ZoneId.systemDefault())
-                            .toOffsetDateTime()
-                            .toString()
-                    } else {
-                        null
-                    }
+                    val expiresAt = resolveShareLinkExpiresAt(expiry, customExpiryDate)
                     runCatching {
                         dataSource.createDocumentShareLink(
                             documentId = documentId,
+                            name = name,
                             permission = permission,
                             expiresAt = expiresAt,
                         )
@@ -543,6 +545,36 @@ fun GeoJsonSharingSection(
                     }.onFailure {
                         showCreateShareLink = false
                         errorMessage = it.message ?: "Couldn't create share link."
+                    }
+                    actionRunning = false
+                }
+            },
+        )
+    }
+
+    editingShareLink?.let { link ->
+        EditShareLinkDialog(
+            link = link,
+            actionRunning = actionRunning,
+            onDismiss = { editingShareLink = null },
+            onSave = { name, expiry, customExpiryDate ->
+                scope.launch {
+                    actionRunning = true
+                    runCatching {
+                        dataSource.patchDocumentShareLink(
+                            documentId = documentId,
+                            linkId = link.id,
+                            name = name,
+                            expiresAt = resolveShareLinkExpiresAt(expiry, customExpiryDate),
+                        )
+                    }.onSuccess { updated ->
+                        shareLinks = shareLinks.map { existing ->
+                            if (existing.id == updated.id) updated else existing
+                        }
+                        editingShareLink = null
+                    }.onFailure {
+                        editingShareLink = null
+                        errorMessage = it.message ?: "Couldn't update share link."
                     }
                     actionRunning = false
                 }
@@ -635,9 +667,10 @@ fun GeoJsonSharingSection(
 private fun CreateShareLinkDialog(
     actionRunning: Boolean,
     onDismiss: () -> Unit,
-    onCreate: (GeoJsonDocumentPermission, ShareLinkExpiryOption, LocalDate) -> Unit,
+    onCreate: (String, GeoJsonDocumentPermission, ShareLinkExpiryOption, LocalDate) -> Unit,
 ) {
     val context = LocalContext.current
+    var name by remember { mutableStateOf("") }
     var permission by remember { mutableStateOf(GeoJsonDocumentPermission.VIEWER) }
     var expiry by remember { mutableStateOf(ShareLinkExpiryOption.NONE) }
     var customExpiryDate by remember {
@@ -649,6 +682,14 @@ private fun CreateShareLinkDialog(
         title = { Text("Create share link") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(50) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Name") },
+                    supportingText = { Text("${name.length}/50") },
+                )
                 Text(
                     "Permission",
                     style = MaterialTheme.typography.labelMedium,
@@ -700,10 +741,107 @@ private fun CreateShareLinkDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !actionRunning,
-                onClick = { onCreate(permission, expiry, customExpiryDate) },
+                enabled = !actionRunning && name.trim().isNotEmpty(),
+                onClick = { onCreate(name.trim(), permission, expiry, customExpiryDate) },
             ) {
                 Text("Create")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !actionRunning,
+                onClick = onDismiss,
+            ) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun EditShareLinkDialog(
+    link: GeoJsonDocumentShareLink,
+    actionRunning: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, ShareLinkExpiryOption, LocalDate) -> Unit,
+) {
+    val context = LocalContext.current
+    val existingExpiryDate = remember(link.id, link.expiresAt) {
+        parseShareLinkExpiryDate(link.expiresAt)
+    }
+    var name by remember(link.id, link.name) { mutableStateOf(link.name) }
+    var expiry by remember(link.id, link.expiresAt) {
+        mutableStateOf(
+            if (existingExpiryDate == null) ShareLinkExpiryOption.NONE
+            else ShareLinkExpiryOption.CUSTOM,
+        )
+    }
+    var customExpiryDate by remember(link.id, link.expiresAt) {
+        mutableStateOf(existingExpiryDate ?: LocalDate.now().plusDays(30))
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit share link") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(50) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Name") },
+                    supportingText = { Text("${name.length}/50") },
+                )
+                Text(
+                    "Permission",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    link.permission.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Expiry",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ShareLinkExpiryOption.entries.forEach { option ->
+                    SelectionRow(
+                        selected = expiry == option,
+                        label = option.label,
+                        enabled = !actionRunning,
+                        onClick = { expiry = option },
+                    )
+                }
+                if (expiry == ShareLinkExpiryOption.CUSTOM) {
+                    OutlinedButton(
+                        enabled = !actionRunning,
+                        onClick = {
+                            showShareLinkDatePicker(
+                                context = context,
+                                initialDate = customExpiryDate,
+                                onDateSelected = { customExpiryDate = it },
+                            )
+                        },
+                    ) {
+                        Text(
+                            "Expiry date: " + customExpiryDate.format(
+                                DateTimeFormatter.ofPattern("d MMM yyyy"),
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !actionRunning && name.trim().isNotEmpty(),
+                onClick = { onSave(name.trim(), expiry, customExpiryDate) },
+            ) {
+                Text("Save")
             }
         },
         dismissButton = {
@@ -872,6 +1010,30 @@ private fun PermissionPickerDialog(
             }
         },
     )
+}
+
+private fun resolveShareLinkExpiresAt(
+    expiry: ShareLinkExpiryOption,
+    customExpiryDate: LocalDate,
+): String? = expiry.days?.let { days ->
+    OffsetDateTime.now().plusDays(days).toString()
+} ?: if (expiry == ShareLinkExpiryOption.CUSTOM) {
+    customExpiryDate
+        .atTime(LocalTime.of(23, 59, 59))
+        .atZone(ZoneId.systemDefault())
+        .toOffsetDateTime()
+        .toString()
+} else {
+    null
+}
+
+private fun parseShareLinkExpiryDate(expiresAt: String?): LocalDate? {
+    if (expiresAt.isNullOrBlank()) return null
+    return runCatching {
+        OffsetDateTime.parse(expiresAt)
+            .atZoneSameInstant(ZoneId.systemDefault())
+            .toLocalDate()
+    }.getOrNull()
 }
 
 private fun showShareLinkDatePicker(
