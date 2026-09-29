@@ -78,6 +78,7 @@ class GeoJsonCloudApiShareLinkTest {
                       "shareLinks":[
                         {
                           "id":"link-listed",
+                          "name":"Listed link",
                           "token":"token-listed",
                           "permission":"viewer",
                           "expiresAt":null,
@@ -93,6 +94,7 @@ class GeoJsonCloudApiShareLinkTest {
                     """
                     {
                       "id":"link-1",
+                      "name":"Created link",
                       "permission":"editor",
                       "expiresAt":null,
                       "createdBy":"user-1",
@@ -101,6 +103,20 @@ class GeoJsonCloudApiShareLinkTest {
                     }
                     """.trimIndent(),
                     code = 201,
+                )
+                "PATCH" -> success(
+                    request,
+                    """
+                    {
+                      "id":"link-1",
+                      "name":"Family",
+                      "permission":"editor",
+                      "expiresAt":null,
+                      "createdBy":"user-1",
+                      "createdAt":"2026-09-25T00:00:00Z",
+                      "token":"token-created"
+                    }
+                    """.trimIndent(),
                 )
                 "DELETE" -> success(request, "", code = 204)
                 else -> error("Unexpected method ${request.method}")
@@ -111,21 +127,38 @@ class GeoJsonCloudApiShareLinkTest {
         val listed = api.listDocumentShareLinks("doc-1")
         val created = api.createDocumentShareLink(
             documentId = "doc-1",
+            name = "  Created link  ",
             permission = GeoJsonDocumentPermission.EDITOR,
+            expiresAt = null,
+        )
+        val patched = api.patchDocumentShareLink(
+            documentId = "doc-1",
+            linkId = "link-1",
+            name = "Family",
             expiresAt = null,
         )
         api.revokeDocumentShareLink("doc-1", "link-1")
 
         assertTrue(requests[0].url.encodedPath.endsWith("/geojson/doc-1/share-links"))
         assertEquals("GET", requests[0].method)
+        assertEquals("Listed link", listed.single().name)
         assertEquals("token-listed", listed.single().token)
         assertTrue(requests[1].url.encodedPath.endsWith("/geojson/doc-1/share-links"))
         assertEquals("POST", requests[1].method)
+        assertTrue(requestBody(requests[1]).contains("\"name\":\"Created link\""))
         assertTrue(requestBody(requests[1]).contains("\"permission\":\"editor\""))
         assertTrue(requestBody(requests[1]).contains("\"expiresAt\":null"))
+        assertEquals("Created link", created.name)
         assertEquals("token-created", created.token)
+
         assertTrue(requests[2].url.encodedPath.endsWith("/geojson/doc-1/share-links/link-1"))
-        assertEquals("DELETE", requests[2].method)
+        assertEquals("PATCH", requests[2].method)
+        assertTrue(requestBody(requests[2]).contains("\"name\":\"Family\""))
+        assertTrue(requestBody(requests[2]).contains("\"expiresAt\":null"))
+        assertEquals("Family", patched.name)
+
+        assertTrue(requests[3].url.encodedPath.endsWith("/geojson/doc-1/share-links/link-1"))
+        assertEquals("DELETE", requests[3].method)
     }
 
     @Test
@@ -135,6 +168,7 @@ class GeoJsonCloudApiShareLinkTest {
         val result = runCatching {
             api.createDocumentShareLink(
                 documentId = "doc-1",
+                name = "Manager link",
                 permission = GeoJsonDocumentPermission.MANAGER,
                 expiresAt = null,
             )
