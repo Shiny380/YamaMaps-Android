@@ -777,7 +777,8 @@ private fun EditShareLinkDialog(
         )
     }
     var customExpiryDate by remember(link.id, link.expiresAt) {
-        mutableStateOf(existingExpiryDate ?: LocalDate.now().plusDays(30))
+        val minimumDate = LocalDate.now().plusDays(1)
+        mutableStateOf(maxOf(existingExpiryDate ?: LocalDate.now().plusDays(30), minimumDate))
     }
 
     AlertDialog(
