@@ -565,7 +565,11 @@ fun GeoJsonSharingSection(
                             documentId = documentId,
                             linkId = link.id,
                             name = name,
-                            expiresAt = resolveShareLinkExpiresAt(expiry, customExpiryDate),
+                            expiresAt = resolveEditedShareLinkExpiresAt(
+                                link = link,
+                                expiry = expiry,
+                                customExpiryDate = customExpiryDate,
+                            ),
                         )
                     }.onSuccess { updated ->
                         shareLinks = shareLinks.map { existing ->
@@ -1011,6 +1015,19 @@ private fun PermissionPickerDialog(
             }
         },
     )
+}
+
+private fun resolveEditedShareLinkExpiresAt(
+    link: GeoJsonDocumentShareLink,
+    expiry: ShareLinkExpiryOption,
+    customExpiryDate: LocalDate,
+): String? {
+    if (expiry == ShareLinkExpiryOption.CUSTOM &&
+        parseShareLinkExpiryDate(link.expiresAt) == customExpiryDate
+    ) {
+        return link.expiresAt
+    }
+    return resolveShareLinkExpiresAt(expiry, customExpiryDate)
 }
 
 private fun resolveShareLinkExpiresAt(
