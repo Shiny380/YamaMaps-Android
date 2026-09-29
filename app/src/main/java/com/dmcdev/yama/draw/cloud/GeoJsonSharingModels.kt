@@ -53,6 +53,7 @@ data class GeoJsonUserSearchResult(
 
 data class GeoJsonDocumentShareLink(
     val id: String,
+    val name: String,
     val token: String,
     val permission: GeoJsonDocumentPermission,
     val expiresAt: String?,
@@ -60,6 +61,10 @@ data class GeoJsonDocumentShareLink(
     val createdAt: String,
 ) {
     init {
+        val normalizedName = name.trim()
+        require(normalizedName.isNotEmpty() && normalizedName.length <= 50) {
+            "Share link name must be 1-50 characters"
+        }
         require(permission != GeoJsonDocumentPermission.MANAGER) {
             "Share links only support viewer or editor permission"
         }
@@ -82,7 +87,17 @@ interface GeoJsonSharingCloudDataSource {
 
     suspend fun createDocumentShareLink(
         documentId: String,
+        name: String,
         permission: GeoJsonDocumentPermission,
+        expiresAt: String?,
+    ): GeoJsonDocumentShareLink {
+        throw UnsupportedOperationException("Share links are not supported by this data source")
+    }
+
+    suspend fun patchDocumentShareLink(
+        documentId: String,
+        linkId: String,
+        name: String,
         expiresAt: String?,
     ): GeoJsonDocumentShareLink {
         throw UnsupportedOperationException("Share links are not supported by this data source")
@@ -128,6 +143,7 @@ internal fun parseGeoJsonDocumentShareLinkResponse(body: String): GeoJsonDocumen
 private fun JSONObject.toShareLink(): GeoJsonDocumentShareLink =
     GeoJsonDocumentShareLink(
         id = getString("id"),
+        name = getString("name"),
         token = getString("token"),
         permission = GeoJsonDocumentPermission.fromWireValue(getString("permission")),
         expiresAt = optNullableString("expiresAt"),
