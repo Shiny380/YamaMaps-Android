@@ -209,7 +209,7 @@ fun GeoJsonSharingSection(
             }
 
             GeoJsonDocumentPermission.entries.reversed().forEach { permission ->
-                val members = response.members
+                response.members
                     .filter { it.permission == permission }
                     .sortedBy {
                         it.user.displayName?.lowercase()
@@ -217,13 +217,7 @@ fun GeoJsonSharingSection(
                             ?: it.user.email?.lowercase()
                             ?: it.user.userId.lowercase()
                     }
-                if (members.isNotEmpty()) {
-                    Text(
-                        text = permission.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    members.forEach { member ->
+                    .forEach { member ->
                         SharingUserRow(
                             user = member.user,
                             roleLabel = if (member.user.userId == currentUserId) {
@@ -239,7 +233,6 @@ fun GeoJsonSharingSection(
                             },
                         )
                     }
-                }
             }
 
             if (canManage) {
@@ -256,7 +249,6 @@ fun GeoJsonSharingSection(
                     Text("Add")
                 }
 
-                Spacer(modifier = Modifier.size(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
