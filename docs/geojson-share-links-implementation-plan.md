@@ -108,6 +108,7 @@ Response shape:
   "shareLinks": [
     {
       "id": "uuid",
+      "name": "Family trip",
       "token": "<plaintext-token>",
       "permission": "viewer",
       "expiresAt": "2026-10-02T00:00:00Z",
@@ -138,6 +139,7 @@ Request:
 
 ```json
 {
+  "name": "Family trip",
   "permission": "viewer",
   "expiresAt": null
 }
@@ -328,6 +330,7 @@ Models:
 ```kotlin
 data class GeoJsonDocumentShareLink(
     val id: String,
+    val name: String,
     val token: String,
     val permission: GeoJsonDocumentPermission, // validate viewer/editor only
     val expiresAt: String?,
@@ -338,7 +341,8 @@ data class GeoJsonDocumentShareLink(
 
 Add data-source methods:
 - `listDocumentShareLinks(documentId)`
-- `createDocumentShareLink(documentId, permission, expiresAt)`
+- `createDocumentShareLink(documentId, name, permission, expiresAt)`
+- `patchDocumentShareLink(documentId, linkId, name, expiresAt)`
 - `revokeDocumentShareLink(documentId, linkId)`
 
 Add URL builders beside the current members/publish GeoJSON URL helpers.
@@ -379,8 +383,11 @@ Sharing
     Add
 
   Link
-    Viewer · No expiry · [overflow: Copy / Share / Revoke]
-    Editor · Expires 2 Oct · [overflow: Copy / Share / Revoke]
+    Family trip
+    Viewer · No expiry · [overflow: Copy / Share / Edit / Revoke]
+
+    Joey - Japan trip
+    Editor · Expires 2 Oct · [overflow: Copy / Share / Edit / Revoke]
     Create link
 ```
 
