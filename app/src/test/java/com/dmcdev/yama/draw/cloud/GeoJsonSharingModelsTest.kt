@@ -75,6 +75,7 @@ class GeoJsonSharingModelsTest {
               "shareLinks": [
                 {
                   "id": "link-1",
+                  "name": "Family",
                   "token": "listed-token",
                   "permission": "viewer",
                   "expiresAt": null,
@@ -87,6 +88,7 @@ class GeoJsonSharingModelsTest {
         )
 
         assertEquals(1, links.size)
+        assertEquals("Family", links.single().name)
         assertEquals("listed-token", links.single().token)
         assertEquals(GeoJsonDocumentPermission.VIEWER, links.single().permission)
         assertNull(links.single().expiresAt)
@@ -102,6 +104,7 @@ class GeoJsonSharingModelsTest {
                   "shareLinks": [
                     {
                       "id": "link-1",
+                      "name": "Family",
                       "permission": "viewer",
                       "expiresAt": null,
                       "createdBy": null,
@@ -122,6 +125,7 @@ class GeoJsonSharingModelsTest {
             """
             {
               "id": "link-1",
+              "name": "Trip",
               "permission": "editor",
               "expiresAt": "2026-10-02T00:00:00Z",
               "createdBy": "user-1",
@@ -131,6 +135,7 @@ class GeoJsonSharingModelsTest {
             """.trimIndent(),
         )
 
+        assertEquals("Trip", response.name)
         assertEquals(GeoJsonDocumentPermission.EDITOR, response.permission)
         assertEquals("abc123", response.token)
     }
@@ -140,8 +145,26 @@ class GeoJsonSharingModelsTest {
         val failure = runCatching {
             GeoJsonDocumentShareLink(
                 id = "link-1",
+                name = "Family",
                 token = "token",
                 permission = GeoJsonDocumentPermission.MANAGER,
+                expiresAt = null,
+                createdBy = null,
+                createdAt = "created",
+            )
+        }
+
+        assertTrue(failure.isFailure)
+    }
+
+    @Test
+    fun shareLinkModel_rejectsInvalidName() {
+        val failure = runCatching {
+            GeoJsonDocumentShareLink(
+                id = "link-1",
+                name = "   ",
+                token = "token",
+                permission = GeoJsonDocumentPermission.VIEWER,
                 expiresAt = null,
                 createdBy = null,
                 createdAt = "created",
@@ -156,6 +179,7 @@ class GeoJsonSharingModelsTest {
         val failure = runCatching {
             GeoJsonDocumentShareLink(
                 id = "link-1",
+                name = "Family",
                 token = " ",
                 permission = GeoJsonDocumentPermission.VIEWER,
                 expiresAt = null,
