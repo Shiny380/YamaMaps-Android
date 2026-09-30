@@ -4,6 +4,8 @@ import com.dmcdev.yama.draw.SavedCanvas
 import org.json.JSONArray
 import org.json.JSONObject
 
+const val GEOJSON_DOCUMENT_RESTRICTION_COPY = "copy"
+
 enum class GeoJsonDocumentPermission(val wireValue: String, val label: String) {
     VIEWER("viewer", "Viewer"),
     EDITOR("editor", "Editor"),
@@ -37,6 +39,7 @@ data class GeoJsonDocumentMember(
     val grantedBy: String?,
     val createdAt: String,
     val updatedAt: String,
+    val restrictions: Set<String> = emptySet(),
 )
 
 data class GeoJsonDocumentMembersResponse(
@@ -59,6 +62,7 @@ data class GeoJsonDocumentShareLink(
     val expiresAt: String?,
     val createdBy: String?,
     val createdAt: String,
+    val restrictions: Set<String> = emptySet(),
 ) {
     init {
         val normalizedName = name.trim()
@@ -78,6 +82,7 @@ interface GeoJsonSharingCloudDataSource {
         documentId: String,
         userId: String,
         permission: GeoJsonDocumentPermission,
+        restrictions: Set<String> = emptySet(),
     )
 
     suspend fun deleteDocumentMember(documentId: String, userId: String)
@@ -91,6 +96,7 @@ interface GeoJsonSharingCloudDataSource {
         name: String,
         permission: GeoJsonDocumentPermission,
         expiresAt: String?,
+        restrictions: Set<String> = emptySet(),
     ): GeoJsonDocumentShareLink {
         throw UnsupportedOperationException("Share links are not supported by this data source")
     }
@@ -100,6 +106,7 @@ interface GeoJsonSharingCloudDataSource {
         linkId: String,
         name: String,
         expiresAt: String?,
+        restrictions: Set<String> = emptySet(),
     ): GeoJsonDocumentShareLink {
         throw UnsupportedOperationException("Share links are not supported by this data source")
     }
@@ -120,6 +127,7 @@ internal fun parseGeoJsonDocumentMembersResponse(body: String): GeoJsonDocumentM
                 grantedBy = item.optNullableString("grantedBy"),
                 createdAt = item.getString("createdAt"),
                 updatedAt = item.getString("updatedAt"),
+                restrictions = item.optStringSet("restrictions"),
             )
         },
     )
@@ -150,6 +158,7 @@ private fun JSONObject.toShareLink(): GeoJsonDocumentShareLink =
         expiresAt = optNullableString("expiresAt"),
         createdBy = optNullableString("createdBy"),
         createdAt = getString("createdAt"),
+        restrictions = optStringSet("restrictions"),
     )
 
 private fun JSONObject.toMemberUser(): GeoJsonDocumentMemberUser = GeoJsonDocumentMemberUser(
@@ -167,6 +176,20 @@ private fun JSONArray.toObjectList(): List<JSONObject> = buildList(length()) {
 private fun JSONObject.optNullableString(key: String): String? =
     if (!has(key) || isNull(key)) null else optString(key).trim().takeIf(String::isNotEmpty)
 
+internal fun JSONObject.optStringSet(key: String): Set<String> {
+    val values = optJSONArray(key) ?: return emptySet()
+    return buildSet {
+        for (index in 0 until values.length()) {
+            values.optString(index).trim().takeIf(String::isNotEmpty)?.let(::add)
+        }
+    }
+}
+
+fun GeoJsonPrivateDocumentListItem.canCopyOrExport(): Boolean =
+    GEOJSON_DOCUMENT_RESTRICTION_COPY !in restrictions
+
+fun SavedCanvas.canCopyOrExportCloudDocument(): Boolean =
+    GEOJSON_DOCUMENT_RESTRICTION_COPY !in cloud.restrictions
 
 fun GeoJsonPrivateDocumentListItem.isSharedWith(userId: String?): Boolean =
     ownerUserId != null && userId != null && ownerUserId != userId

@@ -163,9 +163,11 @@ class GeoJsonCloudApi(
         documentId: String,
         userId: String,
         permission: GeoJsonDocumentPermission,
+        restrictions: Set<String>,
     ) {
         val body = org.json.JSONObject()
             .put("permission", permission.wireValue)
+            .put("restrictions", org.json.JSONArray(restrictions.toList()))
             .toString()
             .toRequestBody(JSON_MEDIA_TYPE.toMediaType())
         executeGeoJsonRequest(
@@ -216,6 +218,7 @@ class GeoJsonCloudApi(
         name: String,
         permission: GeoJsonDocumentPermission,
         expiresAt: String?,
+        restrictions: Set<String>,
     ): GeoJsonDocumentShareLink {
         require(permission != GeoJsonDocumentPermission.MANAGER) {
             "Share links only support viewer or editor permission"
@@ -227,6 +230,7 @@ class GeoJsonCloudApi(
         val json = org.json.JSONObject()
             .put("name", normalizedName)
             .put("permission", permission.wireValue)
+            .put("restrictions", org.json.JSONArray(restrictions.toList()))
             .put("expiresAt", expiresAt ?: org.json.JSONObject.NULL)
         val response = executeGeoJsonRequest(
             httpClient = httpClient,
@@ -243,6 +247,7 @@ class GeoJsonCloudApi(
         linkId: String,
         name: String,
         expiresAt: String?,
+        restrictions: Set<String>,
     ): GeoJsonDocumentShareLink {
         val normalizedName = name.trim()
         require(normalizedName.isNotEmpty() && normalizedName.length <= 50) {
@@ -250,6 +255,7 @@ class GeoJsonCloudApi(
         }
         val json = org.json.JSONObject()
             .put("name", normalizedName)
+            .put("restrictions", org.json.JSONArray(restrictions.toList()))
             .put("expiresAt", expiresAt ?: org.json.JSONObject.NULL)
         val response = executeGeoJsonRequest(
             httpClient = httpClient,

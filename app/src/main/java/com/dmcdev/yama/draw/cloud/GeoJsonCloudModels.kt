@@ -85,6 +85,7 @@ data class GeoJsonPrivateDocumentListItem(
     val inferredRegionBoundsFingerprint: String? = null,
     val regionCatalogFingerprint: String? = null,
     val isRegionUnmatched: Boolean = false,
+    val restrictions: Set<String> = emptySet(),
 )
 
 data class GeoJsonPrivateDocumentListResponse(
@@ -104,6 +105,7 @@ data class GeoJsonPrivateDocumentDetail(
     val bbox: GeoJsonBoundingBox?,
     val centroid: GeoJsonCoordinate?,
     val geoJson: String,
+    val restrictions: Set<String> = emptySet(),
 )
 
 fun GeoJsonPrivateDocumentDetail.toPrivateDocumentSummary(): GeoJsonPrivateDocumentListItem =
@@ -119,6 +121,7 @@ fun GeoJsonPrivateDocumentDetail.toPrivateDocumentSummary(): GeoJsonPrivateDocum
         publishedSlug = publishedSlug,
         bbox = bbox,
         centroid = centroid,
+        restrictions = restrictions,
     )
 
 fun CloudOnlyPlanOrigin.toPrivateDocumentSummary(name: String): GeoJsonPrivateDocumentListItem =
@@ -130,6 +133,7 @@ fun CloudOnlyPlanOrigin.toPrivateDocumentSummary(name: String): GeoJsonPrivateDo
         permission = permission,
         sizeBytes = sizeBytes,
         publishedSlug = publishedSlug,
+        restrictions = restrictions,
     )
 
 data class GeoJsonPrivateDocumentUpsertResponse(
@@ -347,6 +351,7 @@ internal fun parseGeoJsonPrivateDocumentListResponse(body: String): GeoJsonPriva
                     publishedSlug = item.optStringOrNull("publishedSlug"),
                     bbox = GeoJsonBoundingBox.fromJsonArray(item.optJSONArray("bbox")),
                     centroid = GeoJsonCoordinate.fromJsonArray(item.optJSONArray("centroid")),
+                    restrictions = item.optStringSet("restrictions"),
                 )
             },
         )
@@ -367,6 +372,7 @@ internal fun parseGeoJsonPrivateDocumentDetail(body: String): GeoJsonPrivateDocu
             bbox = GeoJsonBoundingBox.fromJsonArray(json.optJSONArray("bbox")),
             centroid = GeoJsonCoordinate.fromJsonArray(json.optJSONArray("centroid")),
             geoJson = json.extractGeoJsonPayload(),
+            restrictions = json.optStringSet("restrictions"),
         )
     }
 
