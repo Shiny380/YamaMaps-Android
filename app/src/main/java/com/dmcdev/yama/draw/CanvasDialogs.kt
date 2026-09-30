@@ -38,6 +38,8 @@ import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.canCopyOrExport
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.canManageCloudPublication
 import com.dmcdev.yama.draw.cloud.isLinkOnlyCloudAccess
 import com.dmcdev.yama.draw.cloud.isSharedPlan
@@ -187,6 +189,7 @@ fun CanvasSaveDialog(
     onDismiss: () -> Unit,
     onConfirm: (CloudOnlySaveDestination, Boolean) -> Unit,
     saveMode: CanvasSaveMode = CanvasSaveMode.STANDARD,
+    canCreateCopy: Boolean = true,
 ) {
     val trimmedName = canvasName.trim()
     var canvasNameValue by remember {
@@ -224,6 +227,9 @@ fun CanvasSaveDialog(
                     supportingText = {
                         Text(
                             when {
+                                saveMode.requiresCopy && !canCreateCopy ->
+                                    "Copying/exporting is restricted for this shared plan."
+
                                 saveMode.requiresCopy ->
                                     "A name is required. Saving creates a separate copy of this shared plan."
 
@@ -261,12 +267,15 @@ fun CanvasSaveDialog(
                                 CloudOnlySaveDestination.CREATE_LOCAL_COPY,
                         label = "Create local copy",
                         description = "Keep these changes as separate plan on device.",
+                        enabled = canCreateCopy,
                         onClick = {
                             cloudOnlySaveDestination =
                                 CloudOnlySaveDestination.CREATE_LOCAL_COPY
                         },
                     )
-                    if (cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY) {
+                    if (canCreateCopy &&
+                        cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -298,7 +307,8 @@ fun CanvasSaveDialog(
                         saveMode.showsCloudOptions && syncLocalCopy,
                     )
                 },
-                enabled = trimmedName.isNotEmpty(),
+                enabled = trimmedName.isNotEmpty() &&
+                        !(saveMode.requiresCopy && !canCreateCopy),
             ) {
                 Text("Save")
             }
@@ -316,18 +326,29 @@ private fun CanvasSaveDestinationRow(
     selected: Boolean,
     label: String,
     description: String,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val primaryColor = MaterialTheme.colorScheme.onSurface.copy(
+        alpha = if (enabled) 1f else 0.38f,
+    )
+    val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+        alpha = if (enabled) 1f else 0.38f,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(selected = selected, enabled = enabled, onClick = null)
         Column {
-            Text(label)
-            Text(description, style = MaterialTheme.typography.bodySmall)
+            Text(label, color = primaryColor)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = secondaryColor,
+            )
         }
     }
 }
@@ -545,7 +566,13 @@ internal fun CanvasInfoDialog(
                 ((savedCanvas?.isSharedPlan() == true) ||
                         (cloudOnlyPlan?.isSharedWith(currentUserId) == true))
             ) {
-                TextButton(onClick = onSaveSharedPlanCopy) {
+                val canSaveCopy = savedCanvas?.canCopyOrExportCloudDocument()
+                    ?: cloudOnlyPlan?.canCopyOrExport()
+                    ?: true
+                TextButton(
+                    enabled = canSaveCopy,
+                    onClick = onSaveSharedPlanCopy,
+                ) {
                     Text("Save a copy")
                 }
             }

@@ -170,6 +170,7 @@ internal data class MapScreenActionState(
     val isTrackingSelectedLine: Boolean,
     val canTrackDisplayedSavedRoute: Boolean,
     val isTrackingDisplayedSavedRoute: Boolean,
+    val canCopyOrExportCurrentCanvas: Boolean = true,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -558,10 +559,11 @@ private fun MapScreenActionArea(
                     canTrackSelectedLine = actionState.canTrackSelectedLine,
                     isTrackingSelectedLine = actionState.isTrackingSelectedLine,
                     hasCanvasContent = actionState.drawingCanvasState.hasCanvasContent,
-                    canExport = canExportCommittedDrawings(
-                        hasCommittedDrawings = actionState.drawingCanvasState.hasDrawings,
-                        hasActiveStroke = actionState.drawingCanvasState.hasActiveStroke,
-                    ),
+                    canExport = actionState.canCopyOrExportCurrentCanvas &&
+                            canExportCommittedDrawings(
+                                hasCommittedDrawings = actionState.drawingCanvasState.hasDrawings,
+                                hasActiveStroke = actionState.drawingCanvasState.hasActiveStroke,
+                            ),
                     canUndo = actionState.drawingCanvasState.canUndo,
                     canRedo = actionState.drawingCanvasState.canRedo,
                     canCompleteActiveShape = actionState.drawingCanvasState.canCompleteActiveShape,
@@ -585,6 +587,8 @@ private fun MapScreenActionArea(
                     onTrackSelectedLine = events.onStartLineTracking,
                     onClose = events.onCloseDrawing,
                     modifier = paletteModifier,
+                    canSave = actionState.canEditCurrentCanvas ||
+                            actionState.canCopyOrExportCurrentCanvas,
                 )
             }
             val savedRoutePalette: @Composable () -> Unit = {

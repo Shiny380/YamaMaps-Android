@@ -31,6 +31,7 @@ internal data class MapScreenEventBuilderState(
     val drawingCanvasState: DrawingCanvasState,
     val baseMapSelectionEnabled: Boolean,
     val baseMapStyles: List<MapStyle>,
+    val canCopyOrExportCurrentCanvas: Boolean = true,
 )
 
 internal data class MapScreenEventBuilderCallbacks(
@@ -209,8 +210,9 @@ private fun buildExportDrawingClick(
         hasActiveStroke: Boolean,
     ) -> Unit,
 ): () -> Unit = {
-    openExportDialog(
-        state.drawingCanvasState.snapshotDrawings(),
+    if (state.canCopyOrExportCurrentCanvas) {
+        openExportDialog(
+            state.drawingCanvasState.snapshotDrawings(),
         ExportableCanvasMetadata(
             regionId = state.activeCanvasRegionId,
             canvasName = state.currentCanvasName,
@@ -221,8 +223,9 @@ private fun buildExportDrawingClick(
         state.selectedDrawingForSheet?.id,
         drawingSessionExportScopes(),
         state.selectedDrawingForSheet != null,
-        state.drawingCanvasState.hasActiveStroke,
-    )
+            state.drawingCanvasState.hasActiveStroke,
+        )
+    }
 }
 
 private fun buildBaseMapSelectionClick(

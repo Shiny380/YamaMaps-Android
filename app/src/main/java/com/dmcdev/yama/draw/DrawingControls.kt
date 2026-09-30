@@ -113,6 +113,7 @@ fun DrawingPalette(
     onTrackSelectedLine: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    canSave: Boolean = true,
 ) {
     Card(
         modifier = modifier
@@ -142,6 +143,7 @@ fun DrawingPalette(
                     hasCanvasContent = hasCanvasContent,
                     hasSelectedDrawing = selectedDrawing != null,
                     canExport = canExport,
+                    canSave = canSave,
                     canUndo = canUndo,
                     canRedo = canRedo,
                     onUndo = onUndo,
@@ -493,6 +495,7 @@ private fun buildDrawingPaletteActionSpecs(
     onOpenCanvasPicker: () -> Unit,
     onOpenCanvasInfo: () -> Unit,
     onClose: () -> Unit,
+    canSave: Boolean = true,
 ): List<DrawingPaletteActionSpec> = listOf(
     DrawingPaletteActionSpec(
         contentDescription = "Undo",
@@ -525,13 +528,13 @@ private fun buildDrawingPaletteActionSpecs(
     DrawingPaletteActionSpec(
         contentDescription = "Save canvas",
         iconVector = Icons.Default.Save,
-        enabled = hasCanvasContent,
-        containerColor = if (hasCanvasContent) {
+        enabled = hasCanvasContent && canSave,
+        containerColor = if (hasCanvasContent && canSave) {
             Color(0xFF2E7D32).copy(alpha = 0.2f)
         } else {
             null
         },
-        contentColor = if (hasCanvasContent) {
+        contentColor = if (hasCanvasContent && canSave) {
             Color(0xFF2E7D32)
         } else {
             null

@@ -33,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.isSharedPlan
 
 @Composable
@@ -141,6 +142,7 @@ fun SavedCanvasCard(
                 ) {
                     DropdownMenuItem(
                         text = { Text("Export") },
+                        enabled = canvas.canCopyOrExportCloudDocument(),
                         leadingIcon = {
                             Icon(
                                 painter = painterResource(id = R.drawable.iconexport),
