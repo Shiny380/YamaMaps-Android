@@ -81,6 +81,7 @@ class GeoJsonCloudApiShareLinkTest {
                           "name":"Listed link",
                           "token":"token-listed",
                           "permission":"viewer",
+                          "restrictions":["copy"],
                           "expiresAt":null,
                           "createdBy":"user-1",
                           "createdAt":"2026-09-25T00:00:00Z"
@@ -96,6 +97,7 @@ class GeoJsonCloudApiShareLinkTest {
                       "id":"link-1",
                       "name":"Created link",
                       "permission":"editor",
+                      "restrictions":["copy"],
                       "expiresAt":null,
                       "createdBy":"user-1",
                       "createdAt":"2026-09-25T00:00:00Z",
@@ -111,6 +113,7 @@ class GeoJsonCloudApiShareLinkTest {
                       "id":"link-1",
                       "name":"Family",
                       "permission":"editor",
+                      "restrictions":[],
                       "expiresAt":null,
                       "createdBy":"user-1",
                       "createdAt":"2026-09-25T00:00:00Z",
@@ -130,12 +133,14 @@ class GeoJsonCloudApiShareLinkTest {
             name = "  Created link  ",
             permission = GeoJsonDocumentPermission.EDITOR,
             expiresAt = null,
+            restrictions = setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY),
         )
         val patched = api.patchDocumentShareLink(
             documentId = "doc-1",
             linkId = "link-1",
             name = "Family",
             expiresAt = null,
+            restrictions = emptySet(),
         )
         api.revokeDocumentShareLink("doc-1", "link-1")
 
@@ -143,22 +148,43 @@ class GeoJsonCloudApiShareLinkTest {
         assertEquals("GET", requests[0].method)
         assertEquals("Listed link", listed.single().name)
         assertEquals("token-listed", listed.single().token)
+        assertEquals(setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY), listed.single().restrictions)
         assertTrue(requests[1].url.encodedPath.endsWith("/geojson/doc-1/share-links"))
         assertEquals("POST", requests[1].method)
         assertTrue(requestBody(requests[1]).contains("\"name\":\"Created link\""))
         assertTrue(requestBody(requests[1]).contains("\"permission\":\"editor\""))
+        assertTrue(requestBody(requests[1]).contains("\"restrictions\":[\"copy\"]"))
         assertTrue(requestBody(requests[1]).contains("\"expiresAt\":null"))
         assertEquals("Created link", created.name)
         assertEquals("token-created", created.token)
+        assertEquals(setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY), created.restrictions)
 
         assertTrue(requests[2].url.encodedPath.endsWith("/geojson/doc-1/share-links/link-1"))
         assertEquals("PATCH", requests[2].method)
         assertTrue(requestBody(requests[2]).contains("\"name\":\"Family\""))
+        assertTrue(requestBody(requests[2]).contains("\"restrictions\":[]"))
         assertTrue(requestBody(requests[2]).contains("\"expiresAt\":null"))
         assertEquals("Family", patched.name)
+        assertTrue(patched.restrictions.isEmpty())
 
         assertTrue(requests[3].url.encodedPath.endsWith("/geojson/doc-1/share-links/link-1"))
         assertEquals("DELETE", requests[3].method)
+    }
+
+    @Test
+    fun updateMember_sendsRestrictions() = runBlocking {
+        val api = GeoJsonCloudApi(client { request -> success(request, "") })
+
+        api.putDocumentMember(
+            documentId = "doc-1",
+            userId = "member-1",
+            permission = GeoJsonDocumentPermission.VIEWER,
+            restrictions = setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY),
+        )
+
+        assertEquals("PUT", requests.single().method)
+        assertTrue(requestBody(requests.single()).contains("\"permission\":\"viewer\""))
+        assertTrue(requestBody(requests.single()).contains("\"restrictions\":[\"copy\"]"))
     }
 
     @Test
