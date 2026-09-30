@@ -36,8 +36,10 @@ import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GEOJSON_DOCUMENT_RESTRICTION_COPY
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.canEditCloudDocument
 import com.dmcdev.yama.draw.resolveCanvasSaveMode
 import com.dmcdev.yama.emptyOnlineStyleBucket
@@ -1159,6 +1161,11 @@ internal fun MapScreenRenderHost(
         env.drawingCanvasSession.currentCloudOnlyOrigin?.permission?.canEditDocument
             ?: currentSavedCanvas?.canEditCloudDocument()
             ?: true
+    val canCopyOrExportCurrentCanvas =
+        env.drawingCanvasSession.currentCloudOnlyOrigin?.let {
+            GEOJSON_DOCUMENT_RESTRICTION_COPY !in it.restrictions
+        } ?: currentSavedCanvas?.canCopyOrExportCloudDocument()
+        ?: true
 
     val sceneState = MapScreenSceneState(
         styleBuilder = runtime.styleBuilder,
@@ -1226,6 +1233,7 @@ internal fun MapScreenRenderHost(
         isTrackingSelectedLine = isTrackingSelectedLine,
         canTrackDisplayedSavedRoute = routeDisplayRenderState.canTrackDisplayedSavedRoute,
         isTrackingDisplayedSavedRoute = routeDisplayRenderState.isTrackingDisplayedSavedRoute,
+        canCopyOrExportCurrentCanvas = canCopyOrExportCurrentCanvas,
     )
     val layerState = MapScreenLayerState(
         showLayersSheet = ui.showLayersSheet.value,
@@ -1254,6 +1262,7 @@ internal fun MapScreenRenderHost(
             drawingCanvasState = env.drawingCanvasState,
             baseMapSelectionEnabled = baseMapSelectionEnabled,
             baseMapStyles = baseMapStyles.orEmpty(),
+            canCopyOrExportCurrentCanvas = canCopyOrExportCurrentCanvas,
         ),
         callbacks = MapScreenEventBuilderCallbacks(
             setActionDockExpanded = { ui.isActionDockExpanded.value = it },
@@ -1495,6 +1504,7 @@ internal fun MapScreenRenderHost(
         exportScope = ui.exportScope.value,
         exportFormat = ui.exportFormat.value,
         exportFileName = ui.exportFileName.value,
+        canCopyOrExportCurrentCanvas = canCopyOrExportCurrentCanvas,
     )
 
     fun requestGeometryCamera(target: com.dmcdev.yama.map.location.GeometryCameraTarget) {
