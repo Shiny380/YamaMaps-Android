@@ -17,6 +17,7 @@ class GeoJsonCloudModelsTest {
                       "name": "Ridge survey",
                       "version": 3,
                       "permission": "manager",
+                      "restrictions": ["copy", "future-capability"],
                       "sizeBytes": 12345,
                       "created_at": "2026-06-15T00:00:00Z",
                       "updated_at": "2026-06-15T01:00:00Z",
@@ -44,6 +45,7 @@ class GeoJsonCloudModelsTest {
         assertEquals("Ridge survey", response.documents.first().name)
         assertEquals(3, response.documents.first().version)
         assertEquals(GeoJsonDocumentPermission.MANAGER, response.documents.first().permission)
+        assertEquals(setOf("copy", "future-capability"), response.documents.first().restrictions)
         assertEquals(12345L, response.documents.first().sizeBytes)
         assertEquals("2026-06-15T00:00:00Z", response.documents.first().createdAt)
         assertEquals("2026-06-15T01:00:00Z", response.documents.first().updatedAt)
@@ -53,6 +55,7 @@ class GeoJsonCloudModelsTest {
         assertEquals("doc-2", response.documents.last().documentId)
         assertEquals("user-9", response.documents.last().ownerUserId)
         assertEquals(GeoJsonDocumentPermission.VIEWER, response.documents.last().permission)
+        assertTrue(response.documents.last().restrictions.isEmpty())
         assertEquals(67890L, response.documents.last().sizeBytes)
         assertEquals(null, response.documents.last().publishedSlug)
     }
@@ -201,6 +204,7 @@ class GeoJsonCloudModelsTest {
               "name": "Shared ridge",
               "version": 8,
               "permission": "editor",
+              "restrictions": ["copy"],
               "sizeBytes": 2048,
               "bbox": [147.0, -37.0, 149.0, -35.0],
               "centroid": [148.0, -36.0],
@@ -220,6 +224,7 @@ class GeoJsonCloudModelsTest {
         assertEquals("owner-1", detail.ownerUserId)
         assertEquals(8, detail.version)
         assertEquals(GeoJsonDocumentPermission.EDITOR, detail.permission)
+        assertEquals(setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY), detail.restrictions)
         assertTrue(detail.geoJson.contains("\"FeatureCollection\""))
     }
 
