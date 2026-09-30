@@ -110,8 +110,8 @@ fun SavedCanvas.toGeoJsonSyncConflictPrompt(): GeoJsonSyncConflictPrompt? =
                 GeoJsonSyncPromptAction(
                     action = GeoJsonSyncConflictAction.COPY_AND_SYNC,
                     label = "Copy and sync",
-                ),
-            ),
+                ).takeIf { canCopyOrExportCloudDocument() },
+            ).filterNotNull(),
         )
 
         SavedCanvasCloudSyncStatus.CONFLICT -> GeoJsonSyncConflictPrompt(
@@ -129,8 +129,8 @@ fun SavedCanvas.toGeoJsonSyncConflictPrompt(): GeoJsonSyncConflictPrompt? =
                 GeoJsonSyncPromptAction(
                     action = GeoJsonSyncConflictAction.COPY_AND_SYNC,
                     label = "Copy and sync",
-                ),
-            ),
+                ).takeIf { canCopyOrExportCloudDocument() },
+            ).filterNotNull(),
         )
 
         else -> null
@@ -462,8 +462,14 @@ class GeoJsonSyncCoordinator(
         } else {
             directPermission ?: detail.permission
         }
+        val effectiveRestrictions = if (keepToken) {
+            detail.restrictions
+        } else {
+            listedDirectRemote?.restrictions ?: detail.restrictions
+        }
         val remoteSummary = detail.toPrivateDocumentSummary().copy(
             permission = effectivePermission,
+            restrictions = effectiveRestrictions,
         )
         val accessCloudState = (existing?.cloud ?: SavedCanvasCloudState()).copy(
             syncEnabled = true,
@@ -472,6 +478,7 @@ class GeoJsonSyncCoordinator(
             ownerUserId = detail.ownerUserId,
             permission = effectivePermission,
             shareToken = link.token.takeIf { keepToken },
+            restrictions = effectiveRestrictions,
             directPermission = directPermission.takeIf { keepToken },
             deleteState = SavedCanvasCloudDeleteState.NONE,
             deletedAtEpochMs = null,
@@ -567,6 +574,12 @@ class GeoJsonSyncCoordinator(
         val effectiveSaveDestination = saveMode.resolveDestination(cloudOnlySaveDestination)
         val isCreatingCopy =
             effectiveSaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY
+        val canCreateCopy = existingCanvas?.canCopyOrExportCloudDocument()
+            ?: cloudOnlyOrigin?.let { GEOJSON_DOCUMENT_RESTRICTION_COPY !in it.restrictions }
+            ?: true
+        if (isCreatingCopy && !canCreateCopy) {
+            throw GeoJsonCopyRestrictedException()
+        }
         val savedCanvas = when {
             existingCanvas != null && !saveMode.requiresCopy -> existingCanvas.copy(
                 info = CanvasInfo(
@@ -741,6 +754,9 @@ class GeoJsonSyncCoordinator(
             )
 
             GeoJsonSyncConflictAction.COPY_AND_SYNC -> {
+                if (!accessCanvas.canCopyOrExportCloudDocument()) {
+                    throw GeoJsonCopyRestrictedException()
+                }
                 saveLocalConflictCopy(accessCanvas)
                 overwriteLocalWithRemote(canvas = accessCanvas, remote = remote)
             }
@@ -1108,6 +1124,7 @@ class GeoJsonSyncCoordinator(
             ownerUserId = origin.ownerUserId,
             permission = origin.permission,
             shareToken = existingCanvas?.cloud?.shareToken,
+            restrictions = origin.restrictions,
             directPermission = existingCanvas?.cloud?.directPermission,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
@@ -1310,6 +1327,7 @@ class GeoJsonSyncCoordinator(
             cloudSizeBytes = remote?.sizeBytes ?: cloudSizeBytes,
             ownerUserId = remote?.ownerUserId ?: ownerUserId,
             permission = remote?.permission ?: permission,
+            restrictions = remote?.restrictions ?: restrictions,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
             syncErrorCode = null,
@@ -1326,6 +1344,7 @@ class GeoJsonSyncCoordinator(
             cloudSizeBytes = remote?.sizeBytes ?: cloudSizeBytes,
             ownerUserId = remote?.ownerUserId ?: ownerUserId,
             permission = remote?.permission ?: permission,
+            restrictions = remote?.restrictions ?: restrictions,
             cloudSyncDirty = true,
             syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
             syncErrorCode = null,
@@ -1341,6 +1360,7 @@ class GeoJsonSyncCoordinator(
             cloudSizeBytes = remote.sizeBytes,
             ownerUserId = remote.ownerUserId,
             permission = remote.permission,
+            restrictions = remote.restrictions,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.OUT_OF_DATE,
             syncErrorCode = null,
@@ -1356,6 +1376,7 @@ class GeoJsonSyncCoordinator(
             cloudSizeBytes = remote.sizeBytes,
             ownerUserId = remote.ownerUserId,
             permission = remote.permission,
+            restrictions = remote.restrictions,
             cloudSyncDirty = true,
             syncStatus = SavedCanvasCloudSyncStatus.CONFLICT,
             syncErrorCode = null,
@@ -1461,7 +1482,11 @@ private fun GeoJsonPrivateDocumentListItem.toCloudOnlyPlanOrigin(): CloudOnlyPla
         publishedSlug = publishedSlug,
         ownerUserId = ownerUserId,
         permission = permission,
+        restrictions = restrictions,
     )
+
+internal class GeoJsonCopyRestrictedException :
+    IllegalStateException("Copying and exporting are disabled for this shared plan.")
 
 private fun SavedCanvas.deepCopy(): SavedCanvas = copy(
     drawings = drawings.map { it.deepCopy() },
