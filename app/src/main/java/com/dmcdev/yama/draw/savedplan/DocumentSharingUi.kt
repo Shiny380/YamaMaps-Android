@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,6 +46,7 @@ import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMemberUser
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMembersResponse
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentShareLink
+import com.dmcdev.yama.draw.cloud.GEOJSON_DOCUMENT_RESTRICTION_COPY
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonUserSearchResult
 import com.dmcdev.yama.draw.cloud.buildGeoJsonShareUrl
@@ -451,6 +453,7 @@ fun GeoJsonSharingSection(
                     ?: "Yama user"
             }",
             initialPermission = GeoJsonDocumentPermission.VIEWER,
+            initialRestrictions = emptySet(),
             includeRemove = false,
             actionRunning = actionRunning,
             onDismiss = {
@@ -458,11 +461,16 @@ fun GeoJsonSharingSection(
                 query = ""
                 searchResults = emptyList()
             },
-            onPermission = { permission ->
+            onPermission = { permission, restrictions ->
                 scope.launch {
                     actionRunning = true
                     runCatching {
-                        dataSource.putDocumentMember(documentId, candidate.userId, permission)
+                        dataSource.putDocumentMember(
+                            documentId = documentId,
+                            userId = candidate.userId,
+                            permission = permission,
+                            restrictions = restrictions,
+                        )
                     }.onSuccess {
                         addingUser = null
                         query = ""
@@ -486,14 +494,20 @@ fun GeoJsonSharingSection(
                 ?: member.user.email
                 ?: "Yama user",
             initialPermission = member.permission,
+            initialRestrictions = member.restrictions,
             includeRemove = true,
             actionRunning = actionRunning,
             onDismiss = { editingMember = null },
-            onPermission = { permission ->
+            onPermission = { permission, restrictions ->
                 scope.launch {
                     actionRunning = true
                     runCatching {
-                        dataSource.putDocumentMember(documentId, member.user.userId, permission)
+                        dataSource.putDocumentMember(
+                            documentId = documentId,
+                            userId = member.user.userId,
+                            permission = permission,
+                            restrictions = restrictions,
+                        )
                     }.onSuccess {
                         editingMember = null
                         refreshRoster()
@@ -527,7 +541,7 @@ fun GeoJsonSharingSection(
         CreateShareLinkDialog(
             actionRunning = actionRunning,
             onDismiss = { showCreateShareLink = false },
-            onCreate = { name, permission, expiry, customExpiryDate ->
+            onCreate = { name, permission, restrictions, expiry, customExpiryDate ->
                 scope.launch {
                     actionRunning = true
                     val expiresAt = resolveShareLinkExpiresAt(expiry, customExpiryDate)
@@ -537,6 +551,7 @@ fun GeoJsonSharingSection(
                             name = name,
                             permission = permission,
                             expiresAt = expiresAt,
+                            restrictions = restrictions,
                         )
                     }.onSuccess { response ->
                         showCreateShareLink = false
@@ -557,7 +572,7 @@ fun GeoJsonSharingSection(
             link = link,
             actionRunning = actionRunning,
             onDismiss = { editingShareLink = null },
-            onSave = { name, expiry, customExpiryDate ->
+            onSave = { name, restrictions, expiry, customExpiryDate ->
                 scope.launch {
                     actionRunning = true
                     runCatching {
@@ -570,6 +585,7 @@ fun GeoJsonSharingSection(
                                 expiry = expiry,
                                 customExpiryDate = customExpiryDate,
                             ),
+                            restrictions = restrictions,
                         )
                     }.onSuccess { updated ->
                         shareLinks = shareLinks.map { existing ->
@@ -671,11 +687,18 @@ fun GeoJsonSharingSection(
 private fun CreateShareLinkDialog(
     actionRunning: Boolean,
     onDismiss: () -> Unit,
-    onCreate: (String, GeoJsonDocumentPermission, ShareLinkExpiryOption, LocalDate) -> Unit,
+    onCreate: (
+        String,
+        GeoJsonDocumentPermission,
+        Set<String>,
+        ShareLinkExpiryOption,
+        LocalDate,
+    ) -> Unit,
 ) {
     val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var permission by remember { mutableStateOf(GeoJsonDocumentPermission.VIEWER) }
+    var restrictions by remember { mutableStateOf(emptySet<String>()) }
     var expiry by remember { mutableStateOf(ShareLinkExpiryOption.NONE) }
     var customExpiryDate by remember {
         mutableStateOf(LocalDate.now().plusDays(30))
@@ -711,6 +734,23 @@ private fun CreateShareLinkDialog(
                     )
                 }
                 Text(
+                    "Restrictions",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                RestrictionRow(
+                    checked = GEOJSON_DOCUMENT_RESTRICTION_COPY in restrictions,
+                    label = "Copy / Export",
+                    enabled = !actionRunning,
+                    onCheckedChange = { checked ->
+                        restrictions = if (checked) {
+                            restrictions + GEOJSON_DOCUMENT_RESTRICTION_COPY
+                        } else {
+                            restrictions - GEOJSON_DOCUMENT_RESTRICTION_COPY
+                        }
+                    },
+                )
+                Text(
                     "Expiry",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -746,7 +786,9 @@ private fun CreateShareLinkDialog(
         confirmButton = {
             TextButton(
                 enabled = !actionRunning && name.trim().isNotEmpty(),
-                onClick = { onCreate(name.trim(), permission, expiry, customExpiryDate) },
+                onClick = {
+                    onCreate(name.trim(), permission, restrictions, expiry, customExpiryDate)
+                },
             ) {
                 Text("Create")
             }
@@ -767,13 +809,16 @@ private fun EditShareLinkDialog(
     link: GeoJsonDocumentShareLink,
     actionRunning: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, ShareLinkExpiryOption, LocalDate) -> Unit,
+    onSave: (String, Set<String>, ShareLinkExpiryOption, LocalDate) -> Unit,
 ) {
     val context = LocalContext.current
     val existingExpiryDate = remember(link.id, link.expiresAt) {
         parseShareLinkExpiryDate(link.expiresAt)
     }
     var name by remember(link.id, link.name) { mutableStateOf(link.name) }
+    var restrictions by remember(link.id, link.restrictions) {
+        mutableStateOf(link.restrictions)
+    }
     var expiry by remember(link.id, link.expiresAt) {
         mutableStateOf(
             if (existingExpiryDate == null) ShareLinkExpiryOption.NONE
@@ -809,6 +854,23 @@ private fun EditShareLinkDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
+                    "Restrictions",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                RestrictionRow(
+                    checked = GEOJSON_DOCUMENT_RESTRICTION_COPY in restrictions,
+                    label = "Copy / Export",
+                    enabled = !actionRunning,
+                    onCheckedChange = { checked ->
+                        restrictions = if (checked) {
+                            restrictions + GEOJSON_DOCUMENT_RESTRICTION_COPY
+                        } else {
+                            restrictions - GEOJSON_DOCUMENT_RESTRICTION_COPY
+                        }
+                    },
+                )
+                Text(
                     "Expiry",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -844,7 +906,7 @@ private fun EditShareLinkDialog(
         confirmButton = {
             TextButton(
                 enabled = !actionRunning && name.trim().isNotEmpty(),
-                onClick = { onSave(name.trim(), expiry, customExpiryDate) },
+                onClick = { onSave(name.trim(), restrictions, expiry, customExpiryDate) },
             ) {
                 Text("Save")
             }
@@ -879,6 +941,31 @@ private fun SelectionRow(
         TextButton(
             enabled = enabled,
             onClick = onClick,
+        ) {
+            Text(label)
+        }
+    }
+}
+
+@Composable
+private fun RestrictionRow(
+    checked: Boolean,
+    label: String,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+        )
+        TextButton(
+            enabled = enabled,
+            onClick = { onCheckedChange(!checked) },
         ) {
             Text(label)
         }
@@ -960,14 +1047,18 @@ private fun ProfilelessSharingIdentity(
 private fun PermissionPickerDialog(
     title: String,
     initialPermission: GeoJsonDocumentPermission,
+    initialRestrictions: Set<String>,
     includeRemove: Boolean,
     actionRunning: Boolean,
     onDismiss: () -> Unit,
-    onPermission: (GeoJsonDocumentPermission) -> Unit,
+    onPermission: (GeoJsonDocumentPermission, Set<String>) -> Unit,
     onRemove: () -> Unit,
 ) {
     var selectedPermission by remember(title, initialPermission) {
         mutableStateOf(initialPermission)
+    }
+    var selectedRestrictions by remember(title, initialRestrictions) {
+        mutableStateOf(initialRestrictions)
     }
 
     AlertDialog(
@@ -988,6 +1079,23 @@ private fun PermissionPickerDialog(
                         onClick = { selectedPermission = permission },
                     )
                 }
+                Text(
+                    text = "Restrictions",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                RestrictionRow(
+                    checked = GEOJSON_DOCUMENT_RESTRICTION_COPY in selectedRestrictions,
+                    label = "Copy / Export",
+                    enabled = !actionRunning,
+                    onCheckedChange = { checked ->
+                        selectedRestrictions = if (checked) {
+                            selectedRestrictions + GEOJSON_DOCUMENT_RESTRICTION_COPY
+                        } else {
+                            selectedRestrictions - GEOJSON_DOCUMENT_RESTRICTION_COPY
+                        }
+                    },
+                )
                 if (includeRemove) {
                     TextButton(
                         enabled = !actionRunning,
@@ -1001,7 +1109,7 @@ private fun PermissionPickerDialog(
         confirmButton = {
             TextButton(
                 enabled = !actionRunning,
-                onClick = { onPermission(selectedPermission) },
+                onClick = { onPermission(selectedPermission, selectedRestrictions) },
             ) {
                 Text(if (includeRemove) "Save" else "Add")
             }
