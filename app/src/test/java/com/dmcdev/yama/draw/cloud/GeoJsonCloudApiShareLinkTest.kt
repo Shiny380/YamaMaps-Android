@@ -162,6 +162,39 @@ class GeoJsonCloudApiShareLinkTest {
     }
 
     @Test
+    fun patchShareLink_canSetFutureExpiry() = runBlocking {
+        val client = client { request ->
+            success(
+                request,
+                """
+                {
+                  "id":"link-1",
+                  "name":"Family",
+                  "token":"token-1",
+                  "permission":"viewer",
+                  "expiresAt":"2026-10-20T00:00:00Z",
+                  "createdBy":"user-1",
+                  "createdAt":"2026-09-25T00:00:00Z"
+                }
+                """.trimIndent(),
+            )
+        }
+        val api = GeoJsonCloudApi(client)
+
+        val updated = api.patchDocumentShareLink(
+            documentId = "doc-1",
+            linkId = "link-1",
+            name = "Family",
+            expiresAt = "2026-10-20T00:00:00Z",
+        )
+
+        assertEquals("PATCH", requests.single().method)
+        assertTrue(requestBody(requests.single()).contains("\"name\":\"Family\""))
+        assertTrue(requestBody(requests.single()).contains("\"expiresAt\":\"2026-10-20T00:00:00Z\""))
+        assertEquals("2026-10-20T00:00:00Z", updated.expiresAt)
+    }
+
+    @Test
     fun createShareLink_rejectsManagerBeforeRequest() = runBlocking {
         val api = GeoJsonCloudApi(client { request -> success(request, "{}") })
 
