@@ -239,18 +239,18 @@ internal fun buildMapScreenDialogEvents(
         } else {
             callbacks.setShowCanvasPicker(false)
             callbacks.openExportDialog(
-            savedCanvas.drawings,
-            ExportableCanvasMetadata(
-                regionId = state.activeCanvasRegionId,
-                canvasName = savedCanvas.name,
-                canvasNotes = savedCanvas.notes,
-                canvasId = savedCanvas.id,
-                exportedAt = OffsetDateTime.now().toString(),
-            ),
-            null,
-            savedCanvasExportScopes(),
-            false,
-            false,
+                savedCanvas.drawings,
+                ExportableCanvasMetadata(
+                    regionId = state.activeCanvasRegionId,
+                    canvasName = savedCanvas.name,
+                    canvasNotes = savedCanvas.notes,
+                    canvasId = savedCanvas.id,
+                    exportedAt = OffsetDateTime.now().toString(),
+                ),
+                null,
+                savedCanvasExportScopes(),
+                false,
+                false,
                 ExportScope.EntireCanvas,
             )
         }

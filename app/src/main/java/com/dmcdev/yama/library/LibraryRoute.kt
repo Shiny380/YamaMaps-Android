@@ -515,19 +515,19 @@ internal fun LibraryRoute(
                             } else {
                                 coroutineScope.launch {
                                     runCatching {
-                                    withContext(Dispatchers.IO) {
-                                        geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
-                                            userId = currentUserId,
-                                            regionId = sharedCanvas.regionId,
-                                            canvasId = null,
-                                            name = sharedCanvas.name,
-                                            notes = sharedCanvas.notes,
-                                            drawings = sharedCanvas.drawings,
-                                        )
-                                    }
-                                }.onSuccess {
-                                    showToast("Plan copy saved.")
-                                    libraryViewModel.refreshLibrary()
+                                        withContext(Dispatchers.IO) {
+                                            geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
+                                                userId = currentUserId,
+                                                regionId = sharedCanvas.regionId,
+                                                canvasId = null,
+                                                name = sharedCanvas.name,
+                                                notes = sharedCanvas.notes,
+                                                drawings = sharedCanvas.drawings,
+                                            )
+                                        }
+                                    }.onSuccess {
+                                        showToast("Plan copy saved.")
+                                        libraryViewModel.refreshLibrary()
                                     }.onFailure { error ->
                                         showToast(error.message ?: "Couldn't save a copy.")
                                     }

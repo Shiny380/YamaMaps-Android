@@ -230,6 +230,9 @@ fun CanvasSaveDialog(
                                 saveMode.requiresCopy && !canCreateCopy ->
                                     "Copying/exporting is restricted for this shared plan."
 
+                                !canCreateCopy ->
+                                    "A name is required. This updates the shared plan; creating a copy is restricted."
+
                                 saveMode.requiresCopy ->
                                     "A name is required. Saving creates a separate copy of this shared plan."
 

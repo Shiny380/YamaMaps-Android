@@ -213,16 +213,16 @@ private fun buildExportDrawingClick(
     if (state.canCopyOrExportCurrentCanvas) {
         openExportDialog(
             state.drawingCanvasState.snapshotDrawings(),
-        ExportableCanvasMetadata(
-            regionId = state.activeCanvasRegionId,
-            canvasName = state.currentCanvasName,
-            canvasNotes = state.currentCanvasNotes,
-            canvasId = state.currentCanvasSourceId,
-            exportedAt = OffsetDateTime.now().toString(),
-        ),
-        state.selectedDrawingForSheet?.id,
-        drawingSessionExportScopes(),
-        state.selectedDrawingForSheet != null,
+            ExportableCanvasMetadata(
+                regionId = state.activeCanvasRegionId,
+                canvasName = state.currentCanvasName,
+                canvasNotes = state.currentCanvasNotes,
+                canvasId = state.currentCanvasSourceId,
+                exportedAt = OffsetDateTime.now().toString(),
+            ),
+            state.selectedDrawingForSheet?.id,
+            drawingSessionExportScopes(),
+            state.selectedDrawingForSheet != null,
             state.drawingCanvasState.hasActiveStroke,
         )
     }
