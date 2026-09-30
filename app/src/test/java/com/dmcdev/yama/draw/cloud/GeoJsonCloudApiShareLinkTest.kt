@@ -212,6 +212,7 @@ class GeoJsonCloudApiShareLinkTest {
             linkId = "link-1",
             name = "Family",
             expiresAt = "2026-10-20T00:00:00Z",
+            restrictions = emptySet(),
         )
 
         assertEquals("PATCH", requests.single().method)
@@ -230,6 +231,7 @@ class GeoJsonCloudApiShareLinkTest {
                 name = "Manager link",
                 permission = GeoJsonDocumentPermission.MANAGER,
                 expiresAt = null,
+                restrictions = emptySet(),
             )
         }
 
