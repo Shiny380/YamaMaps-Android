@@ -96,6 +96,7 @@ class CanvasPersistenceTest {
                         lastSyncSucceededAtEpochMs = 150,
                         deleteState = SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
                         deletedAtEpochMs = 220,
+                        restrictions = setOf("copy", "future-capability"),
                     ),
                     publish = SavedCanvasPublishState(
                         publishedDocumentId = "published-9",
@@ -127,6 +128,7 @@ class CanvasPersistenceTest {
             decoded.cloud.directPermission,
         )
         assertTrue(decoded.cloud.cloudSyncDirty)
+        assertEquals(setOf("copy", "future-capability"), decoded.cloud.restrictions)
         assertEquals(SavedCanvasCloudSyncStatus.ERROR, decoded.cloud.syncStatus)
         assertEquals(
             SavedCanvasCloudDeleteState.SOFT_DELETED_PUBLISHED,
