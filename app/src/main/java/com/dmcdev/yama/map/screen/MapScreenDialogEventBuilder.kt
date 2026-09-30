@@ -20,7 +20,10 @@ import com.dmcdev.yama.draw.buildSavedCanvasDeleteSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasDisableSyncSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasEnableSyncSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasRetrySyncSuccessMessage
+import com.dmcdev.yama.draw.cloud.GEOJSON_DOCUMENT_RESTRICTION_COPY
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
+import com.dmcdev.yama.draw.cloud.canCopyOrExport
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.canEditCloudDocument
 import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.normalizeDrawingExportFileName
@@ -228,8 +231,14 @@ internal fun buildMapScreenDialogEvents(
         )
     },
     onCanvasExportRequested = { savedCanvas ->
-        callbacks.setShowCanvasPicker(false)
-        callbacks.openExportDialog(
+        if (!savedCanvas.canCopyOrExportCloudDocument()) {
+            showShortToast(
+                state.context,
+                "Copying and exporting are disabled for this shared plan.",
+            )
+        } else {
+            callbacks.setShowCanvasPicker(false)
+            callbacks.openExportDialog(
             savedCanvas.drawings,
             ExportableCanvasMetadata(
                 regionId = state.activeCanvasRegionId,
@@ -242,8 +251,9 @@ internal fun buildMapScreenDialogEvents(
             savedCanvasExportScopes(),
             false,
             false,
-            ExportScope.EntireCanvas,
-        )
+                ExportScope.EntireCanvas,
+            )
+        }
     },
     onCanvasInfoRequested = callbacks.openSavedCanvasInfoEditor,
     onCanvasDeleteRequested = { savedCanvas, deleteCloudCopy ->
@@ -380,6 +390,15 @@ internal fun buildMapScreenDialogEvents(
         }
     },
     onCanvasSyncConflictActionRequested = { savedCanvas, action ->
+        if (action == com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction.COPY_AND_SYNC &&
+            !savedCanvas.canCopyOrExportCloudDocument()
+        ) {
+            showShortToast(
+                state.context,
+                "Copying and exporting are disabled for this shared plan.",
+            )
+            return@MapScreenDialogEvents
+        }
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
         state.coroutineScope.launch {
             val syncResult = runCatching {
@@ -595,6 +614,16 @@ internal fun buildMapScreenDialogEvents(
         }
         val notes = callbacks.getCanvasInfoNotes()
         val drawings = savedCanvas?.drawings ?: state.drawingCanvasState.snapshotDrawings()
+        val canSaveCopy = savedCanvas?.canCopyOrExportCloudDocument()
+            ?: editor.cloudOnlyPlan?.canCopyOrExport()
+            ?: true
+        if (!canSaveCopy) {
+            showShortToast(
+                state.context,
+                "Copying and exporting are disabled for this shared plan.",
+            )
+            return@MapScreenDialogEvents
+        }
         state.coroutineScope.launch {
             runCatching {
                 state.geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
@@ -758,7 +787,25 @@ internal fun buildMapScreenDialogEvents(
                 cloudOnlyOrigin = state.drawingCanvasSession.currentCloudOnlyOrigin,
             )
             val effectiveSaveDestination = saveMode.resolveDestination(cloudOnlySaveDestination)
-            val canvasIdForSave = if (saveMode.requiresCopy && currentSavedCanvas != null) {
+            val canCreateCopy = currentSavedCanvas?.canCopyOrExportCloudDocument()
+                ?: state.drawingCanvasSession.currentCloudOnlyOrigin?.let {
+                    GEOJSON_DOCUMENT_RESTRICTION_COPY !in it.restrictions
+                }
+                ?: true
+            if (!canCreateCopy &&
+                (saveMode.requiresCopy ||
+                        effectiveSaveDestination ==
+                        com.dmcdev.yama.draw.CloudOnlySaveDestination.CREATE_LOCAL_COPY)
+            ) {
+                showShortToast(
+                    state.context,
+                    "Copying and exporting are disabled for this shared plan.",
+                )
+                return@MapScreenDialogEvents
+            }
+            val canvasIdForSave = if (!canCreateCopy && currentSavedCanvas != null) {
+                currentSavedCanvas.id
+            } else if (saveMode.requiresCopy && currentSavedCanvas != null) {
                 currentSavedCanvas.id
             } else {
                 resolveCanvasIdForSave(
