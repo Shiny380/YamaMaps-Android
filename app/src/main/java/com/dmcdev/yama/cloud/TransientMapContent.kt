@@ -14,6 +14,7 @@ data class CloudOnlyPlanOrigin(
     val publishedSlug: String?,
     val ownerUserId: String? = null,
     val permission: GeoJsonDocumentPermission = GeoJsonDocumentPermission.MANAGER,
+    val restrictions: Set<String> = emptySet(),
 )
 
 internal data class TransientPlan(

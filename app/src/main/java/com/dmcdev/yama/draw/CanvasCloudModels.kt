@@ -49,6 +49,8 @@ data class SavedCanvasCloudState(
     val lastSyncSucceededAtEpochMs: Long? = null,
     val deleteState: SavedCanvasCloudDeleteState = SavedCanvasCloudDeleteState.NONE,
     val deletedAtEpochMs: Long? = null,
+    /** Effective capability restrictions for the current cloud access path. */
+    val restrictions: Set<String> = emptySet(),
 ) {
     val hasCloudLinkage: Boolean
         get() = !cloudDocumentId.isNullOrBlank()

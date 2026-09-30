@@ -39,6 +39,7 @@ class GeoJsonCloudSummaryStore(private val filesDir: File) {
                 name = summary.name,
                 version = summary.version,
                 sizeBytes = summary.sizeBytes,
+                restrictions = summary.restrictions,
             )
         } else {
             summaries += summary
@@ -118,6 +119,7 @@ class GeoJsonCloudSummaryStore(private val filesDir: File) {
             publishedSlug = remote.publishedSlug,
             bbox = remote.bbox,
             centroid = remote.centroid,
+            restrictions = remote.restrictions,
         )
 
     private fun cacheFile(userId: String) = File(
@@ -145,6 +147,7 @@ private fun JSONObject.toSummary() = GeoJsonPrivateDocumentListItem(
     inferredRegionBoundsFingerprint = optString("inferredRegionBoundsFingerprint").takeIf(String::isNotBlank),
     regionCatalogFingerprint = optString("regionCatalogFingerprint").takeIf(String::isNotBlank),
     isRegionUnmatched = optBoolean("isRegionUnmatched"),
+    restrictions = optStringSet("restrictions"),
 )
 
 private fun GeoJsonPrivateDocumentListItem.toJson() = JSONObject().apply {
@@ -164,4 +167,5 @@ private fun GeoJsonPrivateDocumentListItem.toJson() = JSONObject().apply {
     put("inferredRegionBoundsFingerprint", inferredRegionBoundsFingerprint)
     put("regionCatalogFingerprint", regionCatalogFingerprint)
     put("isRegionUnmatched", isRegionUnmatched)
+    put("restrictions", JSONArray(restrictions.toList()))
 }

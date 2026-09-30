@@ -93,6 +93,7 @@ private data class StoredCanvasCloudState(
     val lastSyncSucceededAtEpochMs: Long? = null,
     val deleteState: SavedCanvasCloudDeleteState? = null,
     val deletedAtEpochMs: Long? = null,
+    val restrictions: Set<String>? = null,
 ) {
     fun toSavedCanvasCloudState(): SavedCanvasCloudState = SavedCanvasCloudState(
         syncEnabled = syncEnabled ?: false,
@@ -111,6 +112,7 @@ private data class StoredCanvasCloudState(
         lastSyncSucceededAtEpochMs = lastSyncSucceededAtEpochMs,
         deleteState = deleteState ?: SavedCanvasCloudDeleteState.NONE,
         deletedAtEpochMs = deletedAtEpochMs,
+        restrictions = restrictions.orEmpty(),
     )
 }
 
@@ -176,6 +178,7 @@ internal fun encodeSavedCanvases(
                 lastSyncSucceededAtEpochMs = canvas.cloud.lastSyncSucceededAtEpochMs,
                 deleteState = canvas.cloud.deleteState,
                 deletedAtEpochMs = canvas.cloud.deletedAtEpochMs,
+                restrictions = canvas.cloud.restrictions,
             ),
             publish = StoredCanvasPublishState(
                 publishedDocumentId = canvas.publish.publishedDocumentId,
@@ -420,6 +423,7 @@ class CanvasRepository(
 
 private fun SavedCanvas.deepCopy(): SavedCanvas = copy(
     drawings = drawings.map(MapDrawing::deepCopy),
+    cloud = cloud.copy(restrictions = cloud.restrictions.toSet()),
     publish = publish.copy(
         publishedBbox = publish.publishedBbox.toList(),
         publishedCentroid = publish.publishedCentroid.toList(),
