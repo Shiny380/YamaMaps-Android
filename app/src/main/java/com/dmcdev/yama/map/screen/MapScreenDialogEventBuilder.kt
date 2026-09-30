@@ -589,7 +589,7 @@ internal fun buildMapScreenDialogEvents(
         val editor = callbacks.getCanvasInfoEditor() ?: return@MapScreenDialogEvents
         val savedCanvas = editor.savedCanvas
         val regionId = savedCanvas?.regionId ?: state.activeCanvasRegionId
-            ?: return@MapScreenDialogEvents
+        ?: return@MapScreenDialogEvents
         val name = callbacks.getCanvasInfoTitle().trim().ifEmpty {
             savedCanvas?.name ?: "Shared plan copy"
         }

@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
-import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictPrompt
+import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.ui.LibrarySyncActionButton
 import com.dmcdev.yama.ui.LibrarySyncActionStyle
 import com.dmcdev.yama.ui.LibrarySyncStatusChip

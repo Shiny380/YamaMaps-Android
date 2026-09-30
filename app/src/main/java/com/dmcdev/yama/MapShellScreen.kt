@@ -6,14 +6,10 @@ import android.content.ContextWrapper
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
@@ -554,7 +550,7 @@ internal fun MainScreen(
             libraryViewModel.refreshLibrary()
             requestOpenSavedCanvas(openedCanvas)
             onGeoJsonShareLinkConsumed(link)
-        } catch (error: GeoJsonCloudException.NotFound) {
+        } catch (_: GeoJsonCloudException.NotFound) {
             libraryViewModel.refreshLibrary()
             Toast.makeText(
                 context,
@@ -562,7 +558,7 @@ internal fun MainScreen(
                 Toast.LENGTH_LONG,
             ).show()
             onGeoJsonShareLinkConsumed(link)
-        } catch (error: GeoJsonCloudException.InvalidRequest) {
+        } catch (_: GeoJsonCloudException.InvalidRequest) {
             libraryViewModel.refreshLibrary()
             Toast.makeText(
                 context,
@@ -570,7 +566,7 @@ internal fun MainScreen(
                 Toast.LENGTH_LONG,
             ).show()
             onGeoJsonShareLinkConsumed(link)
-        } catch (error: GeoJsonCloudException.NetworkFailure) {
+        } catch (_: GeoJsonCloudException.NetworkFailure) {
             Toast.makeText(
                 context,
                 "Unable to open the shared plan while offline.",

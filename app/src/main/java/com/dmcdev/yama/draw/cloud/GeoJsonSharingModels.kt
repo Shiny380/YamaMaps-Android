@@ -79,6 +79,7 @@ interface GeoJsonSharingCloudDataSource {
         userId: String,
         permission: GeoJsonDocumentPermission,
     )
+
     suspend fun deleteDocumentMember(documentId: String, userId: String)
     suspend fun searchUsers(query: String): List<GeoJsonUserSearchResult>
     suspend fun listDocumentShareLinks(documentId: String): List<GeoJsonDocumentShareLink> {
@@ -178,9 +179,6 @@ fun SavedCanvas.canEditCloudDocument(): Boolean =
 
 fun SavedCanvas.isLinkOnlyCloudAccess(): Boolean =
     cloud.hasCloudLinkage && !cloud.shareToken.isNullOrBlank() && cloud.directPermission == null
-
-fun SavedCanvas.hasDirectCloudAccess(): Boolean =
-    !isLinkOnlyCloudAccess()
 
 fun SavedCanvas.canManageCloudSharing(): Boolean = when {
     isLinkOnlyCloudAccess() -> false

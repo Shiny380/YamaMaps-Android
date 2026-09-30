@@ -53,7 +53,7 @@ internal fun classifyProfileWriteFailure(
     val combined = listOfNotNull(message, details).joinToString(" ").lowercase()
     return when {
         code == "23505" &&
-            ("profiles_username_unique_idx" in combined || "(username)" in combined) ->
+                ("profiles_username_unique_idx" in combined || "(username)" in combined) ->
             ProfileWriteFailureKind.USERNAME_TAKEN
 
         code == "23505" ->

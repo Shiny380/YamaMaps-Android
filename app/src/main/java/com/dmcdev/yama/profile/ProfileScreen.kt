@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
@@ -50,9 +50,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -88,9 +88,9 @@ internal fun ProfileScreen(
     val editor = state.editor
     var showAvatarPreview by remember(avatarModel) { mutableStateOf(false) }
     val editingEnabled = !state.isOffline &&
-        editor?.isSaving != true &&
-        !isAvatarProcessing &&
-        !state.isDeleting
+            editor?.isSaving != true &&
+            !isAvatarProcessing &&
+            !state.isDeleting
 
     Scaffold(
         modifier = modifier,
@@ -113,7 +113,7 @@ internal fun ProfileScreen(
                             enabled = !editor.isSaving,
                         ) {
                             Icon(
-                                imageVector = Icons.Default.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Cancel profile editing",
                             )
                         }
@@ -173,7 +173,6 @@ internal fun ProfileScreen(
                     avatarModel = avatarModel,
                     avatarFallbackText = avatarFallbackText,
                     onCreate = onCreate,
-                    onEdit = onEdit,
                     onAvatarClick = {
                         if (avatarModel != null) {
                             showAvatarPreview = true
@@ -194,7 +193,7 @@ internal fun ProfileScreen(
             text = {
                 Text(
                     "Your Yama account, saved maps and activities will not be deleted. " +
-                        "Your Yama profile will be removed.",
+                            "Your Yama profile will be removed.",
                 )
             },
             confirmButton = {
@@ -248,7 +247,6 @@ private fun ProfileViewContent(
     avatarModel: Any?,
     avatarFallbackText: String,
     onCreate: () -> Unit,
-    onEdit: () -> Unit,
     onAvatarClick: () -> Unit,
     onWebsiteClick: (String) -> Unit,
     onRetry: () -> Unit,
@@ -445,9 +443,9 @@ private fun ProfileEditorContent(
     modifier: Modifier = Modifier,
 ) {
     val enabled = !state.isOffline &&
-        !editor.isSaving &&
-        !isAvatarProcessing &&
-        !state.isDeleting
+            !editor.isSaving &&
+            !isAvatarProcessing &&
+            !state.isDeleting
     val hasAvatar = avatarModel != null
 
     LazyColumn(

@@ -531,12 +531,14 @@ internal fun LibraryRoute(
                 canvasInfoEditor = canvasInfoEditor?.copy(savedCanvas = updatedCanvas)
                 refreshLibrary()
             },
-            onEnableSyncRequested = editor.savedCanvas?.takeIf { !it.isSharedPlan() }?.let { savedCanvas ->
-                { libraryViewModel.enableCanvasSync(savedCanvas) }
-            },
-            onDisableSyncRequested = editor.savedCanvas?.takeIf { !it.isSharedPlan() }?.let { savedCanvas ->
-                { pendingCanvasDisableSync = savedCanvas }
-            },
+            onEnableSyncRequested = editor.savedCanvas?.takeIf { !it.isSharedPlan() }
+                ?.let { savedCanvas ->
+                    { libraryViewModel.enableCanvasSync(savedCanvas) }
+                },
+            onDisableSyncRequested = editor.savedCanvas?.takeIf { !it.isSharedPlan() }
+                ?.let { savedCanvas ->
+                    { pendingCanvasDisableSync = savedCanvas }
+                },
             onRetrySyncRequested = editor.savedCanvas?.let { savedCanvas ->
                 { libraryViewModel.retryCanvasSync(savedCanvas) }
             },

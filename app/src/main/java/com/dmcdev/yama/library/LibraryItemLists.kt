@@ -24,9 +24,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.isSharedWith
 import com.dmcdev.yama.draw.savedplan.SavedCanvasCard
 import com.dmcdev.yama.draw.savedplan.SharedPlanIndicator
-import com.dmcdev.yama.draw.cloud.isSharedWith
 import com.dmcdev.yama.record.SavedRecordingCard
 import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 import com.dmcdev.yama.ui.LibrarySyncStatusChip

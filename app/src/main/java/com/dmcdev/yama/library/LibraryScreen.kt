@@ -17,9 +17,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -88,7 +88,11 @@ internal fun LibraryScreen(
     var planOwnershipFilter by rememberSaveable { mutableStateOf(PlanOwnershipFilter.ALL) }
     val visibleCanvasGroups = state.canvasGroups
         .map { group ->
-            group.copy(items = group.items.filter { it.canvas.matchesPlanOwnershipFilter(planOwnershipFilter) })
+            group.copy(items = group.items.filter {
+                it.canvas.matchesPlanOwnershipFilter(
+                    planOwnershipFilter
+                )
+            })
         }
         .filter { it.items.isNotEmpty() }
     val visibleCloudOnlyPlans = state.cloudOnlyPlans.filter {

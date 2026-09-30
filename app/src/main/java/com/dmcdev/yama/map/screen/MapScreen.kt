@@ -38,7 +38,6 @@ import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.record.cloud.ActivityCloudSyncCoordinator
 import com.dmcdev.yama.utils.rememberLocationPermissionLauncher
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.maplibre.android.offline.OfflineRegion
 

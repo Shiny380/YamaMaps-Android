@@ -24,9 +24,9 @@ internal data class ProfileFieldErrors(
 ) {
     val isValid: Boolean
         get() = username == null &&
-            displayName == null &&
-            bio == null &&
-            websiteUrl == null
+                displayName == null &&
+                bio == null &&
+                websiteUrl == null
 }
 
 internal data class ProcessedProfileAvatar(
@@ -34,7 +34,22 @@ internal data class ProcessedProfileAvatar(
     val mimeType: String,
     val fileExtension: String,
     val previewUri: String,
-)
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ProcessedProfileAvatar &&
+                bytes.contentEquals(other.bytes) &&
+                mimeType == other.mimeType &&
+                fileExtension == other.fileExtension &&
+                previewUri == other.previewUri
+
+    override fun hashCode(): Int {
+        var result = bytes.contentHashCode()
+        result = 31 * result + mimeType.hashCode()
+        result = 31 * result + fileExtension.hashCode()
+        result = 31 * result + previewUri.hashCode()
+        return result
+    }
+}
 
 internal sealed interface ProfileAvatarChange {
     data object Unchanged : ProfileAvatarChange

@@ -71,7 +71,7 @@ internal fun calculateProfileAvatarTargetSize(
 
     val scale = maxDimension.toDouble() / longest.toDouble()
     return maxOf(1, (width * scale).roundToInt()) to
-        maxOf(1, (height * scale).roundToInt())
+            maxOf(1, (height * scale).roundToInt())
 }
 
 private fun encodeProfileAvatar(bitmap: Bitmap): ByteArray {

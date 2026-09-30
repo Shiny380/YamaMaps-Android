@@ -45,12 +45,12 @@ import com.dmcdev.yama.draw.cloud.isSharedWith
 import com.dmcdev.yama.draw.savedplan.GeoJsonSharingSection
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasPublishSection
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasSyncSection
-import com.dmcdev.yama.draw.savedplan.SavedCanvasList
 import com.dmcdev.yama.draw.savedplan.PlanOwnershipFilter
 import com.dmcdev.yama.draw.savedplan.PlanOwnershipFilterChips
+import com.dmcdev.yama.draw.savedplan.SavedCanvasList
 import com.dmcdev.yama.draw.savedplan.SharedPlanIndicator
-import com.dmcdev.yama.draw.savedplan.matchesPlanOwnershipFilter
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
+import com.dmcdev.yama.draw.savedplan.matchesPlanOwnershipFilter
 import com.dmcdev.yama.ui.DialogStatItem
 import com.dmcdev.yama.ui.DialogStatsGrid
 import com.dmcdev.yama.ui.DialogStatsSection
@@ -60,8 +60,8 @@ import com.dmcdev.yama.ui.EntityInfoSectionDivider
 import com.dmcdev.yama.ui.LibrarySyncStatusChip
 import com.dmcdev.yama.ui.LibrarySyncStatusChipStyle
 import com.dmcdev.yama.ui.PublishedAuthorSummary
-import com.dmcdev.yama.ui.publishedAuthorUsername
 import com.dmcdev.yama.ui.entityInfoDisplayValue
+import com.dmcdev.yama.ui.publishedAuthorUsername
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -226,10 +226,12 @@ fun CanvasSaveDialog(
                             when {
                                 saveMode.requiresCopy ->
                                     "A name is required. Saving creates a separate copy of this shared plan."
+
                                 saveMode.showsCloudOptions &&
                                         cloudOnlySaveDestination ==
                                         CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
                                     "A name is required. This updates the cloud plan, including its name."
+
                                 else ->
                                     "A name is required. Saving with a different name creates a new canvas."
                             },
@@ -541,7 +543,7 @@ internal fun CanvasInfoDialog(
             }
             if (onSaveSharedPlanCopy != null &&
                 ((savedCanvas?.isSharedPlan() == true) ||
-                    (cloudOnlyPlan?.isSharedWith(currentUserId) == true))
+                        (cloudOnlyPlan?.isSharedWith(currentUserId) == true))
             ) {
                 TextButton(onClick = onSaveSharedPlanCopy) {
                     Text("Save a copy")
@@ -588,17 +590,18 @@ internal fun CanvasInfoDialog(
                 }
                 if (persistedCanvas.canManageCloudPublication()) {
                     publishController?.let { controller ->
-                    onSavedCanvasUpdated?.let { updateCallback ->
-                        LibraryCanvasPublishSection(
-                            canvas = persistedCanvas,
-                            publishController = controller,
-                            onCanvasUpdated = updateCallback,
-                        )
-                    }
+                        onSavedCanvasUpdated?.let { updateCallback ->
+                            LibraryCanvasPublishSection(
+                                canvas = persistedCanvas,
+                                publishController = controller,
+                                onCanvasUpdated = updateCallback,
+                            )
+                        }
                     }
                 }
             }
-            val transientSharingDocumentId = if (savedCanvas == null) cloudOnlyPlan?.documentId else null
+            val transientSharingDocumentId =
+                if (savedCanvas == null) cloudOnlyPlan?.documentId else null
             if (transientSharingDocumentId != null && currentUserId != null && sharingDataSource != null) {
                 EntityInfoSectionDivider()
                 GeoJsonSharingSection(
