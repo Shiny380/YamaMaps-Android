@@ -28,6 +28,7 @@ import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.findMatchingSavedCanvas
 import com.dmcdev.yama.draw.normalizeDrawingExportFileName
@@ -349,6 +350,10 @@ internal fun LibraryRoute(
         onImportClick = activityLaunchers.importDocument,
         onCanvasOpenRequested = onCanvasOpenRequested,
         onCanvasExportRequested = { row ->
+            if (!row.canvas.canCopyOrExportCloudDocument()) {
+                showToast("Copying and exporting are disabled for this shared plan.")
+                return@LibraryScreen
+            }
             openDrawingExportDialog(
                 drawings = row.canvas.drawings,
                 metadata = com.dmcdev.yama.draw.ExportableCanvasMetadata(
@@ -505,6 +510,10 @@ internal fun LibraryRoute(
                 ?.let { sharedCanvas ->
                     userId?.let { currentUserId ->
                         {
+                            if (!sharedCanvas.canCopyOrExportCloudDocument()) {
+                                showToast("Copying and exporting are disabled for this shared plan.")
+                                return@let
+                            }
                             coroutineScope.launch {
                                 runCatching {
                                     withContext(Dispatchers.IO) {
