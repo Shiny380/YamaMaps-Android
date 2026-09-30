@@ -352,26 +352,26 @@ internal fun LibraryRoute(
         onCanvasExportRequested = { row ->
             if (!row.canvas.canCopyOrExportCloudDocument()) {
                 showToast("Copying and exporting are disabled for this shared plan.")
-                return@LibraryScreen
+            } else {
+                openDrawingExportDialog(
+                    drawings = row.canvas.drawings,
+                    metadata = com.dmcdev.yama.draw.ExportableCanvasMetadata(
+                        regionId = row.regionId,
+                        canvasName = row.canvas.name,
+                        canvasNotes = row.canvas.notes,
+                        canvasId = row.canvas.id,
+                        exportedAt = OffsetDateTime.now().toString(),
+                    ),
+                    setExportDialogContext = { exportDialogContext = it },
+                    setExportFormat = { exportFormat = it },
+                    setExportScope = { exportScope = it },
+                    setExportFileName = { exportFileName = it },
+                    availableScopes = savedCanvasExportScopes(),
+                    hasSelectedDrawing = false,
+                    hasActiveStroke = false,
+                    initialScope = com.dmcdev.yama.draw.ExportScope.EntireCanvas,
+                )
             }
-            openDrawingExportDialog(
-                drawings = row.canvas.drawings,
-                metadata = com.dmcdev.yama.draw.ExportableCanvasMetadata(
-                    regionId = row.regionId,
-                    canvasName = row.canvas.name,
-                    canvasNotes = row.canvas.notes,
-                    canvasId = row.canvas.id,
-                    exportedAt = OffsetDateTime.now().toString(),
-                ),
-                setExportDialogContext = { exportDialogContext = it },
-                setExportFormat = { exportFormat = it },
-                setExportScope = { exportScope = it },
-                setExportFileName = { exportFileName = it },
-                availableScopes = savedCanvasExportScopes(),
-                hasSelectedDrawing = false,
-                hasActiveStroke = false,
-                initialScope = com.dmcdev.yama.draw.ExportScope.EntireCanvas,
-            )
         },
         onCanvasInfoRequested = { row ->
             openSavedCanvasInfoEditor(
@@ -512,10 +512,9 @@ internal fun LibraryRoute(
                         {
                             if (!sharedCanvas.canCopyOrExportCloudDocument()) {
                                 showToast("Copying and exporting are disabled for this shared plan.")
-                                return@let
-                            }
-                            coroutineScope.launch {
-                                runCatching {
+                            } else {
+                                coroutineScope.launch {
+                                    runCatching {
                                     withContext(Dispatchers.IO) {
                                         geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
                                             userId = currentUserId,
@@ -529,8 +528,9 @@ internal fun LibraryRoute(
                                 }.onSuccess {
                                     showToast("Plan copy saved.")
                                     libraryViewModel.refreshLibrary()
-                                }.onFailure { error ->
-                                    showToast(error.message ?: "Couldn't save a copy.")
+                                    }.onFailure { error ->
+                                        showToast(error.message ?: "Couldn't save a copy.")
+                                    }
                                 }
                             }
                         }
