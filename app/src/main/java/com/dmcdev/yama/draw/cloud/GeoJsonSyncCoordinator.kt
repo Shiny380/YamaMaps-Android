@@ -462,14 +462,9 @@ class GeoJsonSyncCoordinator(
         } else {
             directPermission ?: detail.permission
         }
-        val effectiveRestrictions = if (keepToken) {
-            detail.restrictions
-        } else {
-            listedDirectRemote?.restrictions ?: detail.restrictions
-        }
+        val effectiveRestrictions = detail.restrictions
         val remoteSummary = detail.toPrivateDocumentSummary().copy(
             permission = effectivePermission,
-            restrictions = effectiveRestrictions,
         )
         val accessCloudState = (existing?.cloud ?: SavedCanvasCloudState()).copy(
             syncEnabled = true,
@@ -1297,6 +1292,7 @@ class GeoJsonSyncCoordinator(
                 permission = GeoJsonDocumentPermission.MANAGER,
                 shareToken = null,
                 directPermission = null,
+                restrictions = emptySet(),
                 cloudSyncDirty = false,
                 syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
                 syncErrorCode = null,
