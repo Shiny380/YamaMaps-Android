@@ -175,6 +175,23 @@ class GeoJsonSharingModelsTest {
     }
 
     @Test
+    fun shareLinkModel_rejectsNameLongerThan50Characters() {
+        val failure = runCatching {
+            GeoJsonDocumentShareLink(
+                id = "link-1",
+                name = "a".repeat(51),
+                token = "token",
+                permission = GeoJsonDocumentPermission.VIEWER,
+                expiresAt = null,
+                createdBy = null,
+                createdAt = "created",
+            )
+        }
+
+        assertTrue(failure.isFailure)
+    }
+
+    @Test
     fun shareLinkModel_rejectsBlankToken() {
         val failure = runCatching {
             GeoJsonDocumentShareLink(
