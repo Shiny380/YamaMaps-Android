@@ -539,6 +539,41 @@ class GeoJsonSyncCoordinatorTest {
     }
 
     @Test
+    fun saveCloudOnlyPlan_rejectsCopyWhenRestricted() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val api = FakeGeoJsonPrivateCloudDataSource()
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+            uuidProvider = { "local-copy" },
+        )
+
+        val result = runCatching {
+            coordinator.saveCanvasAndScheduleSync(
+                userId = "user-1",
+                regionId = "region-1",
+                canvasId = "remote",
+                name = "Local copy",
+                drawings = emptyList(),
+                cloudOnlyOrigin = CloudOnlyPlanOrigin(
+                    documentId = "remote",
+                    version = 3,
+                    sizeBytes = 100,
+                    publishedSlug = null,
+                    restrictions = setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY),
+                ),
+                cloudOnlySaveDestination = CloudOnlySaveDestination.CREATE_LOCAL_COPY,
+            )
+        }
+
+        assertTrue(result.exceptionOrNull() is GeoJsonCopyRestrictedException)
+        assertTrue(api.createdPayloads.isEmpty())
+        assertTrue(api.updatedDocumentIds.isEmpty())
+    }
+
+    @Test
     fun saveCloudOnlyPlan_createsSyncedLocalCopyWhenRequested() = runBlocking {
         val store = FakeSavedCanvasStore()
         val session = DrawingCanvasSessionState().apply {
