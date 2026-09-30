@@ -152,21 +152,26 @@ Response:
 ```json
 {
   "id": "uuid",
+  "name": "Family trip",
+  "token": "<plaintext-token>",
   "permission": "viewer",
   "expiresAt": null,
   "createdBy": "uuid",
-  "createdAt": "2026-09-25T00:00:00Z",
-  "token": "<plaintext-token>"
+  "createdAt": "2026-09-25T00:00:00Z"
 }
 ```
 
-The plaintext token is returned both when the link is created and when active links are listed.
+The plaintext token is returned both when the link is created and when active links are listed, so any listed link can be reconstructed and copied/shared later.
 
-Therefore:
-- construct the public Yama URL from any returned share-link object
-- offer Copy and native Share immediately after creation
-- existing listed links can also be copied/shared later
-- no extra creator-side token storage is required
+### Edit link
+
+```http
+PATCH /geojson/{document_id}/share-links/{link_id}
+Authorization: ...
+Content-Type: application/json
+```
+
+PATCH can update `name`, `expiresAt`, or both. Permission is not editable. Sending `"expiresAt": null` removes expiry; omitted fields remain unchanged. The current app edit flow sends the current name and expiry together and replaces the local row with the complete object returned by the server.
 
 ### Revoke link
 
@@ -432,7 +437,7 @@ After creation:
 
 ## Revoke
 
-Existing link rows show permission/expiry and expose Copy link, Share link and Revoke from a compact overflow menu.
+Existing link rows show name plus permission/expiry and expose Copy link, Share link, Edit and Revoke from a compact overflow menu.
 
 Recommended:
 - confirmation dialog
@@ -752,7 +757,10 @@ Add tests for:
 - GET GeoJSON attaches token
 - PUT attaches token + If-Match
 - normal direct calls omit token
-- share-link list/create/revoke paths and bodies
+- share-link list/create/patch/revoke paths and bodies
+- create/list responses include required name and token
+- PATCH supports null and future non-null expiry
+- name validation enforces 1-50 characters
 - unified share-link parser requires token for both list and create responses
 
 ### reconciliation
