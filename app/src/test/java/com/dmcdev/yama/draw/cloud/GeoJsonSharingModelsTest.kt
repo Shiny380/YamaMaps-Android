@@ -54,6 +54,7 @@ class GeoJsonSharingModelsTest {
                     "email": "member@example.com"
                   },
                   "permission": "viewer",
+                  "restrictions": ["copy"],
                   "grantedBy": "owner-1",
                   "createdAt": "2026-09-25T00:00:00Z",
                   "updatedAt": "2026-09-25T00:00:00Z"
@@ -64,6 +65,10 @@ class GeoJsonSharingModelsTest {
         )
 
         assertEquals("member@example.com", response.members.single().user.email)
+        assertEquals(
+            setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY),
+            response.members.single().restrictions,
+        )
         assertNull(response.owner.email)
     }
 
@@ -78,6 +83,7 @@ class GeoJsonSharingModelsTest {
                   "name": "Family",
                   "token": "listed-token",
                   "permission": "viewer",
+                  "restrictions": ["copy"],
                   "expiresAt": null,
                   "createdBy": null,
                   "createdAt": "2026-09-25T00:00:00Z"
@@ -91,6 +97,7 @@ class GeoJsonSharingModelsTest {
         assertEquals("Family", links.single().name)
         assertEquals("listed-token", links.single().token)
         assertEquals(GeoJsonDocumentPermission.VIEWER, links.single().permission)
+        assertEquals(setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY), links.single().restrictions)
         assertNull(links.single().expiresAt)
         assertNull(links.single().createdBy)
     }
@@ -209,6 +216,19 @@ class GeoJsonSharingModelsTest {
     }
 
     @Test
+    fun copyRestriction_disablesCopyAndExportWithoutChangingEditPermission() {
+        val canvas = sharedCanvas(
+            permission = GeoJsonDocumentPermission.EDITOR,
+            shareToken = null,
+            directPermission = null,
+            restrictions = setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY),
+        )
+
+        assertTrue(canvas.canEditCloudDocument())
+        assertFalse(canvas.canCopyOrExportCloudDocument())
+    }
+
+    @Test
     fun linkOnlyAccess_canEditButCannotManageSharingOrPublication() {
         val canvas = sharedCanvas(
             permission = GeoJsonDocumentPermission.EDITOR,
@@ -252,6 +272,7 @@ class GeoJsonSharingModelsTest {
         permission: GeoJsonDocumentPermission,
         shareToken: String?,
         directPermission: GeoJsonDocumentPermission?,
+        restrictions: Set<String> = emptySet(),
     ) = SavedCanvas(
         id = "doc-1",
         userId = "user-1",
@@ -267,6 +288,7 @@ class GeoJsonSharingModelsTest {
             permission = permission,
             shareToken = shareToken,
             directPermission = directPermission,
+            restrictions = restrictions,
         ),
     )
 }
