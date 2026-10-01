@@ -21,6 +21,7 @@ import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.canEditCloudDocument
 import com.dmcdev.yama.draw.cloud.toPrivateDocumentSummary
 import com.dmcdev.yama.draw.drawingSessionExportScopes
+import com.dmcdev.yama.draw.resolveCanvasSaveMode
 import com.dmcdev.yama.draw.resolveInitialExportScope
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
 import com.dmcdev.yama.map.featureTypel.MapActivityState
@@ -177,9 +178,10 @@ internal fun resolveCurrentCanvasPlanningAccess(
     }
     val cloudOnlyOrigin = drawingCanvasSession.currentCloudOnlyOrigin
     return CurrentCanvasPlanningAccess(
-        canEdit = cloudOnlyOrigin?.permission?.canEditDocument
-            ?: currentSavedCanvas?.canEditCloudDocument()
-            ?: true,
+        canEdit = !resolveCanvasSaveMode(
+            savedCanvas = currentSavedCanvas,
+            cloudOnlyOrigin = cloudOnlyOrigin,
+        ).requiresCopy,
         canCopyOrExport = cloudOnlyOrigin?.let {
             GEOJSON_DOCUMENT_RESTRICTION_COPY !in it.restrictions
         } ?: currentSavedCanvas?.canCopyOrExportCloudDocument()
@@ -203,7 +205,6 @@ internal fun beginPlanningForActiveRegion(
     clearTrackedLine: () -> Unit,
     setDrawingCanvasVisible: (Boolean) -> Unit,
     setActivityState: (MapActivityState) -> Unit,
-    onBlankCanvasStarted: () -> Unit = {},
 ) {
     val access = resolveCurrentCanvasPlanningAccess(
         drawingCanvasSession = drawingCanvasSession,
@@ -223,7 +224,6 @@ internal fun beginPlanningForActiveRegion(
             dismissPicker = {},
             enterDrawSession = {
                 enterDrawSession(setDrawingCanvasVisible, setActivityState)
-                onBlankCanvasStarted()
             },
         )
         return

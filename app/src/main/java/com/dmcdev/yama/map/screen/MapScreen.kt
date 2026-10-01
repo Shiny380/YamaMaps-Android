@@ -311,6 +311,19 @@ internal fun MapScreen(
         },
     )
     val drawingCallbacks = remember(env, ui) {
+        val requestCanvasClose: ((() -> Unit) -> Unit) = { continueClose ->
+            requestCanvasCloseIfDirty(
+                drawingCanvasSession = env.drawingCanvasSession,
+                savedCanvases = ui.savedCanvases.value,
+                setPendingCanvasCloseAction = {
+                    ui.pendingCanvasCloseAction.value = it
+                },
+                setShowUnsavedCanvasChangesDialog = {
+                    ui.showUnsavedCanvasChangesDialog.value = it
+                },
+                continueClose = continueClose,
+            )
+        }
         MapScreenDrawingCallbacks(
             cacheCurrentDraft = { regionId ->
                 cacheCurrentDraft(
@@ -332,19 +345,7 @@ internal fun MapScreen(
                     clearTrackedLine = { stopLineTracking(routeDisplay) },
                 )
             },
-            requestCanvasCloseIfDirty = { continueClose ->
-                requestCanvasCloseIfDirty(
-                    drawingCanvasSession = env.drawingCanvasSession,
-                    savedCanvases = ui.savedCanvases.value,
-                    setPendingCanvasCloseAction = {
-                        ui.pendingCanvasCloseAction.value = it
-                    },
-                    setShowUnsavedCanvasChangesDialog = {
-                        ui.showUnsavedCanvasChangesDialog.value = it
-                    },
-                    continueClose = continueClose,
-                )
-            },
+            requestCanvasCloseIfDirty = requestCanvasClose,
             continuePendingCanvasClose = {
                 continuePendingCanvasClose(
                     pendingCanvasCloseAction = ui.pendingCanvasCloseAction.value,
@@ -378,25 +379,10 @@ internal fun MapScreen(
                     drawingCanvasSession = env.drawingCanvasSession,
                     savedCanvases = ui.savedCanvases.value,
                     activeCanvasRegionId = ui.activeCanvasRegionId.value,
-                    requestCanvasCloseIfDirty = { continueClose ->
-                        requestCanvasCloseIfDirty(
-                            drawingCanvasSession = env.drawingCanvasSession,
-                            savedCanvases = ui.savedCanvases.value,
-                            setPendingCanvasCloseAction = {
-                                ui.pendingCanvasCloseAction.value = it
-                            },
-                            setShowUnsavedCanvasChangesDialog = {
-                                ui.showUnsavedCanvasChangesDialog.value = it
-                            },
-                            continueClose = continueClose,
-                        )
-                    },
+                    requestCanvasCloseIfDirty = requestCanvasClose,
                     clearTrackedLine = { stopLineTracking(routeDisplay) },
                     setDrawingCanvasVisible = { ui.isDrawingCanvasVisible.value = it },
                     setActivityState = { ui.activityState.value = it },
-                    onBlankCanvasStarted = {
-                        Toast.makeText(env.context, "New plan started", Toast.LENGTH_SHORT).show()
-                    },
                 )
             },
             resetDrawingSessionForRegionOpen = { discardCurrentDraft ->
