@@ -36,6 +36,7 @@ class GeoJsonCloudSummaryStore(private val filesDir: File) {
         val existingIndex = summaries.indexOfFirst { it.documentId == summary.documentId }
         if (existingIndex >= 0) {
             summaries[existingIndex] = summaries[existingIndex].copy(
+                owner = summary.owner ?: summaries[existingIndex].owner,
                 name = summary.name,
                 version = summary.version,
                 sizeBytes = summary.sizeBytes,
@@ -131,6 +132,7 @@ class GeoJsonCloudSummaryStore(private val filesDir: File) {
 private fun JSONObject.toSummary() = GeoJsonPrivateDocumentListItem(
     documentId = getString("documentId"),
     ownerUserId = optString("ownerUserId").takeIf(String::isNotBlank),
+    owner = optJSONObject("owner")?.toGeoJsonDocumentMemberUser(),
     name = getString("name"),
     version = getInt("version"),
     permission = optString("permission").takeIf(String::isNotBlank)
@@ -153,6 +155,14 @@ private fun JSONObject.toSummary() = GeoJsonPrivateDocumentListItem(
 private fun GeoJsonPrivateDocumentListItem.toJson() = JSONObject().apply {
     put("documentId", documentId)
     put("ownerUserId", ownerUserId)
+    owner?.let { owner ->
+        put("owner", JSONObject().apply {
+            put("userId", owner.userId)
+            put("username", owner.username)
+            put("displayName", owner.displayName)
+            put("avatarPath", owner.avatarPath)
+        })
+    }
     put("name", name)
     put("version", version)
     put("permission", permission.wireValue)

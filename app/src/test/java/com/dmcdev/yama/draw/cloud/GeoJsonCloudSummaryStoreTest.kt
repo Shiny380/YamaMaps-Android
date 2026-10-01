@@ -71,6 +71,13 @@ class GeoJsonCloudSummaryStoreTest {
         val region = NavRegion("ridge", "Ridge", LatLngBounds.from(-35.0, 149.0, -37.0, 147.0))
         val remote = GeoJsonPrivateDocumentListItem(
             documentId = "plan",
+            ownerUserId = "owner-1",
+            owner = GeoJsonDocumentMemberUser(
+                userId = "owner-1",
+                username = "dan",
+                displayName = "Daniel",
+                avatarPath = "owner-1/avatar.webp",
+            ),
             name = "Plan",
             version = 1,
             sizeBytes = 10,
@@ -85,6 +92,9 @@ class GeoJsonCloudSummaryStoreTest {
         assertEquals(listOf(148.0, -36.0), cached.centroid?.toList())
         assertEquals("2026-06-15T00:00:00Z", cached.createdAt)
         assertEquals("2026-06-15T01:00:00Z", cached.updatedAt)
+        assertEquals("owner-1", cached.owner?.userId)
+        assertEquals("Daniel", cached.owner?.displayName)
+        assertEquals("owner-1/avatar.webp", cached.owner?.avatarPath)
         assertEquals("ridge", cached.inferredRegionId)
         assertEquals("Ridge", cached.inferredRegionLabel)
     }
