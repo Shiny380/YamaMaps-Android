@@ -208,9 +208,8 @@ fun GeoJsonSharingSection(
             )
 
             if (!isOwner) {
-                SharingUserRow(
-                    user = response.owner,
-                    roleLabel = "Owner",
+                GeoJsonOwnerIdentityRow(
+                    owner = response.owner,
                     avatarUrlForPath = avatarUrlForPath,
                 )
             }
@@ -972,6 +971,18 @@ private fun RestrictionRow(
             Text(label)
         }
     }
+}
+
+@Composable
+internal fun GeoJsonOwnerIdentityRow(
+    owner: GeoJsonDocumentMemberUser,
+    avatarUrlForPath: (String?) -> String?,
+) {
+    SharingUserRow(
+        user = owner,
+        roleLabel = "Owner",
+        avatarUrlForPath = avatarUrlForPath,
+    )
 }
 
 @Composable

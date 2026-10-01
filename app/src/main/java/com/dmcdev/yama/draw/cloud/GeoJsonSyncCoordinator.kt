@@ -470,7 +470,8 @@ class GeoJsonSyncCoordinator(
             syncEnabled = true,
             cloudDocumentId = detail.documentId,
             cloudSizeBytes = detail.sizeBytes,
-            ownerUserId = detail.ownerUserId,
+            ownerUserId = detail.owner.userId,
+            owner = detail.owner,
             permission = effectivePermission,
             shareToken = link.token.takeIf { keepToken },
             restrictions = effectiveRestrictions,
@@ -1117,6 +1118,7 @@ class GeoJsonSyncCoordinator(
             cloudVersion = origin.version,
             cloudSizeBytes = origin.sizeBytes,
             ownerUserId = origin.ownerUserId,
+            owner = origin.owner,
             permission = origin.permission,
             shareToken = existingCanvas?.cloud?.shareToken,
             restrictions = origin.restrictions,
@@ -1289,6 +1291,7 @@ class GeoJsonSyncCoordinator(
                 cloudVersion = null,
                 cloudSizeBytes = null,
                 ownerUserId = null,
+                owner = null,
                 permission = GeoJsonDocumentPermission.MANAGER,
                 shareToken = null,
                 directPermission = null,
@@ -1322,6 +1325,7 @@ class GeoJsonSyncCoordinator(
         copy(
             cloudSizeBytes = remote?.sizeBytes ?: cloudSizeBytes,
             ownerUserId = remote?.ownerUserId ?: ownerUserId,
+            owner = remote?.owner ?: owner,
             permission = remote?.permission ?: permission,
             restrictions = remote?.restrictions ?: restrictions,
             cloudSyncDirty = false,
@@ -1339,6 +1343,7 @@ class GeoJsonSyncCoordinator(
         copy(
             cloudSizeBytes = remote?.sizeBytes ?: cloudSizeBytes,
             ownerUserId = remote?.ownerUserId ?: ownerUserId,
+            owner = remote?.owner ?: owner,
             permission = remote?.permission ?: permission,
             restrictions = remote?.restrictions ?: restrictions,
             cloudSyncDirty = true,
@@ -1355,6 +1360,7 @@ class GeoJsonSyncCoordinator(
         copy(
             cloudSizeBytes = remote.sizeBytes,
             ownerUserId = remote.ownerUserId,
+            owner = remote.owner ?: owner,
             permission = remote.permission,
             restrictions = remote.restrictions,
             cloudSyncDirty = false,
@@ -1371,6 +1377,7 @@ class GeoJsonSyncCoordinator(
         copy(
             cloudSizeBytes = remote.sizeBytes,
             ownerUserId = remote.ownerUserId,
+            owner = remote.owner ?: owner,
             permission = remote.permission,
             restrictions = remote.restrictions,
             cloudSyncDirty = true,
@@ -1387,6 +1394,7 @@ class GeoJsonSyncCoordinator(
             cloudVersion = null,
             cloudSizeBytes = null,
             ownerUserId = null,
+            owner = null,
             permission = GeoJsonDocumentPermission.MANAGER,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
@@ -1477,6 +1485,7 @@ private fun GeoJsonPrivateDocumentListItem.toCloudOnlyPlanOrigin(): CloudOnlyPla
         sizeBytes = sizeBytes,
         publishedSlug = publishedSlug,
         ownerUserId = ownerUserId,
+        owner = owner,
         permission = permission,
         restrictions = restrictions,
     )

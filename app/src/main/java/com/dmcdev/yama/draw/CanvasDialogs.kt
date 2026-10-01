@@ -44,6 +44,7 @@ import com.dmcdev.yama.draw.cloud.canManageCloudPublication
 import com.dmcdev.yama.draw.cloud.isLinkOnlyCloudAccess
 import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.cloud.isSharedWith
+import com.dmcdev.yama.draw.savedplan.GeoJsonOwnerIdentityRow
 import com.dmcdev.yama.draw.savedplan.GeoJsonSharingSection
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasPublishSection
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasSyncSection
@@ -602,13 +603,36 @@ internal fun CanvasInfoDialog(
                 if (sharingDocumentId != null && currentUserId != null && sharingDataSource != null) {
                     EntityInfoSectionDivider()
                     if (persistedCanvas.isLinkOnlyCloudAccess()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Shared via link", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                persistedCanvas.cloud.permission.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Sharing", style = MaterialTheme.typography.titleMedium)
+                            persistedCanvas.cloud.owner?.let { owner ->
+                                GeoJsonOwnerIdentityRow(
+                                    owner = owner,
+                                    avatarUrlForPath = avatarUrlForPath,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("Access", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "Shared via link",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("Permission", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    persistedCanvas.cloud.permission.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     } else {
                         GeoJsonSharingSection(
