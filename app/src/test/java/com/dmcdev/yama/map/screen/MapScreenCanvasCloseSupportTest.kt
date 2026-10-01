@@ -276,25 +276,30 @@ class MapScreenCanvasCloseSupportTest {
 
     @Test
     fun requestNewCanvasWithCloseCheck_runsNewCanvasFlowAfterConfirmation() {
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "shared-1"
+            currentCanvasInfo = CanvasInfo(title = "Restricted", notes = "")
+            canvasState.loadCanvas(listOf(sampleDrawing(id = "restricted")))
+        }
         var pendingAction: (() -> Unit)? = null
-        var cleared = false
-        var regionId: String? = null
+        var trackedLineCleared = false
         var dismissed = false
         var entered = false
 
         requestNewCanvasWithCloseCheck(
             regionId = "region-1",
+            drawingCanvasSession = session,
             requestCanvasCloseIfDirty = { pendingAction = it },
-            clearTrackedLine = { cleared = true },
-            clearActiveCanvas = { cleared = true },
-            setRegionDraft = { nextRegionId, _ -> regionId = nextRegionId },
+            clearTrackedLine = { trackedLineCleared = true },
             dismissPicker = { dismissed = true },
             enterDrawSession = { entered = true },
         )
         pendingAction?.invoke()
 
-        assertTrue(cleared)
-        assertEquals("region-1", regionId)
+        assertTrue(trackedLineCleared)
+        assertNull(session.currentCanvasSourceId)
+        assertTrue(session.canvasState.drawings.isEmpty())
+        assertEquals(CanvasDraft(), session.wipCanvasesByRegion["region-1"])
         assertTrue(dismissed)
         assertTrue(entered)
     }

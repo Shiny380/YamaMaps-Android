@@ -178,14 +178,9 @@ internal fun buildMapScreenDialogEvents(
     onNewCanvas = {
         requestNewCanvasWithCloseCheck(
             regionId = state.activeCanvasRegionId,
+            drawingCanvasSession = state.drawingCanvasSession,
             requestCanvasCloseIfDirty = callbacks.requestCanvasCloseIfDirty,
             clearTrackedLine = callbacks.clearTrackedLine,
-            clearActiveCanvas = {
-                state.drawingCanvasSession.clearActiveCanvas(resetHistory = true)
-            },
-            setRegionDraft = { regionId, draft ->
-                state.drawingCanvasSession.wipCanvasesByRegion[regionId] = draft
-            },
             dismissPicker = { callbacks.setShowCanvasPicker(false) },
             enterDrawSession = callbacks.enterDrawSession,
         )

@@ -106,18 +106,17 @@ internal fun shouldStartBlankPlanForPlanning(
 
 internal fun requestNewCanvasWithCloseCheck(
     regionId: String?,
+    drawingCanvasSession: DrawingCanvasSessionState,
     requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
     clearTrackedLine: () -> Unit,
-    clearActiveCanvas: () -> Unit,
-    setRegionDraft: (String, CanvasDraft) -> Unit,
     dismissPicker: () -> Unit,
     enterDrawSession: () -> Unit,
 ) {
     if (regionId == null) return
     requestCanvasCloseIfDirty {
         clearTrackedLine()
-        clearActiveCanvas()
-        setRegionDraft(regionId, CanvasDraft())
+        drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+        drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft()
         dismissPicker()
         enterDrawSession()
     }

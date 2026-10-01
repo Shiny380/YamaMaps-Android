@@ -213,14 +213,9 @@ internal fun beginPlanningForActiveRegion(
     if (shouldStartBlankPlanForPlanning(access.canEdit, access.canCopyOrExport)) {
         requestNewCanvasWithCloseCheck(
             regionId = activeCanvasRegionId,
+            drawingCanvasSession = drawingCanvasSession,
             requestCanvasCloseIfDirty = requestCanvasCloseIfDirty,
             clearTrackedLine = clearTrackedLine,
-            clearActiveCanvas = {
-                drawingCanvasSession.clearActiveCanvas(resetHistory = true)
-            },
-            setRegionDraft = { regionId, draft ->
-                drawingCanvasSession.wipCanvasesByRegion[regionId] = draft
-            },
             dismissPicker = {},
             enterDrawSession = {
                 enterDrawSession(setDrawingCanvasVisible, setActivityState)
