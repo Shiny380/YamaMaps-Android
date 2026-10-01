@@ -544,7 +544,7 @@ class MapScreenDialogEventBuilderTest {
     ) = MapScreenDialogEventBuilderCallbacks(
         enterDrawSession = {},
         enterReadOnlyCanvasSession = {},
-        loadDraftForRegion = { _ -> },
+        beginPlanningForActiveRegion = {},
         requestCanvasCloseIfDirty = {},
         continuePendingCanvasClose = {},
         cancelPendingCanvasClose = {},
