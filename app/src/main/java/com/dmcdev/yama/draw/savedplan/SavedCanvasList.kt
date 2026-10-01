@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
+import com.dmcdev.yama.draw.cloud.isLinkOnlyCloudAccess
 import com.dmcdev.yama.draw.cloud.isSharedPlan
 
 @Composable
@@ -114,7 +115,10 @@ fun SavedCanvasCard(
                         LibraryCanvasPublishedBadge()
                     }
                     if (canvas.isSharedPlan()) {
-                        SharedPlanIndicator()
+                        SharedPlanIndicator(
+                            permission = canvas.cloud.permission,
+                            isLinkAccess = canvas.isLinkOnlyCloudAccess(),
+                        )
                     }
                 }
                 Text(

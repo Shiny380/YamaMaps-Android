@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -657,12 +659,8 @@ fun GeoJsonSharingSection(
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        shareText(context, url)
-                    },
-                ) {
-                    Text("Share link")
+                TextButton(onClick = { createdShareUrl = null }) {
+                    Text("Done")
                 }
             },
             dismissButton = {
@@ -674,8 +672,12 @@ fun GeoJsonSharingSection(
                     ) {
                         Text("Copy link")
                     }
-                    TextButton(onClick = { createdShareUrl = null }) {
-                        Text("Done")
+                    TextButton(
+                        onClick = {
+                            shareText(context, url)
+                        },
+                    ) {
+                        Text("Share link")
                     }
                 }
             },
@@ -1197,6 +1199,9 @@ private fun formatShareLinkExpiry(expiresAt: String?): String {
 private fun copyText(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("Yama share link", text))
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Toast.makeText(context, "Link copied", Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun shareText(context: Context, text: String) {

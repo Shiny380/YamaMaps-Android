@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.cloud.isSharedWith
@@ -61,12 +63,25 @@ fun PlanOwnershipFilterChips(
 
 @Composable
 fun SharedPlanIndicator(
+    permission: GeoJsonDocumentPermission,
+    isLinkAccess: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    Icon(
-        imageVector = Icons.Default.Group,
-        contentDescription = "Shared plan",
-        modifier = modifier.size(18.dp),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (isLinkAccess) Icons.Default.Link else Icons.Default.Group,
+            contentDescription = if (isLinkAccess) "Shared via link" else "Shared directly",
+            modifier = Modifier.size(14.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = permission.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

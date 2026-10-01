@@ -78,7 +78,9 @@ fun LibraryCanvasGroupList(
                         isOpening = row.summary.documentId in openingPlanIds,
                         onOpen = { onCloudPlanOpenRequested(row.summary) },
                         onRestore = { onCloudPlanRestoreRequested(row.summary) },
-                        isShared = row.summary.isSharedWith(currentUserId),
+                        sharedPermission = row.summary.permission.takeIf {
+                            row.summary.isSharedWith(currentUserId)
+                        },
                     )
                 }
             }
@@ -91,7 +93,7 @@ private fun CloudOnlyItemCard(
     name: String,
     createdAt: String?,
     isRestoring: Boolean,
-    isShared: Boolean = false,
+    sharedPermission: com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission? = null,
     isOpening: Boolean,
     onOpen: () -> Unit,
     onRestore: () -> Unit,
@@ -115,7 +117,9 @@ private fun CloudOnlyItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LibrarySyncStatusChip(label = "Cloud", style = LibrarySyncStatusChipStyle.CLOUD)
-                    if (isShared) SharedPlanIndicator()
+                    sharedPermission?.let { permission ->
+                        SharedPlanIndicator(permission = permission)
+                    }
                 }
                 createdAt?.let { value ->
                     Text(
