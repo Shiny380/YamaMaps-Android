@@ -293,7 +293,15 @@ internal fun MapScreenUiState.applyManagedSavedCanvas(
     if (currentEditor?.savedCanvas?.id == previousCanvas.id &&
         currentEditor.savedCanvas.regionId == previousCanvas.regionId
     ) {
+        val rebasedDraft = rebaseSavedCanvasInfoDraft(
+            previousCanvas = currentEditor.savedCanvas,
+            updatedCanvas = updatedCanvas,
+            title = canvasInfoTitle.value,
+            notes = canvasInfoNotes.value,
+        )
         updateCanvasInfoEditorSession(currentEditor.copy(savedCanvas = updatedCanvas))
+        canvasInfoTitle.value = rebasedDraft.title
+        canvasInfoNotes.value = rebasedDraft.notes
     }
 }
 

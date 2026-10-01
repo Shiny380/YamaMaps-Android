@@ -73,6 +73,30 @@ internal fun hasCanvasInfoChanges(
     }
 }
 
+internal data class CanvasInfoDraftValues(
+    val title: String,
+    val notes: String,
+)
+
+internal fun rebaseSavedCanvasInfoDraft(
+    previousCanvas: SavedCanvas,
+    updatedCanvas: SavedCanvas,
+    title: String,
+    notes: String,
+): CanvasInfoDraftValues {
+    val hasDraftChanges = hasEntityInfoChanges(
+        originalTitle = previousCanvas.name,
+        originalNotes = previousCanvas.notes,
+        currentTitle = title,
+        currentNotes = notes,
+    )
+    return if (hasDraftChanges) {
+        CanvasInfoDraftValues(title = title, notes = notes)
+    } else {
+        CanvasInfoDraftValues(title = updatedCanvas.name, notes = updatedCanvas.notes)
+    }
+}
+
 internal fun canvasInfoConfirmLabel(
     editor: CanvasInfoEditorSession?,
     title: String,

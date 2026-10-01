@@ -58,6 +58,7 @@ import com.dmcdev.yama.map.screen.openDrawingExportDialog
 import com.dmcdev.yama.map.screen.openSavedCanvasInfoEditor
 import com.dmcdev.yama.map.screen.openSavedRecordingInfoEditor
 import com.dmcdev.yama.map.screen.recordingInfoConfirmLabel
+import com.dmcdev.yama.map.screen.rebaseSavedCanvasInfoDraft
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.ActivityCloudSyncControls
@@ -172,6 +173,29 @@ internal fun LibraryRoute(
         ).show()
     }
 
+    fun applyManagedCanvasToInfoEditor(
+        previousCanvas: SavedCanvas,
+        updatedCanvas: SavedCanvas,
+    ) {
+        val currentEditor = canvasInfoEditor ?: return
+        val currentCanvas = currentEditor.savedCanvas ?: return
+        if (currentCanvas.id != previousCanvas.id ||
+            currentCanvas.regionId != previousCanvas.regionId
+        ) {
+            return
+        }
+
+        val rebasedDraft = rebaseSavedCanvasInfoDraft(
+            previousCanvas = currentCanvas,
+            updatedCanvas = updatedCanvas,
+            title = canvasInfoTitle,
+            notes = canvasInfoNotes,
+        )
+        canvasInfoEditor = currentEditor.copy(savedCanvas = updatedCanvas)
+        canvasInfoTitle = rebasedDraft.title
+        canvasInfoNotes = rebasedDraft.notes
+    }
+
     LaunchedEffect(userId, availableRegionsRoot, offlineRegions) {
         libraryViewModel.loadLibrary(
             userId = userId,
@@ -186,12 +210,10 @@ internal fun LibraryRoute(
                 is LibraryUiEvent.ShowToast -> showToast(event.message, event.feedback)
                 is LibraryUiEvent.OpenTransientMapContent -> onTransientMapOpenRequested(event.request)
                 is LibraryUiEvent.CanvasManaged -> {
-                    val currentEditor = canvasInfoEditor
-                    if (currentEditor?.savedCanvas?.id == event.previousCanvas.id &&
-                        currentEditor.savedCanvas.regionId == event.previousCanvas.regionId
-                    ) {
-                        canvasInfoEditor = currentEditor.copy(savedCanvas = event.updatedCanvas)
-                    }
+                    applyManagedCanvasToInfoEditor(
+                        previousCanvas = event.previousCanvas,
+                        updatedCanvas = event.updatedCanvas,
+                    )
                 }
 
                 LibraryUiEvent.DismissCanvasInfoEditor -> {
@@ -215,7 +237,10 @@ internal fun LibraryRoute(
             .findMatchingSavedCanvas(currentCanvas)
             ?: return@LaunchedEffect
         if (refreshedCanvas != currentCanvas) {
-            canvasInfoEditor = currentEditor.copy(savedCanvas = refreshedCanvas)
+            applyManagedCanvasToInfoEditor(
+                previousCanvas = currentCanvas,
+                updatedCanvas = refreshedCanvas,
+            )
         }
     }
 
