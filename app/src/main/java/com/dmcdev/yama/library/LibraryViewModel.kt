@@ -134,18 +134,41 @@ internal class LibraryViewModel(
     private var latestArgs: LibraryLoadArgs? = null
     private var nextTransientOpenRequestToken = 1
     private var loadJob: Job? = null
+    private var localChangeRefreshJob: Job? = null
     private var isLocalContentStale = false
     private val remoteBootstrapAttemptedUserIds = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
             canvasRepository.changeToken.drop(1).collect {
-                isLocalContentStale = true
+                onLocalContentChanged()
             }
         }
         viewModelScope.launch {
             routeGpxRepository.changeToken.drop(1).collect {
-                isLocalContentStale = true
+                onLocalContentChanged()
+            }
+        }
+    }
+
+    private fun onLocalContentChanged() {
+        isLocalContentStale = true
+        if (!_uiState.value.hasLoadedContent || latestArgs?.userId.isNullOrBlank()) return
+        if (localChangeRefreshJob?.isActive == true) return
+
+        localChangeRefreshJob = viewModelScope.launch {
+            while (isLocalContentStale) {
+                loadJob?.takeIf(Job::isActive)?.join()
+
+                val args = latestArgs ?: return@launch
+                if (args.userId.isNullOrBlank() || !_uiState.value.hasLoadedContent) {
+                    return@launch
+                }
+                if (!isLocalContentStale) {
+                    return@launch
+                }
+
+                startLoad(args, reconcileRemote = false).join()
             }
         }
     }
