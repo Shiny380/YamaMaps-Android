@@ -1221,6 +1221,8 @@ class GeoJsonSyncCoordinatorTest {
         assertEquals("local-existing", opened.id)
         assertEquals("new-token", opened.cloud.shareToken)
         assertEquals(GeoJsonDocumentPermission.EDITOR, opened.cloud.permission)
+        assertEquals("Plan Owner", opened.cloud.owner?.displayName)
+        assertEquals("owner-1/avatar.webp", opened.cloud.owner?.avatarPath)
         assertEquals(1, store.loadAllCanvases("user-1").size)
     }
 
@@ -1237,7 +1239,12 @@ class GeoJsonSyncCoordinatorTest {
         geoJson: String = sampleGeoJson("region-1", "Shared", "feature-1"),
     ) = GeoJsonPrivateDocumentDetail(
         documentId = documentId,
-        ownerUserId = "owner-1",
+        owner = GeoJsonDocumentMemberUser(
+            userId = "owner-1",
+            username = "owner",
+            displayName = "Plan Owner",
+            avatarPath = "owner-1/avatar.webp",
+        ),
         name = "Shared",
         version = version,
         permission = permission,

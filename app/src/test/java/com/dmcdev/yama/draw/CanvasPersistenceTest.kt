@@ -86,6 +86,13 @@ class CanvasPersistenceTest {
                         cloudDocumentId = null,
                         cloudVersion = 7,
                         cloudSizeBytes = 8192,
+                        ownerUserId = "owner-1",
+                        owner = com.dmcdev.yama.draw.cloud.GeoJsonDocumentMemberUser(
+                            userId = "owner-1",
+                            username = "dan",
+                            displayName = "Daniel",
+                            avatarPath = "owner-1/avatar.webp",
+                        ),
                         shareToken = "share-token",
                         directPermission = com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission.VIEWER,
                         cloudSyncDirty = true,
@@ -122,6 +129,10 @@ class CanvasPersistenceTest {
         assertEquals(false, decoded.syncEnabled)
         assertEquals(7, decoded.cloudVersion)
         assertEquals(8192L, decoded.cloud.cloudSizeBytes)
+        assertEquals("owner-1", decoded.cloud.ownerUserId)
+        assertEquals("dan", decoded.cloud.owner?.username)
+        assertEquals("Daniel", decoded.cloud.owner?.displayName)
+        assertEquals("owner-1/avatar.webp", decoded.cloud.owner?.avatarPath)
         assertEquals("share-token", decoded.cloud.shareToken)
         assertEquals(
             com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission.VIEWER,

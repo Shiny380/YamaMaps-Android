@@ -200,7 +200,12 @@ class GeoJsonCloudModelsTest {
             """
             {
               "documentId": "doc-1",
-              "ownerUserId": "owner-1",
+              "owner": {
+                "userId": "owner-1",
+                "username": "dan",
+                "displayName": "Daniel",
+                "avatarPath": "owner-1/avatar.webp"
+              },
               "name": "Shared ridge",
               "version": 8,
               "permission": "editor",
@@ -221,7 +226,10 @@ class GeoJsonCloudModelsTest {
         )
 
         assertEquals("doc-1", detail.documentId)
-        assertEquals("owner-1", detail.ownerUserId)
+        assertEquals("owner-1", detail.owner.userId)
+        assertEquals("dan", detail.owner.username)
+        assertEquals("Daniel", detail.owner.displayName)
+        assertEquals("owner-1/avatar.webp", detail.owner.avatarPath)
         assertEquals(8, detail.version)
         assertEquals(GeoJsonDocumentPermission.EDITOR, detail.permission)
         assertEquals(setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY), detail.restrictions)
