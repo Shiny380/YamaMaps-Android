@@ -270,7 +270,12 @@ class GeoJsonCloudApiShareLinkTest {
     private fun sampleDetail(): String = """
         {
           "documentId":"doc-1",
-          "ownerUserId":"owner-1",
+          "owner":{
+            "userId":"owner-1",
+            "username":"owner",
+            "displayName":"Plan Owner",
+            "avatarPath":null
+          },
           "name":"Shared",
           "version":3,
           "permission":"editor",
