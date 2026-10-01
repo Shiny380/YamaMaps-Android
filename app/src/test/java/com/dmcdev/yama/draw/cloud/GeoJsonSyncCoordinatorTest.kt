@@ -396,6 +396,82 @@ class GeoJsonSyncCoordinatorTest {
     }
 
     @Test
+    fun outOfDatePromptOffersOnlySync() {
+        val canvas = sampleCanvas(
+            id = "doc-update",
+            cloud = SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "doc-update",
+                cloudVersion = 1,
+                cloudSyncDirty = false,
+                syncStatus = SavedCanvasCloudSyncStatus.OUT_OF_DATE,
+            ),
+        )
+
+        val prompt = requireNotNull(canvas.toGeoJsonSyncConflictPrompt())
+
+        assertEquals("Update available", prompt.title)
+        assertEquals(listOf("Sync"), prompt.actions.map { it.label })
+        assertEquals(
+            listOf(GeoJsonSyncConflictAction.SYNC_LOCAL),
+            prompt.actions.map { it.action },
+        )
+    }
+
+    @Test
+    fun applyAvailableUpdateDownloadsRemoteAndMarksCanvasClean() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "doc-update",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "doc-update",
+                    cloudVersion = 1,
+                    cloudSyncDirty = false,
+                    syncStatus = SavedCanvasCloudSyncStatus.OUT_OF_DATE,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(
+                documents = listOf(
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "doc-update",
+                        name = "Remote",
+                        version = 2,
+                        sizeBytes = 2048,
+                    ),
+                ),
+            ),
+            downloads = mutableMapOf(
+                "doc-update" to sampleGeoJson(
+                    regionId = "region-1",
+                    canvasName = "Updated remote",
+                    featureId = "remote-feature",
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val updated = requireNotNull(
+            coordinator.applyAvailableUpdate("user-1", "region-1", "doc-update"),
+        )
+
+        assertEquals("Updated remote", updated.info.title)
+        assertEquals("remote-feature", updated.drawings.single().id)
+        assertEquals(2, updated.cloud.cloudVersion)
+        assertFalse(updated.cloud.cloudSyncDirty)
+        assertEquals(SavedCanvasCloudSyncStatus.CLEAN, updated.cloud.syncStatus)
+        assertEquals(listOf("doc-update" to null), api.requestedDownloadTokens)
+    }
+
+    @Test
     fun disableSync_forPublishedDocClearsPublishState() = runBlocking {
         val store = FakeSavedCanvasStore()
         store.saveCanvas(

@@ -58,6 +58,7 @@ import com.dmcdev.yama.community.CommunityViewModel
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.CanvasSaveDialog
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudApi
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudException
@@ -439,9 +440,53 @@ internal fun MainScreen(
         val requestToken = nextLibraryRequestToken
         nextLibraryRequestToken += 1
         coroutineScope.launch {
+            val canvasToOpen = if (canvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.OUT_OF_DATE) {
+                val updated = runCatching {
+                    withContext(Dispatchers.IO) {
+                        geoJsonSyncCoordinator.applyAvailableUpdate(
+                            userId = user.id,
+                            regionId = canvas.regionId,
+                            canvasId = canvas.id,
+                        )
+                    }
+                }.getOrElse {
+                    Toast.makeText(
+                        context,
+                        "Couldn't update this plan. Check your connection and try again.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    libraryViewModel.refreshLibrary()
+                    return@launch
+                }
+
+                if (updated == null) {
+                    Toast.makeText(
+                        context,
+                        "Couldn't update this plan.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    libraryViewModel.refreshLibrary()
+                    return@launch
+                }
+
+                libraryViewModel.refreshLibrary()
+                if (updated.cloud.syncStatus != SavedCanvasCloudSyncStatus.CLEAN) {
+                    val message = if (updated.cloud.syncStatus == SavedCanvasCloudSyncStatus.CONFLICT) {
+                        "This plan changed locally and in the cloud. Resolve the conflict before opening."
+                    } else {
+                        "Couldn't update this plan. Review its sync status and try again."
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                updated
+            } else {
+                canvas
+            }
+
             val targetRegionId = mapViewModel.resolvePlanOpenRegionId(
-                storedRegionId = canvas.regionId,
-                drawings = canvas.drawings,
+                storedRegionId = canvasToOpen.regionId,
+                drawings = canvasToOpen.drawings,
             ) ?: run {
                 showLibraryRegionUnavailableToast()
                 return@launch
@@ -449,7 +494,7 @@ internal fun MainScreen(
             val request = PendingLibraryMapOpenRequest(
                 requestToken = requestToken,
                 regionId = targetRegionId,
-                target = LibraryMapOpenTarget.Canvas(canvas),
+                target = LibraryMapOpenTarget.Canvas(canvasToOpen),
             )
             val currentRegionId = mapViewModel.drawingCanvasSession.loadedCanvasRegionId
             val currentSavedCanvases = if (currentRegionId != null) {

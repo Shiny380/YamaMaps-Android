@@ -135,7 +135,11 @@ fun LibraryCanvasSyncSection(
         if (sync.conflictPrompt != null) {
             onResolveSyncRequested?.let { callback ->
                 LibrarySyncActionButton(
-                    label = "Review sync options",
+                    label = if (sync.badge == LibraryCanvasSyncBadge.OUT_OF_DATE) {
+                        "Sync"
+                    } else {
+                        "Review sync options"
+                    },
                     isLoading = isActionRunning,
                     onClick = callback,
                 )

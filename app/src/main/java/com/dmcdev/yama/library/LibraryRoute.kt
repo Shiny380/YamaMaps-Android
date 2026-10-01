@@ -24,9 +24,11 @@ import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.isSharedPlan
@@ -552,7 +554,16 @@ internal fun LibraryRoute(
                 { libraryViewModel.retryCanvasSync(savedCanvas) }
             },
             onResolveSyncRequested = editor.savedCanvas?.let { savedCanvas ->
-                { pendingCanvasConflict = savedCanvas }
+                {
+                    if (savedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.OUT_OF_DATE) {
+                        libraryViewModel.resolveCanvasConflict(
+                            savedCanvas,
+                            GeoJsonSyncConflictAction.SYNC_LOCAL,
+                        )
+                    } else {
+                        pendingCanvasConflict = savedCanvas
+                    }
+                }
             },
             onTitleChange = { canvasInfoTitle = it },
             onNotesChange = { canvasInfoNotes = it },

@@ -64,7 +64,7 @@ fun buildLibraryCanvasSyncUiState(canvas: SavedCanvas): LibraryCanvasSyncUiState
 
         SavedCanvasCloudSyncStatus.OUT_OF_DATE -> LibraryCanvasSyncUiState(
             LibraryCanvasSyncBadge.OUT_OF_DATE,
-            "Cloud newer",
+            "Update available",
             false,
             canvas.toGeoJsonSyncConflictPrompt()
         )
@@ -93,7 +93,7 @@ fun buildLibraryCanvasSyncDetailMessage(canvas: SavedCanvas): String =
         SavedCanvasCloudSyncStatus.CLEAN -> "Cloud is up to date."
         SavedCanvasCloudSyncStatus.DIRTY -> "Local changes are waiting to sync."
         SavedCanvasCloudSyncStatus.SYNCING -> "Syncing..."
-        SavedCanvasCloudSyncStatus.OUT_OF_DATE -> "A newer private cloud version is available. Review sync options before editing further."
+        SavedCanvasCloudSyncStatus.OUT_OF_DATE -> "A newer cloud version is available. Sync to update this plan."
         SavedCanvasCloudSyncStatus.CONFLICT -> "This plan changed both locally and in the cloud. Choose how to resolve the conflict."
         SavedCanvasCloudSyncStatus.ERROR -> canvas.cloud.syncErrorMessage?.trim().orEmpty()
             .ifBlank {
