@@ -28,6 +28,7 @@ import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
@@ -93,6 +94,8 @@ internal fun LibraryRoute(
     libraryViewModel: LibraryViewModel,
     canSyncActivities: Boolean,
     onActivitySyncLocked: () -> Unit,
+    currentUserHasActivePro: Boolean = false,
+    onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -528,6 +531,11 @@ internal fun LibraryRoute(
             currentUserId = userId,
             sharingDataSource = sharingDataSource,
             avatarUrlForPath = profileAvatarUrlForPath,
+            currentUserHasActivePro = currentUserHasActivePro,
+            onSharingProFeatureRequired = { feature ->
+                dismissCanvasInfoEditorState()
+                onSharingProFeatureRequired(feature)
+            },
             onLeftSharedPlan = {
                 dismissCanvasInfoEditorState()
                 libraryViewModel.refreshLibraryFromRemote()

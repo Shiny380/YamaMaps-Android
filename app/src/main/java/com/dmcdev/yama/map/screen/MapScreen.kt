@@ -18,6 +18,7 @@ import com.dmcdev.yama.draw.ExportableCanvasMetadata
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.library.PendingLibraryMapOpenRequest
@@ -99,6 +100,7 @@ internal fun MapScreen(
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit = {},
     canSyncActivities: Boolean = false,
     onActivitySyncLocked: () -> Unit = {},
+    onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit = {},
     profileAvatarUrlForPath: (String?) -> String? = { null },
 ) {
     val env = rememberMapScreenEnvironment(
@@ -737,6 +739,7 @@ internal fun MapScreen(
         onLockedLayerClick = onLockedLayerClick,
         canSyncActivities = canSyncActivities,
         onActivitySyncLocked = onActivitySyncLocked,
+        onSharingProFeatureRequired = onSharingProFeatureRequired,
         profileAvatarUrlForPath = profileAvatarUrlForPath,
         modifier = modifier,
     )

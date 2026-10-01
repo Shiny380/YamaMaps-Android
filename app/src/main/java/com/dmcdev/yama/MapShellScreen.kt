@@ -64,6 +64,7 @@ import com.dmcdev.yama.draw.cloud.GeoJsonCloudApi
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudException
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudSummaryStore
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.PendingGeoJsonShareLink
 import com.dmcdev.yama.draw.cloud.PublishedGeoJsonApi
@@ -799,6 +800,12 @@ internal fun MainScreen(
                             onActivitySyncLocked = {
                                 proFeaturePrompt = ProFeaturePrompt.ActivitySync
                             },
+                            onSharingProFeatureRequired = { feature ->
+                                proFeaturePrompt = when (feature) {
+                                    GeoJsonSharingProFeature.DIRECT_SHARING -> ProFeaturePrompt.DirectSharing
+                                    GeoJsonSharingProFeature.SHARE_LINKS -> ProFeaturePrompt.ShareLinks
+                                }
+                            },
                             profileAvatarUrlForPath = profileRepository::avatarUrl,
                         )
                     }
@@ -845,6 +852,12 @@ internal fun MainScreen(
                                 canSyncActivities = uiState.entitlements.hasActivePro,
                                 onActivitySyncLocked = {
                                     proFeaturePrompt = ProFeaturePrompt.ActivitySync
+                                },
+                                onSharingProFeatureRequired = { feature ->
+                                    proFeaturePrompt = when (feature) {
+                                        GeoJsonSharingProFeature.DIRECT_SHARING -> ProFeaturePrompt.DirectSharing
+                                        GeoJsonSharingProFeature.SHARE_LINKS -> ProFeaturePrompt.ShareLinks
+                                    }
                                 },
                                 isRefreshingRegions = uiState.isRefreshingRegions,
                                 subscriptionStatus = if (mapViewModel.subscriptionsEnabled) {
@@ -1316,6 +1329,7 @@ private fun MainMenuScreen(
     entitlements: UserEntitlements,
     canSyncActivities: Boolean,
     onActivitySyncLocked: () -> Unit,
+    onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit,
     isRefreshingRegions: Boolean,
     subscriptionStatus: String?,
     onSubscriptionClick: () -> Unit,
@@ -1459,6 +1473,8 @@ private fun MainMenuScreen(
                     libraryViewModel = libraryViewModel,
                     canSyncActivities = canSyncActivities,
                     onActivitySyncLocked = onActivitySyncLocked,
+                    currentUserHasActivePro = entitlements.hasActivePro,
+                    onSharingProFeatureRequired = onSharingProFeatureRequired,
                     modifier = Modifier.padding(innerPadding),
                 )
             }

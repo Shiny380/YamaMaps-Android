@@ -268,6 +268,41 @@ class GeoJsonSharingModelsTest {
         assertFalse(canvas.canManageCloudPublication())
     }
 
+    @Test
+    fun sharingEntitlementPolicy_gatesOnlyFreeOwnerAtDirectMemberLimit() {
+        assertFalse(GeoJsonSharingEntitlementPolicy.requiresProToAddMember(true, false, 0))
+        assertTrue(GeoJsonSharingEntitlementPolicy.requiresProToAddMember(true, false, 1))
+        assertFalse(GeoJsonSharingEntitlementPolicy.requiresProToAddMember(true, true, 5))
+        assertFalse(GeoJsonSharingEntitlementPolicy.requiresProToAddMember(false, false, 5))
+    }
+
+    @Test
+    fun sharingEntitlementPolicy_gatesShareLinksOnlyForFreeOwner() {
+        assertTrue(GeoJsonSharingEntitlementPolicy.requiresProForShareLinkMutation(true, false))
+        assertFalse(GeoJsonSharingEntitlementPolicy.requiresProForShareLinkMutation(true, true))
+        assertFalse(GeoJsonSharingEntitlementPolicy.requiresProForShareLinkMutation(false, false))
+    }
+
+    @Test
+    fun sharingServerRestriction_readsBackendCodesFrom403() {
+        assertEquals(
+            GeoJsonSharingServerRestriction.PRO_REQUIRED,
+            GeoJsonCloudException.UnexpectedResponse(403, """{"code":"pro_required"}""")
+                .geoJsonSharingServerRestriction(),
+        )
+        assertEquals(
+            GeoJsonSharingServerRestriction.MEMBER_LIMIT_REACHED,
+            GeoJsonCloudException.UnexpectedResponse(
+                403,
+                """{"error":{"code":"member_limit_reached"}}""",
+            ).geoJsonSharingServerRestriction(),
+        )
+        assertNull(
+            GeoJsonCloudException.UnexpectedResponse(409, """{"code":"pro_required"}""")
+                .geoJsonSharingServerRestriction(),
+        )
+    }
+
     private fun sharedCanvas(
         permission: GeoJsonDocumentPermission,
         shareToken: String?,

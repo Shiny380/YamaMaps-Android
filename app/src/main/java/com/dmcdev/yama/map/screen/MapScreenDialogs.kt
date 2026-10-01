@@ -23,6 +23,7 @@ import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.savedplan.GeoJsonSyncConflictDialog
@@ -83,6 +84,8 @@ internal data class MapScreenDialogState(
     val exportFileName: String,
     val profileAvatarUrlForPath: (String?) -> String? = { null },
     val canCopyOrExportCurrentCanvas: Boolean = true,
+    val currentUserHasActivePro: Boolean = false,
+    val onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit = {},
 )
 
 internal data class MapScreenDialogEvents(
@@ -260,6 +263,11 @@ internal fun MapScreenDialogs(
             cloudOnlyPlan = canvasInfoEditor.cloudOnlyPlan,
             currentUserId = state.currentUserId,
             sharingDataSource = state.sharingDataSource,
+            currentUserHasActivePro = state.currentUserHasActivePro,
+            onSharingProFeatureRequired = { feature ->
+                events.onDismissCanvasInfo()
+                state.onSharingProFeatureRequired(feature)
+            },
             onLeftSharedPlan = events.onCanvasLeftSharedPlan,
             onEnableSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
                 {

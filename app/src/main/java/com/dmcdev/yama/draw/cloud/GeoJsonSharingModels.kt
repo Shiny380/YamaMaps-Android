@@ -6,6 +6,50 @@ import org.json.JSONObject
 
 const val GEOJSON_DOCUMENT_RESTRICTION_COPY = "copy"
 
+enum class GeoJsonSharingProFeature {
+    DIRECT_SHARING,
+    SHARE_LINKS,
+}
+
+enum class GeoJsonSharingServerRestriction {
+    PRO_REQUIRED,
+    MEMBER_LIMIT_REACHED,
+}
+
+internal object GeoJsonSharingEntitlementPolicy {
+    const val FREE_DIRECT_MEMBER_LIMIT = 1
+
+    fun requiresProToAddMember(
+        isOwner: Boolean,
+        currentUserHasActivePro: Boolean,
+        directMemberCount: Int,
+    ): Boolean =
+        isOwner &&
+                !currentUserHasActivePro &&
+                directMemberCount >= FREE_DIRECT_MEMBER_LIMIT
+
+    fun requiresProForShareLinkMutation(
+        isOwner: Boolean,
+        currentUserHasActivePro: Boolean,
+    ): Boolean = isOwner && !currentUserHasActivePro
+}
+
+internal fun Throwable.geoJsonSharingServerRestriction(): GeoJsonSharingServerRestriction? {
+    val cloudError = this as? GeoJsonCloudException ?: return null
+    if (cloudError.statusCode != 403) return null
+    val responseBody = cloudError.responseBody?.takeIf { it.isNotBlank() } ?: return null
+    val code = runCatching {
+        val json = JSONObject(responseBody)
+        json.optString("code").takeIf { it.isNotBlank() }
+            ?: json.optJSONObject("error")?.optString("code")?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+    return when (code) {
+        "pro_required" -> GeoJsonSharingServerRestriction.PRO_REQUIRED
+        "member_limit_reached" -> GeoJsonSharingServerRestriction.MEMBER_LIMIT_REACHED
+        else -> null
+    }
+}
+
 enum class GeoJsonDocumentPermission(val wireValue: String, val label: String) {
     VIEWER("viewer", "Viewer"),
     EDITOR("editor", "Editor"),

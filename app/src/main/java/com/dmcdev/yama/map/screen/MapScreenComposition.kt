@@ -37,6 +37,7 @@ import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.canEditCloudDocument
@@ -1071,6 +1072,7 @@ internal fun MapScreenRenderHost(
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit,
     canSyncActivities: Boolean,
     onActivitySyncLocked: () -> Unit,
+    onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit,
     modifier: androidx.compose.ui.Modifier,
     profileAvatarUrlForPath: (String?) -> String? = { null },
 ) {
@@ -1503,6 +1505,8 @@ internal fun MapScreenRenderHost(
         exportFormat = ui.exportFormat.value,
         exportFileName = ui.exportFileName.value,
         canCopyOrExportCurrentCanvas = canCopyOrExportCurrentCanvas,
+        currentUserHasActivePro = env.uiState.entitlements.hasActivePro,
+        onSharingProFeatureRequired = onSharingProFeatureRequired,
     )
 
     fun requestGeometryCamera(target: com.dmcdev.yama.map.location.GeometryCameraTarget) {

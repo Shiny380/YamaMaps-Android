@@ -38,6 +38,7 @@ import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
 import com.dmcdev.yama.draw.cloud.canCopyOrExport
 import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.canManageCloudPublication
@@ -496,6 +497,8 @@ internal fun CanvasInfoDialog(
     cloudOnlyPlan: GeoJsonPrivateDocumentListItem? = null,
     currentUserId: String? = null,
     sharingDataSource: GeoJsonSharingCloudDataSource? = null,
+    currentUserHasActivePro: Boolean = false,
+    onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit = {},
     onLeftSharedPlan: () -> Unit = {},
     onEnableSyncRequested: (() -> Unit)? = null,
     onDisableSyncRequested: (() -> Unit)? = null,
@@ -641,6 +644,8 @@ internal fun CanvasInfoDialog(
                             currentUserId = currentUserId,
                             dataSource = sharingDataSource,
                             avatarUrlForPath = avatarUrlForPath,
+                            currentUserHasActivePro = currentUserHasActivePro,
+                            onProFeatureRequired = onSharingProFeatureRequired,
                             onLeftPlan = onLeftSharedPlan,
                         )
                     }
@@ -666,6 +671,8 @@ internal fun CanvasInfoDialog(
                     currentUserId = currentUserId,
                     dataSource = sharingDataSource,
                     avatarUrlForPath = avatarUrlForPath,
+                    currentUserHasActivePro = currentUserHasActivePro,
+                    onProFeatureRequired = onSharingProFeatureRequired,
                     onLeftPlan = onLeftSharedPlan,
                 )
             }

@@ -50,8 +50,12 @@ import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMembersResponse
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentShareLink
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingEntitlementPolicy
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingServerRestriction
 import com.dmcdev.yama.draw.cloud.GeoJsonUserSearchResult
 import com.dmcdev.yama.draw.cloud.buildGeoJsonShareUrl
+import com.dmcdev.yama.draw.cloud.geoJsonSharingServerRestriction
 import com.dmcdev.yama.ui.PublishedAuthorSummary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -61,6 +65,33 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.time.Duration.Companion.milliseconds
+
+private fun sharingActionFailureMessage(
+    error: Throwable,
+    isOwner: Boolean,
+    feature: GeoJsonSharingProFeature,
+    onProFeatureRequired: (GeoJsonSharingProFeature) -> Unit,
+    fallbackMessage: String,
+): String? {
+    val restriction = error.geoJsonSharingServerRestriction()
+    val matchesFeature = when (feature) {
+        GeoJsonSharingProFeature.DIRECT_SHARING ->
+            restriction == GeoJsonSharingServerRestriction.MEMBER_LIMIT_REACHED
+        GeoJsonSharingProFeature.SHARE_LINKS ->
+            restriction == GeoJsonSharingServerRestriction.PRO_REQUIRED
+    }
+    if (!matchesFeature) return error.message ?: fallbackMessage
+    if (isOwner) {
+        onProFeatureRequired(feature)
+        return null
+    }
+    return when (feature) {
+        GeoJsonSharingProFeature.DIRECT_SHARING ->
+            "The plan owner needs Pro to share with more than one person."
+        GeoJsonSharingProFeature.SHARE_LINKS ->
+            "The plan owner needs Pro to create or edit share links."
+    }
+}
 
 private enum class ShareLinkExpiryOption(
     val label: String,
@@ -78,6 +109,8 @@ fun GeoJsonSharingSection(
     currentUserId: String,
     dataSource: GeoJsonSharingCloudDataSource,
     avatarUrlForPath: (String?) -> String?,
+    currentUserHasActivePro: Boolean = false,
+    onProFeatureRequired: (GeoJsonSharingProFeature) -> Unit = {},
     onLeftPlan: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -138,6 +171,18 @@ fun GeoJsonSharingSection(
     val isOwner = currentRoster?.owner?.userId == currentUserId
     val currentMember = currentRoster?.members?.firstOrNull { it.user.userId == currentUserId }
     val canManage = isOwner || currentMember?.permission?.canManageSharing == true
+    val directAddRequiresPro = currentRoster?.let { response ->
+        GeoJsonSharingEntitlementPolicy.requiresProToAddMember(
+            isOwner = isOwner,
+            currentUserHasActivePro = currentUserHasActivePro,
+            directMemberCount = response.members.size,
+        )
+    } ?: false
+    val shareLinkMutationRequiresPro =
+        GeoJsonSharingEntitlementPolicy.requiresProForShareLinkMutation(
+            isOwner = isOwner,
+            currentUserHasActivePro = currentUserHasActivePro,
+        )
     val excludedUserIds = currentRoster?.let { response ->
         buildSet {
             add(response.owner.userId)
@@ -247,10 +292,14 @@ fun GeoJsonSharingSection(
                 TextButton(
                     enabled = !actionRunning,
                     onClick = {
-                        query = ""
-                        searchResults = emptyList()
-                        errorMessage = null
-                        showAddPeople = true
+                        if (directAddRequiresPro) {
+                            onProFeatureRequired(GeoJsonSharingProFeature.DIRECT_SHARING)
+                        } else {
+                            query = ""
+                            searchResults = emptyList()
+                            errorMessage = null
+                            showAddPeople = true
+                        }
                     },
                 ) {
                     Text("Add")
@@ -309,27 +358,33 @@ fun GeoJsonSharingSection(
                                     text = { Text("Copy link") },
                                     onClick = {
                                         expandedShareLinkMenuId = null
-                                        copyText(
-                                            context,
-                                            buildGeoJsonShareUrl(documentId, link.token),
-                                        )
+                                        if (shareLinkMutationRequiresPro) {
+                                            onProFeatureRequired(GeoJsonSharingProFeature.SHARE_LINKS)
+                                        } else {
+                                            copyText(context, buildGeoJsonShareUrl(documentId, link.token))
+                                        }
                                     },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Share link") },
                                     onClick = {
                                         expandedShareLinkMenuId = null
-                                        shareText(
-                                            context,
-                                            buildGeoJsonShareUrl(documentId, link.token),
-                                        )
+                                        if (shareLinkMutationRequiresPro) {
+                                            onProFeatureRequired(GeoJsonSharingProFeature.SHARE_LINKS)
+                                        } else {
+                                            shareText(context, buildGeoJsonShareUrl(documentId, link.token))
+                                        }
                                     },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Edit") },
                                     onClick = {
                                         expandedShareLinkMenuId = null
-                                        editingShareLink = link
+                                        if (shareLinkMutationRequiresPro) {
+                                            onProFeatureRequired(GeoJsonSharingProFeature.SHARE_LINKS)
+                                        } else {
+                                            editingShareLink = link
+                                        }
                                     },
                                 )
                                 DropdownMenuItem(
@@ -351,8 +406,12 @@ fun GeoJsonSharingSection(
                 TextButton(
                     enabled = !actionRunning,
                     onClick = {
-                        errorMessage = null
-                        showCreateShareLink = true
+                        if (shareLinkMutationRequiresPro) {
+                            onProFeatureRequired(GeoJsonSharingProFeature.SHARE_LINKS)
+                        } else {
+                            errorMessage = null
+                            showCreateShareLink = true
+                        }
                     },
                 ) {
                     Text("Create link")
@@ -478,9 +537,12 @@ fun GeoJsonSharingSection(
                         query = ""
                         searchResults = emptyList()
                         refreshRoster()
-                    }.onFailure {
+                    }.onFailure { error ->
                         addingUser = null
-                        errorMessage = it.message ?: "Couldn't add this member."
+                        errorMessage = sharingActionFailureMessage(
+                            error, isOwner, GeoJsonSharingProFeature.DIRECT_SHARING,
+                            onProFeatureRequired, "Couldn't add this member.",
+                        )
                     }
                     actionRunning = false
                 }
@@ -559,9 +621,12 @@ fun GeoJsonSharingSection(
                         showCreateShareLink = false
                         createdShareUrl = buildGeoJsonShareUrl(documentId, response.token)
                         loadShareLinks()
-                    }.onFailure {
+                    }.onFailure { error ->
                         showCreateShareLink = false
-                        errorMessage = it.message ?: "Couldn't create share link."
+                        errorMessage = sharingActionFailureMessage(
+                            error, isOwner, GeoJsonSharingProFeature.SHARE_LINKS,
+                            onProFeatureRequired, "Couldn't create share link.",
+                        )
                     }
                     actionRunning = false
                 }
@@ -594,9 +659,12 @@ fun GeoJsonSharingSection(
                             if (existing.id == updated.id) updated else existing
                         }
                         editingShareLink = null
-                    }.onFailure {
+                    }.onFailure { error ->
                         editingShareLink = null
-                        errorMessage = it.message ?: "Couldn't update share link."
+                        errorMessage = sharingActionFailureMessage(
+                            error, isOwner, GeoJsonSharingProFeature.SHARE_LINKS,
+                            onProFeatureRequired, "Couldn't update share link.",
+                        )
                     }
                     actionRunning = false
                 }
