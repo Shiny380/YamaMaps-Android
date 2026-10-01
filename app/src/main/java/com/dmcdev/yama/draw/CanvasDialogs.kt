@@ -162,7 +162,9 @@ fun CanvasPickerSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 LibrarySyncStatusChip("Cloud", LibrarySyncStatusChipStyle.CLOUD)
-                                if (summary.isSharedWith(currentUserId)) SharedPlanIndicator()
+                                if (summary.isSharedWith(currentUserId)) {
+                                    SharedPlanIndicator(permission = summary.permission)
+                                }
                             }
                         }
                         TextButton(
