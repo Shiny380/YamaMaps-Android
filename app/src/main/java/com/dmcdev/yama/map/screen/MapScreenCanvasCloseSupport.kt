@@ -94,6 +94,16 @@ internal fun resolveCanvasCloseDialogPrefillName(
     return resolveSavedCanvas(currentCanvasId, savedCanvases)?.name.orEmpty()
 }
 
+internal fun shouldOpenPlanReadOnly(
+    canEdit: Boolean,
+    canCopyOrExport: Boolean,
+): Boolean = !canEdit || !canCopyOrExport
+
+internal fun shouldStartBlankPlanForPlanning(
+    canEdit: Boolean,
+    canCopyOrExport: Boolean,
+): Boolean = !canEdit && !canCopyOrExport
+
 internal fun requestNewCanvasWithCloseCheck(
     regionId: String?,
     requestCanvasCloseIfDirty: (() -> Unit) -> Unit,

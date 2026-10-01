@@ -374,12 +374,29 @@ internal fun MapScreen(
                 )
             },
             beginDrawingForActiveRegion = {
-                beginDrawingForActiveRegion(
+                beginPlanningForActiveRegion(
                     drawingCanvasSession = env.drawingCanvasSession,
+                    savedCanvases = ui.savedCanvases.value,
                     activeCanvasRegionId = ui.activeCanvasRegionId.value,
+                    requestCanvasCloseIfDirty = { continueClose ->
+                        requestCanvasCloseIfDirty(
+                            drawingCanvasSession = env.drawingCanvasSession,
+                            savedCanvases = ui.savedCanvases.value,
+                            setPendingCanvasCloseAction = {
+                                ui.pendingCanvasCloseAction.value = it
+                            },
+                            setShowUnsavedCanvasChangesDialog = {
+                                ui.showUnsavedCanvasChangesDialog.value = it
+                            },
+                            continueClose = continueClose,
+                        )
+                    },
                     clearTrackedLine = { stopLineTracking(routeDisplay) },
                     setDrawingCanvasVisible = { ui.isDrawingCanvasVisible.value = it },
                     setActivityState = { ui.activityState.value = it },
+                    onBlankCanvasStarted = {
+                        Toast.makeText(env.context, "New plan started", Toast.LENGTH_SHORT).show()
+                    },
                 )
             },
             resetDrawingSessionForRegionOpen = { discardCurrentDraft ->

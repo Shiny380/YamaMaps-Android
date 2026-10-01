@@ -985,13 +985,18 @@ internal fun MapScreenEffectsHost(
                     requestDrawingCamera(canvas.drawings)
                 },
                 dismissPicker = {},
-                enterDrawSession = if (canvas.canEditCloudDocument()) {
-                    drawingCallbacks.enterDrawSession
-                } else {
+                enterDrawSession = if (
+                    shouldOpenPlanReadOnly(
+                        canEdit = canvas.canEditCloudDocument(),
+                        canCopyOrExport = canvas.canCopyOrExportCloudDocument(),
+                    )
+                ) {
                     {
                         ui.isDrawingCanvasVisible.value = true
                         ui.activityState.value = MapActivityState.DEFAULT
                     }
+                } else {
+                    drawingCallbacks.enterDrawSession
                 },
             )
         },
@@ -1154,18 +1159,12 @@ internal fun MapScreenRenderHost(
         val draft = env.drawingCanvasSession.wipCanvasesByRegion[regionId]
         draft?.drawings?.isNotEmpty() == true || draft?.sourceCanvasId != null
     } == true
-    val currentSavedCanvas = env.drawingCanvasSession.currentCanvasSourceId?.let { sourceId ->
-        ui.savedCanvases.value.firstOrNull { it.id == sourceId }
-    }
-    val canEditCurrentCanvas =
-        env.drawingCanvasSession.currentCloudOnlyOrigin?.permission?.canEditDocument
-            ?: currentSavedCanvas?.canEditCloudDocument()
-            ?: true
-    val canCopyOrExportCurrentCanvas =
-        env.drawingCanvasSession.currentCloudOnlyOrigin?.let {
-            GEOJSON_DOCUMENT_RESTRICTION_COPY !in it.restrictions
-        } ?: currentSavedCanvas?.canCopyOrExportCloudDocument()
-        ?: true
+    val currentCanvasAccess = resolveCurrentCanvasPlanningAccess(
+        drawingCanvasSession = env.drawingCanvasSession,
+        savedCanvases = ui.savedCanvases.value,
+    )
+    val canEditCurrentCanvas = currentCanvasAccess.canEdit
+    val canCopyOrExportCurrentCanvas = currentCanvasAccess.canCopyOrExport
 
     val sceneState = MapScreenSceneState(
         styleBuilder = runtime.styleBuilder,

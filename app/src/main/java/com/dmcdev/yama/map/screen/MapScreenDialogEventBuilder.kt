@@ -223,10 +223,15 @@ internal fun buildMapScreenDialogEvents(
                 callbacks.requestDrawingCamera(savedCanvas.drawings)
             },
             dismissPicker = { callbacks.setShowCanvasPicker(false) },
-            enterDrawSession = if (savedCanvas.canEditCloudDocument()) {
-                callbacks.enterDrawSession
-            } else {
+            enterDrawSession = if (
+                shouldOpenPlanReadOnly(
+                    canEdit = savedCanvas.canEditCloudDocument(),
+                    canCopyOrExport = savedCanvas.canCopyOrExportCloudDocument(),
+                )
+            ) {
                 callbacks.enterReadOnlyCanvasSession
+            } else {
+                callbacks.enterDrawSession
             },
         )
     },

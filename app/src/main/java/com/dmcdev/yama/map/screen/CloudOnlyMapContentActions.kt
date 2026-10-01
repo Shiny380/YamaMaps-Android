@@ -5,6 +5,7 @@ import com.dmcdev.yama.MAP_SCREEN_TAG
 import com.dmcdev.yama.community.loadTransientCanvasIntoSession
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.canCopyOrExport
 import com.dmcdev.yama.map.screen.route.replaceCloudOnlyActivityWithSavedRecording
 import com.dmcdev.yama.record.SavedRouteRecording
 import com.dmcdev.yama.record.cloud.ActivityCloudSummary
@@ -28,10 +29,15 @@ internal fun openCloudOnlyPlan(
                         loadTransientCanvasIntoSession(plan, state.drawingCanvasSession)
                         callbacks.requestDrawingCamera(plan.drawings)
                         callbacks.setShowCanvasPicker(false)
-                        if (summary.permission.canEditDocument) {
-                            callbacks.enterDrawSession()
-                        } else {
+                        if (
+                            shouldOpenPlanReadOnly(
+                                canEdit = summary.permission.canEditDocument,
+                                canCopyOrExport = summary.canCopyOrExport(),
+                            )
+                        ) {
                             callbacks.enterReadOnlyCanvasSession()
+                        } else {
+                            callbacks.enterDrawSession()
                         }
                     }
                 }

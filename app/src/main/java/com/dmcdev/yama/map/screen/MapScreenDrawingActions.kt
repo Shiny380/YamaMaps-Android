@@ -15,7 +15,9 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.buildDrawingExportFileName
 import com.dmcdev.yama.draw.canExportCommittedDrawings
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.GEOJSON_DOCUMENT_RESTRICTION_COPY
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.canEditCloudDocument
 import com.dmcdev.yama.draw.cloud.toPrivateDocumentSummary
 import com.dmcdev.yama.draw.drawingSessionExportScopes
@@ -161,12 +163,79 @@ internal fun loadDraftForRegion(
     drawingCanvasSession.loadDraftForRegion(regionId)
 }
 
+internal data class CurrentCanvasPlanningAccess(
+    val canEdit: Boolean,
+    val canCopyOrExport: Boolean,
+)
+
+internal fun resolveCurrentCanvasPlanningAccess(
+    drawingCanvasSession: DrawingCanvasSessionState,
+    savedCanvases: List<SavedCanvas>,
+): CurrentCanvasPlanningAccess {
+    val currentSavedCanvas = drawingCanvasSession.currentCanvasSourceId?.let { sourceId ->
+        savedCanvases.firstOrNull { it.id == sourceId }
+    }
+    val cloudOnlyOrigin = drawingCanvasSession.currentCloudOnlyOrigin
+    return CurrentCanvasPlanningAccess(
+        canEdit = cloudOnlyOrigin?.permission?.canEditDocument
+            ?: currentSavedCanvas?.canEditCloudDocument()
+            ?: true,
+        canCopyOrExport = cloudOnlyOrigin?.let {
+            GEOJSON_DOCUMENT_RESTRICTION_COPY !in it.restrictions
+        } ?: currentSavedCanvas?.canCopyOrExportCloudDocument()
+        ?: true,
+    )
+}
+
 internal fun enterDrawSession(
     setDrawingCanvasVisible: (Boolean) -> Unit,
     setActivityState: (MapActivityState) -> Unit,
 ) {
     setDrawingCanvasVisible(true)
     setActivityState(MapActivityState.DRAW)
+}
+
+internal fun beginPlanningForActiveRegion(
+    drawingCanvasSession: DrawingCanvasSessionState,
+    savedCanvases: List<SavedCanvas>,
+    activeCanvasRegionId: String?,
+    requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
+    clearTrackedLine: () -> Unit,
+    setDrawingCanvasVisible: (Boolean) -> Unit,
+    setActivityState: (MapActivityState) -> Unit,
+    onBlankCanvasStarted: () -> Unit = {},
+) {
+    val access = resolveCurrentCanvasPlanningAccess(
+        drawingCanvasSession = drawingCanvasSession,
+        savedCanvases = savedCanvases,
+    )
+    if (shouldStartBlankPlanForPlanning(access.canEdit, access.canCopyOrExport)) {
+        requestNewCanvasWithCloseCheck(
+            regionId = activeCanvasRegionId,
+            requestCanvasCloseIfDirty = requestCanvasCloseIfDirty,
+            clearTrackedLine = clearTrackedLine,
+            clearActiveCanvas = {
+                drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+            },
+            setRegionDraft = { regionId, draft ->
+                drawingCanvasSession.wipCanvasesByRegion[regionId] = draft
+            },
+            dismissPicker = {},
+            enterDrawSession = {
+                enterDrawSession(setDrawingCanvasVisible, setActivityState)
+                onBlankCanvasStarted()
+            },
+        )
+        return
+    }
+
+    beginDrawingForActiveRegion(
+        drawingCanvasSession = drawingCanvasSession,
+        activeCanvasRegionId = activeCanvasRegionId,
+        clearTrackedLine = clearTrackedLine,
+        setDrawingCanvasVisible = setDrawingCanvasVisible,
+        setActivityState = setActivityState,
+    )
 }
 
 internal fun beginDrawingForActiveRegion(

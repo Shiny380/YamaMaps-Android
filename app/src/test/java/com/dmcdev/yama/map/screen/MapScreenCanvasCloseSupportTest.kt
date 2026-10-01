@@ -257,6 +257,24 @@ class MapScreenCanvasCloseSupportTest {
     }
 
     @Test
+    fun copyRestrictedEditor_opensReadOnlyButCanResumeEditingCurrentPlan() {
+        assertTrue(shouldOpenPlanReadOnly(canEdit = true, canCopyOrExport = false))
+        assertFalse(shouldStartBlankPlanForPlanning(canEdit = true, canCopyOrExport = false))
+    }
+
+    @Test
+    fun copyRestrictedViewer_opensReadOnlyAndStartsBlankPlan() {
+        assertTrue(shouldOpenPlanReadOnly(canEdit = false, canCopyOrExport = false))
+        assertTrue(shouldStartBlankPlanForPlanning(canEdit = false, canCopyOrExport = false))
+    }
+
+    @Test
+    fun editableUnrestrictedPlan_opensEditableAndKeepsCurrentPlan() {
+        assertFalse(shouldOpenPlanReadOnly(canEdit = true, canCopyOrExport = true))
+        assertFalse(shouldStartBlankPlanForPlanning(canEdit = true, canCopyOrExport = true))
+    }
+
+    @Test
     fun requestNewCanvasWithCloseCheck_runsNewCanvasFlowAfterConfirmation() {
         var pendingAction: (() -> Unit)? = null
         var cleared = false

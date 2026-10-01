@@ -508,7 +508,9 @@ private fun MapScreenActionArea(
                 MapActionDock(
                     dockOnLeft = actionState.dockOnLeft,
                     expanded = actionState.isActionDockExpanded,
-                    canDraw = actionState.activeRegionId != null && actionState.canEditCurrentCanvas,
+                    canDraw = actionState.activeRegionId != null &&
+                            (actionState.canEditCurrentCanvas ||
+                                    !actionState.canCopyOrExportCurrentCanvas),
                     canRecord = actionState.activeRegionId != null,
                     canDownloadRegion = actionState.onlineRegion != null,
                     onExpandedChange = events.onActionDockExpandedChange,
