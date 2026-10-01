@@ -1,5 +1,6 @@
 package com.dmcdev.yama.draw
 
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMemberUser
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
 
 enum class SavedCanvasCloudSyncStatus {
@@ -35,6 +36,7 @@ data class SavedCanvasCloudState(
     val cloudVersion: Int? = null,
     val cloudSizeBytes: Long? = null,
     val ownerUserId: String? = null,
+    val owner: GeoJsonDocumentMemberUser? = null,
     /** Effective permission after combining direct membership/ownership and any share token. */
     val permission: GeoJsonDocumentPermission = GeoJsonDocumentPermission.MANAGER,
     /** Remembered bearer token when this local plan still relies on link access. */

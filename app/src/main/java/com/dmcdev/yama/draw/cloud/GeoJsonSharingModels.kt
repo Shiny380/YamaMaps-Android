@@ -119,10 +119,10 @@ interface GeoJsonSharingCloudDataSource {
 internal fun parseGeoJsonDocumentMembersResponse(body: String): GeoJsonDocumentMembersResponse {
     val json = JSONObject(body)
     return GeoJsonDocumentMembersResponse(
-        owner = json.getJSONObject("owner").toMemberUser(),
+        owner = json.getJSONObject("owner").toGeoJsonDocumentMemberUser(),
         members = json.getJSONArray("members").toObjectList().map { item ->
             GeoJsonDocumentMember(
-                user = item.getJSONObject("user").toMemberUser(),
+                user = item.getJSONObject("user").toGeoJsonDocumentMemberUser(),
                 permission = GeoJsonDocumentPermission.fromWireValue(item.getString("permission")),
                 grantedBy = item.optNullableString("grantedBy"),
                 createdAt = item.getString("createdAt"),
@@ -161,7 +161,7 @@ private fun JSONObject.toShareLink(): GeoJsonDocumentShareLink =
         restrictions = optStringSet("restrictions"),
     )
 
-private fun JSONObject.toMemberUser(): GeoJsonDocumentMemberUser = GeoJsonDocumentMemberUser(
+internal fun JSONObject.toGeoJsonDocumentMemberUser(): GeoJsonDocumentMemberUser = GeoJsonDocumentMemberUser(
     userId = getString("userId"),
     username = optNullableString("username"),
     displayName = optNullableString("displayName"),

@@ -71,6 +71,7 @@ enum class GeoJsonPublishedReportReason(val wireValue: String) {
 data class GeoJsonPrivateDocumentListItem(
     val documentId: String,
     val ownerUserId: String? = null,
+    val owner: GeoJsonDocumentMemberUser? = null,
     val name: String,
     val version: Int,
     val permission: GeoJsonDocumentPermission = GeoJsonDocumentPermission.MANAGER,
@@ -94,7 +95,7 @@ data class GeoJsonPrivateDocumentListResponse(
 
 data class GeoJsonPrivateDocumentDetail(
     val documentId: String,
-    val ownerUserId: String,
+    val owner: GeoJsonDocumentMemberUser,
     val name: String,
     val version: Int,
     val permission: GeoJsonDocumentPermission,
@@ -106,12 +107,16 @@ data class GeoJsonPrivateDocumentDetail(
     val centroid: GeoJsonCoordinate?,
     val geoJson: String,
     val restrictions: Set<String> = emptySet(),
-)
+) {
+    val ownerUserId: String
+        get() = owner.userId
+}
 
 fun GeoJsonPrivateDocumentDetail.toPrivateDocumentSummary(): GeoJsonPrivateDocumentListItem =
     GeoJsonPrivateDocumentListItem(
         documentId = documentId,
-        ownerUserId = ownerUserId,
+        ownerUserId = owner.userId,
+        owner = owner,
         name = name,
         version = version,
         permission = permission,
@@ -128,6 +133,7 @@ fun CloudOnlyPlanOrigin.toPrivateDocumentSummary(name: String): GeoJsonPrivateDo
     GeoJsonPrivateDocumentListItem(
         documentId = documentId,
         ownerUserId = ownerUserId,
+        owner = owner,
         name = name,
         version = version,
         permission = permission,
@@ -361,7 +367,7 @@ internal fun parseGeoJsonPrivateDocumentDetail(body: String): GeoJsonPrivateDocu
     parseJsonObject(body, "private document detail") { json ->
         GeoJsonPrivateDocumentDetail(
             documentId = json.requireString("documentId"),
-            ownerUserId = json.requireString("ownerUserId"),
+            owner = json.getJSONObject("owner").toGeoJsonDocumentMemberUser(),
             name = json.requireString("name"),
             version = json.requireInt("version"),
             permission = GeoJsonDocumentPermission.fromWireValue(json.requireString("permission")),

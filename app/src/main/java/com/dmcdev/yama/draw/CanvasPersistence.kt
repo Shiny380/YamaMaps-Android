@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMemberUser
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
@@ -82,6 +83,7 @@ private data class StoredCanvasCloudState(
     val cloudVersion: Int? = null,
     val cloudSizeBytes: Long? = null,
     val ownerUserId: String? = null,
+    val owner: GeoJsonDocumentMemberUser? = null,
     val permission: GeoJsonDocumentPermission? = null,
     val shareToken: String? = null,
     val directPermission: GeoJsonDocumentPermission? = null,
@@ -101,6 +103,7 @@ private data class StoredCanvasCloudState(
         cloudVersion = cloudVersion,
         cloudSizeBytes = cloudSizeBytes,
         ownerUserId = ownerUserId,
+        owner = owner,
         permission = permission ?: GeoJsonDocumentPermission.MANAGER,
         shareToken = shareToken,
         directPermission = directPermission,
@@ -167,6 +170,7 @@ internal fun encodeSavedCanvases(
                 cloudVersion = canvas.cloud.cloudVersion,
                 cloudSizeBytes = canvas.cloud.cloudSizeBytes,
                 ownerUserId = canvas.cloud.ownerUserId,
+                owner = canvas.cloud.owner,
                 permission = canvas.cloud.permission,
                 shareToken = canvas.cloud.shareToken,
                 directPermission = canvas.cloud.directPermission,
