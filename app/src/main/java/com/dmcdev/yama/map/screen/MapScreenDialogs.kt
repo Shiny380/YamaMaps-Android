@@ -19,6 +19,7 @@ import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.DrawingStatsSheet
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
@@ -276,7 +277,16 @@ internal fun MapScreenDialogs(
                 }
             },
             onResolveSyncRequested = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
-                { pendingCanvasConflict = savedCanvas }
+                {
+                    if (savedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.OUT_OF_DATE) {
+                        events.onCanvasSyncConflictActionRequested(
+                            savedCanvas,
+                            GeoJsonSyncConflictAction.SYNC_LOCAL,
+                        )
+                    } else {
+                        pendingCanvasConflict = savedCanvas
+                    }
+                }
             },
             onTitleChange = events.onCanvasInfoTitleChange,
             onNotesChange = events.onCanvasInfoNotesChange,

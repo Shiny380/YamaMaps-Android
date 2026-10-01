@@ -14,6 +14,7 @@ import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.buildDrawingExportFileName
 import com.dmcdev.yama.draw.buildSavedCanvasConflictResolutionSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasDeleteSuccessMessage
@@ -196,36 +197,75 @@ internal fun buildMapScreenDialogEvents(
         state.activityLaunchers.importCanvasDocument()
     },
     onCanvasSelected = { savedCanvas ->
-        requestSavedCanvasOpenWithCloseCheck(
-            regionId = state.activeCanvasRegionId,
-            currentCanvasSourceId = state.currentCanvasSourceId,
-            savedCanvas = savedCanvas,
-            requestCanvasCloseIfDirty = callbacks.requestCanvasCloseIfDirty,
-            clearTrackedLine = callbacks.clearTrackedLine,
-            loadCanvas = { selectedCanvas ->
-                val regionId = requireNotNull(state.activeCanvasRegionId)
-                loadSavedCanvasIntoSession(
-                    regionId = regionId,
-                    savedCanvas = selectedCanvas,
-                    drawingCanvasSession = state.drawingCanvasSession,
-                )
-                callbacks.requestDrawingCamera(selectedCanvas.drawings)
-            },
-            onCurrentCanvasOpened = {
-                callbacks.requestDrawingCamera(savedCanvas.drawings)
-            },
-            dismissPicker = { callbacks.setShowCanvasPicker(false) },
-            enterDrawSession = if (
-                shouldOpenPlanReadOnly(
-                    canEdit = savedCanvas.canEditCloudDocument(),
-                    canCopyOrExport = savedCanvas.canCopyOrExportCloudDocument(),
-                )
-            ) {
-                callbacks.enterReadOnlyCanvasSession
-            } else {
-                callbacks.enterDrawSession
-            },
-        )
+        fun openResolvedCanvas(resolvedCanvas: SavedCanvas) {
+            requestSavedCanvasOpenWithCloseCheck(
+                regionId = state.activeCanvasRegionId,
+                currentCanvasSourceId = state.currentCanvasSourceId,
+                savedCanvas = resolvedCanvas,
+                requestCanvasCloseIfDirty = callbacks.requestCanvasCloseIfDirty,
+                clearTrackedLine = callbacks.clearTrackedLine,
+                loadCanvas = { selectedCanvas ->
+                    val regionId = requireNotNull(state.activeCanvasRegionId)
+                    loadSavedCanvasIntoSession(
+                        regionId = regionId,
+                        savedCanvas = selectedCanvas,
+                        drawingCanvasSession = state.drawingCanvasSession,
+                    )
+                    callbacks.requestDrawingCamera(selectedCanvas.drawings)
+                },
+                onCurrentCanvasOpened = {
+                    callbacks.requestDrawingCamera(resolvedCanvas.drawings)
+                },
+                dismissPicker = { callbacks.setShowCanvasPicker(false) },
+                enterDrawSession = if (
+                    shouldOpenPlanReadOnly(
+                        canEdit = resolvedCanvas.canEditCloudDocument(),
+                        canCopyOrExport = resolvedCanvas.canCopyOrExportCloudDocument(),
+                    )
+                ) {
+                    callbacks.enterReadOnlyCanvasSession
+                } else {
+                    callbacks.enterDrawSession
+                },
+            )
+        }
+
+        if (savedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.OUT_OF_DATE) {
+            val userId = state.currentUserId ?: return@MapScreenDialogEvents
+            state.coroutineScope.launch {
+                runCatching {
+                    requireManagedSavedCanvas(
+                        state.geoJsonSyncCoordinator.applyAvailableUpdate(
+                            userId = userId,
+                            regionId = savedCanvas.regionId,
+                            canvasId = savedCanvas.id,
+                        ),
+                    )
+                }.onSuccess { updatedCanvas ->
+                    callbacks.refreshSavedCanvases(updatedCanvas.regionId)
+                    if (updatedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.CLEAN) {
+                        openResolvedCanvas(updatedCanvas)
+                    } else {
+                        val message = if (
+                            updatedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.CONFLICT
+                        ) {
+                            "This plan changed locally and in the cloud. Resolve the conflict before opening."
+                        } else {
+                            "Couldn't update this plan. Review its sync status and try again."
+                        }
+                        showShortToast(state.context, message)
+                    }
+                }.onFailure { error ->
+                    Log.e(MAP_SCREEN_TAG, "Failed to update canvas before opening.", error)
+                    showShortToast(
+                        state.context,
+                        "Couldn't update this plan. Check your connection and try again.",
+                    )
+                }
+            }
+        } else {
+            openResolvedCanvas(savedCanvas)
+        }
     },
     onCanvasExportRequested = { savedCanvas ->
         if (!savedCanvas.canCopyOrExportCloudDocument()) {
@@ -412,10 +452,19 @@ internal fun buildMapScreenDialogEvents(
                 callbacks.updateCanvasInfoSavedCanvas(savedCanvas, updatedCanvas)
                 callbacks.syncSavedCanvasToDrafts(savedCanvas.regionId, updatedCanvas)
                 callbacks.refreshSavedCanvases(savedCanvas.regionId)
-                showShortToast(
-                    state.context,
-                    buildSavedCanvasConflictResolutionSuccessMessage(action),
-                )
+                if (action == com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction.SYNC_LOCAL &&
+                    updatedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.CONFLICT
+                ) {
+                    showShortToast(
+                        state.context,
+                        "This plan changed locally and in the cloud. Review the conflict before syncing.",
+                    )
+                } else {
+                    showShortToast(
+                        state.context,
+                        buildSavedCanvasConflictResolutionSuccessMessage(action),
+                    )
+                }
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to resolve canvas sync conflict.", error)
                 showShortToast(
