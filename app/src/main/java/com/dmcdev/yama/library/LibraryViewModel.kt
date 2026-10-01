@@ -11,6 +11,7 @@ import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.cloud.TransientMapOpenTarget
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.buildSavedCanvasConflictResolutionSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasDeleteSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasDisableSyncSuccessMessage
@@ -558,38 +559,54 @@ internal class LibraryViewModel(
         action: GeoJsonSyncConflictAction,
     ) {
         val resolvedUserId = latestArgs?.userId ?: return
+        if (!startCanvasSyncOperation(savedCanvas.id)) return
         viewModelScope.launch {
-            runCatching {
-                requireManagedSavedCanvas(
-                    geoJsonSyncCoordinator.resolveConflict(
-                        userId = resolvedUserId,
-                        regionId = savedCanvas.regionId,
-                        canvasId = savedCanvas.id,
-                        action = action,
-                    ),
-                )
-            }.onSuccess { updatedCanvas ->
-                _events.emit(
-                    LibraryUiEvent.CanvasManaged(
-                        previousCanvas = savedCanvas,
-                        updatedCanvas = updatedCanvas,
-                    ),
-                )
-                refreshLibrary()
-                _events.emit(
-                    LibraryUiEvent.ShowToast(
-                        message = buildSavedCanvasConflictResolutionSuccessMessage(action),
-                        feedback = LibraryToastFeedback.SyncSuccess,
-                    ),
-                )
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to resolve library canvas sync conflict.", error)
-                _events.emit(
-                    LibraryUiEvent.ShowToast(
-                        message = error.message ?: "Couldn't resolve sync right now.",
-                        feedback = LibraryToastFeedback.SyncError,
-                    ),
-                )
+            try {
+                runCatching {
+                    requireManagedSavedCanvas(
+                        geoJsonSyncCoordinator.resolveConflict(
+                            userId = resolvedUserId,
+                            regionId = savedCanvas.regionId,
+                            canvasId = savedCanvas.id,
+                            action = action,
+                        ),
+                    )
+                }.onSuccess { updatedCanvas ->
+                    _events.emit(
+                        LibraryUiEvent.CanvasManaged(
+                            previousCanvas = savedCanvas,
+                            updatedCanvas = updatedCanvas,
+                        ),
+                    )
+                    refreshLibrary()
+                    val updateBecameConflict =
+                        action == GeoJsonSyncConflictAction.SYNC_LOCAL &&
+                                updatedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.CONFLICT
+                    _events.emit(
+                        LibraryUiEvent.ShowToast(
+                            message = if (updateBecameConflict) {
+                                "This plan changed locally and in the cloud. Review the conflict before syncing."
+                            } else {
+                                buildSavedCanvasConflictResolutionSuccessMessage(action)
+                            },
+                            feedback = if (updateBecameConflict) {
+                                LibraryToastFeedback.SyncError
+                            } else {
+                                LibraryToastFeedback.SyncSuccess
+                            },
+                        ),
+                    )
+                }.onFailure { error ->
+                    Log.e(MAP_SCREEN_TAG, "Failed to resolve library canvas sync conflict.", error)
+                    _events.emit(
+                        LibraryUiEvent.ShowToast(
+                            message = error.message ?: "Couldn't resolve sync right now.",
+                            feedback = LibraryToastFeedback.SyncError,
+                        ),
+                    )
+                }
+            } finally {
+                finishCanvasSyncOperation(savedCanvas.id)
             }
         }
     }
