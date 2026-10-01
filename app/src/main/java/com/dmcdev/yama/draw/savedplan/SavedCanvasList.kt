@@ -116,17 +116,17 @@ fun SavedCanvasCard(
                     if (canvas.publish.isPublished) {
                         LibraryCanvasPublishedBadge()
                     }
-                    if (canvas.isSharedPlan()) {
-                        SharedPlanIndicator(
-                            permission = canvas.cloud.permission,
-                            isLinkAccess = canvas.isLinkOnlyCloudAccess(),
-                        )
-                    }
                     if (isCurrent) {
                         Text(
                             text = "Current",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (canvas.isSharedPlan()) {
+                        SharedPlanIndicator(
+                            permission = canvas.cloud.permission,
+                            isLinkAccess = canvas.isLinkOnlyCloudAccess(),
                         )
                     }
                 }
