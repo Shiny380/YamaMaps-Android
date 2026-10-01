@@ -1431,6 +1431,7 @@ private fun MainMenuScreen(
                 ProfileRoute(
                     userId = userId,
                     defaultDisplayName = userDisplayName,
+                    email = userEmail,
                     isOffline = hasServerConnectionIssue,
                     viewModel = profileViewModel,
                     modifier = Modifier.padding(innerPadding),

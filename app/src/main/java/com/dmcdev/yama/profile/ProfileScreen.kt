@@ -73,6 +73,8 @@ internal fun ProfileScreen(
     state: ProfileUiState,
     avatarModel: Any?,
     avatarFallbackText: String,
+    accountDisplayName: String?,
+    accountEmail: String?,
     isAvatarProcessing: Boolean,
     snackbarHostState: SnackbarHostState,
     onRefresh: () -> Unit,
@@ -181,6 +183,8 @@ internal fun ProfileScreen(
                     state = state,
                     avatarModel = avatarModel,
                     avatarFallbackText = avatarFallbackText,
+                    accountDisplayName = accountDisplayName,
+                    accountEmail = accountEmail,
                     onCreate = onCreate,
                     onAvatarClick = {
                         if (avatarModel != null) {
@@ -255,6 +259,8 @@ private fun ProfileViewContent(
     state: ProfileUiState,
     avatarModel: Any?,
     avatarFallbackText: String,
+    accountDisplayName: String?,
+    accountEmail: String?,
     onCreate: () -> Unit,
     onAvatarClick: () -> Unit,
     onWebsiteClick: (String) -> Unit,
@@ -287,6 +293,7 @@ private fun ProfileViewContent(
                         profile = profile,
                         avatarModel = avatarModel,
                         avatarFallbackText = avatarFallbackText,
+                        accountEmail = accountEmail,
                         onAvatarClick = onAvatarClick.takeIf { avatarModel != null },
                         onWebsiteClick = onWebsiteClick,
                     )
@@ -321,17 +328,37 @@ private fun ProfileViewContent(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        text = "No profile yet",
-                        style = MaterialTheme.typography.headlineSmall,
+                    ProfileAvatar(
+                        model = null,
+                        fallbackText = avatarFallbackText,
+                        size = 96,
                     )
+                    accountDisplayName
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { displayName ->
+                            Text(
+                                text = displayName,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    accountEmail
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { email ->
+                            Text(
+                                text = email,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     Text(
-                        text = "Create a profile so other Yama users can find you and share plans with you. Profiles are optional.",
+                        text = "No public profile",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
                     )
                     if (state.isOffline) {
                         ProfileOfflineNotice()
@@ -379,6 +406,7 @@ private fun ProfileDetailsContent(
     profile: UserProfile,
     avatarModel: Any?,
     avatarFallbackText: String,
+    accountEmail: String? = null,
     onAvatarClick: (() -> Unit)?,
     onWebsiteClick: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -422,6 +450,16 @@ private fun ProfileDetailsContent(
                     },
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 )
+                accountEmail
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { email ->
+                        Text(
+                            text = email,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
             }
         }
 
@@ -520,6 +558,7 @@ internal fun PublicProfileSheet(
                         avatarFallbackText = loadedProfile.displayName
                             ?.takeIf { it.isNotBlank() }
                             ?: loadedProfile.username,
+                        accountEmail = null,
                         onAvatarClick = avatarModel?.let { model ->
                             { previewAvatarModel = model }
                         },

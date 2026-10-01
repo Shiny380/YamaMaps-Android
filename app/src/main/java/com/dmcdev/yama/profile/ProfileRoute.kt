@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 internal fun ProfileRoute(
     userId: String?,
     defaultDisplayName: String?,
+    email: String?,
     isOffline: Boolean,
     viewModel: ProfileViewModel,
     modifier: Modifier = Modifier,
@@ -144,6 +145,8 @@ internal fun ProfileRoute(
         state = state,
         avatarModel = avatarModel,
         avatarFallbackText = avatarFallbackText,
+        accountDisplayName = defaultDisplayName,
+        accountEmail = email,
         isAvatarProcessing = isAvatarProcessing,
         snackbarHostState = snackbarHostState,
         onRefresh = viewModel::refresh,
