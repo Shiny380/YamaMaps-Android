@@ -43,12 +43,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.dmcdev.yama.draw.cloud.GEOJSON_DOCUMENT_RESTRICTION_COPY
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMember
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMemberUser
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMembersResponse
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
 import com.dmcdev.yama.draw.cloud.GeoJsonDocumentShareLink
-import com.dmcdev.yama.draw.cloud.GEOJSON_DOCUMENT_RESTRICTION_COPY
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonUserSearchResult
 import com.dmcdev.yama.draw.cloud.buildGeoJsonShareUrl
@@ -60,6 +60,7 @@ import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.time.Duration.Companion.milliseconds
 
 private enum class ShareLinkExpiryOption(
     val label: String,
@@ -158,7 +159,7 @@ fun GeoJsonSharingSection(
         completedSearchQuery = ""
         isSearching = false
         if (!canManage || !showAddPeople || normalized.length < 3) return@LaunchedEffect
-        delay(600)
+        delay(600.milliseconds)
         isSearching = true
         runCatching { dataSource.searchUsers(normalized) }
             .onSuccess { results ->
@@ -741,7 +742,6 @@ private fun CreateShareLinkDialog(
                 )
                 RestrictionRow(
                     checked = GEOJSON_DOCUMENT_RESTRICTION_COPY in restrictions,
-                    label = "Copy / Export",
                     enabled = !actionRunning,
                     onCheckedChange = { checked ->
                         restrictions = if (checked) {
@@ -861,7 +861,6 @@ private fun EditShareLinkDialog(
                 )
                 RestrictionRow(
                     checked = GEOJSON_DOCUMENT_RESTRICTION_COPY in restrictions,
-                    label = "Copy / Export",
                     enabled = !actionRunning,
                     onCheckedChange = { checked ->
                         restrictions = if (checked) {
@@ -951,7 +950,6 @@ private fun SelectionRow(
 @Composable
 private fun RestrictionRow(
     checked: Boolean,
-    label: String,
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -968,7 +966,7 @@ private fun RestrictionRow(
             enabled = enabled,
             onClick = { onCheckedChange(!checked) },
         ) {
-            Text(label)
+            Text("Copy / Export")
         }
     }
 }
@@ -1100,7 +1098,6 @@ private fun PermissionPickerDialog(
                 )
                 RestrictionRow(
                     checked = GEOJSON_DOCUMENT_RESTRICTION_COPY in selectedRestrictions,
-                    label = "Copy / Export",
                     enabled = !actionRunning,
                     onCheckedChange = { checked ->
                         selectedRestrictions = if (checked) {

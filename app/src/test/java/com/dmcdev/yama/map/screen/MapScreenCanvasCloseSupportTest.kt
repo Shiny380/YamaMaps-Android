@@ -1,5 +1,6 @@
 package com.dmcdev.yama.map.screen
 
+import com.dmcdev.yama.draw.CanvasDraft
 import com.dmcdev.yama.draw.CanvasDraftBaseline
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.DrawingCanvasSessionState

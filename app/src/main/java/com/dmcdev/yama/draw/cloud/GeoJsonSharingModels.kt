@@ -161,13 +161,14 @@ private fun JSONObject.toShareLink(): GeoJsonDocumentShareLink =
         restrictions = optStringSet("restrictions"),
     )
 
-internal fun JSONObject.toGeoJsonDocumentMemberUser(): GeoJsonDocumentMemberUser = GeoJsonDocumentMemberUser(
-    userId = getString("userId"),
-    username = optNullableString("username"),
-    displayName = optNullableString("displayName"),
-    avatarPath = optNullableString("avatarPath"),
-    email = optNullableString("email"),
-)
+internal fun JSONObject.toGeoJsonDocumentMemberUser(): GeoJsonDocumentMemberUser =
+    GeoJsonDocumentMemberUser(
+        userId = getString("userId"),
+        username = optNullableString("username"),
+        displayName = optNullableString("displayName"),
+        avatarPath = optNullableString("avatarPath"),
+        email = optNullableString("email"),
+    )
 
 private fun JSONArray.toObjectList(): List<JSONObject> = buildList(length()) {
     for (index in 0 until length()) add(getJSONObject(index))

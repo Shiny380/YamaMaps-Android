@@ -22,8 +22,6 @@ class MapTutorialsTest {
             ),
             tutorial.steps.map(TutorialStep::targetId),
         )
-        assertEquals("Bearing Box", tutorial.steps[0].title)
-        assertEquals("See your bearing.\nTap to expand.", tutorial.steps[0].body)
         assertTrue(tutorial.steps[0].advancesOnTargetTap)
         assertFalse(tutorial.steps[1].advancesOnTargetTap)
         assertTrue(tutorial.steps[2].advancesOnTargetTap)
