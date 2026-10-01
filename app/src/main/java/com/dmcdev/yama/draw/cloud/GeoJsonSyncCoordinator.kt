@@ -943,6 +943,7 @@ class GeoJsonSyncCoordinator(
                     summary = GeoJsonPrivateDocumentListItem(
                         documentId = response.documentId,
                         ownerUserId = merged.cloud.ownerUserId ?: merged.userId,
+                        owner = merged.cloud.owner,
                         name = merged.name,
                         version = response.version,
                         permission = merged.cloud.directPermission ?: merged.cloud.permission,
