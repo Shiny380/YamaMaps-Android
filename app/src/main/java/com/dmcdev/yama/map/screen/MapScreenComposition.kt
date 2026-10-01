@@ -1562,7 +1562,7 @@ internal fun MapScreenRenderHost(
                 ui.isDrawingCanvasVisible.value = true
                 ui.activityState.value = MapActivityState.DEFAULT
             },
-            loadDraftForRegion = drawingCallbacks.loadDraftForRegion,
+            beginPlanningForActiveRegion = drawingCallbacks.beginDrawingForActiveRegion,
             requestCanvasCloseIfDirty = drawingCallbacks.requestCanvasCloseIfDirty,
             continuePendingCanvasClose = drawingCallbacks.continuePendingCanvasClose,
             cancelPendingCanvasClose = drawingCallbacks.cancelPendingCanvasClose,

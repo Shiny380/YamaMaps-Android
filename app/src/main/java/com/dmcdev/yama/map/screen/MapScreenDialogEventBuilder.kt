@@ -99,7 +99,7 @@ internal data class MapScreenDialogEventBuilderState(
 internal data class MapScreenDialogEventBuilderCallbacks(
     val enterDrawSession: () -> Unit,
     val enterReadOnlyCanvasSession: () -> Unit,
-    val loadDraftForRegion: (String) -> Unit,
+    val beginPlanningForActiveRegion: () -> Unit,
     val requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
     val continuePendingCanvasClose: () -> Unit,
     val cancelPendingCanvasClose: () -> Unit,
@@ -186,12 +186,9 @@ internal fun buildMapScreenDialogEvents(
         )
     },
     onOpenWipCanvas = {
-        val regionId = state.activeCanvasRegionId
-        if (regionId != null) {
-            callbacks.clearTrackedLine()
-            callbacks.loadDraftForRegion(regionId)
+        if (state.activeCanvasRegionId != null) {
             callbacks.setShowCanvasPicker(false)
-            callbacks.enterDrawSession()
+            callbacks.beginPlanningForActiveRegion()
         }
     },
     onCanvasImportRequested = {
