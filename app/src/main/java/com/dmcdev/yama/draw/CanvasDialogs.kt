@@ -534,6 +534,7 @@ internal fun CanvasInfoDialog(
                     avatarModel = avatarUrlForPath(publishedAuthor?.avatarPath),
                     secondaryText = publishedAuthorUsername(publishedAuthor?.username),
                     avatarSize = 44.dp,
+                    profileUserId = publishedAuthor?.userId,
                 )
                 EntityInfoSectionDivider()
             }

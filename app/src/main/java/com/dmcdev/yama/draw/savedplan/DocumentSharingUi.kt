@@ -1007,6 +1007,7 @@ private fun SharingUserRow(
                     ?.let { "@$it" },
                 modifier = Modifier.weight(1f),
                 avatarSize = 40.dp,
+                profileUserId = user.userId,
             )
         } else {
             ProfilelessSharingIdentity(

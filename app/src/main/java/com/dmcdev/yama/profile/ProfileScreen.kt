@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -39,15 +42,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,6 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import com.dmcdev.yama.resolveExternalUrl
+
+internal val LocalProfileDataRepository = staticCompositionLocalOf<ProfileDataRepository?> { null }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -274,74 +283,13 @@ private fun ProfileViewContent(
                 horizontalAlignment = Alignment.Start,
             ) {
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        ProfileAvatar(
-                            model = avatarModel,
-                            fallbackText = avatarFallbackText,
-                            size = 96,
-                            modifier = Modifier.clickable(
-                                enabled = avatarModel != null,
-                                onClick = onAvatarClick,
-                            ),
-                        )
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            profile.displayName?.takeIf { it.isNotBlank() }?.let {
-                                Text(
-                                    text = it,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            Text(
-                                text = "@${profile.username}",
-                                style = if (profile.displayName.isNullOrBlank()) {
-                                    MaterialTheme.typography.headlineSmall
-                                } else {
-                                    MaterialTheme.typography.bodyLarge
-                                },
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                            )
-                        }
-                    }
-                }
-
-                profile.bio?.takeIf { it.isNotBlank() }?.let { bio ->
-                    item {
-                        ExpandableProfileBio(
-                            bio = bio,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-
-                profile.websiteUrl?.takeIf { it.isNotBlank() }?.let { website ->
-                    item {
-                        TextButton(
-                            onClick = { onWebsiteClick(website) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Link,
-                                contentDescription = null,
-                            )
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text(
-                                text = website,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Start,
-                            )
-                        }
-                    }
+                    ProfileDetailsContent(
+                        profile = profile,
+                        avatarModel = avatarModel,
+                        avatarFallbackText = avatarFallbackText,
+                        onAvatarClick = onAvatarClick.takeIf { avatarModel != null },
+                        onWebsiteClick = onWebsiteClick,
+                    )
                 }
 
                 if (state.isOffline) {
@@ -423,6 +371,198 @@ private fun ProfileViewContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileDetailsContent(
+    profile: UserProfile,
+    avatarModel: Any?,
+    avatarFallbackText: String,
+    onAvatarClick: (() -> Unit)?,
+    onWebsiteClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            ProfileAvatar(
+                model = avatarModel,
+                fallbackText = avatarFallbackText,
+                size = 96,
+                modifier = Modifier.clickable(
+                    enabled = onAvatarClick != null,
+                    onClick = { onAvatarClick?.invoke() },
+                ),
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                profile.displayName?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Text(
+                    text = "@${profile.username}",
+                    style = if (profile.displayName.isNullOrBlank()) {
+                        MaterialTheme.typography.headlineSmall
+                    } else {
+                        MaterialTheme.typography.bodyLarge
+                    },
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                )
+            }
+        }
+
+        profile.bio?.takeIf { it.isNotBlank() }?.let { bio ->
+            ExpandableProfileBio(
+                bio = bio,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        profile.websiteUrl?.takeIf { it.isNotBlank() }?.let { website ->
+            TextButton(
+                onClick = { onWebsiteClick(website) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Link,
+                    contentDescription = null,
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = website,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PublicProfileSheet(
+    userId: String,
+    repository: ProfileDataRepository,
+    onDismiss: () -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    var profile by remember(userId) { mutableStateOf<UserProfile?>(null) }
+    var isLoading by remember(userId) { mutableStateOf(true) }
+    var loadError by remember(userId) { mutableStateOf<String?>(null) }
+    var reloadKey by remember(userId) { mutableStateOf(0) }
+    var previewAvatarModel by remember(userId) { mutableStateOf<Any?>(null) }
+
+    LaunchedEffect(userId, reloadKey) {
+        isLoading = true
+        loadError = null
+
+        val cachedProfile = runCatching { repository.loadCached(userId) }
+            .getOrNull()
+            .let { it as? CachedProfileState.Profile }
+            ?.profile
+        if (cachedProfile != null) {
+            profile = cachedProfile
+        }
+
+        runCatching { repository.refresh(userId) }
+            .onSuccess { refreshed ->
+                profile = refreshed
+                if (refreshed == null) {
+                    loadError = "This profile is no longer available."
+                }
+            }
+            .onFailure {
+                if (profile == null) {
+                    loadError = "Unable to load this profile."
+                }
+            }
+
+        isLoading = false
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Text(
+                text = "Profile",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            when {
+                profile != null -> {
+                    val loadedProfile = requireNotNull(profile)
+                    val avatarModel = repository.avatarUrl(loadedProfile.avatarPath)
+                    ProfileDetailsContent(
+                        profile = loadedProfile,
+                        avatarModel = avatarModel,
+                        avatarFallbackText = loadedProfile.displayName
+                            ?.takeIf { it.isNotBlank() }
+                            ?: loadedProfile.username,
+                        onAvatarClick = avatarModel?.let { model ->
+                            { previewAvatarModel = model }
+                        },
+                        onWebsiteClick = { website ->
+                            runCatching {
+                                uriHandler.openUri(resolveExternalUrl(website))
+                            }
+                        },
+                    )
+                }
+
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+
+                else -> {
+                    Text(
+                        text = loadError ?: "Profile unavailable.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(onClick = { reloadKey += 1 }) {
+                        Text("Retry")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+
+    previewAvatarModel?.let { model ->
+        ProfileAvatarPreview(
+            model = model,
+            onDismiss = { previewAvatarModel = null },
+        )
     }
 }
 

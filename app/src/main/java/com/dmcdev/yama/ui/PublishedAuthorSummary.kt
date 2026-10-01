@@ -25,6 +25,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.dmcdev.yama.profile.LocalProfileDataRepository
+import com.dmcdev.yama.profile.PublicProfileSheet
 
 internal fun publishedAuthorDisplayName(
     displayName: String?,
@@ -60,8 +62,15 @@ internal fun PublishedAuthorSummary(
     secondaryText: String?,
     modifier: Modifier = Modifier,
     avatarSize: Dp = 40.dp,
-    onAvatarClick: (() -> Unit)? = null,
+    profileUserId: String? = null,
 ) {
+    val profileRepository = LocalProfileDataRepository.current
+    var showProfile by remember(profileUserId) { mutableStateOf(false) }
+    val onAvatarClick = if (profileUserId != null && profileRepository != null) {
+        { showProfile = true }
+    } else {
+        null
+    }
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -95,6 +104,14 @@ internal fun PublishedAuthorSummary(
             }
         }
     }
+
+    if (showProfile && profileUserId != null && profileRepository != null) {
+        PublicProfileSheet(
+            userId = profileUserId,
+            repository = profileRepository,
+            onDismiss = { showProfile = false },
+        )
+    }
 }
 
 @Composable
@@ -111,7 +128,7 @@ private fun PublishedAuthorAvatar(
             .size(size)
             .clip(androidx.compose.foundation.shape.CircleShape)
             .clickable(
-                enabled = model != null && onClick != null,
+                enabled = onClick != null,
                 onClick = { onClick?.invoke() },
             ),
         shape = androidx.compose.foundation.shape.CircleShape,

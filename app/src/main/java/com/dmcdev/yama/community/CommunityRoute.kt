@@ -80,7 +80,6 @@ import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedReportReason
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
-import com.dmcdev.yama.profile.ProfileAvatarPreview
 import com.dmcdev.yama.ui.PublishedAuthorSummary
 import com.dmcdev.yama.ui.publishedAuthorUsername
 import com.dmcdev.yama.utils.formatDocumentSize
@@ -845,6 +844,7 @@ private fun CommunityPlanAuthorSummary(
             username = author?.username,
             avatarModel = avatarUrlForPath(author?.avatarPath),
             secondaryText = updatedAt.toDisplayDate(),
+            profileUserId = author?.userId,
         )
         return
     }
@@ -964,8 +964,6 @@ private fun CommunityInfoSheet(
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    var previewAvatarModel by remember { mutableStateOf<Any?>(null) }
-
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -1013,9 +1011,7 @@ private fun CommunityInfoSheet(
                         avatarModel = avatarModel,
                         secondaryText = publishedAuthorUsername(detail.author?.username),
                         avatarSize = 44.dp,
-                        onAvatarClick = avatarModel?.let { model ->
-                            { previewAvatarModel = model }
-                        },
+                        profileUserId = detail.author?.userId,
                     )
                     HorizontalDivider()
                     Text(
@@ -1047,13 +1043,6 @@ private fun CommunityInfoSheet(
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
-    }
-
-    previewAvatarModel?.let { model ->
-        ProfileAvatarPreview(
-            model = model,
-            onDismiss = { previewAvatarModel = null },
-        )
     }
 }
 

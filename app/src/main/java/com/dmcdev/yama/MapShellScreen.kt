@@ -23,6 +23,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -96,6 +97,7 @@ import com.dmcdev.yama.map.screen.resolveCanvasCloseSaveDecision
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.profile.DataStoreProfileCacheStore
+import com.dmcdev.yama.profile.LocalProfileDataRepository
 import com.dmcdev.yama.profile.ProfileRepository
 import com.dmcdev.yama.profile.ProfileRoute
 import com.dmcdev.yama.profile.ProfileViewModel
@@ -687,7 +689,8 @@ internal fun MainScreen(
         }
     }
 
-    MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
+    CompositionLocalProvider(LocalProfileDataRepository provides profileRepository) {
+        MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (currentRoute == Destination.MAP.route) {
                 TutorialOverlayHost(
@@ -1207,6 +1210,7 @@ internal fun MainScreen(
                     cloudOnlyOrigin = mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin,
                 ),
             )
+        }
         }
     }
 }
