@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -74,6 +76,7 @@ fun SavedCanvasList(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SavedCanvasCard(
     canvas: SavedCanvas,
@@ -106,9 +109,9 @@ fun SavedCanvasCard(
                     text = canvas.name,
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     LibraryCanvasSyncBadge(sync = sync)
                     if (canvas.publish.isPublished) {
@@ -120,17 +123,18 @@ fun SavedCanvasCard(
                             isLinkAccess = canvas.isLinkOnlyCloudAccess(),
                         )
                     }
+                    if (isCurrent) {
+                        Text(
+                            text = "Current",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
                 Text(
                     text = formatSavedCanvasDateTime(canvas.createdAtEpochMs),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (isCurrent) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = "Current canvas",
                 )
             }
             Box {
