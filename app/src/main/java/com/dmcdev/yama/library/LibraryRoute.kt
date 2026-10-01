@@ -58,8 +58,8 @@ import com.dmcdev.yama.map.screen.loadRecordingInfoStatsFromRepository
 import com.dmcdev.yama.map.screen.openDrawingExportDialog
 import com.dmcdev.yama.map.screen.openSavedCanvasInfoEditor
 import com.dmcdev.yama.map.screen.openSavedRecordingInfoEditor
-import com.dmcdev.yama.map.screen.recordingInfoConfirmLabel
 import com.dmcdev.yama.map.screen.rebaseSavedCanvasInfoDraft
+import com.dmcdev.yama.map.screen.recordingInfoConfirmLabel
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.record.ActivityCloudSyncControls

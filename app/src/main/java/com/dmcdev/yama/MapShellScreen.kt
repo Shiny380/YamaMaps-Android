@@ -441,49 +441,51 @@ internal fun MainScreen(
         val requestToken = nextLibraryRequestToken
         nextLibraryRequestToken += 1
         coroutineScope.launch {
-            val canvasToOpen = if (canvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.OUT_OF_DATE) {
-                val updated = runCatching {
-                    withContext(Dispatchers.IO) {
-                        geoJsonSyncCoordinator.applyAvailableUpdate(
-                            userId = user.id,
-                            regionId = canvas.regionId,
-                            canvasId = canvas.id,
-                        )
+            val canvasToOpen =
+                if (canvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.OUT_OF_DATE) {
+                    val updated = runCatching {
+                        withContext(Dispatchers.IO) {
+                            geoJsonSyncCoordinator.applyAvailableUpdate(
+                                userId = user.id,
+                                regionId = canvas.regionId,
+                                canvasId = canvas.id,
+                            )
+                        }
+                    }.getOrElse {
+                        Toast.makeText(
+                            context,
+                            "Couldn't update this plan. Check your connection and try again.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        libraryViewModel.refreshLibrary()
+                        return@launch
                     }
-                }.getOrElse {
-                    Toast.makeText(
-                        context,
-                        "Couldn't update this plan. Check your connection and try again.",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                    libraryViewModel.refreshLibrary()
-                    return@launch
-                }
 
-                if (updated == null) {
-                    Toast.makeText(
-                        context,
-                        "Couldn't update this plan.",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                    libraryViewModel.refreshLibrary()
-                    return@launch
-                }
-
-                libraryViewModel.refreshLibrary()
-                if (updated.cloud.syncStatus != SavedCanvasCloudSyncStatus.CLEAN) {
-                    val message = if (updated.cloud.syncStatus == SavedCanvasCloudSyncStatus.CONFLICT) {
-                        "This plan changed locally and in the cloud. Resolve the conflict before opening."
-                    } else {
-                        "Couldn't update this plan. Review its sync status and try again."
+                    if (updated == null) {
+                        Toast.makeText(
+                            context,
+                            "Couldn't update this plan.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        libraryViewModel.refreshLibrary()
+                        return@launch
                     }
-                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                    return@launch
+
+                    libraryViewModel.refreshLibrary()
+                    if (updated.cloud.syncStatus != SavedCanvasCloudSyncStatus.CLEAN) {
+                        val message =
+                            if (updated.cloud.syncStatus == SavedCanvasCloudSyncStatus.CONFLICT) {
+                                "This plan changed locally and in the cloud. Resolve the conflict before opening."
+                            } else {
+                                "Couldn't update this plan. Review its sync status and try again."
+                            }
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    updated
+                } else {
+                    canvas
                 }
-                updated
-            } else {
-                canvas
-            }
 
             val targetRegionId = mapViewModel.resolvePlanOpenRegionId(
                 storedRegionId = canvasToOpen.regionId,

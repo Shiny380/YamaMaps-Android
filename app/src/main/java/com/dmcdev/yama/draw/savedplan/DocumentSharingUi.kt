@@ -77,6 +77,7 @@ private fun sharingActionFailureMessage(
     val matchesFeature = when (feature) {
         GeoJsonSharingProFeature.DIRECT_SHARING ->
             restriction == GeoJsonSharingServerRestriction.MEMBER_LIMIT_REACHED
+
         GeoJsonSharingProFeature.SHARE_LINKS ->
             restriction == GeoJsonSharingServerRestriction.PRO_REQUIRED
     }
@@ -88,6 +89,7 @@ private fun sharingActionFailureMessage(
     return when (feature) {
         GeoJsonSharingProFeature.DIRECT_SHARING ->
             "The plan owner needs Pro to share with more than one person."
+
         GeoJsonSharingProFeature.SHARE_LINKS ->
             "The plan owner needs Pro to create or edit share links."
     }
@@ -361,7 +363,10 @@ fun GeoJsonSharingSection(
                                         if (shareLinkMutationRequiresPro) {
                                             onProFeatureRequired(GeoJsonSharingProFeature.SHARE_LINKS)
                                         } else {
-                                            copyText(context, buildGeoJsonShareUrl(documentId, link.token))
+                                            copyText(
+                                                context,
+                                                buildGeoJsonShareUrl(documentId, link.token)
+                                            )
                                         }
                                     },
                                 )
@@ -372,7 +377,10 @@ fun GeoJsonSharingSection(
                                         if (shareLinkMutationRequiresPro) {
                                             onProFeatureRequired(GeoJsonSharingProFeature.SHARE_LINKS)
                                         } else {
-                                            shareText(context, buildGeoJsonShareUrl(documentId, link.token))
+                                            shareText(
+                                                context,
+                                                buildGeoJsonShareUrl(documentId, link.token)
+                                            )
                                         }
                                     },
                                 )
