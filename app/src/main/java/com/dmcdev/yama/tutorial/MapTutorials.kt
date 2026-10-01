@@ -22,7 +22,7 @@ object MapTutorials {
             TutorialStep(
                 targetId = bearingBoxTarget,
                 title = "Bearing Box",
-                body = "See your bearing.\nTap to expand.",
+                body = "See your bearing.\nTap bearing to expand and continue.",
                 advancesOnTargetTap = true,
             ),
             TutorialStep(
@@ -33,7 +33,7 @@ object MapTutorials {
             TutorialStep(
                 targetId = mapToolsTarget,
                 title = "Menu",
-                body = "Tap for menu.",
+                body = "Tap to open menu and continue.",
                 advancesOnTargetTap = true,
             ),
             TutorialStep(
@@ -44,7 +44,7 @@ object MapTutorials {
             TutorialStep(
                 targetId = mapMenuViewTarget,
                 title = "View",
-                body = "View previous recordings and plans.",
+                body = "View existing recordings and plans.",
             ),
         ),
     )
@@ -59,12 +59,12 @@ object MapTutorials {
             TutorialStep(
                 planLineToolTarget,
                 "Line Tool Freehand",
-                "Hold first tap or end point to enter freehand mode.",
+                "Hold end point or initial point to enter freehand mode.",
             ),
             TutorialStep(
                 planInfoTarget,
                 "Info",
-                "Add a title and notes, and manage syncing and publishing.",
+                "Add info and manage syncing, sharing and publishing.",
             ),
             TutorialStep(
                 planPickerTarget,
