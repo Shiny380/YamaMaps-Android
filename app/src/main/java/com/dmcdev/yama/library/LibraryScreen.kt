@@ -70,6 +70,7 @@ internal fun LibraryScreen(
     onImportClick: () -> Unit,
     onCanvasOpenRequested: (LibraryCanvasRow) -> Unit,
     onCanvasExportRequested: (LibraryCanvasRow) -> Unit,
+    onCanvasCopyRequested: (LibraryCanvasRow) -> Unit = {},
     onCanvasInfoRequested: (LibraryCanvasRow) -> Unit,
     onCanvasDeleteRequested: (LibraryCanvasRow) -> Unit,
     onCloudPlanOpenRequested: (GeoJsonPrivateDocumentListItem) -> Unit,
@@ -189,6 +190,7 @@ internal fun LibraryScreen(
                         openingPlanIds = state.openingPlanIds,
                         onCanvasSelected = onCanvasOpenRequested,
                         onCanvasExportRequested = onCanvasExportRequested,
+                        onCanvasCopyRequested = onCanvasCopyRequested,
                         onCanvasInfoRequested = onCanvasInfoRequested,
                         onCanvasDeleteRequested = onCanvasDeleteRequested,
                         modifier = Modifier

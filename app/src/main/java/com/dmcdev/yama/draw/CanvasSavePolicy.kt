@@ -49,3 +49,9 @@ internal fun resolveCanvasIdForSave(
     // Copy/new-plan flows decide that explicitly before reaching this policy.
     return currentCanvasId?.takeIf(String::isNotBlank)
 }
+
+
+internal fun defaultCanvasCopyName(originalName: String): String {
+    val baseName = originalName.trim().ifEmpty { "Untitled" }
+    return "$baseName - Copy"
+}

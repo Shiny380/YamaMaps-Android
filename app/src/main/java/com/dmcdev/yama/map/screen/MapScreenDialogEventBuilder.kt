@@ -292,6 +292,25 @@ internal fun buildMapScreenDialogEvents(
             )
         }
     },
+    onCanvasCopyRequested = { source, name, enableSync ->
+        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        state.coroutineScope.launch {
+            runCatching {
+                state.geoJsonSyncCoordinator.createCanvasCopyAndScheduleSync(
+                    userId = userId,
+                    source = source,
+                    name = name,
+                    enableSync = enableSync,
+                )
+            }.onSuccess {
+                callbacks.refreshSavedCanvases(source.regionId)
+                showShortToast(state.context, "Plan copy created.")
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to create plan copy.", error)
+                showShortToast(state.context, error.message ?: "Couldn't create a copy.")
+            }
+        }
+    },
     onCanvasInfoRequested = callbacks.openSavedCanvasInfoEditor,
     onCanvasDeleteRequested = { savedCanvas, deleteCloudCopy ->
         val userId = state.currentUserId ?: return@MapScreenDialogEvents

@@ -11,6 +11,7 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.SavedCanvasCloudDeleteState
 import com.dmcdev.yama.draw.SavedCanvasCloudState
 import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
+import com.dmcdev.yama.draw.SavedCanvasPublishState
 import com.dmcdev.yama.draw.SavedCanvasStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -583,6 +584,56 @@ class GeoJsonSyncCoordinatorTest {
         assertEquals(9, synced?.cloud?.cloudVersion)
         assertEquals(SavedCanvasCloudSyncStatus.CLEAN, synced?.cloud?.syncStatus)
         assertEquals("remote-plan", synced?.publish?.publishedSlug)
+    }
+
+    @Test
+    fun createCanvasCopy_createsIndependentRawPlanWithoutCloudOrPublishState() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val source = sampleCanvas(
+            id = "source-plan",
+            cloud = SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "cloud-source",
+                cloudVersion = 4,
+                ownerUserId = "user-1",
+                syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+            ),
+        ).copy(
+            info = CanvasInfo(title = "Original", notes = "Keep these notes"),
+            publish = SavedCanvasPublishState(
+                publishedDocumentId = "published-1",
+                publishedSlug = "original-plan",
+                publishedTitle = "Published original",
+            ),
+        )
+        store.saveCanvas(source)
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "source-plan"
+        }
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = FakeGeoJsonPrivateCloudDataSource(),
+            drawingCanvasSession = session,
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+            uuidProvider = { "copy-plan" },
+        )
+
+        val copied = coordinator.createCanvasCopyAndScheduleSync(
+            userId = "user-1",
+            source = source,
+            name = "Original - Copy",
+            enableSync = false,
+        )
+
+        assertEquals("copy-plan", copied.id)
+        assertEquals("Original - Copy", copied.name)
+        assertEquals("Keep these notes", copied.notes)
+        assertFalse(copied.cloud.syncEnabled)
+        assertNull(copied.cloud.cloudDocumentId)
+        assertFalse(copied.publish.isPublished)
+        assertNotNull(store.loadCanvas("user-1", "region-1", "source-plan"))
+        assertNotNull(store.loadCanvas("user-1", "region-1", "copy-plan"))
+        assertEquals("source-plan", session.currentCanvasSourceId)
     }
 
     @Test

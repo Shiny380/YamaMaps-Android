@@ -100,6 +100,11 @@ class CanvasSavePolicyTest {
     }
 
     @Test
+    fun defaultCanvasCopyName_appendsCopySuffix() {
+        assertEquals("Field notes - Copy", defaultCanvasCopyName("  Field notes  "))
+    }
+
+    @Test
     fun resolveCanvasIdForSave_returnsNull_whenThereIsNoExistingCanvas() {
         assertNull(
             resolveCanvasIdForSave(

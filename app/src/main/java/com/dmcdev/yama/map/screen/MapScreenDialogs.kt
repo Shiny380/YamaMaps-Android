@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.dmcdev.yama.draw.CanvasCopyDialog
 import com.dmcdev.yama.draw.CanvasDrawingStats
 import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
@@ -153,6 +154,7 @@ internal data class MapScreenDialogEvents(
     val onExportFileNameChange: (String) -> Unit,
     val onDismissExportDialog: () -> Unit,
     val onConfirmExportDialog: () -> Unit,
+    val onCanvasCopyRequested: (SavedCanvas, String, Boolean) -> Unit = { _, _, _ -> },
 )
 
 @Composable
@@ -165,6 +167,7 @@ internal fun MapScreenDialogs(
     var deleteCloudCopy by remember { mutableStateOf(false) }
     var syncingCanvasId by remember { mutableStateOf<String?>(null) }
     var syncingRecordingId by remember { mutableStateOf<String?>(null) }
+    var pendingCanvasCopy by remember { mutableStateOf<SavedCanvas?>(null) }
     var pendingCanvasDisableSync by remember { mutableStateOf<SavedCanvas?>(null) }
     var pendingCanvasConflict by remember { mutableStateOf<SavedCanvas?>(null) }
     var restoringPlanIds by remember { mutableStateOf(emptySet<String>()) }
@@ -186,6 +189,7 @@ internal fun MapScreenDialogs(
             onCanvasImportRequested = events.onCanvasImportRequested,
             onCanvasSelected = events.onCanvasSelected,
             onCanvasExportRequested = events.onCanvasExportRequested,
+            onCanvasCopyRequested = { pendingCanvasCopy = it },
             onCanvasInfoRequested = events.onCanvasInfoRequested,
             onCanvasDeleteRequested = { canvas ->
                 deleteCloudCopy = false
@@ -259,7 +263,17 @@ internal fun MapScreenDialogs(
             } else {
                 null
             },
-            onSaveSharedPlanCopy = events.onCanvasInfoSaveSharedCopy,
+            onCreateSavedPlanCopy = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
+                {
+                    events.onDismissCanvasInfo()
+                    pendingCanvasCopy = savedCanvas
+                }
+            },
+            onSaveSharedPlanCopy = if (canvasInfoEditor.savedCanvas == null) {
+                events.onCanvasInfoSaveSharedCopy
+            } else {
+                null
+            },
             cloudOnlyPlan = canvasInfoEditor.cloudOnlyPlan,
             currentUserId = state.currentUserId,
             sharingDataSource = state.sharingDataSource,
@@ -475,6 +489,16 @@ internal fun MapScreenDialogs(
             onDismiss = events.onDismissUnsavedCanvasChanges,
             onSave = events.onConfirmUnsavedCanvasSave,
             onDiscard = events.onConfirmUnsavedCanvasDiscard,
+        )
+    }
+    pendingCanvasCopy?.let { source ->
+        CanvasCopyDialog(
+            sourceName = source.name,
+            onDismiss = { pendingCanvasCopy = null },
+            onConfirm = { name, enableSync ->
+                pendingCanvasCopy = null
+                events.onCanvasCopyRequested(source, name, enableSync)
+            },
         )
     }
     if (state.showSaveCanvasDialog) {

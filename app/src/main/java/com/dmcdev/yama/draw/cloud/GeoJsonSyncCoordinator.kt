@@ -543,6 +543,36 @@ class GeoJsonSyncCoordinator(
         )
     }
 
+    suspend fun createCanvasCopyAndScheduleSync(
+        userId: String,
+        source: SavedCanvas,
+        name: String,
+        enableSync: Boolean,
+    ): SavedCanvas {
+        if (!source.canCopyOrExportCloudDocument()) {
+            throw GeoJsonCopyRestrictedException()
+        }
+        val now = nowProvider()
+        val copied = buildNewLocalCanvas(
+            userId = userId,
+            regionId = source.regionId,
+            name = name,
+            notes = source.notes,
+            drawings = source.drawings,
+            now = now,
+            syncEnabled = enableSync,
+        )
+        persistCanvas(copied)
+        if (copied.cloud.syncEnabled) {
+            scheduleSync(
+                userId = copied.userId,
+                regionId = copied.regionId,
+                canvasId = copied.id,
+            )
+        }
+        return copied
+    }
+
     suspend fun saveCanvasAndScheduleSync(
         userId: String,
         regionId: String,

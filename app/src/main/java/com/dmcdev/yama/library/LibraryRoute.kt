@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.dmcdev.yama.PlanRegionResolver
 import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
+import com.dmcdev.yama.draw.CanvasCopyDialog
 import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasRepository
@@ -134,6 +135,7 @@ internal fun LibraryRoute(
     var pendingRecordingExportRequest by remember {
         mutableStateOf<LibraryPendingRecordingExportRequest?>(null)
     }
+    var pendingCanvasCopy by remember { mutableStateOf<SavedCanvas?>(null) }
     var pendingCanvasDelete by remember { mutableStateOf<SavedCanvas?>(null) }
     var pendingRecordingDelete by remember { mutableStateOf<LibraryRecordingRow?>(null) }
     var deleteCloudCopy by remember { mutableStateOf(false) }
@@ -403,6 +405,9 @@ internal fun LibraryRoute(
                 )
             }
         },
+        onCanvasCopyRequested = { row ->
+            pendingCanvasCopy = row.canvas
+        },
         onCanvasInfoRequested = { row ->
             openSavedCanvasInfoEditor(
                 savedCanvas = row.canvas,
@@ -452,6 +457,38 @@ internal fun LibraryRoute(
         onRefreshRequested = libraryViewModel::refreshLibraryFromRemote,
         modifier = modifier,
     )
+
+    pendingCanvasCopy?.let { source ->
+        CanvasCopyDialog(
+            sourceName = source.name,
+            onDismiss = { pendingCanvasCopy = null },
+            onConfirm = { name, enableSync ->
+                val currentUserId = userId
+                pendingCanvasCopy = null
+                if (currentUserId == null) {
+                    showToast("Sign in to create a plan copy.")
+                } else {
+                    coroutineScope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                geoJsonSyncCoordinator.createCanvasCopyAndScheduleSync(
+                                    userId = currentUserId,
+                                    source = source,
+                                    name = name,
+                                    enableSync = enableSync,
+                                )
+                            }
+                        }.onSuccess {
+                            refreshLibrary()
+                            showToast("Plan copy created.")
+                        }.onFailure { error ->
+                            showToast(error.message ?: "Couldn't create a copy.")
+                        }
+                    }
+                }
+            },
+        )
+    }
 
     pendingCanvasDelete?.let { savedCanvas ->
         LibraryDeleteConfirmationDialog(
@@ -540,37 +577,12 @@ internal fun LibraryRoute(
                 dismissCanvasInfoEditorState()
                 libraryViewModel.refreshLibraryFromRemote()
             },
-            onSaveSharedPlanCopy = editor.savedCanvas
-                ?.takeIf { it.isSharedPlan() }
-                ?.let { sharedCanvas ->
-                    userId?.let { currentUserId ->
-                        {
-                            if (!sharedCanvas.canCopyOrExportCloudDocument()) {
-                                showToast("Copying and exporting are disabled for this shared plan.")
-                            } else {
-                                coroutineScope.launch {
-                                    runCatching {
-                                        withContext(Dispatchers.IO) {
-                                            geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
-                                                userId = currentUserId,
-                                                regionId = sharedCanvas.regionId,
-                                                canvasId = null,
-                                                name = sharedCanvas.name,
-                                                notes = sharedCanvas.notes,
-                                                drawings = sharedCanvas.drawings,
-                                            )
-                                        }
-                                    }.onSuccess {
-                                        showToast("Plan copy saved.")
-                                        libraryViewModel.refreshLibrary()
-                                    }.onFailure { error ->
-                                        showToast(error.message ?: "Couldn't save a copy.")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
+            onCreateSavedPlanCopy = editor.savedCanvas?.let { savedCanvas ->
+                {
+                    dismissCanvasInfoEditorState()
+                    pendingCanvasCopy = savedCanvas
+                }
+            },
             onSavedCanvasUpdated = { updatedCanvas ->
                 canvasInfoEditor = canvasInfoEditor?.copy(savedCanvas = updatedCanvas)
                 refreshLibrary()

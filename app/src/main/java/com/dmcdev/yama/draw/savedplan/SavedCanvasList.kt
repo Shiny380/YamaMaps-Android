@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
@@ -45,6 +46,7 @@ fun SavedCanvasList(
     emptyMessage: String,
     onCanvasSelected: (SavedCanvas) -> Unit,
     onCanvasExportRequested: (SavedCanvas) -> Unit,
+    onCanvasCopyRequested: (SavedCanvas) -> Unit = {},
     onCanvasInfoRequested: (SavedCanvas) -> Unit,
     onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     modifier: Modifier = Modifier,
@@ -67,6 +69,7 @@ fun SavedCanvasList(
                     isCurrent = canvas.id == currentCanvasId,
                     onClick = { onCanvasSelected(canvas) },
                     onExportClick = { onCanvasExportRequested(canvas) },
+                    onCopyClick = { onCanvasCopyRequested(canvas) },
                     onInfoClick = { onCanvasInfoRequested(canvas) },
                     onDeleteClick = { onCanvasDeleteRequested(canvas) },
                 )
@@ -83,6 +86,7 @@ fun SavedCanvasCard(
     isCurrent: Boolean,
     onClick: () -> Unit,
     onExportClick: () -> Unit,
+    onCopyClick: () -> Unit = {},
     onInfoClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
@@ -160,6 +164,20 @@ fun SavedCanvasCard(
                         onClick = {
                             isMenuExpanded = false
                             onExportClick()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Create Copy") },
+                        enabled = canvas.canCopyOrExportCloudDocument(),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            isMenuExpanded = false
+                            onCopyClick()
                         },
                     )
                     DropdownMenuItem(

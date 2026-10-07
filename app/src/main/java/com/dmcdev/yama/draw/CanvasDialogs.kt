@@ -80,6 +80,7 @@ fun CanvasPickerSheet(
     onCanvasSelected: (SavedCanvas) -> Unit,
     onCanvasImportRequested: () -> Unit,
     onCanvasExportRequested: (SavedCanvas) -> Unit,
+    onCanvasCopyRequested: (SavedCanvas) -> Unit = {},
     onCanvasInfoRequested: (SavedCanvas) -> Unit,
     onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     modifier: Modifier = Modifier,
@@ -137,6 +138,7 @@ fun CanvasPickerSheet(
                 },
                 onCanvasSelected = onCanvasSelected,
                 onCanvasExportRequested = onCanvasExportRequested,
+                onCanvasCopyRequested = onCanvasCopyRequested,
                 onCanvasInfoRequested = onCanvasInfoRequested,
                 onCanvasDeleteRequested = onCanvasDeleteRequested,
             )
@@ -246,7 +248,7 @@ fun CanvasSaveDialog(
                                     "A name is required. This updates the cloud plan, including its name."
 
                                 else ->
-                                    "A name is required. Saving with a different name creates a new canvas."
+                                    "A name is required."
                             },
                         )
                     },
@@ -318,6 +320,83 @@ fun CanvasSaveDialog(
                         !(saveMode.requiresCopy && !canCreateCopy),
             ) {
                 Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+fun CanvasCopyDialog(
+    sourceName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, enableSync: Boolean) -> Unit,
+) {
+    val initialName = remember(sourceName) { defaultCanvasCopyName(sourceName) }
+    var nameValue by remember(sourceName) {
+        mutableStateOf(
+            TextFieldValue(
+                initialName,
+                selection = TextRange(0, initialName.length),
+            ),
+        )
+    }
+    var enableSync by remember { mutableStateOf(false) }
+    val nameFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(sourceName) {
+        nameFocusRequester.requestFocus()
+        nameValue = TextFieldValue(
+            initialName,
+            selection = TextRange(0, initialName.length),
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Create Copy") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = nameValue,
+                    onValueChange = { nameValue = it },
+                    modifier = Modifier.focusRequester(nameFocusRequester),
+                    singleLine = true,
+                    label = { Text("Plan name") },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                    ),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { enableSync = !enableSync },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = enableSync,
+                        onCheckedChange = { enableSync = it },
+                    )
+                    Column {
+                        Text("Enable Sync")
+                        Text(
+                            "Create a separate cloud plan after creation.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = nameValue.text.trim().isNotEmpty(),
+                onClick = { onConfirm(nameValue.text.trim(), enableSync) },
+            ) {
+                Text("Create Copy")
             }
         },
         dismissButton = {
@@ -493,6 +572,7 @@ internal fun CanvasInfoDialog(
     onSavedCanvasUpdated: ((SavedCanvas) -> Unit)? = null,
     onRestoreCloudOnlyPlan: (() -> Unit)? = null,
     onSaveCommunityPlan: (() -> Unit)? = null,
+    onCreateSavedPlanCopy: (() -> Unit)? = null,
     onSaveSharedPlanCopy: (() -> Unit)? = null,
     cloudOnlyPlan: GeoJsonPrivateDocumentListItem? = null,
     currentUserId: String? = null,
@@ -572,15 +652,21 @@ internal fun CanvasInfoDialog(
                     Text("Restore plan")
                 }
             }
-            if (onSaveSharedPlanCopy != null &&
-                ((savedCanvas?.isSharedPlan() == true) ||
-                        (cloudOnlyPlan?.isSharedWith(currentUserId) == true))
-            ) {
-                val canSaveCopy = savedCanvas?.canCopyOrExportCloudDocument()
-                    ?: cloudOnlyPlan?.canCopyOrExport()
-                    ?: true
+            if (savedCanvas != null && onCreateSavedPlanCopy != null) {
+                EntityInfoSectionDivider()
                 TextButton(
-                    enabled = canSaveCopy,
+                    enabled = savedCanvas.canCopyOrExportCloudDocument(),
+                    onClick = onCreateSavedPlanCopy,
+                ) {
+                    Text("Create Copy")
+                }
+            }
+            if (savedCanvas == null &&
+                onSaveSharedPlanCopy != null &&
+                cloudOnlyPlan?.isSharedWith(currentUserId) == true
+            ) {
+                TextButton(
+                    enabled = cloudOnlyPlan.canCopyOrExport(),
                     onClick = onSaveSharedPlanCopy,
                 ) {
                     Text("Save a copy")
