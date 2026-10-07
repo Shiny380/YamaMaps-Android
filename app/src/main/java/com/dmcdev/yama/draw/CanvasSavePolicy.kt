@@ -45,10 +45,7 @@ internal fun resolveCanvasIdForSave(
     currentCanvasName: String?,
     requestedName: String,
 ): String? {
-    val normalizedRequestedName = requestedName.trim()
-    val normalizedCurrentName = currentCanvasName?.trim()
-
-    return currentCanvasId?.takeIf {
-        !normalizedCurrentName.isNullOrEmpty() && normalizedCurrentName == normalizedRequestedName
-    }
+    // A title change is an edit to the current plan, not an implicit "save as".
+    // Copy/new-plan flows decide that explicitly before reaching this policy.
+    return currentCanvasId?.takeIf(String::isNotBlank)
 }

@@ -88,24 +88,13 @@ class CanvasSavePolicyTest {
     }
 
     @Test
-    fun resolveCanvasIdForSave_ignoresWhitespaceChanges_whenMatchingName() {
+    fun resolveCanvasIdForSave_returnsExistingId_whenNameChanges() {
         assertEquals(
             "canvas-1",
             resolveCanvasIdForSave(
                 currentCanvasId = "canvas-1",
                 currentCanvasName = "Field notes",
-                requestedName = "  Field notes  ",
-            ),
-        )
-    }
-
-    @Test
-    fun resolveCanvasIdForSave_returnsNull_whenNameChanges() {
-        assertNull(
-            resolveCanvasIdForSave(
-                currentCanvasId = "canvas-1",
-                currentCanvasName = "Field notes",
-                requestedName = "Field notes copy",
+                requestedName = "Renamed field notes",
             ),
         )
     }
