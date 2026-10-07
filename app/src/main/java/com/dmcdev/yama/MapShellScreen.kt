@@ -1377,6 +1377,7 @@ private fun MainMenuScreen(
 ) {
     val currentTab = MAIN_MENU_TABS.firstOrNull { it.key == selectedTab }
         ?: MAIN_MENU_TABS.first()
+    var isProfileSettingsOpen by rememberSaveable { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val containerWidth = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.width.toDp()
@@ -1493,38 +1494,40 @@ private fun MainMenuScreen(
             }
 
             MAIN_MENU_TAB_PROFILE -> {
-                ProfileRoute(
-                    userId = userId,
-                    defaultDisplayName = userDisplayName,
-                    email = userEmail,
-                    isOffline = hasServerConnectionIssue,
-                    viewModel = profileViewModel,
-                    modifier = Modifier.padding(innerPadding),
-                )
-            }
-
-            MAIN_MENU_TAB_SETTINGS -> {
-                SettingsScreen(
-                    userId = userId,
-                    userEmail = userEmail,
-                    onSubmitFeedback = onSubmitFeedback,
-                    actionDockPosition = actionDockPosition,
-                    onActionDockPositionChange = onActionDockPositionChange,
-                    activeColorPreset = activeColorPreset,
-                    onActiveColorPresetChange = onActiveColorPresetChange,
-                    currentServerBaseUrl = currentServerBaseUrl,
-                    onApplyServerBaseUrl = onApplyServerBaseUrl,
-                    onResetServerBaseUrl = onResetServerBaseUrl,
-                    onResetTutorials = onResetTutorials,
-                    onSignOut = onSignOut,
-                    subscriptionStatus = subscriptionStatus,
-                    onSubscriptionClick = onSubscriptionClick,
-                    showManageSubscription = showManageSubscription,
-                    onManageSubscriptionClick = onManageSubscriptionClick,
-                    canSyncActivities = canSyncActivities,
-                    onActivitySyncLocked = onActivitySyncLocked,
-                    modifier = Modifier.padding(innerPadding),
-                )
+                if (isProfileSettingsOpen) {
+                    SettingsScreen(
+                        userId = userId,
+                        userEmail = userEmail,
+                        onSubmitFeedback = onSubmitFeedback,
+                        actionDockPosition = actionDockPosition,
+                        onActionDockPositionChange = onActionDockPositionChange,
+                        activeColorPreset = activeColorPreset,
+                        onActiveColorPresetChange = onActiveColorPresetChange,
+                        currentServerBaseUrl = currentServerBaseUrl,
+                        onApplyServerBaseUrl = onApplyServerBaseUrl,
+                        onResetServerBaseUrl = onResetServerBaseUrl,
+                        onResetTutorials = onResetTutorials,
+                        onSignOut = onSignOut,
+                        onBackClick = { isProfileSettingsOpen = false },
+                        subscriptionStatus = subscriptionStatus,
+                        onSubscriptionClick = onSubscriptionClick,
+                        showManageSubscription = showManageSubscription,
+                        onManageSubscriptionClick = onManageSubscriptionClick,
+                        canSyncActivities = canSyncActivities,
+                        onActivitySyncLocked = onActivitySyncLocked,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                } else {
+                    ProfileRoute(
+                        userId = userId,
+                        defaultDisplayName = userDisplayName,
+                        email = userEmail,
+                        isOffline = hasServerConnectionIssue,
+                        viewModel = profileViewModel,
+                        onSettingsClick = { isProfileSettingsOpen = true },
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
             }
         }
     }

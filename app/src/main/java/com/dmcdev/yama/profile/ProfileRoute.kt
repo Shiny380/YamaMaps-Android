@@ -29,6 +29,7 @@ internal fun ProfileRoute(
     email: String?,
     isOffline: Boolean,
     viewModel: ProfileViewModel,
+    onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -179,6 +180,7 @@ internal fun ProfileRoute(
         onConfirmDelete = viewModel::confirmDeleteProfile,
         onDismissDiscard = viewModel::dismissDiscardConfirmation,
         onConfirmDiscard = viewModel::confirmDiscardEdit,
+        onSettingsClick = onSettingsClick,
         modifier = modifier,
     )
 }

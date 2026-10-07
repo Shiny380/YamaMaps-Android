@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,6 +95,7 @@ internal fun ProfileScreen(
     onConfirmDelete: () -> Unit,
     onDismissDiscard: () -> Unit,
     onConfirmDiscard: () -> Unit,
+    onSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val editor = state.editor
@@ -138,14 +140,22 @@ internal fun ProfileScreen(
                         ) {
                             Text("Save")
                         }
-                    } else if (state.profile != null) {
-                        IconButton(
-                            onClick = onEdit,
-                            enabled = !state.isOffline && !state.isDeleting,
-                        ) {
+                    } else {
+                        if (state.profile != null) {
+                            IconButton(
+                                onClick = onEdit,
+                                enabled = !state.isOffline && !state.isDeleting,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Edit profile",
+                                )
+                            }
+                        }
+                        IconButton(onClick = onSettingsClick) {
                             Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit profile",
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Settings",
                             )
                         }
                     }

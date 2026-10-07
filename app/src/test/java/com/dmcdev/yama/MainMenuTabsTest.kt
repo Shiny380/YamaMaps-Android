@@ -7,19 +7,18 @@ import org.junit.Test
 class MainMenuTabsTest {
 
     @Test
-    fun mainMenuTabs_containsRegionsLibrarySettingsInOrder() {
+    fun mainMenuTabs_containsTopLevelTabsInOrder() {
         assertEquals(
             listOf(
                 MAIN_MENU_TAB_REGIONS,
                 MAIN_MENU_TAB_LIBRARY,
                 MAIN_MENU_TAB_COMMUNITY,
                 MAIN_MENU_TAB_PROFILE,
-                MAIN_MENU_TAB_SETTINGS,
             ),
             MAIN_MENU_TABS.map(MainMenuTab::key),
         )
         assertEquals(
-            listOf("Regions", "Library", "Community", "Profile", "Settings"),
+            listOf("Regions", "Library", "Community", "Profile"),
             MAIN_MENU_TABS.map(MainMenuTab::label),
         )
     }
