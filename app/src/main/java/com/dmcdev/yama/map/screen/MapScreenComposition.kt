@@ -967,6 +967,19 @@ internal fun MapScreenEffectsHost(
         activeRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
         regionNavigationNonce = regionNavigationNonce,
         onCanvasOpenRequested = { regionId, canvas ->
+            val enterCanvasSession = if (
+                shouldOpenPlanReadOnly(
+                    canEdit = canvas.canEditCloudDocument(),
+                    canCopyOrExport = canvas.canCopyOrExportCloudDocument(),
+                )
+            ) {
+                {
+                    ui.isDrawingCanvasVisible.value = true
+                    ui.activityState.value = MapActivityState.DEFAULT
+                }
+            } else {
+                drawingCallbacks.enterDrawSession
+            }
             requestSavedCanvasOpenWithCloseCheck(
                 regionId = regionId,
                 currentCanvasSourceId = env.drawingCanvasSession.currentCanvasSourceId,
@@ -985,18 +998,16 @@ internal fun MapScreenEffectsHost(
                     requestDrawingCamera(canvas.drawings)
                 },
                 dismissPicker = {},
-                enterDrawSession = if (
-                    shouldOpenPlanReadOnly(
-                        canEdit = canvas.canEditCloudDocument(),
-                        canCopyOrExport = canvas.canCopyOrExportCloudDocument(),
-                    )
-                ) {
-                    {
-                        ui.isDrawingCanvasVisible.value = true
-                        ui.activityState.value = MapActivityState.DEFAULT
+                enterDrawSession = {
+                    enterCanvasSession()
+                    if (shouldAutoOpenSharedPlanInfo(
+                            notes = canvas.notes,
+                            ownerUserId = canvas.cloud.ownerUserId,
+                            currentUserId = env.currentUserId,
+                        )
+                    ) {
+                        drawingCallbacks.openCanvasInfoEditor()
                     }
-                } else {
-                    drawingCallbacks.enterDrawSession
                 },
             )
         },
@@ -1030,6 +1041,16 @@ internal fun MapScreenEffectsHost(
                 requestDrawingCamera(target.plan.drawings)
                 ui.isDrawingCanvasVisible.value = true
                 ui.activityState.value = MapActivityState.DEFAULT
+                if (shouldAutoOpenTransientPlanInfo(
+                        plan = target.plan,
+                        currentUserId = env.currentUserId,
+                        ownedPublishedSlugs = ui.savedCanvases.value.mapNotNullTo(mutableSetOf()) {
+                            it.publish.publishedSlug
+                        },
+                    )
+                ) {
+                    drawingCallbacks.openCanvasInfoEditor()
+                }
             }
         },
         onActivityOpenRequested = { target ->
