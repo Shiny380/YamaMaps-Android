@@ -43,7 +43,6 @@ import com.dmcdev.yama.draw.cloud.canCopyOrExport
 import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.canManageCloudPublication
 import com.dmcdev.yama.draw.cloud.isLinkOnlyCloudAccess
-import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.cloud.isSharedWith
 import com.dmcdev.yama.draw.savedplan.GeoJsonOwnerIdentityRow
 import com.dmcdev.yama.draw.savedplan.GeoJsonSharingSection
