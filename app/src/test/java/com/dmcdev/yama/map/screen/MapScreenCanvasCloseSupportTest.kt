@@ -231,7 +231,7 @@ class MapScreenCanvasCloseSupportTest {
     }
 
     @Test
-    fun resolveCanvasCloseSaveDecision_blocksOverwriteWhenDraftRenamed() {
+    fun resolveCanvasCloseSaveDecision_overwritesWhenDraftRenamed() {
         val decision = resolveCanvasCloseSaveDecision(
             currentCanvasId = "canvas-1",
             currentCanvasName = "New name",
@@ -240,7 +240,7 @@ class MapScreenCanvasCloseSupportTest {
             ),
         )
 
-        assertFalse(decision.shouldOverwriteCurrent)
+        assertTrue(decision.shouldOverwriteCurrent)
         assertEquals("New name", decision.requestedName)
     }
 

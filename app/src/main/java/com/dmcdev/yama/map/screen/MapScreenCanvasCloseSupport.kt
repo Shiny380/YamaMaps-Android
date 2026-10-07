@@ -4,7 +4,6 @@ import com.dmcdev.yama.draw.CanvasDraft
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.baselineFromSavedCanvas
-import com.dmcdev.yama.draw.resolveCanvasIdForSave
 
 internal data class PendingCanvasCloseAction(
     val continueClose: () -> Unit,
@@ -69,15 +68,7 @@ internal fun resolveCanvasCloseSaveDecision(
     val requestedName = normalizedCurrentName.ifEmpty { fallbackSavedName }
     val shouldOverwriteCurrent = currentCanvasId != null &&
             requestedName.isNotEmpty() &&
-            savedCanvas != null &&
-            (
-                    normalizedCurrentName.isEmpty() ||
-                            resolveCanvasIdForSave(
-                                currentCanvasId = currentCanvasId,
-                                currentCanvasName = savedCanvas.name,
-                                requestedName = requestedName,
-                            ) != null
-                    )
+            savedCanvas != null
     return CanvasCloseSaveDecision(
         shouldOverwriteCurrent = shouldOverwriteCurrent,
         requestedName = requestedName,
