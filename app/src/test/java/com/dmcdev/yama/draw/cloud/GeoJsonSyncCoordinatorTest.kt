@@ -631,7 +631,7 @@ class GeoJsonSyncCoordinatorTest {
         assertFalse(copied.cloud.syncEnabled)
         assertNull(copied.cloud.cloudDocumentId)
         assertFalse(copied.publish.isPublished)
-        assertNotNull(store.loadCanvas("user-1", "region-1", "source-plan"))
+        assertEquals(source, store.loadCanvas("user-1", "region-1", "source-plan"))
         assertNotNull(store.loadCanvas("user-1", "region-1", "copy-plan"))
         assertEquals("source-plan", session.currentCanvasSourceId)
     }

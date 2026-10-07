@@ -1469,7 +1469,6 @@ private fun MainMenuScreen(
                     onTransientMapOpenRequested = onTransientMapOpenRequested,
                     canvasRepository = canvasRepository,
                     canvasPublishController = canvasPublishController,
-                    geoJsonSyncCoordinator = geoJsonSyncCoordinator,
                     sharingDataSource = geoJsonSharingDataSource,
                     profileAvatarUrlForPath = profileAvatarUrlForPath,
                     libraryViewModel = libraryViewModel,

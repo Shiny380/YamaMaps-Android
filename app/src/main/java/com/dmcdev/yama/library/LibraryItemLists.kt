@@ -39,7 +39,7 @@ fun LibraryCanvasGroupList(
     groups: List<LibraryRegionGroup<LibraryCanvasRow>>,
     onCanvasSelected: (LibraryCanvasRow) -> Unit,
     onCanvasExportRequested: (LibraryCanvasRow) -> Unit,
-    onCanvasCopyRequested: (LibraryCanvasRow) -> Unit = {},
+    onCanvasCopyRequested: ((LibraryCanvasRow) -> Unit)? = null,
     onCanvasInfoRequested: (LibraryCanvasRow) -> Unit,
     onCanvasDeleteRequested: (LibraryCanvasRow) -> Unit,
     modifier: Modifier = Modifier,
@@ -70,7 +70,9 @@ fun LibraryCanvasGroupList(
                         isCurrent = false,
                         onClick = { onCanvasSelected(row.row) },
                         onExportClick = { onCanvasExportRequested(row.row) },
-                        onCopyClick = { onCanvasCopyRequested(row.row) },
+                        onCopyClick = onCanvasCopyRequested?.let { callback ->
+                            { callback(row.row) }
+                        },
                         onInfoClick = { onCanvasInfoRequested(row.row) },
                         onDeleteClick = { onCanvasDeleteRequested(row.row) },
                     )

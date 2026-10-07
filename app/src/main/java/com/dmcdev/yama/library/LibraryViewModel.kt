@@ -204,6 +204,40 @@ internal class LibraryViewModel(
         latestArgs?.let { args -> startLoad(args, reconcileRemote = true) }
     }
 
+    fun createCanvasCopy(
+        savedCanvas: SavedCanvas,
+        name: String,
+        enableSync: Boolean,
+    ) {
+        val resolvedUserId = latestArgs?.userId
+        if (resolvedUserId.isNullOrBlank()) {
+            viewModelScope.launch {
+                _events.emit(LibraryUiEvent.ShowToast("Sign in to create a plan copy."))
+            }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                geoJsonSyncCoordinator.createCanvasCopyAndScheduleSync(
+                    userId = resolvedUserId,
+                    source = savedCanvas,
+                    name = name,
+                    enableSync = enableSync,
+                )
+            }.onSuccess {
+                refreshLibraryAndAwait()
+                _events.emit(LibraryUiEvent.ShowToast("Plan copy created."))
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to create library canvas copy.", error)
+                _events.emit(
+                    LibraryUiEvent.ShowToast(
+                        error.message ?: "Couldn't create a copy.",
+                    ),
+                )
+            }
+        }
+    }
+
     fun saveCanvasInfo(
         savedCanvas: SavedCanvas,
         requestedTitle: String,

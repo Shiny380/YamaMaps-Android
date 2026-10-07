@@ -31,7 +31,6 @@ import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
 import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
-import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
 import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.findMatchingSavedCanvas
@@ -89,7 +88,6 @@ internal fun LibraryRoute(
     onTransientMapOpenRequested: (PendingTransientMapOpenRequest) -> Unit,
     canvasRepository: CanvasRepository,
     canvasPublishController: CanvasPublishController,
-    geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
     sharingDataSource: GeoJsonSharingCloudDataSource,
     profileAvatarUrlForPath: (String?) -> String?,
     libraryViewModel: LibraryViewModel,
@@ -463,29 +461,12 @@ internal fun LibraryRoute(
             sourceName = source.name,
             onDismiss = { pendingCanvasCopy = null },
             onConfirm = { name, enableSync ->
-                val currentUserId = userId
                 pendingCanvasCopy = null
-                if (currentUserId == null) {
-                    showToast("Sign in to create a plan copy.")
-                } else {
-                    coroutineScope.launch {
-                        runCatching {
-                            withContext(Dispatchers.IO) {
-                                geoJsonSyncCoordinator.createCanvasCopyAndScheduleSync(
-                                    userId = currentUserId,
-                                    source = source,
-                                    name = name,
-                                    enableSync = enableSync,
-                                )
-                            }
-                        }.onSuccess {
-                            refreshLibrary()
-                            showToast("Plan copy created.")
-                        }.onFailure { error ->
-                            showToast(error.message ?: "Couldn't create a copy.")
-                        }
-                    }
-                }
+                libraryViewModel.createCanvasCopy(
+                    savedCanvas = source,
+                    name = name,
+                    enableSync = enableSync,
+                )
             },
         )
     }
@@ -550,7 +531,7 @@ internal fun LibraryRoute(
         }
     }
 
-    canvasInfoEditor?.let { editor ->
+    canvasInfoEditor?.takeIf { pendingCanvasCopy == null }?.let { editor ->
         CanvasInfoDialog(
             title = canvasInfoTitle,
             notes = canvasInfoNotes,
@@ -579,7 +560,6 @@ internal fun LibraryRoute(
             },
             onCreateSavedPlanCopy = editor.savedCanvas?.let { savedCanvas ->
                 {
-                    dismissCanvasInfoEditorState()
                     pendingCanvasCopy = savedCanvas
                 }
             },

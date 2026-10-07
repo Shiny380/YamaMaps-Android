@@ -127,7 +127,7 @@ internal fun parseStyleJson(
     return Pair(tileSources, parsedGroups)
 }
 
-internal fun resolveSourceLabel(
+private fun resolveSourceLabel(
     sourceId: String,
     sourceLabels: JSONObject?,
 ): String {
@@ -140,7 +140,6 @@ internal fun resolveSourceLabel(
 private fun String.toHumanReadableSourceLabel(): String =
     replace(Regex("[_-]"), " ")
         .split(" ")
-        .filter(String::isNotEmpty)
         .joinToString(" ") { word -> word.replaceFirstChar(Char::uppercase) }
 
 private fun JSONObject.displayOrder(): Int =

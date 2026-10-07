@@ -237,7 +237,7 @@ internal fun MapScreenDialogs(
             },
         )
     }
-    state.canvasInfoEditor?.let { canvasInfoEditor ->
+    state.canvasInfoEditor?.takeIf { pendingCanvasCopy == null }?.let { canvasInfoEditor ->
         CanvasInfoDialog(
             title = state.canvasInfoTitle,
             notes = state.canvasInfoNotes,
@@ -265,7 +265,6 @@ internal fun MapScreenDialogs(
             },
             onCreateSavedPlanCopy = canvasInfoEditor.savedCanvas?.let { savedCanvas ->
                 {
-                    events.onDismissCanvasInfo()
                     pendingCanvasCopy = savedCanvas
                 }
             },

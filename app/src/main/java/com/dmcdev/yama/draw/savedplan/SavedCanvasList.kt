@@ -46,7 +46,7 @@ fun SavedCanvasList(
     emptyMessage: String,
     onCanvasSelected: (SavedCanvas) -> Unit,
     onCanvasExportRequested: (SavedCanvas) -> Unit,
-    onCanvasCopyRequested: (SavedCanvas) -> Unit = {},
+    onCanvasCopyRequested: ((SavedCanvas) -> Unit)? = null,
     onCanvasInfoRequested: (SavedCanvas) -> Unit,
     onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     modifier: Modifier = Modifier,
@@ -69,7 +69,9 @@ fun SavedCanvasList(
                     isCurrent = canvas.id == currentCanvasId,
                     onClick = { onCanvasSelected(canvas) },
                     onExportClick = { onCanvasExportRequested(canvas) },
-                    onCopyClick = { onCanvasCopyRequested(canvas) },
+                    onCopyClick = onCanvasCopyRequested?.let { callback ->
+                        { callback(canvas) }
+                    },
                     onInfoClick = { onCanvasInfoRequested(canvas) },
                     onDeleteClick = { onCanvasDeleteRequested(canvas) },
                 )
@@ -86,7 +88,7 @@ fun SavedCanvasCard(
     isCurrent: Boolean,
     onClick: () -> Unit,
     onExportClick: () -> Unit,
-    onCopyClick: () -> Unit = {},
+    onCopyClick: (() -> Unit)? = null,
     onInfoClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
@@ -166,20 +168,22 @@ fun SavedCanvasCard(
                             onExportClick()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Create Copy") },
-                        enabled = canvas.canCopyOrExportCloudDocument(),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = null,
-                            )
-                        },
-                        onClick = {
-                            isMenuExpanded = false
-                            onCopyClick()
-                        },
-                    )
+                    onCopyClick?.let { copyClick ->
+                        DropdownMenuItem(
+                            text = { Text("Create Copy") },
+                            enabled = canvas.canCopyOrExportCloudDocument(),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                isMenuExpanded = false
+                                copyClick()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Info") },
                         leadingIcon = {

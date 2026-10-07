@@ -80,7 +80,7 @@ fun CanvasPickerSheet(
     onCanvasSelected: (SavedCanvas) -> Unit,
     onCanvasImportRequested: () -> Unit,
     onCanvasExportRequested: (SavedCanvas) -> Unit,
-    onCanvasCopyRequested: (SavedCanvas) -> Unit = {},
+    onCanvasCopyRequested: ((SavedCanvas) -> Unit)? = null,
     onCanvasInfoRequested: (SavedCanvas) -> Unit,
     onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     modifier: Modifier = Modifier,
