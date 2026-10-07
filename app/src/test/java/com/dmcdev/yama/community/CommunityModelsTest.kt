@@ -2,6 +2,7 @@ package com.dmcdev.yama.community
 
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudState
 import com.dmcdev.yama.draw.SavedCanvasPublishState
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
@@ -124,15 +125,17 @@ class CommunityModelsTest {
     }
 
     @Test
-    fun findOwnedPublishedSlugs_returnsUniqueNonBlankPublishedSlugs() {
+    fun findOwnedPublishedSlugs_excludesPublishedPlansOwnedBySomeoneElse() {
         val slugs = findOwnedPublishedSlugs(
-            listOf(
-                savedCanvasWithPublishedSlug("ridge-plan"),
-                savedCanvasWithPublishedSlug(" ridge-plan "),
-                savedCanvasWithPublishedSlug(""),
-                savedCanvasWithPublishedSlug(null),
-                savedCanvasWithPublishedSlug("lake-plan"),
+            canvases = listOf(
+                savedCanvasWithPublishedSlug("ridge-plan", ownerUserId = "user-1"),
+                savedCanvasWithPublishedSlug(" ridge-plan ", ownerUserId = "user-1"),
+                savedCanvasWithPublishedSlug("", ownerUserId = "user-1"),
+                savedCanvasWithPublishedSlug(null, ownerUserId = "user-1"),
+                savedCanvasWithPublishedSlug("lake-plan", ownerUserId = "user-1"),
+                savedCanvasWithPublishedSlug("shared-plan", ownerUserId = "user-2"),
             ),
+            currentUserId = "user-1",
         )
 
         assertEquals(setOf("ridge-plan", "lake-plan"), slugs)
@@ -175,7 +178,10 @@ class CommunityModelsTest {
 
 }
 
-private fun savedCanvasWithPublishedSlug(slug: String?): SavedCanvas = SavedCanvas(
+private fun savedCanvasWithPublishedSlug(
+    slug: String?,
+    ownerUserId: String?,
+): SavedCanvas = SavedCanvas(
     id = slug ?: "local-only",
     userId = "user-1",
     regionId = "region-1",
@@ -183,6 +189,7 @@ private fun savedCanvasWithPublishedSlug(slug: String?): SavedCanvas = SavedCanv
     createdAtEpochMs = 1L,
     updatedAtEpochMs = 1L,
     drawings = emptyList(),
+    cloud = SavedCanvasCloudState(ownerUserId = ownerUserId),
     publish = SavedCanvasPublishState(
         publishedDocumentId = slug?.ifBlank { null }?.let { "doc-$it" },
         publishedSlug = slug,

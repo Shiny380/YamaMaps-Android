@@ -96,6 +96,56 @@ class MapScreenCommunityOpenEffectTest {
     }
 
     @Test
+    fun transientCommunityInfo_authorIdentityOverridesSharedLocalSlug() {
+        val plan = TransientPlan(
+            cloudDocumentId = "shared-published-slug",
+            regionId = "region",
+            title = "Plan",
+            notes = "Important notes",
+            drawings = emptyList(),
+            publishedAuthor = GeoJsonPublishedAuthor(
+                userId = "other",
+                username = null,
+                displayName = null,
+                avatarPath = null,
+            ),
+        )
+
+        assertTrue(
+            shouldAutoOpenTransientPlanInfo(
+                plan = plan,
+                currentUserId = "me",
+                ownedPublishedSlugs = setOf("shared-published-slug"),
+            )
+        )
+    }
+
+    @Test
+    fun transientCommunityInfo_authorIdentityStillSuppressesOwnPublishedPlan() {
+        val plan = TransientPlan(
+            cloudDocumentId = "my-slug",
+            regionId = "region",
+            title = "Plan",
+            notes = "Important notes",
+            drawings = emptyList(),
+            publishedAuthor = GeoJsonPublishedAuthor(
+                userId = "me",
+                username = null,
+                displayName = null,
+                avatarPath = null,
+            ),
+        )
+
+        assertFalse(
+            shouldAutoOpenTransientPlanInfo(
+                plan = plan,
+                currentUserId = "me",
+                ownedPublishedSlugs = emptySet(),
+            )
+        )
+    }
+
+    @Test
     fun transientSharedInfo_usesCloudOwnerIdentity() {
         val plan = TransientPlan(
             cloudDocumentId = "shared-doc",

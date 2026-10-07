@@ -77,13 +77,29 @@ internal fun parsePublishedCanvasPayload(
     )
 }
 
-internal fun findOwnedPublishedSlugs(canvases: List<SavedCanvas>): Set<String> = canvases
-    .mapNotNull { canvas ->
-        canvas.publish.publishedSlug
-            ?.trim()
-            ?.takeIf(String::isNotEmpty)
-    }
-    .toSet()
+internal fun findOwnedPublishedSlugs(
+    canvases: List<SavedCanvas>,
+    currentUserId: String,
+): Set<String> {
+    val normalizedUserId = currentUserId.trim().takeIf(String::isNotEmpty) ?: return emptySet()
+    return canvases
+        .asSequence()
+        .filter { canvas ->
+            val ownerUserId = canvas.cloud.ownerUserId
+                ?.trim()
+                ?.takeIf(String::isNotEmpty)
+                ?: canvas.cloud.owner?.userId
+                    ?.trim()
+                    ?.takeIf(String::isNotEmpty)
+            ownerUserId == normalizedUserId
+        }
+        .mapNotNull { canvas ->
+            canvas.publish.publishedSlug
+                ?.trim()
+                ?.takeIf(String::isNotEmpty)
+        }
+        .toSet()
+}
 
 internal fun canSavePublishedDocumentToLocal(
     slug: String,

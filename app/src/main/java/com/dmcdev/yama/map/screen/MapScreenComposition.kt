@@ -28,6 +28,7 @@ import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
+import com.dmcdev.yama.community.findOwnedPublishedSlugs
 import com.dmcdev.yama.community.loadTransientCanvasIntoSession
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingExportFormat
@@ -1044,9 +1045,12 @@ internal fun MapScreenEffectsHost(
                 if (shouldAutoOpenTransientPlanInfo(
                         plan = target.plan,
                         currentUserId = env.currentUserId,
-                        ownedPublishedSlugs = ui.savedCanvases.value.mapNotNullTo(mutableSetOf()) {
-                            it.publish.publishedSlug
-                        },
+                        ownedPublishedSlugs = env.currentUserId?.let { currentUserId ->
+                            findOwnedPublishedSlugs(
+                                canvases = ui.savedCanvases.value,
+                                currentUserId = currentUserId,
+                            )
+                        }.orEmpty(),
                     )
                 ) {
                     drawingCallbacks.openCanvasInfoEditor()

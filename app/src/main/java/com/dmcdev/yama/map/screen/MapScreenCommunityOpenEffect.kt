@@ -39,8 +39,14 @@ internal fun shouldAutoOpenTransientPlanInfo(
         )
     }
 
-    if (plan.cloudDocumentId in ownedPublishedSlugs) return false
-    return plan.publishedAuthor?.userId != userId
+    val publishedAuthorUserId = plan.publishedAuthor?.userId
+        ?.trim()
+        ?.takeIf(String::isNotEmpty)
+    if (publishedAuthorUserId != null) {
+        return publishedAuthorUserId != userId
+    }
+
+    return plan.cloudDocumentId !in ownedPublishedSlugs
 }
 
 @Composable
