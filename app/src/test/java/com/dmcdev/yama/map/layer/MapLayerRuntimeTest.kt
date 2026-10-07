@@ -159,6 +159,96 @@ class MapLayerRuntimeTest {
     }
 
     @Test
+    fun parseStyleJson_usesOptionalCustomSourceLabelsWithFormatterFallback() {
+        val styleJson = """
+            {
+              "version": 8,
+              "sources": {
+                "terrain-rgb": {
+                  "type": "raster-dem"
+                },
+                "mapbox-satellite": {
+                  "type": "raster"
+                },
+                "base_map": {
+                  "type": "vector"
+                }
+              },
+              "source-labels": {
+                "terrain-rgb": "Terrain",
+                "mapbox-satellite": "Satellite"
+              },
+              "layer-groups": {
+                "satellite": {
+                  "label": "Satellite",
+                  "layers": ["satellite-layer"]
+                },
+                "base": {
+                  "label": "Base",
+                  "layers": ["base-layer"]
+                }
+              },
+              "layers": [
+                {
+                  "id": "satellite-layer",
+                  "type": "raster",
+                  "source": "mapbox-satellite"
+                },
+                {
+                  "id": "base-layer",
+                  "type": "line",
+                  "source": "base_map"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsedSources = parseStyleJson(styleJson).first
+
+        assertEquals("Terrain", parsedSources.getValue("terrain-rgb").label)
+        assertEquals("Satellite", parsedSources.getValue("mapbox-satellite").label)
+        assertEquals("Base Map", parsedSources.getValue("base_map").label)
+    }
+
+    @Test
+    fun parseStyleJson_sourceLabelsObjectIsOptionalAndInvalidLabelsFallBack() {
+        val styleWithoutLabels = """
+            {
+              "version": 8,
+              "sources": {
+                "terrain-rgb": {
+                  "type": "raster-dem"
+                }
+              },
+              "layers": []
+            }
+        """.trimIndent()
+        val styleWithInvalidLabels = """
+            {
+              "version": 8,
+              "sources": {
+                "terrain-rgb": {
+                  "type": "raster-dem"
+                }
+              },
+              "source-labels": {
+                "terrain-rgb": "   "
+              },
+              "layers": []
+            }
+        """.trimIndent()
+
+        assertEquals(
+            "Terrain Rgb",
+            parseStyleJson(styleWithoutLabels).first.getValue("terrain-rgb").label,
+        )
+        assertEquals(
+            "Terrain Rgb",
+            parseStyleJson(styleWithInvalidLabels).first.getValue("terrain-rgb").label,
+        )
+    }
+
+    @Test
     fun parseStyleJson_readsSourceProviderMetadata() {
         val styleJson = """
             {

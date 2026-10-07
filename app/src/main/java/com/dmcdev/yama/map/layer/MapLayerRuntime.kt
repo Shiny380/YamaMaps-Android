@@ -19,11 +19,9 @@ internal fun parseStyleJson(
     val parsedGroups = linkedMapOf<String, LayerGroup>()
     val layerGroupIdByLayerId = mutableMapOf<String, String>()
 
-    fun String.toHumanReadable() = this.replace(Regex("[_-]"), " ").split(" ")
-        .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-
     try {
         val rootObject = JSONObject(styleJson)
+        val sourceLabels = rootObject.optJSONObject("source-labels")
 
         val jsonSources = rootObject.getJSONObject("sources")
         for (key in jsonSources.keys()) {
@@ -32,7 +30,7 @@ internal fun parseStyleJson(
             val isRaster = sourceType == "raster"
             parsedSources[key] = TileSource(
                 id = key,
-                label = key.toHumanReadable(),
+                label = resolveSourceLabel(key, sourceLabels),
                 type = sourceType,
                 isRaster = isRaster,
                 layers = mutableListOf(),
@@ -128,6 +126,22 @@ internal fun parseStyleJson(
     }
     return Pair(tileSources, parsedGroups)
 }
+
+internal fun resolveSourceLabel(
+    sourceId: String,
+    sourceLabels: JSONObject?,
+): String {
+    val customLabel = (sourceLabels?.opt(sourceId) as? String)
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    return customLabel ?: sourceId.toHumanReadableSourceLabel()
+}
+
+private fun String.toHumanReadableSourceLabel(): String =
+    replace(Regex("[_-]"), " ")
+        .split(" ")
+        .filter(String::isNotEmpty)
+        .joinToString(" ") { word -> word.replaceFirstChar(Char::uppercase) }
 
 private fun JSONObject.displayOrder(): Int =
     (opt("display_order") as? Number)?.toInt() ?: LayerGroup.DEFAULT_DISPLAY_ORDER
