@@ -710,6 +710,7 @@ internal fun MapScreen(
         offlineRegion = offlineRegion,
         regionNavigationNonce = regionNavigationNonce,
         baseMapStyles = baseMapStyles,
+        isActive = isActive,
         pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
         pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
         onPendingLibraryMapOpenRequestConsumed = onPendingLibraryMapOpenRequestConsumed,
