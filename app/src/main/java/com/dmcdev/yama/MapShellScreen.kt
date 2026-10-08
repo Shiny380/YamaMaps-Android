@@ -301,30 +301,6 @@ internal fun MainScreen(
         mutableStateOf<PendingTransientMapOpenRequest?>(null)
     }
 
-    LaunchedEffect(
-        currentRoute,
-        selectedOnlineRegion?.id,
-        selectedOfflineRegion?.id,
-        confirmedExternalFileOpenRequestState?.requestToken,
-        pendingLibraryMapOpenRequest?.requestToken,
-        pendingTransientMapOpenRequest?.requestToken,
-        uiState.mapReturnTab,
-    ) {
-        val hasActiveMapTarget =
-            selectedOnlineRegion != null ||
-                    selectedOfflineRegion != null ||
-                    confirmedExternalFileOpenRequestState != null ||
-                    pendingLibraryMapOpenRequest != null ||
-                    pendingTransientMapOpenRequest != null
-        if (currentRoute == Destination.MAP.route && !hasActiveMapTarget) {
-            mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
-            navController.navigate(Destination.MAIN_MENU.route) {
-                popUpTo(Destination.MAP.route) { inclusive = true }
-                launchSingleTop = true
-            }
-        }
-    }
-
     var pendingCanvasNavigation by remember {
         mutableStateOf<PendingCanvasNavigation?>(null)
     }
@@ -378,6 +354,26 @@ internal fun MainScreen(
         }
     }
 
+    fun navigateToMap(returnTab: String? = null) {
+        if (returnTab != null) {
+            mapViewModel.onMapReturnTabChange(returnTab)
+        }
+        mapViewModel.onSelectedMainTabChange(MAIN_MENU_TAB_MAP)
+        if (currentRoute != Destination.MAP.route) {
+            navController.navigate(Destination.MAP.route) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    fun navigateBackFromMap() {
+        mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
+        navController.navigate(Destination.MAIN_MENU.route) {
+            popUpTo(Destination.MAP.route) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+
     fun dismissPendingExternalFileOpenRequest() {
         pendingExternalFileOpenState =
             clearPendingExternalFileOpenRequest(pendingExternalFileOpenState)
@@ -388,11 +384,7 @@ internal fun MainScreen(
         pendingExternalFileOpenState = confirmResult.state
         confirmedExternalFileOpenRequestState = confirmResult.confirmedRequest
         if (confirmResult.confirmedRequest == null) return
-        if (currentRoute != Destination.MAP.route) {
-            navController.navigate(Destination.MAP.route) {
-                launchSingleTop = true
-            }
-        }
+        navigateToMap()
     }
 
     fun showLibraryRegionUnavailableToast() {
@@ -431,10 +423,7 @@ internal fun MainScreen(
             }
         }
         pendingLibraryMapOpenRequest = request
-        mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_LIBRARY)
-        navController.navigate(Destination.MAP.route) {
-            launchSingleTop = true
-        }
+        navigateToMap(returnTab = MAIN_MENU_TAB_LIBRARY)
     }
 
     fun requestOpenSavedCanvas(canvas: SavedCanvas) {
@@ -566,10 +555,7 @@ internal fun MainScreen(
             }
         }
         pendingTransientMapOpenRequest = targetRequest
-        mapViewModel.onMapReturnTabChange(returnTab)
-        navController.navigate(Destination.MAP.route) {
-            launchSingleTop = true
-        }
+        navigateToMap(returnTab = returnTab)
     }
 
     fun navigateToMapForTransientActivityRequest(request: PendingTransientMapOpenRequest) {
@@ -581,8 +567,7 @@ internal fun MainScreen(
             return
         }
         pendingTransientMapOpenRequest = request
-        mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_LIBRARY)
-        navController.navigate(Destination.MAP.route) { launchSingleTop = true }
+        navigateToMap(returnTab = MAIN_MENU_TAB_LIBRARY)
     }
 
     LaunchedEffect(
@@ -766,22 +751,14 @@ internal fun MainScreen(
                             hasServerConnectionIssue = uiState.hasServerConnectionIssue,
                             regionNavigationNonce = uiState.regionNavigationNonce,
                             user = user,
-                            onBackToMainMenu = {
-                                mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
-                                navController.navigate(Destination.MAIN_MENU.route) {
-                                    popUpTo(Destination.MAP.route) { inclusive = true }
-                                    launchSingleTop = true
-                                }
-                            },
+                            onBackToMainMenu = ::navigateBackFromMap,
                             backNavigationEnabled = true,
                             mapUiPreferences = mapUiPreferences,
                             pendingExternalFileOpenRequest = confirmedExternalFileOpenRequestState,
                             pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
                             pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
                             onPendingExternalFileOpenRequestSucceeded = {
-                                navController.navigate(Destination.MAP.route) {
-                                    launchSingleTop = true
-                                }
+                                navigateToMap()
                             },
                             onPendingExternalFileOpenRequestConsumed = { requestToken ->
                                 confirmedExternalFileOpenRequestState =
@@ -837,7 +814,13 @@ internal fun MainScreen(
                                 modifier = Modifier.then(contentModifier),
                                 mapViewModel = mapViewModel,
                                 selectedTab = uiState.selectedMainMenuTab,
-                                onSelectedTabChange = mapViewModel::onSelectedMainTabChange,
+                                onSelectedTabChange = { tab ->
+                                    if (tab == MAIN_MENU_TAB_MAP) {
+                                        navigateToMap()
+                                    } else {
+                                        mapViewModel.onSelectedMainTabChange(tab)
+                                    }
+                                },
                                 currentRegion = currentRegion,
                                 selectedOnlineRegion = selectedOnlineRegion,
                                 selectedOfflineRegion = uiState.offlineRegions.firstOrNull {
@@ -899,10 +882,7 @@ internal fun MainScreen(
                                     }
                                     val openMap = mapViewModel.onOnlineRegionClicked(region)
                                     if (openMap) {
-                                        mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
-                                        navController.navigate(Destination.MAP.route) {
-                                            launchSingleTop = true
-                                        }
+                                        navigateToMap(returnTab = MAIN_MENU_TAB_REGIONS)
                                     }
                                 },
                                 onRootProviderRegionClicked = { providerId, region ->
@@ -915,20 +895,14 @@ internal fun MainScreen(
                                     val openMap =
                                         mapViewModel.onRootProviderRegionClicked(providerId, region)
                                     if (openMap) {
-                                        mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
-                                        navController.navigate(Destination.MAP.route) {
-                                            launchSingleTop = true
-                                        }
+                                        navigateToMap(returnTab = MAIN_MENU_TAB_REGIONS)
                                     }
                                 },
                                 onOfflineRegionClicked = { region ->
                                     selectedRegionsTabKey = RegionsTab.Offline.name
                                     if (mapViewModel.canAccessOfflineRegion(region)) {
                                         mapViewModel.onOfflineRegionClicked(region)
-                                        mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
-                                        navController.navigate(Destination.MAP.route) {
-                                            launchSingleTop = true
-                                        }
+                                        navigateToMap(returnTab = MAIN_MENU_TAB_REGIONS)
                                     }
                                 },
                                 selectedRegionsTab = selectedRegionsTab,

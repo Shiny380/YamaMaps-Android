@@ -704,13 +704,31 @@ class MapViewModel(
     }
 
     fun onSelectedMainTabChange(tab: String) {
-        savedStateHandle[KEY_SELECTED_MAIN_TAB] = tab
-        _uiState.update { it.copy(selectedMainMenuTab = tab) }
+        val currentState = _uiState.value
+        val nextMapReturnTab = resolveMapReturnTabForTopLevelSelection(
+            currentTab = currentState.selectedMainMenuTab,
+            selectedTab = tab,
+            currentMapReturnTab = currentState.mapReturnTab,
+        )
+        savedStateHandle[KEY_SELECTED_MAIN_TAB] =
+            if (tab == MAIN_MENU_TAB_MAP) nextMapReturnTab else tab
+        savedStateHandle[KEY_MAP_RETURN_TAB] = nextMapReturnTab
+        _uiState.update {
+            it.copy(
+                selectedMainMenuTab = tab,
+                mapReturnTab = nextMapReturnTab,
+            )
+        }
     }
 
     fun onMapReturnTabChange(tab: String) {
-        savedStateHandle[KEY_MAP_RETURN_TAB] = tab
-        _uiState.update { it.copy(mapReturnTab = tab) }
+        val currentState = _uiState.value
+        val nextMapReturnTab = resolveRequestedMapReturnTab(
+            requestedTab = tab,
+            currentMapReturnTab = currentState.mapReturnTab,
+        )
+        savedStateHandle[KEY_MAP_RETURN_TAB] = nextMapReturnTab
+        _uiState.update { it.copy(mapReturnTab = nextMapReturnTab) }
     }
 
     fun canAccessRegion(region: NavRegion): Boolean =
