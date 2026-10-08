@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -735,87 +736,20 @@ internal fun MainScreen(
     CompositionLocalProvider(LocalProfileDataRepository provides profileRepository) {
         MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
             Box(modifier = Modifier.fillMaxSize()) {
-                TutorialOverlayHost(
-                    definition = if (isMapRouteActive) {
-                        tutorialCoordinator.activeDefinition
-                    } else {
-                        null
-                    },
-                    currentStepIndex = tutorialCoordinator.currentStepIndex,
-                    decision = if (isMapRouteActive) {
-                        tutorialCoordinator.presentationDecision
-                    } else {
-                        TutorialPresentationDecision.HIDE
-                    },
-                    onAvailableTargetsChanged = { targetIds ->
-                        mapTutorialAvailableTargetIds = targetIds
-                    },
-                    onTargetTap = ::onTutorialTargetTap,
-                    onBack = ::onTutorialBack,
-                    onNext = ::onTutorialNext,
-                    onDone = ::completeTutorial,
-                ) { contentModifier ->
-                    MapScreen(
-                        mapViewModel = mapViewModel,
-                        geoJsonSyncCoordinator = geoJsonSyncCoordinator,
-                        sharingDataSource = geoJsonCloudApi,
-                        canvasPublishController = canvasPublishController,
-                        routeGpxRepository = routeGpxRepository,
-                        activityCloudSyncCoordinator = activityCloudSyncCoordinator,
-                        onlineRegion = selectedOnlineRegion,
-                        offlineRegion = selectedOfflineRegion,
-                        baseMapStyles = uiState.baseMapStyles,
-                        hasServerConnectionIssue = uiState.hasServerConnectionIssue,
-                        regionNavigationNonce = uiState.regionNavigationNonce,
-                        user = user,
-                        onBackToMainMenu = ::navigateBackFromMap,
-                        isActive = isMapRouteActive,
-                        backNavigationEnabled = isMapRouteActive,
-                        mapUiPreferences = mapUiPreferences,
-                        pendingExternalFileOpenRequest = confirmedExternalFileOpenRequestState,
-                        pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
-                        pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
-                        onPendingExternalFileOpenRequestSucceeded = {
-                            navigateToMap()
-                        },
-                        onPendingExternalFileOpenRequestConsumed = { requestToken ->
-                            confirmedExternalFileOpenRequestState =
-                                consumeConfirmedExternalFileOpenRequest(
-                                    confirmedRequest = confirmedExternalFileOpenRequestState,
-                                    requestToken = requestToken,
-                                )
-                        },
-                        onPendingLibraryMapOpenRequestConsumed = ::consumePendingLibraryMapOpenRequest,
-                        onPendingTransientMapOpenRequestConsumed = ::consumePendingTransientMapOpenRequest,
-                        modifier = Modifier
-                            .statusBarsPadding()
-                            .then(contentModifier),
-                        onLockedLayerClick = { group ->
-                            proFeaturePrompt = ProFeaturePrompt.Layer(group.label)
-                        },
-                        canSyncActivities = uiState.entitlements.hasActivePro,
-                        onActivitySyncLocked = {
-                            proFeaturePrompt = ProFeaturePrompt.ActivitySync
-                        },
-                        onSharingProFeatureRequired = { feature ->
-                            proFeaturePrompt = when (feature) {
-                                GeoJsonSharingProFeature.DIRECT_SHARING -> ProFeaturePrompt.DirectSharing
-                                GeoJsonSharingProFeature.SHARE_LINKS -> ProFeaturePrompt.ShareLinks
-                            }
-                        },
-                        profileAvatarUrlForPath = profileRepository::avatarUrl,
-                    )
-                }
-
                 if (!isMapRouteActive) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(AppDarkGray),
+                            .background(AppDarkGray)
+                            .zIndex(0.5f),
                     )
                 }
 
-                NavHost(navController = navController, startDestination = startDestination.route) {
+                NavHost(
+                    navController = navController,
+                    startDestination = startDestination.route,
+                    modifier = Modifier.zIndex(if (isMapRouteActive) 0f else 1f),
+                ) {
                     composable(Destination.MAP.route) {}
                     composable(Destination.MAIN_MENU.route) {
                         TutorialOverlayHost(
@@ -1118,6 +1052,79 @@ internal fun MainScreen(
                             )
                         }
                     }
+                }
+
+                TutorialOverlayHost(
+                    definition = if (isMapRouteActive) {
+                        tutorialCoordinator.activeDefinition
+                    } else {
+                        null
+                    },
+                    currentStepIndex = tutorialCoordinator.currentStepIndex,
+                    decision = if (isMapRouteActive) {
+                        tutorialCoordinator.presentationDecision
+                    } else {
+                        TutorialPresentationDecision.HIDE
+                    },
+                    onAvailableTargetsChanged = { targetIds ->
+                        mapTutorialAvailableTargetIds = targetIds
+                    },
+                    onTargetTap = ::onTutorialTargetTap,
+                    onBack = ::onTutorialBack,
+                    onNext = ::onTutorialNext,
+                    onDone = ::completeTutorial,
+                    modifier = Modifier.zIndex(if (isMapRouteActive) 1f else 0f),
+                ) { contentModifier ->
+                    MapScreen(
+                        mapViewModel = mapViewModel,
+                        geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+                        sharingDataSource = geoJsonCloudApi,
+                        canvasPublishController = canvasPublishController,
+                        routeGpxRepository = routeGpxRepository,
+                        activityCloudSyncCoordinator = activityCloudSyncCoordinator,
+                        onlineRegion = selectedOnlineRegion,
+                        offlineRegion = selectedOfflineRegion,
+                        baseMapStyles = uiState.baseMapStyles,
+                        hasServerConnectionIssue = uiState.hasServerConnectionIssue,
+                        regionNavigationNonce = uiState.regionNavigationNonce,
+                        user = user,
+                        onBackToMainMenu = ::navigateBackFromMap,
+                        isActive = isMapRouteActive,
+                        backNavigationEnabled = isMapRouteActive,
+                        mapUiPreferences = mapUiPreferences,
+                        pendingExternalFileOpenRequest = confirmedExternalFileOpenRequestState,
+                        pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
+                        pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
+                        onPendingExternalFileOpenRequestSucceeded = {
+                            navigateToMap()
+                        },
+                        onPendingExternalFileOpenRequestConsumed = { requestToken ->
+                            confirmedExternalFileOpenRequestState =
+                                consumeConfirmedExternalFileOpenRequest(
+                                    confirmedRequest = confirmedExternalFileOpenRequestState,
+                                    requestToken = requestToken,
+                                )
+                        },
+                        onPendingLibraryMapOpenRequestConsumed = ::consumePendingLibraryMapOpenRequest,
+                        onPendingTransientMapOpenRequestConsumed = ::consumePendingTransientMapOpenRequest,
+                        modifier = Modifier
+                            .statusBarsPadding()
+                            .then(contentModifier),
+                        onLockedLayerClick = { group ->
+                            proFeaturePrompt = ProFeaturePrompt.Layer(group.label)
+                        },
+                        canSyncActivities = uiState.entitlements.hasActivePro,
+                        onActivitySyncLocked = {
+                            proFeaturePrompt = ProFeaturePrompt.ActivitySync
+                        },
+                        onSharingProFeatureRequired = { feature ->
+                            proFeaturePrompt = when (feature) {
+                                GeoJsonSharingProFeature.DIRECT_SHARING -> ProFeaturePrompt.DirectSharing
+                                GeoJsonSharingProFeature.SHARE_LINKS -> ProFeaturePrompt.ShareLinks
+                            }
+                        },
+                        profileAvatarUrlForPath = profileRepository::avatarUrl,
+                    )
                 }
             }
             proFeaturePrompt?.let { prompt ->
