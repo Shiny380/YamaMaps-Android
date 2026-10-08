@@ -683,7 +683,7 @@ internal fun MapScreenEffectsHost(
     )
     MapScreenLocationComponentEffect(
         context = env.context,
-        hasLocationPermission = runtime.hasLocationPermission.value,
+        hasLocationPermission = isActive && runtime.hasLocationPermission.value,
         mapLibreMap = runtime.mapLibreMap.value,
         loadedStyleUri = runtime.activeStyleState.loadedStyleUri
             ?.takeIf { it == runtime.currentStyleUri },
@@ -700,7 +700,7 @@ internal fun MapScreenEffectsHost(
         onTimeout = runtime.locationController::timeoutPendingLocationTracking,
     )
     MapScreenPassiveLocationEffect(
-        hasLocationPermission = runtime.hasLocationPermission.value,
+        hasLocationPermission = isActive && runtime.hasLocationPermission.value,
         locationClient = runtime.locationClient,
         userLocation = runtime.userLocation,
         cameraModeCustom = runtime.cameraModeCustom,
@@ -1092,6 +1092,7 @@ internal fun MapScreenRenderHost(
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
+    isActive: Boolean,
     backNavigationEnabled: Boolean,
     mapUiPreferences: MapUiPreferences,
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit,
@@ -1101,7 +1102,7 @@ internal fun MapScreenRenderHost(
     modifier: androidx.compose.ui.Modifier,
     profileAvatarUrlForPath: (String?) -> String? = { null },
 ) {
-    BackHandler(enabled = backNavigationEnabled) {
+    BackHandler(enabled = isActive && backNavigationEnabled) {
         drawingCallbacks.requestCanvasCloseIfDirty(
             recordingCallbacks.navigateBackToMainMenu
         )

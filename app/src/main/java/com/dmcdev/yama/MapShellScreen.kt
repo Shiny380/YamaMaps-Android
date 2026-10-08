@@ -123,6 +123,7 @@ import com.dmcdev.yama.tutorial.MapTutorials
 import com.dmcdev.yama.tutorial.TutorialBlockingPresentations
 import com.dmcdev.yama.tutorial.TutorialCoordinator
 import com.dmcdev.yama.tutorial.TutorialOverlayHost
+import com.dmcdev.yama.tutorial.TutorialPresentationDecision
 import com.dmcdev.yama.tutorial.TutorialRoute
 import com.dmcdev.yama.tutorial.TutorialTargetId
 import com.dmcdev.yama.tutorial.tutorialTarget
@@ -284,6 +285,7 @@ internal fun MainScreen(
 
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
+    val isMapRouteActive = currentRoute == Destination.MAP.route
 
     val currentRegion = mapViewModel.resolveCurrentRegion()
     val selectedOnlineRegion = mapViewModel.resolveSelectedOnlineRegion()
@@ -312,7 +314,14 @@ internal fun MainScreen(
     }
     var showLibraryCanvasCloseDialog by remember { mutableStateOf(false) }
     var showLibraryCanvasSaveDialog by remember { mutableStateOf(false) }
-    var tutorialAvailableTargetIds by remember { mutableStateOf<Set<TutorialTargetId>>(emptySet()) }
+    var mapTutorialAvailableTargetIds by remember {
+        mutableStateOf<Set<TutorialTargetId>>(emptySet())
+    }
+    var mainMenuTutorialAvailableTargetIds by remember {
+        mutableStateOf<Set<TutorialTargetId>>(emptySet())
+    }
+    val tutorialAvailableTargetIds =
+        if (isMapRouteActive) mapTutorialAvailableTargetIds else mainMenuTutorialAvailableTargetIds
     val tutorialCoordinator = remember(user.id, applicationContext) {
         TutorialCoordinator(DataStoreTutorialProgressStore(applicationContext))
     }
@@ -322,7 +331,8 @@ internal fun MainScreen(
     val selectedRegionsTab = resolveRegionsTab(selectedRegionsTabKey)
 
     LaunchedEffect(user.id) {
-        tutorialAvailableTargetIds = emptySet()
+        mapTutorialAvailableTargetIds = emptySet()
+        mainMenuTutorialAvailableTargetIds = emptySet()
         tutorialCoordinator.dismiss()
     }
 
@@ -725,76 +735,86 @@ internal fun MainScreen(
     CompositionLocalProvider(LocalProfileDataRepository provides profileRepository) {
         MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
             Box(modifier = Modifier.fillMaxSize()) {
-                if (currentRoute == Destination.MAP.route) {
-                    TutorialOverlayHost(
-                        definition = tutorialCoordinator.activeDefinition,
-                        currentStepIndex = tutorialCoordinator.currentStepIndex,
-                        decision = tutorialCoordinator.presentationDecision,
-                        onAvailableTargetsChanged = { targetIds ->
-                            tutorialAvailableTargetIds = targetIds
+                TutorialOverlayHost(
+                    definition = if (isMapRouteActive) {
+                        tutorialCoordinator.activeDefinition
+                    } else {
+                        null
+                    },
+                    currentStepIndex = tutorialCoordinator.currentStepIndex,
+                    decision = if (isMapRouteActive) {
+                        tutorialCoordinator.presentationDecision
+                    } else {
+                        TutorialPresentationDecision.HIDE
+                    },
+                    onAvailableTargetsChanged = { targetIds ->
+                        mapTutorialAvailableTargetIds = targetIds
+                    },
+                    onTargetTap = ::onTutorialTargetTap,
+                    onBack = ::onTutorialBack,
+                    onNext = ::onTutorialNext,
+                    onDone = ::completeTutorial,
+                ) { contentModifier ->
+                    MapScreen(
+                        mapViewModel = mapViewModel,
+                        geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+                        sharingDataSource = geoJsonCloudApi,
+                        canvasPublishController = canvasPublishController,
+                        routeGpxRepository = routeGpxRepository,
+                        activityCloudSyncCoordinator = activityCloudSyncCoordinator,
+                        onlineRegion = selectedOnlineRegion,
+                        offlineRegion = selectedOfflineRegion,
+                        baseMapStyles = uiState.baseMapStyles,
+                        hasServerConnectionIssue = uiState.hasServerConnectionIssue,
+                        regionNavigationNonce = uiState.regionNavigationNonce,
+                        user = user,
+                        onBackToMainMenu = ::navigateBackFromMap,
+                        isActive = isMapRouteActive,
+                        backNavigationEnabled = isMapRouteActive,
+                        mapUiPreferences = mapUiPreferences,
+                        pendingExternalFileOpenRequest = confirmedExternalFileOpenRequestState,
+                        pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
+                        pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
+                        onPendingExternalFileOpenRequestSucceeded = {
+                            navigateToMap()
                         },
-                        onTargetTap = ::onTutorialTargetTap,
-                        onBack = ::onTutorialBack,
-                        onNext = ::onTutorialNext,
-                        onDone = ::completeTutorial,
-                    ) { contentModifier ->
-                        MapScreen(
-                            mapViewModel = mapViewModel,
-                            geoJsonSyncCoordinator = geoJsonSyncCoordinator,
-                            sharingDataSource = geoJsonCloudApi,
-                            canvasPublishController = canvasPublishController,
-                            routeGpxRepository = routeGpxRepository,
-                            activityCloudSyncCoordinator = activityCloudSyncCoordinator,
-                            onlineRegion = selectedOnlineRegion,
-                            offlineRegion = selectedOfflineRegion,
-                            baseMapStyles = uiState.baseMapStyles,
-                            hasServerConnectionIssue = uiState.hasServerConnectionIssue,
-                            regionNavigationNonce = uiState.regionNavigationNonce,
-                            user = user,
-                            onBackToMainMenu = ::navigateBackFromMap,
-                            backNavigationEnabled = true,
-                            mapUiPreferences = mapUiPreferences,
-                            pendingExternalFileOpenRequest = confirmedExternalFileOpenRequestState,
-                            pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
-                            pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
-                            onPendingExternalFileOpenRequestSucceeded = {
-                                navigateToMap()
-                            },
-                            onPendingExternalFileOpenRequestConsumed = { requestToken ->
-                                confirmedExternalFileOpenRequestState =
-                                    consumeConfirmedExternalFileOpenRequest(
-                                        confirmedRequest = confirmedExternalFileOpenRequestState,
-                                        requestToken = requestToken,
-                                    )
-                            },
-                            onPendingLibraryMapOpenRequestConsumed = ::consumePendingLibraryMapOpenRequest,
-                            onPendingTransientMapOpenRequestConsumed = ::consumePendingTransientMapOpenRequest,
-                            modifier = Modifier
-                                .statusBarsPadding()
-                                .then(contentModifier),
-                            onLockedLayerClick = { group ->
-                                proFeaturePrompt = ProFeaturePrompt.Layer(group.label)
-                            },
-                            canSyncActivities = uiState.entitlements.hasActivePro,
-                            onActivitySyncLocked = {
-                                proFeaturePrompt = ProFeaturePrompt.ActivitySync
-                            },
-                            onSharingProFeatureRequired = { feature ->
-                                proFeaturePrompt = when (feature) {
-                                    GeoJsonSharingProFeature.DIRECT_SHARING -> ProFeaturePrompt.DirectSharing
-                                    GeoJsonSharingProFeature.SHARE_LINKS -> ProFeaturePrompt.ShareLinks
-                                }
-                            },
-                            profileAvatarUrlForPath = profileRepository::avatarUrl,
-                        )
-                    }
-                } else {
+                        onPendingExternalFileOpenRequestConsumed = { requestToken ->
+                            confirmedExternalFileOpenRequestState =
+                                consumeConfirmedExternalFileOpenRequest(
+                                    confirmedRequest = confirmedExternalFileOpenRequestState,
+                                    requestToken = requestToken,
+                                )
+                        },
+                        onPendingLibraryMapOpenRequestConsumed = ::consumePendingLibraryMapOpenRequest,
+                        onPendingTransientMapOpenRequestConsumed = ::consumePendingTransientMapOpenRequest,
+                        modifier = Modifier
+                            .statusBarsPadding()
+                            .then(contentModifier),
+                        onLockedLayerClick = { group ->
+                            proFeaturePrompt = ProFeaturePrompt.Layer(group.label)
+                        },
+                        canSyncActivities = uiState.entitlements.hasActivePro,
+                        onActivitySyncLocked = {
+                            proFeaturePrompt = ProFeaturePrompt.ActivitySync
+                        },
+                        onSharingProFeatureRequired = { feature ->
+                            proFeaturePrompt = when (feature) {
+                                GeoJsonSharingProFeature.DIRECT_SHARING -> ProFeaturePrompt.DirectSharing
+                                GeoJsonSharingProFeature.SHARE_LINKS -> ProFeaturePrompt.ShareLinks
+                            }
+                        },
+                        profileAvatarUrlForPath = profileRepository::avatarUrl,
+                    )
+                }
+
+                if (!isMapRouteActive) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(AppDarkGray),
                     )
                 }
+
                 NavHost(navController = navController, startDestination = startDestination.route) {
                     composable(Destination.MAP.route) {}
                     composable(Destination.MAIN_MENU.route) {
@@ -803,7 +823,7 @@ internal fun MainScreen(
                             currentStepIndex = tutorialCoordinator.currentStepIndex,
                             decision = tutorialCoordinator.presentationDecision,
                             onAvailableTargetsChanged = { targetIds ->
-                                tutorialAvailableTargetIds = targetIds
+                                mainMenuTutorialAvailableTargetIds = targetIds
                             },
                             onTargetTap = ::onTutorialTargetTap,
                             onBack = ::onTutorialBack,
@@ -982,7 +1002,8 @@ internal fun MainScreen(
                                         tutorialCoordinator.reset(user.id, tutorial.id)
                                     }
                                     tutorialCoordinator.dismiss()
-                                    tutorialAvailableTargetIds = emptySet()
+                                    mapTutorialAvailableTargetIds = emptySet()
+                                    mainMenuTutorialAvailableTargetIds = emptySet()
                                 },
                                 onSignOut = onSignOut,
                                 selectedLibraryTab = selectedLibraryTab,
