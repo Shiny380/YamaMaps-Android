@@ -640,6 +640,7 @@ internal fun MapScreenEffectsHost(
     offlineRegion: OfflineRegion?,
     regionNavigationNonce: Int,
     baseMapStyles: List<MapStyle>?,
+    isActive: Boolean,
     pendingLibraryMapOpenRequest: com.dmcdev.yama.library.PendingLibraryMapOpenRequest?,
     pendingTransientMapOpenRequest: PendingTransientMapOpenRequest?,
     onPendingLibraryMapOpenRequestConsumed: (Int) -> Unit,
