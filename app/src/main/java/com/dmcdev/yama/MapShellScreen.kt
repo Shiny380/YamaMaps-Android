@@ -36,10 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -1380,12 +1377,6 @@ private fun MainMenuScreen(
     val currentTab = MAIN_MENU_TABS.firstOrNull { it.key == selectedTab }
         ?: MAIN_MENU_TABS.first()
     var isProfileSettingsOpen by rememberSaveable { mutableStateOf(false) }
-    val configuration = LocalConfiguration.current
-    val containerWidth = with(LocalDensity.current) {
-        LocalWindowInfo.current.containerSize.width.toDp()
-    }
-    val isCompactBottomNav = containerWidth < 360.dp || configuration.fontScale >= 1.15f
-
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1407,19 +1398,15 @@ private fun MainMenuScreen(
                                 contentDescription = tab.label,
                             )
                         },
-                        label = if (isCompactBottomNav) {
-                            null
-                        } else {
-                            {
-                                Text(
-                                    text = tab.label,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
+                        label = {
+                            Text(
+                                text = tab.label,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
                         },
-                        alwaysShowLabel = false,
+                        alwaysShowLabel = true,
                         colors = NavigationBarItemDefaults.colors(
                             indicatorColor = MaterialTheme.colorScheme.primary,
                             selectedIconColor = MaterialTheme.colorScheme.onPrimary,
