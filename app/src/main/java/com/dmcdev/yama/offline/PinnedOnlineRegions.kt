@@ -83,15 +83,18 @@ fun sameOnlineRegionPin(a: PinnedOnlineRegion, b: PinnedOnlineRegion): Boolean =
         a.pathNames == b.pathNames
     }
 
+/** Preserve pin order while dropping equivalent identities, including old duplicate saves. */
+fun distinctOnlineRegionPins(pins: List<PinnedOnlineRegion>): List<PinnedOnlineRegion> = buildList {
+    pins.forEach { pin ->
+        if (none { sameOnlineRegionPin(it, pin) }) add(pin)
+    }
+}
+
 fun reconcileOnlineRegionPins(
     pins: List<PinnedOnlineRegion>,
     providers: List<MapRegionProvider>,
-): List<PinnedOnlineRegion> = buildList {
-    pins.forEach { pin ->
-        val resolved = resolveOnlineRegionPin(pin, providers)?.pin ?: return@forEach
-        if (none { sameOnlineRegionPin(it, resolved) }) add(resolved)
-    }
-}
+): List<PinnedOnlineRegion> =
+    distinctOnlineRegionPins(pins.mapNotNull { resolveOnlineRegionPin(it, providers)?.pin })
 
 fun toggleOnlineRegionPin(
     pins: List<PinnedOnlineRegion>,
