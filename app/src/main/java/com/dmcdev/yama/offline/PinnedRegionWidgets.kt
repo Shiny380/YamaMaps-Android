@@ -2,7 +2,7 @@ package com.dmcdev.yama.offline
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -152,7 +152,7 @@ internal fun PinnedRegionReorderSheet(
             TextButton(onClick = onDone) { Text("Done") }
         }
         Text(
-            "Hold and drag a handle to reorder, or tap Remove.",
+            "Drag a handle to reorder, or tap Remove.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp),
@@ -195,7 +195,7 @@ internal fun PinnedRegionReorderSheet(
                             modifier = Modifier
                                 .size(48.dp)
                                 .pointerInput(pin) {
-                                    detectDragGesturesAfterLongPress(
+                                    detectDragGestures(
                                         onDragStart = {
                                             draggingPin = pin
                                             dragIndex = latestPins.indexOf(pin)
