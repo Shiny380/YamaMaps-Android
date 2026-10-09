@@ -21,7 +21,6 @@ import com.dmcdev.yama.offline.NavRegionBoundsCandidate
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.offline.OfflineRegionsRepository
 import com.dmcdev.yama.offline.PinnedOnlineRegion
-import com.dmcdev.yama.offline.createOnlineRegionPin
 import com.dmcdev.yama.offline.reconcileOnlineRegionPins
 import com.dmcdev.yama.offline.resolveOnlineRegionPin
 import com.dmcdev.yama.offline.sameOnlineRegionPin
