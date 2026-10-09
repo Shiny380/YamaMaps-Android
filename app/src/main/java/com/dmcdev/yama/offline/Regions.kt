@@ -440,7 +440,7 @@ private fun RegionNavigationContent(
             }
         }
     }
-    if (showPinReorderSheet && resolvedPins.isNotEmpty()) {
+    if (showPinReorderSheet) {
         ModalBottomSheet(onDismissRequest = { showPinReorderSheet = false }) {
             PinnedRegionReorderSheet(
                 pins = resolvedPins,
