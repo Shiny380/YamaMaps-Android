@@ -215,7 +215,7 @@ fun RegionNavigationList(
     onRootProviderRegionClick: (String, NavRegion) -> Unit = { _, _ -> },
     onInfoClick: (NavRegion) -> Unit = {},
     pinnedOnlineRegions: List<PinnedOnlineRegion> = emptyList(),
-    onPinClick: (NavRegion) -> Unit = {},
+    onPinClick: (PinnedOnlineRegion) -> Unit = {},
     onPinnedRegionClick: (PinnedOnlineRegion) -> Unit = {},
     onUnpinClick: (PinnedOnlineRegion) -> Unit = {},
     onReorderPins: (Int, Int) -> Unit = { _, _ -> },
@@ -290,7 +290,7 @@ private fun RegionNavigationContent(
     onRootProviderRegionClick: (String, NavRegion) -> Unit = { _, _ -> },
     onInfoClick: (NavRegion) -> Unit = {},
     pinnedOnlineRegions: List<PinnedOnlineRegion> = emptyList(),
-    onPinClick: (NavRegion) -> Unit = {},
+    onPinClick: (PinnedOnlineRegion) -> Unit = {},
     onPinnedRegionClick: (PinnedOnlineRegion) -> Unit = {},
     onUnpinClick: (PinnedOnlineRegion) -> Unit = {},
     onReorderPins: (Int, Int) -> Unit = { _, _ -> },
@@ -422,16 +422,15 @@ private fun RegionNavigationContent(
                             }
                         } else {
                             items(visibleRegions) { region ->
+                                val pin = createOnlineRegionPin(regionProviders, region)
                                 NavRegionItem(
                                     region = region,
                                     isEnabled = isRegionEnabled(region),
                                     isLocked = isRegionLocked(region),
                                     onClick = onRegionClick,
                                     onInfoClick = onInfoClick,
-                                    isPinned = createOnlineRegionPin(regionProviders, region)?.let {
-                                        isOnlineRegionPinned(pinnedOnlineRegions, it)
-                                    } ?: false,
-                                    onPinClick = onPinClick,
+                                    isPinned = pin?.let { isOnlineRegionPinned(pinnedOnlineRegions, it) } ?: false,
+                                    onPinClick = { pin?.let(onPinClick) },
                                 )
                             }
                         }
@@ -485,7 +484,7 @@ private fun ProviderRegionSection(
     onRegionClick: (NavRegion) -> Unit,
     onInfoClick: (NavRegion) -> Unit,
     pinnedOnlineRegions: List<PinnedOnlineRegion>,
-    onPinClick: (NavRegion) -> Unit,
+    onPinClick: (PinnedOnlineRegion) -> Unit,
 ) {
     Column(
         modifier = modifier,
@@ -500,16 +499,16 @@ private fun ProviderRegionSection(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             provider.navRegions.forEach { region ->
+                // Restrict identity to the provider whose row was tapped.
+                val pin = createOnlineRegionPin(listOf(provider), region)
                 NavRegionItem(
                     region = region,
                     isEnabled = isRegionEnabled(region),
                     isLocked = isRegionLocked(region),
                     onClick = onRegionClick,
                     onInfoClick = onInfoClick,
-                    isPinned = createOnlineRegionPin(listOf(provider), region)?.let {
-                        isOnlineRegionPinned(pinnedOnlineRegions, it)
-                    } ?: false,
-                    onPinClick = onPinClick,
+                    isPinned = pin?.let { isOnlineRegionPinned(pinnedOnlineRegions, it) } ?: false,
+                    onPinClick = { pin?.let(onPinClick) },
                 )
             }
         }
@@ -524,7 +523,7 @@ fun NavRegionItem(
     onClick: (NavRegion) -> Unit,
     onInfoClick: (NavRegion) -> Unit,
     isPinned: Boolean = false,
-    onPinClick: (NavRegion) -> Unit = {},
+    onPinClick: () -> Unit = {},
 ) {
     val showInfoButton = region.subRegions.isEmpty() && region.available
     Card(
@@ -563,7 +562,7 @@ fun NavRegionItem(
                 }
             }
             if (region.available) {
-                IconButton(onClick = { onPinClick(region) }) {
+                IconButton(onClick = onPinClick) {
                     Icon(
                         imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                         contentDescription = if (isPinned) "Unpin region" else "Pin region",
