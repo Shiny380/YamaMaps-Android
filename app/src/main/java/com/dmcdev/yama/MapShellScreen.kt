@@ -791,6 +791,7 @@ internal fun MainScreen(
                                 pinnedOnlineRegions = uiState.pinnedOnlineRegions,
                                 onPinClick = mapViewModel::togglePinnedOnlineRegion,
                                 onUnpinClick = mapViewModel::unpinOnlineRegion,
+                                onReorderPins = mapViewModel::reorderPinnedOnlineRegions,
                                 onPinnedRegionClick = { pin ->
                                     selectedRegionsTabKey = RegionsTab.Online.name
                                     if (uiState.isEntitlementsLoading) return@MainMenuScreen
@@ -1352,6 +1353,7 @@ private fun MainMenuScreen(
     onPinClick: (NavRegion) -> Unit,
     onPinnedRegionClick: (PinnedOnlineRegion) -> Unit,
     onUnpinClick: (PinnedOnlineRegion) -> Unit,
+    onReorderPins: (Int, Int) -> Unit,
     regionProviders: List<com.dmcdev.yama.offline.MapRegionProvider>,
     rootNavRegion: NavRegion?,
     offlineRegions: List<OfflineRegionItem>,
@@ -1463,6 +1465,7 @@ private fun MainMenuScreen(
                     onPinClick = onPinClick,
                     onPinnedRegionClick = onPinnedRegionClick,
                     onUnpinClick = onUnpinClick,
+                    onReorderPins = onReorderPins,
                     regionProviders = regionProviders,
                     rootNavRegion = rootNavRegion,
                     offlineRegions = offlineRegions,
