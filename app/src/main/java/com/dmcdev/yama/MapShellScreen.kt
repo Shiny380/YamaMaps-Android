@@ -35,6 +35,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
@@ -158,6 +160,7 @@ internal fun MainScreen(
     onGeoJsonShareLinkConsumed: (PendingGeoJsonShareLink) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val hapticFeedback = LocalHapticFeedback.current
     val applicationContext = context.applicationContext
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -764,8 +767,14 @@ internal fun MainScreen(
                                 modifier = Modifier.then(contentModifier),
                                 mapViewModel = mapViewModel,
                                 selectedTab = uiState.selectedMainMenuTab,
+                                hasOpenRegion = uiState.selectedOnlineRegionRef != null || uiState.selectedOfflineRegionRef != null,
                                 onSelectedTabChange = { tab ->
                                     if (tab == MAIN_MENU_TAB_MAP) {
+                                        if (uiState.selectedOnlineRegionRef == null && uiState.selectedOfflineRegionRef == null) {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            Toast.makeText(context, "No region open", Toast.LENGTH_SHORT).show()
+                                            return@MainMenuScreen
+                                        }
                                         navigateToMap()
                                     } else {
                                         mapViewModel.onSelectedMainTabChange(tab)
@@ -1315,6 +1324,7 @@ private fun MainMenuScreen(
     modifier: Modifier = Modifier,
     mapViewModel: MapViewModel,
     selectedTab: String,
+    hasOpenRegion: Boolean,
     onSelectedTabChange: (String) -> Unit,
     currentRegion: NavRegion?,
     selectedOnlineRegion: NavRegion?,
@@ -1383,6 +1393,7 @@ private fun MainMenuScreen(
             NavigationBar {
                 MAIN_MENU_TABS.forEach { tab ->
                     val isSelected = currentTab.key == tab.key
+                    val isUnavailableMap = tab.key == MAIN_MENU_TAB_MAP && !hasOpenRegion
                     NavigationBarItem(
                         modifier = if (tab.key == MAIN_MENU_TAB_COMMUNITY) {
                             Modifier.tutorialTarget(MapTutorials.mainMenuCommunityTarget)
@@ -1410,8 +1421,8 @@ private fun MainMenuScreen(
                             indicatorColor = MaterialTheme.colorScheme.primary,
                             selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isUnavailableMap) 0.38f else 1f),
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isUnavailableMap) 0.38f else 1f),
                         ),
                     )
                 }
