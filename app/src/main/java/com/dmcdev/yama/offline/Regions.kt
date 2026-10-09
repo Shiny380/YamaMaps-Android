@@ -430,7 +430,7 @@ private fun RegionNavigationContent(
                                     onClick = onRegionClick,
                                     onInfoClick = onInfoClick,
                                     isPinned = pin?.let { isOnlineRegionPinned(pinnedOnlineRegions, it) } ?: false,
-                                    onPinClick = { pin?.let(onPinClick) },
+                                    onPinClick = { _ -> pin?.let(onPinClick) },
                                 )
                             }
                         }
@@ -508,7 +508,7 @@ private fun ProviderRegionSection(
                     onClick = onRegionClick,
                     onInfoClick = onInfoClick,
                     isPinned = pin?.let { isOnlineRegionPinned(pinnedOnlineRegions, it) } ?: false,
-                    onPinClick = { pin?.let(onPinClick) },
+                    onPinClick = { _ -> pin?.let(onPinClick) },
                 )
             }
         }
@@ -523,7 +523,7 @@ fun NavRegionItem(
     onClick: (NavRegion) -> Unit,
     onInfoClick: (NavRegion) -> Unit,
     isPinned: Boolean = false,
-    onPinClick: () -> Unit = {},
+    onPinClick: (NavRegion) -> Unit = {},
 ) {
     val showInfoButton = region.subRegions.isEmpty() && region.available
     Card(
@@ -562,7 +562,7 @@ fun NavRegionItem(
                 }
             }
             if (region.available) {
-                IconButton(onClick = onPinClick) {
+                IconButton(onClick = { onPinClick(region) }) {
                     Icon(
                         imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
                         contentDescription = if (isPinned) "Unpin region" else "Pin region",
