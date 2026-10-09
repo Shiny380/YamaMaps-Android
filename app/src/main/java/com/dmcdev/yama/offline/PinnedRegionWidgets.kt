@@ -62,7 +62,7 @@ internal fun PinnedOnlineRegionsGrid(
         pins.chunked(2).forEach { rowPins ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 rowPins.forEach { entry ->
-                    key(entry.pin) {
+                    key(entry.pin.saveableKey()) {
                         var showMenu by remember { mutableStateOf(false) }
                         Box(modifier = Modifier.weight(1f)) {
                             Card(
@@ -162,7 +162,7 @@ internal fun PinnedRegionReorderSheet(
             modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
-            items(pins, key = { it.pin }) { entry ->
+            items(pins, key = { it.pin.saveableKey() }) { entry ->
                 val pin = entry.pin
                 val isDragging = draggingPin == pin
                 Card(
