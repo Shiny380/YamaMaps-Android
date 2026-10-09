@@ -678,6 +678,7 @@ private fun PinnedRegionReorderSheet(
     val latestPins by rememberUpdatedState(pins.map { it.pin })
     val latestOnReorder by rememberUpdatedState(onReorder)
     var draggingPin by remember { mutableStateOf<PinnedOnlineRegion?>(null) }
+    var dragIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableStateOf(0f) }
     val rowSpacing = 8.dp
     val rowMinHeight = 64.dp
@@ -728,14 +729,17 @@ private fun PinnedRegionReorderSheet(
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
                                             draggingPin = pin
+                                            dragIndex = latestPins.indexOf(pin)
                                             dragOffset = 0f
                                         },
                                         onDragEnd = {
                                             draggingPin = null
+                                            dragIndex = -1
                                             dragOffset = 0f
                                         },
                                         onDragCancel = {
                                             draggingPin = null
+                                            dragIndex = -1
                                             dragOffset = 0f
                                         },
                                         onDrag = { change, amount ->
@@ -744,9 +748,10 @@ private fun PinnedRegionReorderSheet(
                                             // Only move one slot per event; after recomposition the
                                             // updated order is used for the next drag event.
                                             if (abs(dragOffset) > rowStepPx / 2f) {
-                                                val from = latestPins.indexOf(pin)
+                                                val from = dragIndex
                                                 val to = from + dragOffset.sign.toInt()
                                                 if (from >= 0 && to in latestPins.indices) {
+                                                    dragIndex = to
                                                     dragOffset -= (to - from) * rowStepPx
                                                     latestOnReorder(from, to)
                                                 } else {
