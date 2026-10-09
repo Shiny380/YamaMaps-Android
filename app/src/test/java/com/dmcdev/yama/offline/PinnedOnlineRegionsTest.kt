@@ -26,6 +26,22 @@ class PinnedOnlineRegionsTest {
         assertEquals(leaf, resolveOnlineRegionPin(leafPin, providers)?.region)
     }
 
+    @Test fun equivalentRegionsInDifferentProvidersKeepIndependentPins() {
+        // The same region object can appear in more than one provider.
+        // A root row must pin the provider it belongs to, not the first match.
+        val shared = NavRegion(id = "", name = "Alpine", bounds = null)
+        val firstProvider = MapRegionProvider("one", "One", listOf(shared))
+        val secondProvider = MapRegionProvider("two", "Two", listOf(shared))
+        val firstPin = createOnlineRegionPin(listOf(firstProvider), shared)!!
+        val secondPin = createOnlineRegionPin(listOf(secondProvider), shared)!!
+
+        assertEquals("one", firstPin.providerId)
+        assertEquals("two", secondPin.providerId)
+        val pinned = toggleOnlineRegionPin(toggleOnlineRegionPin(emptyList(), firstPin), secondPin)
+        assertEquals(listOf(firstPin, secondPin), pinned)
+        assertEquals(listOf(secondPin), toggleOnlineRegionPin(pinned, firstPin))
+    }
+
     @Test fun unavailableRegionsCannotBePinned() {
         val unavailable = NavRegion(
             id = "future", name = "Coming soon", bounds = null, available = false,
