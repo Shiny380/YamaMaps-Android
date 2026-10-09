@@ -35,6 +35,19 @@ class PinnedOnlineRegionsTest {
         assertFalse(isOnlineRegionPinned(listOf(second), first))
     }
 
+    @Test fun movingPinsReordersAndRetainsStableIdentities() {
+        val a = PinnedOnlineRegion("jp", listOf("A"))
+        val b = PinnedOnlineRegion("jp", listOf("B"))
+        val c = PinnedOnlineRegion("jp", listOf("C"))
+        val initial = listOf(a, b, c)
+
+        assertEquals(listOf(b, c, a), moveOnlineRegionPin(initial, 0, 2))
+        assertEquals(listOf(c, a, b), moveOnlineRegionPin(initial, 2, 0))
+        assertEquals(initial, moveOnlineRegionPin(initial, -1, 1))
+        assertEquals(initial, moveOnlineRegionPin(initial, 1, 3))
+        assertEquals(initial, moveOnlineRegionPin(initial, 1, 1))
+    }
+
     @Test fun removesMissingRegionsAndPreservesValidPins() {
         val parentPin = createOnlineRegionPin(providers, parent)!!
         val leafPin = createOnlineRegionPin(providers, leaf)!!
