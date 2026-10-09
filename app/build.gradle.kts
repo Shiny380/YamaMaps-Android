@@ -21,7 +21,7 @@ android {
         applicationId = "com.dmcdev.yama"
         minSdk = 30
         targetSdk = 36
-        versionCode = 19
+        versionCode = 20
         versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
