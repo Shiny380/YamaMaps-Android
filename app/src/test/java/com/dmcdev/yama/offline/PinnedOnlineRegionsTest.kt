@@ -3,6 +3,7 @@ package com.dmcdev.yama.offline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,6 +24,26 @@ class PinnedOnlineRegionsTest {
         assertEquals("tile-hakuba", leafPin.regionId)
         assertEquals(parent, resolveOnlineRegionPin(parentPin, providers)?.region)
         assertEquals(leaf, resolveOnlineRegionPin(leafPin, providers)?.region)
+    }
+
+    @Test fun unavailableRegionsCannotBePinned() {
+        val unavailable = NavRegion(
+            id = "future", name = "Coming soon", bounds = null, available = false,
+        )
+        val unavailableParent = NavRegion(
+            id = "", name = "Future parent", bounds = null, available = false,
+            subRegions = listOf(leaf),
+        )
+        val withUnavailable = listOf(MapRegionProvider(
+            "japan", "Japan", listOf(unavailable, unavailableParent),
+        ))
+        assertNull(createOnlineRegionPin(withUnavailable, unavailable))
+        assertNull(createOnlineRegionPin(withUnavailable, unavailableParent))
+        // An old pin remains removable even if its region is no longer available.
+        assertEquals(
+            unavailable,
+            resolveOnlineRegionPin(PinnedOnlineRegion("japan", listOf("Coming soon"), "future"), withUnavailable)?.region,
+        )
     }
 
     @Test fun togglesWithoutDuplicatesAndPreservesOrder() {
