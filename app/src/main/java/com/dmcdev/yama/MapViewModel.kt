@@ -633,7 +633,7 @@ class MapViewModel(
                     availableRegionsRepository.loadCachedRegions()
                 }
                 if (cachedProviders != null) {
-                    applyAvailableRegionProviders(cachedProviders)
+                    applyAvailableRegionProviders(cachedProviders, pruneMissingPins = false)
                 }
             }
         }
@@ -669,7 +669,7 @@ class MapViewModel(
         if (nextOnlineStyleIdsByRegion != _uiState.value.mapSessionState.onlineStyleIdsByRegion) {
             persistOnlineStyleIdsByRegion(nextOnlineStyleIdsByRegion)
         }
-        refreshedRegionsResult?.providers?.let(::applyAvailableRegionProviders)
+        refreshedRegionsResult?.providers?.let { applyAvailableRegionProviders(it, pruneMissingPins = true) }
         val hasRegions =
             refreshedRegionsResult?.providers != null || _uiState.value.rootNavRegion != null
         _uiState.update {
@@ -687,7 +687,10 @@ class MapViewModel(
         reconcileEntitlementAccess()
     }
 
-    private fun applyAvailableRegionProviders(providers: List<MapRegionProvider>) {
+    private fun applyAvailableRegionProviders(
+        providers: List<MapRegionProvider>,
+        pruneMissingPins: Boolean,
+    ) {
         val root = buildAvailableRegionsRoot(providers)
         val savedHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList<String>()
         val restoredHistoryNames = collapseProviderOnlyHistory(
@@ -706,7 +709,8 @@ class MapViewModel(
         }
         savedStateHandle[KEY_REGION_HISTORY_NAMES] = restoredHistoryNames
         val previousPins = _uiState.value.pinnedOnlineRegions
-        val validPins = reconcileOnlineRegionPins(previousPins, providers)
+        // Cached region data can be old. Only permanently prune pins after a successful refresh.
+        val validPins = if (pruneMissingPins) reconcileOnlineRegionPins(previousPins, providers) else previousPins
 
         _uiState.update {
             it.copy(
