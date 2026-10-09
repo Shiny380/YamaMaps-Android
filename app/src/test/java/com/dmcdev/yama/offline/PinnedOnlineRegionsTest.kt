@@ -46,6 +46,18 @@ class PinnedOnlineRegionsTest {
         )
     }
 
+    @Test fun pinnedRegionComposeKeysAreStableStringsAndUnique() {
+        val leafPin = PinnedOnlineRegion("japan", listOf("Old", "Hakuba"), "hakuba")
+        val movedLeaf = leafPin.copy(pathNames = listOf("New", "Hakuba"))
+        val differentProvider = leafPin.copy(providerId = "other")
+        val parent = PinnedOnlineRegion("japan", listOf("Old", "Hakuba"))
+
+        assertEquals(leafPin.saveableKey(), movedLeaf.saveableKey())
+        assertFalse(leafPin.saveableKey() == differentProvider.saveableKey())
+        assertFalse(leafPin.saveableKey() == parent.saveableKey())
+        assertFalse(parent.saveableKey() == parent.copy(pathNames = listOf("Old/Hakuba")).saveableKey())
+    }
+
     @Test fun togglesWithoutDuplicatesAndPreservesOrder() {
         val first = createOnlineRegionPin(providers, parent)!!
         val second = createOnlineRegionPin(providers, leaf)!!
