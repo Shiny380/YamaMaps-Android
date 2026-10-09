@@ -60,25 +60,36 @@ fun resolveOnlineRegionPin(
     return ResolvedPinnedOnlineRegion(resolvedPin, path.last(), path)
 }
 
-private fun PinnedOnlineRegion.identity(): Pair<String, String> =
-    providerId to (if (regionId.isNotBlank()) "id:$regionId" else "path:${pathNames.joinToString("\u0000")}")
+/** Tile IDs identify leaf regions; parents without IDs use their full provider-relative path. */
+fun sameOnlineRegionPin(a: PinnedOnlineRegion, b: PinnedOnlineRegion): Boolean =
+    a.providerId == b.providerId && if (a.regionId.isNotBlank() || b.regionId.isNotBlank()) {
+        a.regionId.isNotBlank() && a.regionId == b.regionId
+    } else {
+        a.pathNames == b.pathNames
+    }
 
 fun reconcileOnlineRegionPins(
     pins: List<PinnedOnlineRegion>,
     providers: List<MapRegionProvider>,
-): List<PinnedOnlineRegion> = pins.mapNotNull { resolveOnlineRegionPin(it, providers)?.pin }
-    .distinctBy { it.identity() }
+): List<PinnedOnlineRegion> = buildList {
+    pins.forEach { pin ->
+        val resolved = resolveOnlineRegionPin(pin, providers)?.pin ?: return@forEach
+        if (none { sameOnlineRegionPin(it, resolved) }) add(resolved)
+    }
+}
 
 fun toggleOnlineRegionPin(
     pins: List<PinnedOnlineRegion>,
     pin: PinnedOnlineRegion,
-): List<PinnedOnlineRegion> {
-    val current = pins.indexOfFirst { it.identity() == pin.identity() }
-    return if (current >= 0) pins.filterIndexed { index, _ -> index != current } else pins + pin
-}
+): List<PinnedOnlineRegion> =
+    if (pins.any { sameOnlineRegionPin(it, pin) }) {
+        pins.filterNot { sameOnlineRegionPin(it, pin) }
+    } else {
+        pins + pin
+    }
 
 fun isOnlineRegionPinned(pins: List<PinnedOnlineRegion>, pin: PinnedOnlineRegion): Boolean =
-    pins.any { it.identity() == pin.identity() }
+    pins.any { sameOnlineRegionPin(it, pin) }
 
 /** Moves one pin while preserving all other pinned-region identities and order. */
 fun moveOnlineRegionPin(
