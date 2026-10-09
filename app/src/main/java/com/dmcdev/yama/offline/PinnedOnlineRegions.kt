@@ -79,3 +79,17 @@ fun toggleOnlineRegionPin(
 
 fun isOnlineRegionPinned(pins: List<PinnedOnlineRegion>, pin: PinnedOnlineRegion): Boolean =
     pins.any { it.identity() == pin.identity() }
+
+/** Moves one pin while preserving all other pinned-region identities and order. */
+fun moveOnlineRegionPin(
+    pins: List<PinnedOnlineRegion>,
+    fromIndex: Int,
+    toIndex: Int,
+): List<PinnedOnlineRegion> {
+    if (fromIndex !in pins.indices || toIndex !in pins.indices || fromIndex == toIndex) {
+        return pins
+    }
+    return pins.toMutableList().apply {
+        add(toIndex, removeAt(fromIndex))
+    }
+}
