@@ -51,7 +51,7 @@ internal fun RegionsScreen(
     regionHistoryCount: Int,
     regionProviders: List<MapRegionProvider>,
     pinnedOnlineRegions: List<PinnedOnlineRegion>,
-    onPinClick: (NavRegion) -> Unit,
+    onPinClick: (PinnedOnlineRegion) -> Unit,
     onPinnedRegionClick: (PinnedOnlineRegion) -> Unit,
     onUnpinClick: (PinnedOnlineRegion) -> Unit,
     onReorderPins: (Int, Int) -> Unit,
