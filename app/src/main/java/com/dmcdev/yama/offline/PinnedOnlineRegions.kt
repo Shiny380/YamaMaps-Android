@@ -1,0 +1,81 @@
+package com.dmcdev.yama.offline
+
+/** An online region pin. Parent regions may not have a tile ID, so retain their full path. */
+data class PinnedOnlineRegion(
+    val providerId: String,
+    val pathNames: List<String>,
+    val regionId: String = "",
+)
+
+data class ResolvedPinnedOnlineRegion(
+    val pin: PinnedOnlineRegion,
+    val region: NavRegion,
+    val path: List<NavRegion>,
+)
+
+private fun findRegionPath(
+    regions: List<NavRegion>,
+    matches: (NavRegion) -> Boolean,
+): List<NavRegion>? {
+    for (region in regions) {
+        if (matches(region)) return listOf(region)
+        val childPath = findRegionPath(region.subRegions, matches)
+        if (childPath != null) return listOf(region) + childPath
+    }
+    return null
+}
+
+fun createOnlineRegionPin(
+    providers: List<MapRegionProvider>,
+    region: NavRegion,
+): PinnedOnlineRegion? {
+    for (provider in providers) {
+        val path = findRegionPath(provider.navRegions) { it === region }
+            ?: findRegionPath(provider.navRegions) { it == region }
+        if (path != null) {
+            return PinnedOnlineRegion(provider.id, path.map { it.name }, region.id)
+        }
+    }
+    return null
+}
+
+fun resolveOnlineRegionPin(
+    pin: PinnedOnlineRegion,
+    providers: List<MapRegionProvider>,
+): ResolvedPinnedOnlineRegion? {
+    val provider = providers.firstOrNull { it.id == pin.providerId } ?: return null
+    val path = if (pin.regionId.isNotBlank()) {
+        findRegionPath(provider.navRegions) { it.id == pin.regionId }
+    } else {
+        var nodes = provider.navRegions
+        buildList {
+            for (name in pin.pathNames) {
+                val node = nodes.firstOrNull { it.name == name } ?: return null
+                add(node)
+                nodes = node.subRegions
+            }
+        }.takeIf { it.isNotEmpty() }
+    } ?: return null
+    val resolvedPin = pin.copy(pathNames = path.map { it.name })
+    return ResolvedPinnedOnlineRegion(resolvedPin, path.last(), path)
+}
+
+private fun PinnedOnlineRegion.identity(): Pair<String, String> =
+    providerId to (if (regionId.isNotBlank()) "id:$regionId" else "path:${pathNames.joinToString("\u0000")}")
+
+fun reconcileOnlineRegionPins(
+    pins: List<PinnedOnlineRegion>,
+    providers: List<MapRegionProvider>,
+): List<PinnedOnlineRegion> = pins.mapNotNull { resolveOnlineRegionPin(it, providers)?.pin }
+    .distinctBy { it.identity() }
+
+fun toggleOnlineRegionPin(
+    pins: List<PinnedOnlineRegion>,
+    pin: PinnedOnlineRegion,
+): List<PinnedOnlineRegion> {
+    val current = pins.indexOfFirst { it.identity() == pin.identity() }
+    return if (current >= 0) pins.filterIndexed { index, _ -> index != current } else pins + pin
+}
+
+fun isOnlineRegionPinned(pins: List<PinnedOnlineRegion>, pin: PinnedOnlineRegion): Boolean =
+    pins.any { it.identity() == pin.identity() }
