@@ -24,6 +24,7 @@ import com.dmcdev.yama.offline.PinnedOnlineRegion
 import com.dmcdev.yama.offline.createOnlineRegionPin
 import com.dmcdev.yama.offline.reconcileOnlineRegionPins
 import com.dmcdev.yama.offline.resolveOnlineRegionPin
+import com.dmcdev.yama.offline.sameOnlineRegionPin
 import com.dmcdev.yama.offline.moveOnlineRegionPin
 import com.dmcdev.yama.offline.toggleOnlineRegionPin
 import com.dmcdev.yama.offline.RegionSelection
@@ -734,28 +735,26 @@ class MapViewModel(
         }
     }
 
+    private fun updatePinnedOnlineRegions(pins: List<PinnedOnlineRegion>) {
+        if (pins == _uiState.value.pinnedOnlineRegions) return
+        _uiState.update { it.copy(pinnedOnlineRegions = pins) }
+        persistPinnedOnlineRegions(pins)
+    }
+
     fun togglePinnedOnlineRegion(region: NavRegion) {
-        val current = _uiState.value
-        val pin = createOnlineRegionPin(current.regionProviders, region) ?: return
-        val next = toggleOnlineRegionPin(current.pinnedOnlineRegions, pin)
-        _uiState.update { it.copy(pinnedOnlineRegions = next) }
-        persistPinnedOnlineRegions(next)
+        val state = _uiState.value
+        val pin = createOnlineRegionPin(state.regionProviders, region) ?: return
+        updatePinnedOnlineRegions(toggleOnlineRegionPin(state.pinnedOnlineRegions, pin))
     }
 
     fun reorderPinnedOnlineRegions(fromIndex: Int, toIndex: Int) {
-        val current = _uiState.value.pinnedOnlineRegions
-        val next = moveOnlineRegionPin(current, fromIndex, toIndex)
-        if (next == current) return
-        _uiState.update { it.copy(pinnedOnlineRegions = next) }
-        persistPinnedOnlineRegions(next)
+        updatePinnedOnlineRegions(moveOnlineRegionPin(_uiState.value.pinnedOnlineRegions, fromIndex, toIndex))
     }
 
     fun unpinOnlineRegion(pin: PinnedOnlineRegion) {
-        val current = _uiState.value.pinnedOnlineRegions
-        val next = current.filterNot { it == pin }
-        if (next == current) return
-        _uiState.update { it.copy(pinnedOnlineRegions = next) }
-        persistPinnedOnlineRegions(next)
+        updatePinnedOnlineRegions(_uiState.value.pinnedOnlineRegions.filterNot {
+            sameOnlineRegionPin(it, pin)
+        })
     }
 
     /** Returns true only when a pinned leaf opens the map. Parents navigate the region browser. */
