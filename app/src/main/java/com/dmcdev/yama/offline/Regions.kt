@@ -445,6 +445,7 @@ private fun RegionNavigationContent(
             PinnedRegionReorderSheet(
                 pins = resolvedPins,
                 onReorder = onReorderPins,
+                onUnpinClick = onUnpinClick,
                 onDone = { showPinReorderSheet = false },
             )
         }
@@ -561,14 +562,16 @@ fun NavRegionItem(
                         modifier = Modifier.requiredSize(24.dp))
                 }
             }
-            IconButton(onClick = { onPinClick(region) }) {
-                Icon(
-                    imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                    contentDescription = if (isPinned) "Unpin region" else "Pin region",
-                    modifier = Modifier.requiredSize(24.dp),
-                    tint = if (isPinned) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (region.available) {
+                IconButton(onClick = { onPinClick(region) }) {
+                    Icon(
+                        imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = if (isPinned) "Unpin region" else "Pin region",
+                        modifier = Modifier.requiredSize(18.dp),
+                        tint = if (isPinned) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
