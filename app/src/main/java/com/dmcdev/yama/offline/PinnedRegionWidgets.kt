@@ -152,7 +152,7 @@ internal fun PinnedRegionReorderSheet(
             TextButton(onClick = onDone) { Text("Done") }
         }
         Text(
-            "Drag a handle to reorder, or remove a pin.",
+            "Hold and drag a handle to reorder, or tap Remove.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp),
