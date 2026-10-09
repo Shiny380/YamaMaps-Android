@@ -104,3 +104,16 @@ fun moveOnlineRegionPin(
         add(toIndex, removeAt(fromIndex))
     }
 }
+
+/** Reorder only currently resolved pins. Unresolved cached pins stay persisted until refresh. */
+fun moveVisibleOnlineRegionPin(
+    pins: List<PinnedOnlineRegion>,
+    providers: List<MapRegionProvider>,
+    fromIndex: Int,
+    toIndex: Int,
+): List<PinnedOnlineRegion> {
+    val visibleIndices = pins.indices.filter { resolveOnlineRegionPin(pins[it], providers) != null }
+    val from = visibleIndices.getOrNull(fromIndex) ?: return pins
+    val to = visibleIndices.getOrNull(toIndex) ?: return pins
+    return moveOnlineRegionPin(pins, from, to)
+}
