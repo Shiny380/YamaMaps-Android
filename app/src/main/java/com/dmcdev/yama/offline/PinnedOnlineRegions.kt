@@ -44,14 +44,16 @@ fun createOnlineRegionPin(
     region: NavRegion,
 ): PinnedOnlineRegion? {
     if (!region.available) return null
-    for (provider in providers) {
-        val path = findRegionPath(provider.navRegions) { it === region }
-            ?: findRegionPath(provider.navRegions) { it == region }
-        if (path != null) {
-            return PinnedOnlineRegion(provider.id, path.map { it.name }, region.id)
-        }
+    // Search every provider by reference before using structural equality:
+    // two providers can contain equal-valued, but distinct, region objects.
+    val match = providers.firstNotNullOfOrNull { provider ->
+        findRegionPath(provider.navRegions) { it === region }?.let { provider to it }
+    } ?: providers.firstNotNullOfOrNull { provider ->
+        findRegionPath(provider.navRegions) { it == region }?.let { provider to it }
     }
-    return null
+    return match?.let { (provider, path) ->
+        PinnedOnlineRegion(provider.id, path.map { it.name }, region.id)
+    }
 }
 
 fun resolveOnlineRegionPin(
