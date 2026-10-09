@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dmcdev.yama.offline.PinnedOnlineRegion
+import com.dmcdev.yama.offline.distinctOnlineRegionPins
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -74,7 +75,7 @@ class MapSessionStore(
         internal fun decodePinnedOnlineRegions(raw: String?): List<PinnedOnlineRegion> {
             if (raw.isNullOrBlank()) return emptyList()
             val json = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
-            return buildList {
+            return distinctOnlineRegionPins(buildList {
                 for (index in 0 until json.length()) {
                     val item = json.optJSONObject(index) ?: continue
                     val providerId = item.optString("providerId").trim()
@@ -83,7 +84,7 @@ class MapSessionStore(
                     if (providerId.isBlank() || path.isEmpty() || path.any { it.isBlank() }) continue
                     add(PinnedOnlineRegion(providerId, path, item.optString("regionId")))
                 }
-            }
+            })
         }
         internal val selectedOnlineStyleIdsByRegionKey =
             stringPreferencesKey("selected_online_style_ids_by_region")
