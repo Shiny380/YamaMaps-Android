@@ -42,6 +42,16 @@ class PinnedOnlineRegionsTest {
         assertEquals(listOf(secondPin), toggleOnlineRegionPin(pinned, firstPin))
     }
 
+    @Test fun referenceMatchWinsOverEqualRegionInEarlierProvider() {
+        val sameValues = NavRegion(id = "", name = "Alpine", bounds = null)
+        val selected = sameValues.copy()
+        val providers = listOf(
+            MapRegionProvider("first", "First", listOf(sameValues)),
+            MapRegionProvider("second", "Second", listOf(selected)),
+        )
+        assertEquals("second", createOnlineRegionPin(providers, selected)?.providerId)
+    }
+
     @Test fun unavailableRegionsCannotBePinned() {
         val unavailable = NavRegion(
             id = "future", name = "Coming soon", bounds = null, available = false,
