@@ -675,12 +675,13 @@ private fun PinnedRegionReorderSheet(
     onReorder: (Int, Int) -> Unit,
     onDone: () -> Unit,
 ) {
-    val pinList = pins.map { it.pin }
-    val latestPins by rememberUpdatedState(pinList)
+    val latestPins by rememberUpdatedState(pins.map { it.pin })
     val latestOnReorder by rememberUpdatedState(onReorder)
     var draggingPin by remember { mutableStateOf<PinnedOnlineRegion?>(null) }
     var dragOffset by remember { mutableStateOf(0f) }
-    val rowStepPx = with(LocalDensity.current) { 72.dp.toPx() }
+    val rowSpacing = 8.dp
+    val rowMinHeight = 64.dp
+    val rowStepPx = with(LocalDensity.current) { (rowMinHeight + rowSpacing).toPx() }
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -694,7 +695,7 @@ private fun PinnedRegionReorderSheet(
             modifier = Modifier.padding(bottom = 12.dp),
         )
         LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(rowSpacing),
             modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
@@ -708,7 +709,7 @@ private fun PinnedRegionReorderSheet(
                         .graphicsLayer { translationY = if (isDragging) dragOffset else 0f },
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, end = 8.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = rowMinHeight).padding(start = 16.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -740,17 +741,17 @@ private fun PinnedRegionReorderSheet(
                                         onDrag = { change, amount ->
                                             change.consume()
                                             dragOffset += amount.y
-                                            // Move one slot each time the dragged row crosses the
-                                            // midpoint of the neighbouring 72dp row + spacing.
-                                            while (abs(dragOffset) > rowStepPx / 2f) {
+                                            // Only move one slot per event; after recomposition the
+                                            // updated order is used for the next drag event.
+                                            if (abs(dragOffset) > rowStepPx / 2f) {
                                                 val from = latestPins.indexOf(pin)
                                                 val to = from + dragOffset.sign.toInt()
-                                                if (from < 0 || to !in latestPins.indices) {
+                                                if (from >= 0 && to in latestPins.indices) {
+                                                    dragOffset -= (to - from) * rowStepPx
+                                                    latestOnReorder(from, to)
+                                                } else {
                                                     dragOffset = 0f
-                                                    break
                                                 }
-                                                latestOnReorder(from, to)
-                                                dragOffset -= (to - from) * rowStepPx
                                             }
                                         },
                                     )
