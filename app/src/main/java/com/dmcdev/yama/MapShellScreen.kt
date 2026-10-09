@@ -96,6 +96,8 @@ import com.dmcdev.yama.map.screen.hasUnsavedCanvasChanges
 import com.dmcdev.yama.map.screen.resolveCanvasCloseDialogPrefillName
 import com.dmcdev.yama.map.screen.resolveCanvasCloseSaveDecision
 import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.offline.PinnedOnlineRegion
+import com.dmcdev.yama.offline.resolveOnlineRegionPin
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.profile.DataStoreProfileCacheStore
 import com.dmcdev.yama.profile.LocalProfileDataRepository
@@ -786,6 +788,22 @@ internal fun MainScreen(
                                     it.offlineRegion.id == selectedOfflineRegion?.id
                                 },
                                 regionHistoryCount = uiState.regionHistoryNames.size,
+                                pinnedOnlineRegions = uiState.pinnedOnlineRegions,
+                                onPinClick = mapViewModel::togglePinnedOnlineRegion,
+                                onUnpinClick = mapViewModel::unpinOnlineRegion,
+                                onPinnedRegionClick = { pin ->
+                                    selectedRegionsTabKey = RegionsTab.Online.name
+                                    if (uiState.isEntitlementsLoading) return@MainMenuScreen
+                                    val region = resolveOnlineRegionPin(pin, uiState.regionProviders)?.region
+                                        ?: return@MainMenuScreen
+                                    if (mapViewModel.isRegionLocked(region)) {
+                                        proFeaturePrompt = ProFeaturePrompt.Region(region.name)
+                                        return@MainMenuScreen
+                                    }
+                                    if (mapViewModel.onPinnedOnlineRegionClicked(pin)) {
+                                        navigateToMap(returnTab = MAIN_MENU_TAB_REGIONS)
+                                    }
+                                },
                                 regionProviders = uiState.regionProviders,
                                 rootNavRegion = uiState.rootNavRegion,
                                 offlineRegions = uiState.offlineRegions,
@@ -1330,6 +1348,10 @@ private fun MainMenuScreen(
     selectedOnlineRegion: NavRegion?,
     selectedOfflineRegion: OfflineRegionItem?,
     regionHistoryCount: Int,
+    pinnedOnlineRegions: List<PinnedOnlineRegion>,
+    onPinClick: (NavRegion) -> Unit,
+    onPinnedRegionClick: (PinnedOnlineRegion) -> Unit,
+    onUnpinClick: (PinnedOnlineRegion) -> Unit,
     regionProviders: List<com.dmcdev.yama.offline.MapRegionProvider>,
     rootNavRegion: NavRegion?,
     offlineRegions: List<OfflineRegionItem>,
@@ -1437,6 +1459,10 @@ private fun MainMenuScreen(
                     onSelectedTabChange = onSelectedRegionsTabChange,
                     currentRegion = currentRegion,
                     regionHistoryCount = regionHistoryCount,
+                    pinnedOnlineRegions = pinnedOnlineRegions,
+                    onPinClick = onPinClick,
+                    onPinnedRegionClick = onPinnedRegionClick,
+                    onUnpinClick = onUnpinClick,
                     regionProviders = regionProviders,
                     rootNavRegion = rootNavRegion,
                     offlineRegions = offlineRegions,
