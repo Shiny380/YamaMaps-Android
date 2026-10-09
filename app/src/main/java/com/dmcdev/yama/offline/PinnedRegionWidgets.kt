@@ -134,6 +134,11 @@ internal fun PinnedRegionReorderSheet(
     var draggingPin by remember { mutableStateOf<PinnedOnlineRegion?>(null) }
     var dragIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableStateOf(0f) }
+    val resetDrag = {
+        draggingPin = null
+        dragIndex = -1
+        dragOffset = 0f
+    }
     val rowSpacing = 8.dp
     val rowMinHeight = 64.dp
     val rowStepPx = with(LocalDensity.current) { (rowMinHeight + rowSpacing).toPx() }
@@ -186,21 +191,13 @@ internal fun PinnedRegionReorderSheet(
                                             dragIndex = latestPins.indexOf(pin)
                                             dragOffset = 0f
                                         },
-                                        onDragEnd = {
-                                            draggingPin = null
-                                            dragIndex = -1
-                                            dragOffset = 0f
-                                        },
-                                        onDragCancel = {
-                                            draggingPin = null
-                                            dragIndex = -1
-                                            dragOffset = 0f
-                                        },
+                                        onDragEnd = resetDrag,
+                                        onDragCancel = resetDrag,
                                         onDrag = { change, amount ->
                                             change.consume()
                                             dragOffset += amount.y
-                                            // Only move one slot per event; after recomposition the
-                                            // updated order is used for the next drag event.
+                                            // Track drag position locally so repeated pointer events
+                                            // cannot use stale indices between recompositions.
                                             if (abs(dragOffset) > rowStepPx / 2f) {
                                                 val from = dragIndex
                                                 val to = from + dragOffset.sign.toInt()
