@@ -32,6 +32,7 @@ class PinnedOnlineRegionsTest {
         assertEquals(listOf(first, second), pinned)
         assertTrue(isOnlineRegionPinned(pinned, first))
         assertEquals(listOf(second), toggleOnlineRegionPin(pinned, first))
+        assertEquals(emptyList<PinnedOnlineRegion>(), toggleOnlineRegionPin(listOf(first, first), first))
         assertFalse(isOnlineRegionPinned(listOf(second), first))
     }
 
@@ -46,6 +47,17 @@ class PinnedOnlineRegionsTest {
         assertEquals(initial, moveOnlineRegionPin(initial, -1, 1))
         assertEquals(initial, moveOnlineRegionPin(initial, 1, 3))
         assertEquals(initial, moveOnlineRegionPin(initial, 1, 1))
+    }
+
+    @Test fun reorderingVisiblePinsPreservesUnresolvedCachedPins() {
+        val a = createOnlineRegionPin(providers, parent)!!
+        val b = createOnlineRegionPin(providers, leaf)!!
+        val missing = PinnedOnlineRegion("missing-provider", listOf("Removed"))
+        val saved = listOf(a, missing, b)
+
+        assertEquals(listOf(b, missing, a), moveVisibleOnlineRegionPin(saved, providers, 0, 1))
+        assertEquals(listOf(a, missing, b), moveVisibleOnlineRegionPin(saved, providers, 0, 9))
+        assertEquals(saved, moveVisibleOnlineRegionPin(saved, emptyList(), 0, 1))
     }
 
     @Test fun removesMissingRegionsAndPreservesValidPins() {
