@@ -17,10 +17,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -127,6 +129,7 @@ internal fun PinnedOnlineRegionsGrid(
 internal fun PinnedRegionReorderSheet(
     pins: List<ResolvedPinnedOnlineRegion>,
     onReorder: (Int, Int) -> Unit,
+    onUnpinClick: (PinnedOnlineRegion) -> Unit,
     onDone: () -> Unit,
 ) {
     val latestPins by rememberUpdatedState(pins.map { it.pin })
@@ -149,7 +152,7 @@ internal fun PinnedRegionReorderSheet(
             TextButton(onClick = onDone) { Text("Done") }
         }
         Text(
-            "Press and hold a handle, then drag to reorder.",
+            "Drag a handle to reorder, or remove a pin.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 12.dp),
@@ -179,6 +182,13 @@ internal fun PinnedRegionReorderSheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        IconButton(onClick = { onUnpinClick(pin) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.RemoveCircleOutline,
+                                contentDescription = "Remove ${entry.region.name} from pins",
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         Icon(
                             imageVector = Icons.Default.DragHandle,
                             contentDescription = "Drag to reorder ${entry.region.name}",
