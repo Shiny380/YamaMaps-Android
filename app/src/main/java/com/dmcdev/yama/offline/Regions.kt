@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Parcelable
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -563,6 +564,7 @@ fun NavRegionItem(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PinnedOnlineRegionsGrid(
     pins: List<ResolvedPinnedOnlineRegion>,
