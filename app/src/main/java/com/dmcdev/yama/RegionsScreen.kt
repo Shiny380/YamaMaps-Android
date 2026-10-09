@@ -54,6 +54,7 @@ internal fun RegionsScreen(
     onPinClick: (NavRegion) -> Unit,
     onPinnedRegionClick: (PinnedOnlineRegion) -> Unit,
     onUnpinClick: (PinnedOnlineRegion) -> Unit,
+    onReorderPins: (Int, Int) -> Unit,
     rootNavRegion: NavRegion?,
     offlineRegions: List<OfflineRegionItem>,
     hasServerConnectionIssue: Boolean,
@@ -122,6 +123,7 @@ internal fun RegionsScreen(
                     onPinClick = onPinClick,
                     onPinnedRegionClick = onPinnedRegionClick,
                     onUnpinClick = onUnpinClick,
+                    onReorderPins = onReorderPins,
                     onBackClick = onBackClick,
                     isRegionEnabled = { region ->
                         isEntitlementsLoading || EntitlementPolicy.canOpenRegion(
