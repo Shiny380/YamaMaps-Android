@@ -16,6 +16,18 @@ class MapSessionStorePinnedRegionsTest {
         )
     }
 
+    @Test fun duplicateStoredPinIdsAreRemovedBeforeRendering() {
+        val pins = listOf(
+            PinnedOnlineRegion("jp", listOf("Old", "Hakuba"), "hakuba"),
+            PinnedOnlineRegion("jp", listOf("New", "Hakuba"), "hakuba"),
+            PinnedOnlineRegion("jp", listOf("Nagano")),
+        )
+        assertEquals(
+            listOf(pins[0], pins[2]),
+            MapSessionStore.decodePinnedOnlineRegions(MapSessionStore.encodePinnedOnlineRegions(pins)),
+        )
+    }
+
     @Test fun malformedPinsAndMissingFieldsAreIgnored() {
         assertEquals(emptyList<PinnedOnlineRegion>(), MapSessionStore.decodePinnedOnlineRegions("invalid"))
         assertEquals(emptyList<PinnedOnlineRegion>(), MapSessionStore.decodePinnedOnlineRegions("[]"))
