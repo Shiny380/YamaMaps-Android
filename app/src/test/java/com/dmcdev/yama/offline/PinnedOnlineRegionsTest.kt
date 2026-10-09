@@ -1,0 +1,61 @@
+package com.dmcdev.yama.offline
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PinnedOnlineRegionsTest {
+    private val leaf = NavRegion(id = "tile-hakuba", name = "Hakuba", bounds = null)
+    private val parent = NavRegion(
+        id = "", name = "Nagano", bounds = null,
+        subRegions = listOf(leaf),
+    )
+    private val providers = listOf(MapRegionProvider("japan", "Japan", listOf(parent)))
+
+    @Test fun supportsParentsWithoutTileIdsAndDeepLeafPins() {
+        val parentPin = createOnlineRegionPin(providers, parent)!!
+        val leafPin = createOnlineRegionPin(providers, leaf)!!
+        assertEquals(listOf("Nagano"), parentPin.pathNames)
+        assertEquals("", parentPin.regionId)
+        assertEquals(listOf("Nagano", "Hakuba"), leafPin.pathNames)
+        assertEquals("tile-hakuba", leafPin.regionId)
+        assertEquals(parent, resolveOnlineRegionPin(parentPin, providers)?.region)
+        assertEquals(leaf, resolveOnlineRegionPin(leafPin, providers)?.region)
+    }
+
+    @Test fun togglesWithoutDuplicatesAndPreservesOrder() {
+        val first = createOnlineRegionPin(providers, parent)!!
+        val second = createOnlineRegionPin(providers, leaf)!!
+        val pinned = toggleOnlineRegionPin(toggleOnlineRegionPin(emptyList(), first), second)
+        assertEquals(listOf(first, second), pinned)
+        assertTrue(isOnlineRegionPinned(pinned, first))
+        assertEquals(listOf(second), toggleOnlineRegionPin(pinned, first))
+        assertFalse(isOnlineRegionPinned(listOf(second), first))
+    }
+
+    @Test fun removesMissingRegionsAndPreservesValidPins() {
+        val parentPin = createOnlineRegionPin(providers, parent)!!
+        val leafPin = createOnlineRegionPin(providers, leaf)!!
+        val newProviders = listOf(MapRegionProvider("japan", "Japan", listOf(
+            NavRegion(id = "", name = "Nagano", bounds = null)
+        )))
+        assertEquals(listOf(parentPin), reconcileOnlineRegionPins(
+            listOf(parentPin, leafPin, leafPin), newProviders
+        ))
+        assertEquals(emptyList<PinnedOnlineRegion>(), reconcileOnlineRegionPins(
+            listOf(parentPin), emptyList()
+        ))
+    }
+
+    @Test fun leafPinSurvivesMoveWithinProvider() {
+        val pin = createOnlineRegionPin(providers, leaf)!!
+        val moved = listOf(MapRegionProvider("japan", "Japan", listOf(
+            NavRegion(id = "", name = "New parent", bounds = null, subRegions = listOf(leaf))
+        )))
+        val resolved = resolveOnlineRegionPin(pin, moved)
+        assertNotNull(resolved)
+        assertEquals(listOf("New parent", "Hakuba"), resolved?.pin?.pathNames)
+    }
+}
