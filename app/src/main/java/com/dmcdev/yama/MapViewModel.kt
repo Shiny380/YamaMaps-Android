@@ -741,10 +741,11 @@ class MapViewModel(
         persistPinnedOnlineRegions(pins)
     }
 
-    fun togglePinnedOnlineRegion(region: NavRegion) {
+    fun togglePinnedOnlineRegion(pin: PinnedOnlineRegion) {
         val state = _uiState.value
-        val pin = createOnlineRegionPin(state.regionProviders, region) ?: return
-        updatePinnedOnlineRegions(toggleOnlineRegionPin(state.pinnedOnlineRegions, pin))
+        val resolved = resolveOnlineRegionPin(pin, state.regionProviders) ?: return
+        if (!resolved.region.available) return
+        updatePinnedOnlineRegions(toggleOnlineRegionPin(state.pinnedOnlineRegions, resolved.pin))
     }
 
     fun reorderPinnedOnlineRegions(fromIndex: Int, toIndex: Int) {
