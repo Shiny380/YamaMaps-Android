@@ -25,7 +25,7 @@ import com.dmcdev.yama.offline.createOnlineRegionPin
 import com.dmcdev.yama.offline.reconcileOnlineRegionPins
 import com.dmcdev.yama.offline.resolveOnlineRegionPin
 import com.dmcdev.yama.offline.sameOnlineRegionPin
-import com.dmcdev.yama.offline.moveOnlineRegionPin
+import com.dmcdev.yama.offline.moveVisibleOnlineRegionPin
 import com.dmcdev.yama.offline.toggleOnlineRegionPin
 import com.dmcdev.yama.offline.RegionSelection
 import com.dmcdev.yama.offline.buildAvailableRegionsRoot
@@ -748,7 +748,10 @@ class MapViewModel(
     }
 
     fun reorderPinnedOnlineRegions(fromIndex: Int, toIndex: Int) {
-        updatePinnedOnlineRegions(moveOnlineRegionPin(_uiState.value.pinnedOnlineRegions, fromIndex, toIndex))
+        val state = _uiState.value
+        updatePinnedOnlineRegions(moveVisibleOnlineRegionPin(
+            state.pinnedOnlineRegions, state.regionProviders, fromIndex, toIndex
+        ))
     }
 
     fun unpinOnlineRegion(pin: PinnedOnlineRegion) {
