@@ -23,20 +23,15 @@ private val Context.mapSessionDataStore: DataStore<Preferences> by preferencesDa
 class MapSessionStore(
     private val context: Context,
 ) {
-    suspend fun loadSelectedOnlineStyleIdsByRegion(): Map<String, String> {
-        val preferences = context.mapSessionDataStore.data
+    private suspend fun storedString(key: Preferences.Key<String>): String? =
+        context.mapSessionDataStore.data
             .catch { exception ->
-                if (exception is IOException) {
-                    emit(emptyPreferences())
-                } else {
-                    throw exception
-                }
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
             }
-            .first()
-        return decodeSelectedOnlineStyleIdsByRegion(
-            preferences[selectedOnlineStyleIdsByRegionKey]
-        )
-    }
+            .first()[key]
+
+    suspend fun loadSelectedOnlineStyleIdsByRegion(): Map<String, String> =
+        decodeSelectedOnlineStyleIdsByRegion(storedString(selectedOnlineStyleIdsByRegionKey))
 
     suspend fun saveSelectedOnlineStyleIdsByRegion(styleIdsByRegion: Map<String, String>) {
         context.mapSessionDataStore.edit { preferences ->
@@ -49,14 +44,8 @@ class MapSessionStore(
         }
     }
 
-    suspend fun loadPinnedOnlineRegions(): List<PinnedOnlineRegion> {
-        val preferences = context.mapSessionDataStore.data
-            .catch { exception ->
-                if (exception is IOException) emit(emptyPreferences()) else throw exception
-            }
-            .first()
-        return decodePinnedOnlineRegions(preferences[pinnedOnlineRegionsKey])
-    }
+    suspend fun loadPinnedOnlineRegions(): List<PinnedOnlineRegion> =
+        decodePinnedOnlineRegions(storedString(pinnedOnlineRegionsKey))
 
     suspend fun savePinnedOnlineRegions(pins: List<PinnedOnlineRegion>) {
         context.mapSessionDataStore.edit { preferences ->
