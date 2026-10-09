@@ -7,6 +7,20 @@ data class PinnedOnlineRegion(
     val regionId: String = "",
 )
 
+/**
+ * LazyColumn keys must be Bundle-saveable. Encode the same pin identity as a String,
+ * rather than passing the PinnedOnlineRegion object into the lazy item key.
+ */
+fun PinnedOnlineRegion.saveableKey(): String = buildString {
+    append(providerId.length).append(':').append(providerId)
+    if (regionId.isNotBlank()) {
+        append(":id:").append(regionId)
+    } else {
+        append(":path:")
+        pathNames.forEach { name -> append(name.length).append(':').append(name) }
+    }
+}
+
 data class ResolvedPinnedOnlineRegion(
     val pin: PinnedOnlineRegion,
     val region: NavRegion,
