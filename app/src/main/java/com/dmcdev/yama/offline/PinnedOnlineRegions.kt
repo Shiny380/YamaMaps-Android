@@ -48,13 +48,13 @@ fun resolveOnlineRegionPin(
         findRegionPath(provider.navRegions) { it.id == pin.regionId }
     } else {
         var nodes = provider.navRegions
-        buildList {
-            for (name in pin.pathNames) {
-                val node = nodes.firstOrNull { it.name == name } ?: return null
-                add(node)
-                nodes = node.subRegions
-            }
-        }.takeIf { it.isNotEmpty() }
+        val resolved = mutableListOf<NavRegion>()
+        for (name in pin.pathNames) {
+            val node = nodes.firstOrNull { it.name == name } ?: return null
+            resolved += node
+            nodes = node.subRegions
+        }
+        resolved.takeIf { it.isNotEmpty() }
     } ?: return null
     val resolvedPin = pin.copy(pathNames = path.map { it.name })
     return ResolvedPinnedOnlineRegion(resolvedPin, path.last(), path)
