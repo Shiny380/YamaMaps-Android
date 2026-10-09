@@ -29,6 +29,7 @@ fun createOnlineRegionPin(
     providers: List<MapRegionProvider>,
     region: NavRegion,
 ): PinnedOnlineRegion? {
+    if (!region.available) return null
     for (provider in providers) {
         val path = findRegionPath(provider.navRegions) { it === region }
             ?: findRegionPath(provider.navRegions) { it == region }
