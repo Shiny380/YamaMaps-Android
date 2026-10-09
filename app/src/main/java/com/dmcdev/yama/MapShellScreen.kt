@@ -1350,7 +1350,7 @@ private fun MainMenuScreen(
     selectedOfflineRegion: OfflineRegionItem?,
     regionHistoryCount: Int,
     pinnedOnlineRegions: List<PinnedOnlineRegion>,
-    onPinClick: (NavRegion) -> Unit,
+    onPinClick: (PinnedOnlineRegion) -> Unit,
     onPinnedRegionClick: (PinnedOnlineRegion) -> Unit,
     onUnpinClick: (PinnedOnlineRegion) -> Unit,
     onReorderPins: (Int, Int) -> Unit,
