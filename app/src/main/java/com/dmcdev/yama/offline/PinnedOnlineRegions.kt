@@ -113,7 +113,10 @@ fun moveVisibleOnlineRegionPin(
     toIndex: Int,
 ): List<PinnedOnlineRegion> {
     val visibleIndices = pins.indices.filter { resolveOnlineRegionPin(pins[it], providers) != null }
-    val from = visibleIndices.getOrNull(fromIndex) ?: return pins
-    val to = visibleIndices.getOrNull(toIndex) ?: return pins
-    return moveOnlineRegionPin(pins, from, to)
+    val visiblePins = visibleIndices.map(pins::get)
+    val reordered = moveOnlineRegionPin(visiblePins, fromIndex, toIndex)
+    if (reordered == visiblePins) return pins
+    return pins.toMutableList().apply {
+        visibleIndices.forEachIndexed { position, index -> this[index] = reordered[position] }
+    }
 }
