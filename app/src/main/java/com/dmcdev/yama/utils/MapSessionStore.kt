@@ -86,6 +86,7 @@ class MapSessionStore(
                 }
             })
         }
+
         internal val selectedOnlineStyleIdsByRegionKey =
             stringPreferencesKey("selected_online_style_ids_by_region")
 

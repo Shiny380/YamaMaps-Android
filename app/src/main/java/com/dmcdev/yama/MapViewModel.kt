@@ -21,15 +21,15 @@ import com.dmcdev.yama.offline.NavRegionBoundsCandidate
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.offline.OfflineRegionsRepository
 import com.dmcdev.yama.offline.PinnedOnlineRegion
-import com.dmcdev.yama.offline.reconcileOnlineRegionPins
-import com.dmcdev.yama.offline.resolveOnlineRegionPin
-import com.dmcdev.yama.offline.sameOnlineRegionPin
-import com.dmcdev.yama.offline.moveVisibleOnlineRegionPin
-import com.dmcdev.yama.offline.toggleOnlineRegionPin
 import com.dmcdev.yama.offline.RegionSelection
 import com.dmcdev.yama.offline.buildAvailableRegionsRoot
 import com.dmcdev.yama.offline.flattenRegions
+import com.dmcdev.yama.offline.moveVisibleOnlineRegionPin
 import com.dmcdev.yama.offline.providerRegionId
+import com.dmcdev.yama.offline.reconcileOnlineRegionPins
+import com.dmcdev.yama.offline.resolveOnlineRegionPin
+import com.dmcdev.yama.offline.sameOnlineRegionPin
+import com.dmcdev.yama.offline.toggleOnlineRegionPin
 import com.dmcdev.yama.record.RouteRecordingRuntime
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.subscriptions.DataStoreEntitlementsCacheStore
@@ -669,7 +669,12 @@ class MapViewModel(
         if (nextOnlineStyleIdsByRegion != _uiState.value.mapSessionState.onlineStyleIdsByRegion) {
             persistOnlineStyleIdsByRegion(nextOnlineStyleIdsByRegion)
         }
-        refreshedRegionsResult?.providers?.let { applyAvailableRegionProviders(it, pruneMissingPins = true) }
+        refreshedRegionsResult?.providers?.let {
+            applyAvailableRegionProviders(
+                it,
+                pruneMissingPins = true
+            )
+        }
         val hasRegions =
             refreshedRegionsResult?.providers != null || _uiState.value.rootNavRegion != null
         _uiState.update {
@@ -710,7 +715,10 @@ class MapViewModel(
         savedStateHandle[KEY_REGION_HISTORY_NAMES] = restoredHistoryNames
         val previousPins = _uiState.value.pinnedOnlineRegions
         // Cached region data can be old. Only permanently prune pins after a successful refresh.
-        val validPins = if (pruneMissingPins) reconcileOnlineRegionPins(previousPins, providers) else previousPins
+        val validPins = if (pruneMissingPins) reconcileOnlineRegionPins(
+            previousPins,
+            providers
+        ) else previousPins
 
         _uiState.update {
             it.copy(
@@ -749,9 +757,11 @@ class MapViewModel(
 
     fun reorderPinnedOnlineRegions(fromIndex: Int, toIndex: Int) {
         val state = _uiState.value
-        updatePinnedOnlineRegions(moveVisibleOnlineRegionPin(
-            state.pinnedOnlineRegions, state.regionProviders, fromIndex, toIndex
-        ))
+        updatePinnedOnlineRegions(
+            moveVisibleOnlineRegionPin(
+                state.pinnedOnlineRegions, state.regionProviders, fromIndex, toIndex
+            )
+        )
     }
 
     fun unpinOnlineRegion(pin: PinnedOnlineRegion) {
@@ -771,7 +781,10 @@ class MapViewModel(
         val history = listOf(root.name, provider.name) + resolved.path.map { it.name }
         savedStateHandle[KEY_REGION_HISTORY_NAMES] = history
         _uiState.update {
-            it.copy(regionHistoryNames = history, regionHistory = resolveRegionHistory(root, history))
+            it.copy(
+                regionHistoryNames = history,
+                regionHistory = resolveRegionHistory(root, history)
+            )
         }
         return false
     }

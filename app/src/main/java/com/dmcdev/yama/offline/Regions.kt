@@ -432,7 +432,12 @@ private fun RegionNavigationContent(
                                     isLocked = isRegionLocked(region),
                                     onClick = onRegionClick,
                                     onInfoClick = onInfoClick,
-                                    isPinned = pin?.let { isOnlineRegionPinned(pinnedOnlineRegions, it) } ?: false,
+                                    isPinned = pin?.let {
+                                        isOnlineRegionPinned(
+                                            pinnedOnlineRegions,
+                                            it
+                                        )
+                                    } ?: false,
                                     onPinClick = { _ -> pin?.let(onPinClick) },
                                 )
                             }
@@ -530,7 +535,9 @@ fun NavRegionItem(
 ) {
     val showInfoButton = region.subRegions.isEmpty() && region.available
     Card(
-        modifier = Modifier.fillMaxWidth().alpha(if (isEnabled) 1f else 0.6f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (isEnabled) 1f else 0.6f),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -566,17 +573,23 @@ fun NavRegionItem(
                     }
                 }
                 if (!region.available) {
-                    Text("Coming soon", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "Coming soon", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 } else if (isLocked) {
-                    Text("Pro", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error)
+                    Text(
+                        "Pro", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             }
             if (showInfoButton) {
                 IconButton(onClick = { onInfoClick(region) }) {
-                    Icon(Icons.Default.Info, contentDescription = "Region info",
-                        modifier = Modifier.requiredSize(24.dp))
+                    Icon(
+                        Icons.Default.Info, contentDescription = "Region info",
+                        modifier = Modifier.requiredSize(24.dp)
+                    )
                 }
             }
             if (region.available) {
@@ -586,7 +599,7 @@ fun NavRegionItem(
                         contentDescription = if (isPinned) "Unpin region" else "Pin region",
                         modifier = Modifier.requiredSize(18.dp),
                         tint = if (isPinned) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

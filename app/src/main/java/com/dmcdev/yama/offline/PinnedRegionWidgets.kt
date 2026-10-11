@@ -58,7 +58,11 @@ internal fun PinnedOnlineRegionsGrid(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Pinned", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(
+                "Pinned",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f)
+            )
             TextButton(onClick = onReorderRequested) { Text("Edit") }
         }
         pins.chunked(2).forEach { rowPins ->
@@ -71,7 +75,11 @@ internal fun PinnedOnlineRegionsGrid(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
-                                        onClick = { if (entry.region.available) onPinnedRegionClick(entry.pin) },
+                                        onClick = {
+                                            if (entry.region.available) onPinnedRegionClick(
+                                                entry.pin
+                                            )
+                                        },
                                         onLongClick = { showMenu = true },
                                     ),
                             ) {
@@ -166,9 +174,15 @@ internal fun PinnedRegionReorderSheet(
     val rowMinHeight = 64.dp
     val rowStepPx = with(LocalDensity.current) { (rowMinHeight + rowSpacing).toPx() }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Column(modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Reorder pins", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(
+                "Reorder pins",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f)
+            )
             TextButton(onClick = onDone) { Text("Done") }
         }
         Text(
@@ -179,7 +193,9 @@ internal fun PinnedRegionReorderSheet(
         )
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(rowSpacing),
-            modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             items(pins, key = { it.pin.saveableKey() }) { entry ->
@@ -192,7 +208,10 @@ internal fun PinnedRegionReorderSheet(
                         .graphicsLayer { translationY = if (isDragging) dragOffset else 0f },
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = rowMinHeight).padding(start = 16.dp, end = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = rowMinHeight)
+                            .padding(start = 16.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(

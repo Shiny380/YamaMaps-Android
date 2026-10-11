@@ -36,8 +36,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -96,9 +96,9 @@ import com.dmcdev.yama.map.screen.hasUnsavedCanvasChanges
 import com.dmcdev.yama.map.screen.resolveCanvasCloseDialogPrefillName
 import com.dmcdev.yama.map.screen.resolveCanvasCloseSaveDecision
 import com.dmcdev.yama.offline.NavRegion
+import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.offline.PinnedOnlineRegion
 import com.dmcdev.yama.offline.resolveOnlineRegionPin
-import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.profile.DataStoreProfileCacheStore
 import com.dmcdev.yama.profile.LocalProfileDataRepository
 import com.dmcdev.yama.profile.ProfileRepository
@@ -774,7 +774,11 @@ internal fun MainScreen(
                                     if (tab == MAIN_MENU_TAB_MAP) {
                                         if (uiState.selectedOnlineRegionRef == null && uiState.selectedOfflineRegionRef == null) {
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            Toast.makeText(context, "No region open", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(
+                                                context,
+                                                "No region open",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                             return@MainMenuScreen
                                         }
                                         navigateToMap()
@@ -795,8 +799,9 @@ internal fun MainScreen(
                                 onPinnedRegionClick = { pin ->
                                     selectedRegionsTabKey = RegionsTab.Online.name
                                     if (uiState.isEntitlementsLoading) return@MainMenuScreen
-                                    val region = resolveOnlineRegionPin(pin, uiState.regionProviders)?.region
-                                        ?: return@MainMenuScreen
+                                    val region =
+                                        resolveOnlineRegionPin(pin, uiState.regionProviders)?.region
+                                            ?: return@MainMenuScreen
                                     if (mapViewModel.isRegionLocked(region)) {
                                         proFeaturePrompt = ProFeaturePrompt.Region(region.name)
                                         return@MainMenuScreen
@@ -1445,8 +1450,12 @@ private fun MainMenuScreen(
                             indicatorColor = MaterialTheme.colorScheme.primary,
                             selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isUnavailableMap) 0.38f else 1f),
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isUnavailableMap) 0.38f else 1f),
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (isUnavailableMap) 0.38f else 1f
+                            ),
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (isUnavailableMap) 0.38f else 1f
+                            ),
                         ),
                     )
                 }
