@@ -10,6 +10,7 @@ interface GeoJsonPublishCloudDataSource {
     suspend fun publishOrRebuildDocument(
         documentId: String,
         requestBody: GeoJsonPublishUpsertRequest? = null,
+        expectedVersion: Int? = null,
     ): GeoJsonPublishUpsertResponse
 
     suspend fun patchPublishMetadata(
@@ -46,6 +47,7 @@ class CanvasPublishController(
         val response = publishApi.publishOrRebuildDocument(
             documentId = documentId,
             requestBody = request,
+            expectedVersion = latest.cloud.cloudVersion,
         )
         val partiallyUpdated = persistPublishState(
             latest,
@@ -57,7 +59,10 @@ class CanvasPublishController(
     suspend fun rebuildPublishedSnapshot(savedCanvas: SavedCanvas): SavedCanvas {
         val latest = requireLatestCanvas(savedCanvas)
         val documentId = requirePublishDocumentId(latest)
-        val response = publishApi.publishOrRebuildDocument(documentId)
+        val response = publishApi.publishOrRebuildDocument(
+            documentId = documentId,
+            expectedVersion = latest.cloud.cloudVersion,
+        )
         val partiallyUpdated = persistPublishState(
             latest,
             latest.publish.mergePublishUpsertResponse(response),

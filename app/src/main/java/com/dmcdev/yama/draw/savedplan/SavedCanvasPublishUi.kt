@@ -42,6 +42,7 @@ import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishMetadataPatchRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishUpsertRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedVisibility
+import com.dmcdev.yama.draw.cloud.canManageCloudPublication
 import com.dmcdev.yama.ui.EntityInfoSectionDivider
 import com.dmcdev.yama.utils.formatDocumentSize
 import kotlinx.coroutines.launch
@@ -75,7 +76,8 @@ fun LibraryCanvasPublishSection(
     onCanvasUpdated: (SavedCanvas) -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val canManagePublish = canvas.syncEnabled || canvas.publish.isPublished
+    val canManagePublish =
+        (canvas.syncEnabled || canvas.publish.isPublished) && canvas.canManageCloudPublication()
     val shouldAutoRefreshPublishState = shouldAutoRefreshPublishState(canvas)
     var sectionState by remember(canvas.id, publishController) {
         mutableStateOf(

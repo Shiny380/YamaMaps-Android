@@ -154,7 +154,10 @@ internal class CommunityViewModel(
                     emptySet()
                 } else {
                     withContext(Dispatchers.IO) {
-                        findOwnedPublishedSlugs(canvasRepository.loadAllCanvases(userId))
+                        findOwnedPublishedSlugs(
+                            canvases = canvasRepository.loadAllCanvases(userId),
+                            currentUserId = userId,
+                        )
                     }
                 }
             }
@@ -341,6 +344,7 @@ internal class CommunityViewModel(
                             title = payload.canvasName,
                             notes = payload.canvasNotes,
                             drawings = payload.drawings,
+                            publishedAuthor = detail.author,
                         ),
                     ),
                 )

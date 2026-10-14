@@ -36,9 +36,11 @@ class GeoJsonCloudSummaryStore(private val filesDir: File) {
         val existingIndex = summaries.indexOfFirst { it.documentId == summary.documentId }
         if (existingIndex >= 0) {
             summaries[existingIndex] = summaries[existingIndex].copy(
+                owner = summary.owner ?: summaries[existingIndex].owner,
                 name = summary.name,
                 version = summary.version,
                 sizeBytes = summary.sizeBytes,
+                restrictions = summary.restrictions,
             )
         } else {
             summaries += summary
@@ -108,14 +110,17 @@ class GeoJsonCloudSummaryStore(private val filesDir: File) {
 
     private fun GeoJsonPrivateDocumentListItem.copyFrom(remote: GeoJsonPrivateDocumentListItem) =
         copy(
+            ownerUserId = remote.ownerUserId,
             name = remote.name,
             version = remote.version,
+            permission = remote.permission,
             sizeBytes = remote.sizeBytes,
             createdAt = remote.createdAt,
             updatedAt = remote.updatedAt,
             publishedSlug = remote.publishedSlug,
             bbox = remote.bbox,
             centroid = remote.centroid,
+            restrictions = remote.restrictions,
         )
 
     private fun cacheFile(userId: String) = File(
@@ -126,8 +131,13 @@ class GeoJsonCloudSummaryStore(private val filesDir: File) {
 
 private fun JSONObject.toSummary() = GeoJsonPrivateDocumentListItem(
     documentId = getString("documentId"),
+    ownerUserId = optString("ownerUserId").takeIf(String::isNotBlank),
+    owner = optJSONObject("owner")?.toGeoJsonDocumentMemberUser(),
     name = getString("name"),
     version = getInt("version"),
+    permission = optString("permission").takeIf(String::isNotBlank)
+        ?.let(GeoJsonDocumentPermission::fromWireValue)
+        ?: GeoJsonDocumentPermission.MANAGER,
     sizeBytes = getLong("sizeBytes"),
     createdAt = optString("createdAt").takeIf(String::isNotBlank),
     updatedAt = optString("updatedAt").takeIf(String::isNotBlank),
@@ -139,12 +149,23 @@ private fun JSONObject.toSummary() = GeoJsonPrivateDocumentListItem(
     inferredRegionBoundsFingerprint = optString("inferredRegionBoundsFingerprint").takeIf(String::isNotBlank),
     regionCatalogFingerprint = optString("regionCatalogFingerprint").takeIf(String::isNotBlank),
     isRegionUnmatched = optBoolean("isRegionUnmatched"),
+    restrictions = optStringSet("restrictions"),
 )
 
 private fun GeoJsonPrivateDocumentListItem.toJson() = JSONObject().apply {
     put("documentId", documentId)
+    put("ownerUserId", ownerUserId)
+    owner?.let { owner ->
+        put("owner", JSONObject().apply {
+            put("userId", owner.userId)
+            put("username", owner.username)
+            put("displayName", owner.displayName)
+            put("avatarPath", owner.avatarPath)
+        })
+    }
     put("name", name)
     put("version", version)
+    put("permission", permission.wireValue)
     put("sizeBytes", sizeBytes)
     put("createdAt", createdAt)
     put("updatedAt", updatedAt)
@@ -156,4 +177,5 @@ private fun GeoJsonPrivateDocumentListItem.toJson() = JSONObject().apply {
     put("inferredRegionBoundsFingerprint", inferredRegionBoundsFingerprint)
     put("regionCatalogFingerprint", regionCatalogFingerprint)
     put("isRegionUnmatched", isRegionUnmatched)
+    put("restrictions", JSONArray(restrictions.toList()))
 }

@@ -15,14 +15,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,6 +80,8 @@ import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedReportReason
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.ui.PublishedAuthorSummary
+import com.dmcdev.yama.ui.publishedAuthorUsername
 import com.dmcdev.yama.utils.formatDocumentSize
 import java.text.DateFormat
 import java.time.OffsetDateTime
@@ -93,6 +99,7 @@ internal fun CommunityRoute(
     offlineRegion: OfflineRegionItem?,
     communityViewModel: CommunityViewModel,
     onOpenPublishedDocumentRequested: (PendingTransientMapOpenRequest) -> Unit,
+    avatarUrlForPath: (String?) -> String? = { null },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -387,6 +394,7 @@ internal fun CommunityRoute(
                                                         title = item.title,
                                                     )
                                                 },
+                                                avatarUrlForPath = avatarUrlForPath,
                                             )
                                         }
                                     }
@@ -421,6 +429,7 @@ internal fun CommunityRoute(
     infoSheetState?.let { state ->
         CommunityInfoSheet(
             state = state,
+            avatarUrlForPath = avatarUrlForPath,
             onDismiss = communityViewModel::dismissInfoSheet,
             onRetry = { communityViewModel.openInfoSheet(state.slug) },
         )
@@ -737,6 +746,7 @@ private fun CommunityPlanCard(
     onInfo: () -> Unit,
     onSaveToLocal: () -> Unit,
     onReport: () -> Unit,
+    avatarUrlForPath: (String?) -> String?,
 ) {
     var isMenuExpanded by remember { mutableStateOf(false) }
 
@@ -754,7 +764,7 @@ private fun CommunityPlanCard(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = item.title,
@@ -765,16 +775,12 @@ private fun CommunityPlanCard(
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (item.description.isBlank()) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                 )
-                Text(
-                    text = "Updated ${item.updatedAt.toDisplayDate()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                CommunityPlanAuthorSummary(
+                    author = item.author,
+                    avatarUrlForPath = avatarUrlForPath,
+                    updatedAt = item.updatedAt,
                 )
             }
             if (isActionInProgress) {
@@ -821,6 +827,67 @@ private fun CommunityPlanCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CommunityPlanAuthorSummary(
+    author: CommunityAuthor?,
+    avatarUrlForPath: (String?) -> String?,
+    updatedAt: String,
+) {
+    val hasProfile = !author?.username.isNullOrBlank() || !author?.displayName.isNullOrBlank()
+    if (hasProfile) {
+        PublishedAuthorSummary(
+            displayName = author?.displayName,
+            username = author?.username,
+            avatarModel = avatarUrlForPath(author?.avatarPath),
+            secondaryText = updatedAt.toDisplayDate(),
+            profileUserId = author?.userId,
+        )
+        return
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier.size(40.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.height(40.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            Text(
+                text = "Anon User",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = updatedAt.toDisplayDate(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -893,6 +960,7 @@ private fun CommunityErrorState(
 @Composable
 private fun CommunityInfoSheet(
     state: CommunityInfoSheetState,
+    avatarUrlForPath: (String?) -> String?,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -903,12 +971,12 @@ private fun CommunityInfoSheet(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = state.detail?.title ?: "Published plan info",
-                style = MaterialTheme.typography.titleMedium,
-            )
             when {
                 state.isLoading -> {
+                    Text(
+                        text = "Published plan info",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -921,6 +989,10 @@ private fun CommunityInfoSheet(
 
                 state.errorMessage != null -> {
                     Text(
+                        text = "Published plan info",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
                         text = state.errorMessage,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
@@ -932,6 +1004,20 @@ private fun CommunityInfoSheet(
 
                 state.detail != null -> {
                     val detail = state.detail
+                    val avatarModel = avatarUrlForPath(detail.author?.avatarPath)
+                    PublishedAuthorSummary(
+                        displayName = detail.author?.displayName,
+                        username = detail.author?.username,
+                        avatarModel = avatarModel,
+                        secondaryText = publishedAuthorUsername(detail.author?.username),
+                        avatarSize = 44.dp,
+                        profileUserId = detail.author?.userId,
+                    )
+                    HorizontalDivider()
+                    Text(
+                        text = detail.title,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                     val formattedSize = formatDocumentSize(detail.sizeBytes)
                     val hasMetadata = formattedSize != null ||
                             detail.updatedAt != null ||

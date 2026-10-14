@@ -70,8 +70,11 @@ enum class GeoJsonPublishedReportReason(val wireValue: String) {
 
 data class GeoJsonPrivateDocumentListItem(
     val documentId: String,
+    val ownerUserId: String? = null,
+    val owner: GeoJsonDocumentMemberUser? = null,
     val name: String,
     val version: Int,
+    val permission: GeoJsonDocumentPermission = GeoJsonDocumentPermission.MANAGER,
     val sizeBytes: Long,
     val createdAt: String? = null,
     val updatedAt: String? = null,
@@ -83,19 +86,60 @@ data class GeoJsonPrivateDocumentListItem(
     val inferredRegionBoundsFingerprint: String? = null,
     val regionCatalogFingerprint: String? = null,
     val isRegionUnmatched: Boolean = false,
+    val restrictions: Set<String> = emptySet(),
 )
 
 data class GeoJsonPrivateDocumentListResponse(
     val documents: List<GeoJsonPrivateDocumentListItem>,
 )
 
+data class GeoJsonPrivateDocumentDetail(
+    val documentId: String,
+    val owner: GeoJsonDocumentMemberUser,
+    val name: String,
+    val version: Int,
+    val permission: GeoJsonDocumentPermission,
+    val sizeBytes: Long,
+    val createdAt: String,
+    val updatedAt: String,
+    val publishedSlug: String?,
+    val bbox: GeoJsonBoundingBox?,
+    val centroid: GeoJsonCoordinate?,
+    val geoJson: String,
+    val restrictions: Set<String> = emptySet(),
+) {
+    val ownerUserId: String
+        get() = owner.userId
+}
+
+fun GeoJsonPrivateDocumentDetail.toPrivateDocumentSummary(): GeoJsonPrivateDocumentListItem =
+    GeoJsonPrivateDocumentListItem(
+        documentId = documentId,
+        ownerUserId = owner.userId,
+        owner = owner,
+        name = name,
+        version = version,
+        permission = permission,
+        sizeBytes = sizeBytes,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        publishedSlug = publishedSlug,
+        bbox = bbox,
+        centroid = centroid,
+        restrictions = restrictions,
+    )
+
 fun CloudOnlyPlanOrigin.toPrivateDocumentSummary(name: String): GeoJsonPrivateDocumentListItem =
     GeoJsonPrivateDocumentListItem(
         documentId = documentId,
+        ownerUserId = ownerUserId,
+        owner = owner,
         name = name,
         version = version,
+        permission = permission,
         sizeBytes = sizeBytes,
         publishedSlug = publishedSlug,
+        restrictions = restrictions,
     )
 
 data class GeoJsonPrivateDocumentUpsertResponse(
@@ -173,6 +217,13 @@ data class GeoJsonPublishedListQuery(
     }
 }
 
+data class GeoJsonPublishedAuthor(
+    val userId: String,
+    val username: String?,
+    val displayName: String?,
+    val avatarPath: String?,
+)
+
 data class GeoJsonPublishedDocumentListItem(
     val slug: String,
     val title: String,
@@ -182,6 +233,7 @@ data class GeoJsonPublishedDocumentListItem(
     val centroid: GeoJsonCoordinate?,
     val createdAt: String,
     val updatedAt: String,
+    val author: GeoJsonPublishedAuthor? = null,
 )
 
 data class GeoJsonPublishedDocumentListResponse(
@@ -203,6 +255,7 @@ data class GeoJsonPublishedDocumentDetail(
     val createdAt: String?,
     val updatedAt: String?,
     val geoJson: String,
+    val author: GeoJsonPublishedAuthor? = null,
 )
 
 data class GeoJsonPublishedReportRequest(
@@ -246,6 +299,12 @@ sealed class GeoJsonCloudException(
         responseBody = responseBody,
     )
 
+    class Conflict(responseBody: String?) : GeoJsonCloudException(
+        message = "The cloud plan changed. Refresh and try again.",
+        statusCode = 409,
+        responseBody = responseBody,
+    )
+
     class DocumentTooLarge(responseBody: String?) : GeoJsonCloudException(
         message = "GeoJSON document exceeded the server size limit",
         statusCode = 413,
@@ -286,8 +345,10 @@ internal fun parseGeoJsonPrivateDocumentListResponse(body: String): GeoJsonPriva
             documents = json.getJSONArray("documents").toJsonObjectList().map { item ->
                 GeoJsonPrivateDocumentListItem(
                     documentId = item.requireString("documentId"),
+                    ownerUserId = item.requireString("ownerUserId"),
                     name = item.requireString("name"),
                     version = item.requireInt("version"),
+                    permission = GeoJsonDocumentPermission.fromWireValue(item.requireString("permission")),
                     sizeBytes = item.requireLong("sizeBytes"),
                     createdAt = item.optStringOrNull("created_at")
                         ?: item.optStringOrNull("createdAt"),
@@ -296,8 +357,28 @@ internal fun parseGeoJsonPrivateDocumentListResponse(body: String): GeoJsonPriva
                     publishedSlug = item.optStringOrNull("publishedSlug"),
                     bbox = GeoJsonBoundingBox.fromJsonArray(item.optJSONArray("bbox")),
                     centroid = GeoJsonCoordinate.fromJsonArray(item.optJSONArray("centroid")),
+                    restrictions = item.optStringSet("restrictions"),
                 )
             },
+        )
+    }
+
+internal fun parseGeoJsonPrivateDocumentDetail(body: String): GeoJsonPrivateDocumentDetail =
+    parseJsonObject(body, "private document detail") { json ->
+        GeoJsonPrivateDocumentDetail(
+            documentId = json.requireString("documentId"),
+            owner = json.getJSONObject("owner").toGeoJsonDocumentMemberUser(),
+            name = json.requireString("name"),
+            version = json.requireInt("version"),
+            permission = GeoJsonDocumentPermission.fromWireValue(json.requireString("permission")),
+            sizeBytes = json.requireLong("sizeBytes"),
+            createdAt = json.requireString("createdAt"),
+            updatedAt = json.requireString("updatedAt"),
+            publishedSlug = json.optStringOrNull("publishedSlug"),
+            bbox = GeoJsonBoundingBox.fromJsonArray(json.optJSONArray("bbox")),
+            centroid = GeoJsonCoordinate.fromJsonArray(json.optJSONArray("centroid")),
+            geoJson = json.extractGeoJsonPayload(),
+            restrictions = json.optStringSet("restrictions"),
         )
     }
 
@@ -356,6 +437,7 @@ internal fun parseGeoJsonPublishedDocumentListResponse(body: String): GeoJsonPub
                     centroid = GeoJsonCoordinate.fromJsonArray(item.optJSONArray("centroid")),
                     createdAt = item.requireString("createdAt"),
                     updatedAt = item.requireString("updatedAt"),
+                    author = item.optJSONObject("author")?.toGeoJsonPublishedAuthor(),
                 )
             },
             limit = json.requireInt("limit"),
@@ -379,6 +461,7 @@ internal fun parseGeoJsonPublishedDocumentDetail(body: String): GeoJsonPublished
             createdAt = json.optStringOrNull("createdAt"),
             updatedAt = json.optStringOrNull("updatedAt"),
             geoJson = json.extractGeoJsonPayload(),
+            author = json.optJSONObject("author")?.toGeoJsonPublishedAuthor(),
         )
     }
 
@@ -399,6 +482,7 @@ internal fun mapGeoJsonCloudException(
     400 -> GeoJsonCloudException.InvalidRequest(responseBody)
     401 -> GeoJsonCloudException.Unauthorized(responseBody)
     404 -> GeoJsonCloudException.NotFound(responseBody)
+    409 -> GeoJsonCloudException.Conflict(responseBody)
     413 -> GeoJsonCloudException.DocumentTooLarge(responseBody)
     in 500..599 -> GeoJsonCloudException.ServerFailure(statusCode, responseBody)
     else -> GeoJsonCloudException.UnexpectedResponse(statusCode, responseBody)
@@ -461,6 +545,14 @@ private fun JSONObject.requireBoolean(key: String): Boolean {
     }
     return getBoolean(key)
 }
+
+private fun JSONObject.toGeoJsonPublishedAuthor(): GeoJsonPublishedAuthor =
+    GeoJsonPublishedAuthor(
+        userId = requireString("userId"),
+        username = optStringOrNull("username"),
+        displayName = optStringOrNull("displayName"),
+        avatarPath = optStringOrNull("avatarPath"),
+    )
 
 private fun JSONObject.extractGeoJsonPayload(): String {
     listOf("geoJson", "geojson", "featureCollection").forEach { key ->

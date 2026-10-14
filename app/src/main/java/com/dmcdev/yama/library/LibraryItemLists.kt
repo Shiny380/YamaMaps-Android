@@ -3,6 +3,8 @@ package com.dmcdev.yama.library
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,7 +26,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.isSharedWith
 import com.dmcdev.yama.draw.savedplan.SavedCanvasCard
+import com.dmcdev.yama.draw.savedplan.SharedPlanIndicator
 import com.dmcdev.yama.record.SavedRecordingCard
 import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 import com.dmcdev.yama.ui.LibrarySyncStatusChip
@@ -35,6 +39,7 @@ fun LibraryCanvasGroupList(
     groups: List<LibraryRegionGroup<LibraryCanvasRow>>,
     onCanvasSelected: (LibraryCanvasRow) -> Unit,
     onCanvasExportRequested: (LibraryCanvasRow) -> Unit,
+    onCanvasCopyRequested: ((LibraryCanvasRow) -> Unit)? = null,
     onCanvasInfoRequested: (LibraryCanvasRow) -> Unit,
     onCanvasDeleteRequested: (LibraryCanvasRow) -> Unit,
     modifier: Modifier = Modifier,
@@ -43,6 +48,7 @@ fun LibraryCanvasGroupList(
     onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
     restoringPlanIds: Set<String> = emptySet(),
     openingPlanIds: Set<String> = emptySet(),
+    currentUserId: String? = null,
 ) {
     val planGroups = buildPlanLibraryGroups(
         localRows = groups.flatMap(LibraryRegionGroup<LibraryCanvasRow>::items),
@@ -64,6 +70,9 @@ fun LibraryCanvasGroupList(
                         isCurrent = false,
                         onClick = { onCanvasSelected(row.row) },
                         onExportClick = { onCanvasExportRequested(row.row) },
+                        onCopyClick = onCanvasCopyRequested?.let { callback ->
+                            { callback(row.row) }
+                        },
                         onInfoClick = { onCanvasInfoRequested(row.row) },
                         onDeleteClick = { onCanvasDeleteRequested(row.row) },
                     )
@@ -75,6 +84,9 @@ fun LibraryCanvasGroupList(
                         isOpening = row.summary.documentId in openingPlanIds,
                         onOpen = { onCloudPlanOpenRequested(row.summary) },
                         onRestore = { onCloudPlanRestoreRequested(row.summary) },
+                        sharedPermission = row.summary.permission.takeIf {
+                            row.summary.isSharedWith(currentUserId)
+                        },
                     )
                 }
             }
@@ -82,11 +94,13 @@ fun LibraryCanvasGroupList(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CloudOnlyItemCard(
     name: String,
     createdAt: String?,
     isRestoring: Boolean,
+    sharedPermission: com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission? = null,
     isOpening: Boolean,
     onOpen: () -> Unit,
     onRestore: () -> Unit,
@@ -105,7 +119,15 @@ private fun CloudOnlyItemCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
-                LibrarySyncStatusChip(label = "Cloud", style = LibrarySyncStatusChipStyle.CLOUD)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    LibrarySyncStatusChip(label = "Cloud", style = LibrarySyncStatusChipStyle.CLOUD)
+                    sharedPermission?.let { permission ->
+                        SharedPlanIndicator(permission = permission)
+                    }
+                }
                 createdAt?.let { value ->
                     Text(
                         text = value.toLibraryDateTime(),

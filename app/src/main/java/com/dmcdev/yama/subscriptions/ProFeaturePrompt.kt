@@ -62,6 +62,18 @@ sealed interface ProFeaturePrompt {
         override val description = "Cloud sync for activities is part of Pro."
         override val benefit = "Back up and restore your activities across devices."
     }
+
+    data object DirectSharing : ProFeaturePrompt {
+        override val featureName = "Direct sharing"
+        override val description = "Free plans can be shared directly with 1 person."
+        override val benefit = "Upgrade to Pro to share this plan directly with more people."
+    }
+
+    data object ShareLinks : ProFeaturePrompt {
+        override val featureName = "Share links"
+        override val description = "Share links are part of Pro."
+        override val benefit = "Create and manage share links for this plan."
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

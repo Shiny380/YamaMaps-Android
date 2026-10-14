@@ -28,6 +28,7 @@ import com.dmcdev.yama.StyleStateBucket
 import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
+import com.dmcdev.yama.community.findOwnedPublishedSlugs
 import com.dmcdev.yama.community.loadTransientCanvasIntoSession
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.DrawingExportFormat
@@ -36,7 +37,12 @@ import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.buildDrawingVisibleHandleSnapshotRebuildRequest
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
+import com.dmcdev.yama.draw.cloud.canEditCloudDocument
+import com.dmcdev.yama.draw.resolveCanvasSaveMode
 import com.dmcdev.yama.emptyOnlineStyleBucket
 import com.dmcdev.yama.map.chrome.rememberCompassBearing
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
@@ -634,6 +640,7 @@ internal fun MapScreenEffectsHost(
     offlineRegion: OfflineRegion?,
     regionNavigationNonce: Int,
     baseMapStyles: List<MapStyle>?,
+    isActive: Boolean,
     pendingLibraryMapOpenRequest: com.dmcdev.yama.library.PendingLibraryMapOpenRequest?,
     pendingTransientMapOpenRequest: PendingTransientMapOpenRequest?,
     onPendingLibraryMapOpenRequestConsumed: (Int) -> Unit,
@@ -677,7 +684,7 @@ internal fun MapScreenEffectsHost(
     )
     MapScreenLocationComponentEffect(
         context = env.context,
-        hasLocationPermission = runtime.hasLocationPermission.value,
+        hasLocationPermission = isActive && runtime.hasLocationPermission.value,
         mapLibreMap = runtime.mapLibreMap.value,
         loadedStyleUri = runtime.activeStyleState.loadedStyleUri
             ?.takeIf { it == runtime.currentStyleUri },
@@ -694,7 +701,7 @@ internal fun MapScreenEffectsHost(
         onTimeout = runtime.locationController::timeoutPendingLocationTracking,
     )
     MapScreenPassiveLocationEffect(
-        hasLocationPermission = runtime.hasLocationPermission.value,
+        hasLocationPermission = isActive && runtime.hasLocationPermission.value,
         locationClient = runtime.locationClient,
         userLocation = runtime.userLocation,
         cameraModeCustom = runtime.cameraModeCustom,
@@ -962,6 +969,19 @@ internal fun MapScreenEffectsHost(
         activeRecordingRegionId = recordingCallbacks.resolveCurrentRecordingRegionId(),
         regionNavigationNonce = regionNavigationNonce,
         onCanvasOpenRequested = { regionId, canvas ->
+            val enterCanvasSession = if (
+                shouldOpenPlanReadOnly(
+                    canEdit = canvas.canEditCloudDocument(),
+                    canCopyOrExport = canvas.canCopyOrExportCloudDocument(),
+                )
+            ) {
+                {
+                    ui.isDrawingCanvasVisible.value = true
+                    ui.activityState.value = MapActivityState.DEFAULT
+                }
+            } else {
+                drawingCallbacks.enterDrawSession
+            }
             requestSavedCanvasOpenWithCloseCheck(
                 regionId = regionId,
                 currentCanvasSourceId = env.drawingCanvasSession.currentCanvasSourceId,
@@ -980,7 +1000,17 @@ internal fun MapScreenEffectsHost(
                     requestDrawingCamera(canvas.drawings)
                 },
                 dismissPicker = {},
-                enterDrawSession = drawingCallbacks.enterDrawSession,
+                enterDrawSession = {
+                    enterCanvasSession()
+                    if (shouldAutoOpenSharedPlanInfo(
+                            notes = canvas.notes,
+                            ownerUserId = canvas.cloud.ownerUserId,
+                            currentUserId = env.currentUserId,
+                        )
+                    ) {
+                        drawingCallbacks.openCanvasInfoEditor()
+                    }
+                },
             )
         },
         onRecordingOpenRequested = { _, recording, startTrackingOnDisplay ->
@@ -1013,6 +1043,19 @@ internal fun MapScreenEffectsHost(
                 requestDrawingCamera(target.plan.drawings)
                 ui.isDrawingCanvasVisible.value = true
                 ui.activityState.value = MapActivityState.DEFAULT
+                if (shouldAutoOpenTransientPlanInfo(
+                        plan = target.plan,
+                        currentUserId = env.currentUserId,
+                        ownedPublishedSlugs = env.currentUserId?.let { currentUserId ->
+                            findOwnedPublishedSlugs(
+                                canvases = ui.savedCanvases.value,
+                                currentUserId = currentUserId,
+                            )
+                        }.orEmpty(),
+                    )
+                ) {
+                    drawingCallbacks.openCanvasInfoEditor()
+                }
             }
         },
         onActivityOpenRequested = { target ->
@@ -1034,6 +1077,7 @@ internal fun MapScreenEffectsHost(
 internal fun MapScreenRenderHost(
     mapViewModel: MapViewModel,
     geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+    sharingDataSource: GeoJsonSharingCloudDataSource,
     canvasPublishController: CanvasPublishController,
     activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
     env: MapScreenEnvironment,
@@ -1049,14 +1093,17 @@ internal fun MapScreenRenderHost(
     onlineRegion: NavRegion?,
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
+    isActive: Boolean,
     backNavigationEnabled: Boolean,
     mapUiPreferences: MapUiPreferences,
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit,
     canSyncActivities: Boolean,
     onActivitySyncLocked: () -> Unit,
+    onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit,
     modifier: androidx.compose.ui.Modifier,
+    profileAvatarUrlForPath: (String?) -> String? = { null },
 ) {
-    BackHandler(enabled = backNavigationEnabled) {
+    BackHandler(enabled = isActive && backNavigationEnabled) {
         drawingCallbacks.requestCanvasCloseIfDirty(
             recordingCallbacks.navigateBackToMainMenu
         )
@@ -1140,6 +1187,12 @@ internal fun MapScreenRenderHost(
         val draft = env.drawingCanvasSession.wipCanvasesByRegion[regionId]
         draft?.drawings?.isNotEmpty() == true || draft?.sourceCanvasId != null
     } == true
+    val currentCanvasAccess = resolveCurrentCanvasPlanningAccess(
+        drawingCanvasSession = env.drawingCanvasSession,
+        savedCanvases = ui.savedCanvases.value,
+    )
+    val canEditCurrentCanvas = currentCanvasAccess.canEdit
+    val canCopyOrExportCurrentCanvas = currentCanvasAccess.canCopyOrExport
 
     val sceneState = MapScreenSceneState(
         styleBuilder = runtime.styleBuilder,
@@ -1159,6 +1212,7 @@ internal fun MapScreenRenderHost(
         trackedLineDrawingId = routeDisplayRenderState.trackedLineDrawingId,
         trackedSavedRouteRecordingId = routeDisplayRenderState.trackedSavedRouteRecordingId,
         isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
+        canEditCurrentCanvas = canEditCurrentCanvas,
         displayedSavedRoute = displayedSavedRoute,
         isDisplayedSavedRouteVisible = ui.routeDisplay.isDisplayedSavedRouteVisible.value,
         recordingSnapshot = env.recordingSnapshot,
@@ -1182,6 +1236,7 @@ internal fun MapScreenRenderHost(
         activityStateState = ui.activityState,
         downloadRegionSelection = runtime.downloadRegionSelection,
         isDrawingCanvasVisible = ui.isDrawingCanvasVisible.value,
+        canEditCurrentCanvas = canEditCurrentCanvas,
         displayedSavedRoute = displayedSavedRoute,
         isDisplayedSavedRouteVisible = ui.routeDisplay.isDisplayedSavedRouteVisible.value,
         recordingSnapshot = env.recordingSnapshot,
@@ -1205,6 +1260,7 @@ internal fun MapScreenRenderHost(
         isTrackingSelectedLine = isTrackingSelectedLine,
         canTrackDisplayedSavedRoute = routeDisplayRenderState.canTrackDisplayedSavedRoute,
         isTrackingDisplayedSavedRoute = routeDisplayRenderState.isTrackingDisplayedSavedRoute,
+        canCopyOrExportCurrentCanvas = canCopyOrExportCurrentCanvas,
     )
     val layerState = MapScreenLayerState(
         showLayersSheet = ui.showLayersSheet.value,
@@ -1233,6 +1289,7 @@ internal fun MapScreenRenderHost(
             drawingCanvasState = env.drawingCanvasState,
             baseMapSelectionEnabled = baseMapSelectionEnabled,
             baseMapStyles = baseMapStyles.orEmpty(),
+            canCopyOrExportCurrentCanvas = canCopyOrExportCurrentCanvas,
         ),
         callbacks = MapScreenEventBuilderCallbacks(
             setActionDockExpanded = { ui.isActionDockExpanded.value = it },
@@ -1413,6 +1470,14 @@ internal fun MapScreenRenderHost(
                 .filter { it.inferredRegionId == ui.activeCanvasRegionId.value }
         }
     }
+    val currentSavedCanvasForSave = ui.savedCanvases.value.firstOrNull {
+        it.id == env.drawingCanvasSession.currentCanvasSourceId
+    }
+    val canvasSaveMode = resolveCanvasSaveMode(
+        savedCanvas = currentSavedCanvasForSave,
+        cloudOnlyOrigin = env.drawingCanvasSession.currentCloudOnlyOrigin,
+    )
+
     val dialogState = MapScreenDialogState(
         showCanvasPicker = ui.showCanvasPicker.value,
         savedCanvases = ui.savedCanvases.value,
@@ -1432,6 +1497,9 @@ internal fun MapScreenRenderHost(
         canvasInfoTitle = ui.canvasInfoTitle.value,
         canvasInfoNotes = ui.canvasInfoNotes.value,
         canvasPublishController = canvasPublishController,
+        currentUserId = env.currentUserId,
+        sharingDataSource = sharingDataSource,
+        profileAvatarUrlForPath = profileAvatarUrlForPath,
         showRecordingPicker = ui.showRecordingPicker.value,
         savedRecordings = ui.savedRecordings.value,
         recordingSyncById = recordingSyncById,
@@ -1454,7 +1522,7 @@ internal fun MapScreenRenderHost(
         showUnsavedCanvasChangesDialog = ui.showUnsavedCanvasChangesDialog.value,
         showSaveCanvasDialog = ui.showSaveCanvasDialog.value,
         saveCanvasName = ui.saveCanvasName.value,
-        showCloudOnlySaveChoices = env.drawingCanvasSession.currentCloudOnlyOrigin != null,
+        canvasSaveMode = canvasSaveMode,
         showSaveRouteDialog = ui.showSaveRouteDialog.value,
         recordingTitle = ui.recordingTitle.value,
         showRecordingCancelDialog = ui.showRecordingCancelDialog.value,
@@ -1463,6 +1531,9 @@ internal fun MapScreenRenderHost(
         exportScope = ui.exportScope.value,
         exportFormat = ui.exportFormat.value,
         exportFileName = ui.exportFileName.value,
+        canCopyOrExportCurrentCanvas = canCopyOrExportCurrentCanvas,
+        currentUserHasActivePro = env.uiState.entitlements.hasActivePro,
+        onSharingProFeatureRequired = onSharingProFeatureRequired,
     )
 
     fun requestGeometryCamera(target: com.dmcdev.yama.map.location.GeometryCameraTarget) {
@@ -1517,7 +1588,11 @@ internal fun MapScreenRenderHost(
         ),
         callbacks = MapScreenDialogEventBuilderCallbacks(
             enterDrawSession = drawingCallbacks.enterDrawSession,
-            loadDraftForRegion = drawingCallbacks.loadDraftForRegion,
+            enterReadOnlyCanvasSession = {
+                ui.isDrawingCanvasVisible.value = true
+                ui.activityState.value = MapActivityState.DEFAULT
+            },
+            beginPlanningForActiveRegion = drawingCallbacks.beginDrawingForActiveRegion,
             requestCanvasCloseIfDirty = drawingCallbacks.requestCanvasCloseIfDirty,
             continuePendingCanvasClose = drawingCallbacks.continuePendingCanvasClose,
             cancelPendingCanvasClose = drawingCallbacks.cancelPendingCanvasClose,

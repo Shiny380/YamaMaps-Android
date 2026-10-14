@@ -6,15 +6,10 @@ import android.content.ContextWrapper
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
@@ -28,6 +23,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,12 +35,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -53,6 +47,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dmcdev.yama.auth.AuthSessionHealth
+import com.dmcdev.yama.auth.SupabaseClientProvider
 import com.dmcdev.yama.auth.User
 import com.dmcdev.yama.auth.didRecoverSession
 import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
@@ -62,12 +57,18 @@ import com.dmcdev.yama.community.CommunityViewModel
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.CanvasSaveDialog
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudApi
+import com.dmcdev.yama.draw.cloud.GeoJsonCloudException
 import com.dmcdev.yama.draw.cloud.GeoJsonCloudSummaryStore
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
+import com.dmcdev.yama.draw.cloud.PendingGeoJsonShareLink
 import com.dmcdev.yama.draw.cloud.PublishedGeoJsonApi
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
+import com.dmcdev.yama.draw.resolveCanvasSaveMode
 import com.dmcdev.yama.feedback.submitFeedback
 import com.dmcdev.yama.files.ExternalFileOpenKind
 import com.dmcdev.yama.files.ExternalFileOpenRequest
@@ -96,6 +97,14 @@ import com.dmcdev.yama.map.screen.resolveCanvasCloseDialogPrefillName
 import com.dmcdev.yama.map.screen.resolveCanvasCloseSaveDecision
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.offline.PinnedOnlineRegion
+import com.dmcdev.yama.offline.resolveOnlineRegionPin
+import com.dmcdev.yama.profile.DataStoreProfileCacheStore
+import com.dmcdev.yama.profile.LocalProfileDataRepository
+import com.dmcdev.yama.profile.ProfileRepository
+import com.dmcdev.yama.profile.ProfileRoute
+import com.dmcdev.yama.profile.ProfileViewModel
+import com.dmcdev.yama.profile.SupabaseProfileRemoteDataSource
 import com.dmcdev.yama.record.RouteGpxRepository
 import com.dmcdev.yama.record.cloud.ActivityCloudApi
 import com.dmcdev.yama.record.cloud.ActivityCloudStateStore
@@ -115,6 +124,7 @@ import com.dmcdev.yama.tutorial.MapTutorials
 import com.dmcdev.yama.tutorial.TutorialBlockingPresentations
 import com.dmcdev.yama.tutorial.TutorialCoordinator
 import com.dmcdev.yama.tutorial.TutorialOverlayHost
+import com.dmcdev.yama.tutorial.TutorialPresentationDecision
 import com.dmcdev.yama.tutorial.TutorialRoute
 import com.dmcdev.yama.tutorial.TutorialTargetId
 import com.dmcdev.yama.tutorial.tutorialTarget
@@ -148,8 +158,11 @@ internal fun MainScreen(
     sessionHealth: AuthSessionHealth,
     onSignOut: () -> Unit,
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
+    pendingGeoJsonShareLink: PendingGeoJsonShareLink? = null,
+    onGeoJsonShareLinkConsumed: (PendingGeoJsonShareLink) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val hapticFeedback = LocalHapticFeedback.current
     val applicationContext = context.applicationContext
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -212,6 +225,17 @@ internal fun MainScreen(
             activityCloudSyncCoordinator = activityCloudSyncCoordinator,
         ),
     )
+    val profileRepository = remember(applicationContext) {
+        ProfileRepository(
+            remote = SupabaseProfileRemoteDataSource(
+                SupabaseClientProvider.requireClient(),
+            ),
+            cache = DataStoreProfileCacheStore(applicationContext),
+        )
+    }
+    val profileViewModel: ProfileViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+        factory = ProfileViewModel.factory(profileRepository),
+    )
     val uiState by mapViewModel.uiState.collectAsState()
     val navController = rememberNavController()
     val startDestination = Destination.MAIN_MENU
@@ -263,6 +287,7 @@ internal fun MainScreen(
 
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
+    val isMapRouteActive = currentRoute == Destination.MAP.route
 
     val currentRegion = mapViewModel.resolveCurrentRegion()
     val selectedOnlineRegion = mapViewModel.resolveSelectedOnlineRegion()
@@ -280,30 +305,6 @@ internal fun MainScreen(
         mutableStateOf<PendingTransientMapOpenRequest?>(null)
     }
 
-    LaunchedEffect(
-        currentRoute,
-        selectedOnlineRegion?.id,
-        selectedOfflineRegion?.id,
-        confirmedExternalFileOpenRequestState?.requestToken,
-        pendingLibraryMapOpenRequest?.requestToken,
-        pendingTransientMapOpenRequest?.requestToken,
-        uiState.mapReturnTab,
-    ) {
-        val hasActiveMapTarget =
-            selectedOnlineRegion != null ||
-                    selectedOfflineRegion != null ||
-                    confirmedExternalFileOpenRequestState != null ||
-                    pendingLibraryMapOpenRequest != null ||
-                    pendingTransientMapOpenRequest != null
-        if (currentRoute == Destination.MAP.route && !hasActiveMapTarget) {
-            mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
-            navController.navigate(Destination.MAIN_MENU.route) {
-                popUpTo(Destination.MAP.route) { inclusive = true }
-                launchSingleTop = true
-            }
-        }
-    }
-
     var pendingCanvasNavigation by remember {
         mutableStateOf<PendingCanvasNavigation?>(null)
     }
@@ -315,7 +316,14 @@ internal fun MainScreen(
     }
     var showLibraryCanvasCloseDialog by remember { mutableStateOf(false) }
     var showLibraryCanvasSaveDialog by remember { mutableStateOf(false) }
-    var tutorialAvailableTargetIds by remember { mutableStateOf<Set<TutorialTargetId>>(emptySet()) }
+    var mapTutorialAvailableTargetIds by remember {
+        mutableStateOf<Set<TutorialTargetId>>(emptySet())
+    }
+    var mainMenuTutorialAvailableTargetIds by remember {
+        mutableStateOf<Set<TutorialTargetId>>(emptySet())
+    }
+    val tutorialAvailableTargetIds =
+        if (isMapRouteActive) mapTutorialAvailableTargetIds else mainMenuTutorialAvailableTargetIds
     val tutorialCoordinator = remember(user.id, applicationContext) {
         TutorialCoordinator(DataStoreTutorialProgressStore(applicationContext))
     }
@@ -325,7 +333,8 @@ internal fun MainScreen(
     val selectedRegionsTab = resolveRegionsTab(selectedRegionsTabKey)
 
     LaunchedEffect(user.id) {
-        tutorialAvailableTargetIds = emptySet()
+        mapTutorialAvailableTargetIds = emptySet()
+        mainMenuTutorialAvailableTargetIds = emptySet()
         tutorialCoordinator.dismiss()
     }
 
@@ -357,6 +366,26 @@ internal fun MainScreen(
         }
     }
 
+    fun navigateToMap(returnTab: String? = null) {
+        if (returnTab != null) {
+            mapViewModel.onMapReturnTabChange(returnTab)
+        }
+        mapViewModel.onSelectedMainTabChange(MAIN_MENU_TAB_MAP)
+        if (currentRoute != Destination.MAP.route) {
+            navController.navigate(Destination.MAP.route) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    fun navigateBackFromMap() {
+        mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
+        navController.navigate(Destination.MAIN_MENU.route) {
+            popUpTo(Destination.MAP.route) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+
     fun dismissPendingExternalFileOpenRequest() {
         pendingExternalFileOpenState =
             clearPendingExternalFileOpenRequest(pendingExternalFileOpenState)
@@ -367,11 +396,7 @@ internal fun MainScreen(
         pendingExternalFileOpenState = confirmResult.state
         confirmedExternalFileOpenRequestState = confirmResult.confirmedRequest
         if (confirmResult.confirmedRequest == null) return
-        if (currentRoute != Destination.MAP.route) {
-            navController.navigate(Destination.MAP.route) {
-                launchSingleTop = true
-            }
-        }
+        navigateToMap()
     }
 
     fun showLibraryRegionUnavailableToast() {
@@ -410,9 +435,111 @@ internal fun MainScreen(
             }
         }
         pendingLibraryMapOpenRequest = request
-        mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_LIBRARY)
-        navController.navigate(Destination.MAP.route) {
-            launchSingleTop = true
+        navigateToMap(returnTab = MAIN_MENU_TAB_LIBRARY)
+    }
+
+    fun requestOpenSavedCanvas(canvas: SavedCanvas) {
+        val requestToken = nextLibraryRequestToken
+        nextLibraryRequestToken += 1
+        coroutineScope.launch {
+            val canvasToOpen =
+                if (canvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.OUT_OF_DATE) {
+                    val updated = runCatching {
+                        withContext(Dispatchers.IO) {
+                            geoJsonSyncCoordinator.applyAvailableUpdate(
+                                userId = user.id,
+                                regionId = canvas.regionId,
+                                canvasId = canvas.id,
+                            )
+                        }
+                    }.getOrElse {
+                        Toast.makeText(
+                            context,
+                            "Couldn't update this plan. Check your connection and try again.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        libraryViewModel.refreshLibrary()
+                        return@launch
+                    }
+
+                    if (updated == null) {
+                        Toast.makeText(
+                            context,
+                            "Couldn't update this plan.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        libraryViewModel.refreshLibrary()
+                        return@launch
+                    }
+
+                    libraryViewModel.refreshLibrary()
+                    if (updated.cloud.syncStatus != SavedCanvasCloudSyncStatus.CLEAN) {
+                        val message =
+                            if (updated.cloud.syncStatus == SavedCanvasCloudSyncStatus.CONFLICT) {
+                                "This plan changed locally and in the cloud. Resolve the conflict before opening."
+                            } else {
+                                "Couldn't update this plan. Review its sync status and try again."
+                            }
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    updated
+                } else {
+                    canvas
+                }
+
+            val targetRegionId = mapViewModel.resolvePlanOpenRegionId(
+                storedRegionId = canvasToOpen.regionId,
+                drawings = canvasToOpen.drawings,
+            ) ?: run {
+                showLibraryRegionUnavailableToast()
+                return@launch
+            }
+            val request = PendingLibraryMapOpenRequest(
+                requestToken = requestToken,
+                regionId = targetRegionId,
+                target = LibraryMapOpenTarget.Canvas(canvasToOpen),
+            )
+            val currentRegionId = mapViewModel.drawingCanvasSession.loadedCanvasRegionId
+            val currentSavedCanvases = if (currentRegionId != null) {
+                withContext(Dispatchers.IO) {
+                    canvasRepository.loadCanvases(
+                        userId = user.id,
+                        regionId = currentRegionId,
+                    )
+                }
+            } else {
+                emptyList()
+            }
+            val shouldGateRegionChange =
+                currentRegionId != null &&
+                        currentRegionId != targetRegionId &&
+                        hasUnsavedCanvasChanges(
+                            drawingCanvasSession = mapViewModel.drawingCanvasSession,
+                        )
+            if (shouldGateRegionChange) {
+                pendingCanvasNavigation = PendingCanvasNavigation(
+                    currentRegionId = currentRegionId,
+                    currentSavedCanvases = currentSavedCanvases,
+                    continueNavigation = {
+                        navigateToMapForLibraryRequest(
+                            request = request,
+                            openRegionImmediately = true,
+                        )
+                    },
+                )
+                libraryCanvasSaveName = resolveCanvasCloseDialogPrefillName(
+                    currentCanvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
+                    currentCanvasName = mapViewModel.drawingCanvasSession.currentCanvasName,
+                    savedCanvases = currentSavedCanvases,
+                )
+                showLibraryCanvasCloseDialog = true
+            } else {
+                navigateToMapForLibraryRequest(
+                    request = request,
+                    openRegionImmediately = true,
+                )
+            }
         }
     }
 
@@ -440,10 +567,7 @@ internal fun MainScreen(
             }
         }
         pendingTransientMapOpenRequest = targetRequest
-        mapViewModel.onMapReturnTabChange(returnTab)
-        navController.navigate(Destination.MAP.route) {
-            launchSingleTop = true
-        }
+        navigateToMap(returnTab = returnTab)
     }
 
     fun navigateToMapForTransientActivityRequest(request: PendingTransientMapOpenRequest) {
@@ -455,8 +579,54 @@ internal fun MainScreen(
             return
         }
         pendingTransientMapOpenRequest = request
-        mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_LIBRARY)
-        navController.navigate(Destination.MAP.route) { launchSingleTop = true }
+        navigateToMap(returnTab = MAIN_MENU_TAB_LIBRARY)
+    }
+
+    LaunchedEffect(
+        pendingGeoJsonShareLink?.documentId,
+        pendingGeoJsonShareLink?.token,
+        user.id,
+        uiState.rootNavRegion?.id,
+    ) {
+        val link = pendingGeoJsonShareLink ?: return@LaunchedEffect
+        if (uiState.rootNavRegion == null) return@LaunchedEffect
+        try {
+            val openedCanvas = withContext(Dispatchers.IO) {
+                geoJsonSyncCoordinator.openShareLink(user.id, link)
+            }
+            libraryViewModel.refreshLibrary()
+            requestOpenSavedCanvas(openedCanvas)
+            onGeoJsonShareLinkConsumed(link)
+        } catch (_: GeoJsonCloudException.NotFound) {
+            libraryViewModel.refreshLibrary()
+            Toast.makeText(
+                context,
+                "This share link has expired or been revoked.",
+                Toast.LENGTH_LONG,
+            ).show()
+            onGeoJsonShareLinkConsumed(link)
+        } catch (_: GeoJsonCloudException.InvalidRequest) {
+            libraryViewModel.refreshLibrary()
+            Toast.makeText(
+                context,
+                "This share link has expired or been revoked.",
+                Toast.LENGTH_LONG,
+            ).show()
+            onGeoJsonShareLinkConsumed(link)
+        } catch (_: GeoJsonCloudException.NetworkFailure) {
+            Toast.makeText(
+                context,
+                "Unable to open the shared plan while offline.",
+                Toast.LENGTH_SHORT,
+            ).show()
+        } catch (error: Exception) {
+            Log.e(MAP_SCREEN_TAG, "Failed to open GeoJSON share link", error)
+            Toast.makeText(
+                context,
+                error.message ?: "Couldn't open shared plan.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
     }
 
     fun continuePendingCanvasNavigation(discardCurrentDraft: Boolean) {
@@ -564,24 +734,380 @@ internal fun MainScreen(
         }
     }
 
-    MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (currentRoute == Destination.MAP.route) {
+    CompositionLocalProvider(LocalProfileDataRepository provides profileRepository) {
+        MaplibreComposeTheme(activeColorPreset = mapUiPreferences.activeColorPreset) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (!isMapRouteActive) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(AppDarkGray)
+                            .zIndex(0.5f),
+                    )
+                }
+
+                NavHost(
+                    navController = navController,
+                    startDestination = startDestination.route,
+                    modifier = Modifier.zIndex(if (isMapRouteActive) 0f else 1f),
+                ) {
+                    composable(Destination.MAP.route) {}
+                    composable(Destination.MAIN_MENU.route) {
+                        TutorialOverlayHost(
+                            definition = tutorialCoordinator.activeDefinition,
+                            currentStepIndex = tutorialCoordinator.currentStepIndex,
+                            decision = tutorialCoordinator.presentationDecision,
+                            onAvailableTargetsChanged = { targetIds ->
+                                mainMenuTutorialAvailableTargetIds = targetIds
+                            },
+                            onTargetTap = ::onTutorialTargetTap,
+                            onBack = ::onTutorialBack,
+                            onNext = ::onTutorialNext,
+                            onDone = ::completeTutorial,
+                        ) { contentModifier ->
+                            MainMenuScreen(
+                                modifier = Modifier.then(contentModifier),
+                                mapViewModel = mapViewModel,
+                                selectedTab = uiState.selectedMainMenuTab,
+                                hasOpenRegion = uiState.selectedOnlineRegionRef != null || uiState.selectedOfflineRegionRef != null,
+                                onSelectedTabChange = { tab ->
+                                    if (tab == MAIN_MENU_TAB_MAP) {
+                                        if (uiState.selectedOnlineRegionRef == null && uiState.selectedOfflineRegionRef == null) {
+                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            Toast.makeText(
+                                                context,
+                                                "No region open",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            return@MainMenuScreen
+                                        }
+                                        navigateToMap()
+                                    } else {
+                                        mapViewModel.onSelectedMainTabChange(tab)
+                                    }
+                                },
+                                currentRegion = currentRegion,
+                                selectedOnlineRegion = selectedOnlineRegion,
+                                selectedOfflineRegion = uiState.offlineRegions.firstOrNull {
+                                    it.offlineRegion.id == selectedOfflineRegion?.id
+                                },
+                                regionHistoryCount = uiState.regionHistoryNames.size,
+                                pinnedOnlineRegions = uiState.pinnedOnlineRegions,
+                                onPinClick = mapViewModel::togglePinnedOnlineRegion,
+                                onUnpinClick = mapViewModel::unpinOnlineRegion,
+                                onReorderPins = mapViewModel::reorderPinnedOnlineRegions,
+                                onPinnedRegionClick = { pin ->
+                                    selectedRegionsTabKey = RegionsTab.Online.name
+                                    if (uiState.isEntitlementsLoading) return@MainMenuScreen
+                                    val region =
+                                        resolveOnlineRegionPin(pin, uiState.regionProviders)?.region
+                                            ?: return@MainMenuScreen
+                                    if (mapViewModel.isRegionLocked(region)) {
+                                        proFeaturePrompt = ProFeaturePrompt.Region(region.name)
+                                        return@MainMenuScreen
+                                    }
+                                    if (mapViewModel.onPinnedOnlineRegionClicked(pin)) {
+                                        navigateToMap(returnTab = MAIN_MENU_TAB_REGIONS)
+                                    }
+                                },
+                                regionProviders = uiState.regionProviders,
+                                rootNavRegion = uiState.rootNavRegion,
+                                offlineRegions = uiState.offlineRegions,
+                                hasServerConnectionIssue = uiState.hasServerConnectionIssue,
+                                isLoadingInitial = uiState.isLoadingInitial,
+                                isEntitlementsLoading = uiState.isEntitlementsLoading,
+                                entitlements = uiState.entitlements,
+                                canSyncActivities = uiState.entitlements.hasActivePro,
+                                onActivitySyncLocked = {
+                                    proFeaturePrompt = ProFeaturePrompt.ActivitySync
+                                },
+                                onSharingProFeatureRequired = { feature ->
+                                    proFeaturePrompt = when (feature) {
+                                        GeoJsonSharingProFeature.DIRECT_SHARING -> ProFeaturePrompt.DirectSharing
+                                        GeoJsonSharingProFeature.SHARE_LINKS -> ProFeaturePrompt.ShareLinks
+                                    }
+                                },
+                                isRefreshingRegions = uiState.isRefreshingRegions,
+                                subscriptionStatus = if (mapViewModel.subscriptionsEnabled) {
+                                    subscriptionStatusLabel(uiState.entitlements)
+                                } else {
+                                    null
+                                },
+                                onSubscriptionClick = {
+                                    proFeaturePrompt = ProFeaturePrompt.Subscription
+                                },
+                                showManageSubscription = mapViewModel.subscriptionsEnabled &&
+                                        uiState.entitlements.hasActivePro,
+                                onManageSubscriptionClick = {
+                                    val hostActivity = context.findActivity()
+                                    if (hostActivity == null) {
+                                        "Subscription management is unavailable right now."
+                                    } else {
+                                        when (
+                                            val result =
+                                                AndroidGoogleSubscriptionManagementLauncher.launch(
+                                                    hostActivity,
+                                                    BuildConfig.GOOGLE_PRO_PRODUCT_ID,
+                                                )
+                                        ) {
+                                            GoogleSubscriptionManagementResult.Opened -> null
+                                            is GoogleSubscriptionManagementResult.Failure -> result.message
+                                        }
+                                    }
+                                },
+                                onRefreshPulled = { mapViewModel.refreshServerData() },
+                                onOnlineRegionClicked = { region ->
+                                    selectedRegionsTabKey = RegionsTab.Online.name
+                                    if (uiState.isEntitlementsLoading) return@MainMenuScreen
+                                    if (mapViewModel.isRegionLocked(region)) {
+                                        proFeaturePrompt = ProFeaturePrompt.Region(region.name)
+                                        return@MainMenuScreen
+                                    }
+                                    val openMap = mapViewModel.onOnlineRegionClicked(region)
+                                    if (openMap) {
+                                        navigateToMap(returnTab = MAIN_MENU_TAB_REGIONS)
+                                    }
+                                },
+                                onRootProviderRegionClicked = { providerId, region ->
+                                    selectedRegionsTabKey = RegionsTab.Online.name
+                                    if (uiState.isEntitlementsLoading) return@MainMenuScreen
+                                    if (mapViewModel.isRegionLocked(region)) {
+                                        proFeaturePrompt = ProFeaturePrompt.Region(region.name)
+                                        return@MainMenuScreen
+                                    }
+                                    val openMap =
+                                        mapViewModel.onRootProviderRegionClicked(providerId, region)
+                                    if (openMap) {
+                                        navigateToMap(returnTab = MAIN_MENU_TAB_REGIONS)
+                                    }
+                                },
+                                onOfflineRegionClicked = { region ->
+                                    selectedRegionsTabKey = RegionsTab.Offline.name
+                                    if (mapViewModel.canAccessOfflineRegion(region)) {
+                                        mapViewModel.onOfflineRegionClicked(region)
+                                        navigateToMap(returnTab = MAIN_MENU_TAB_REGIONS)
+                                    }
+                                },
+                                selectedRegionsTab = selectedRegionsTab,
+                                onSelectedRegionsTabChange = {
+                                    selectedRegionsTabKey = it.name
+                                },
+                                onRenameOfflineRegion = { region, requestedName ->
+                                    mapViewModel.renameOfflineRegion(region, requestedName)
+                                },
+                                onDeleteOfflineRegion = mapViewModel::deleteOfflineRegion,
+                                onBackClick = mapViewModel::onRegionBackClick,
+                                actionDockPosition = mapUiPreferences.actionDockPosition,
+                                onActionDockPositionChange = { newPosition ->
+                                    val updatedPreferences =
+                                        mapUiPreferences.copy(actionDockPosition = newPosition)
+                                    mapUiPreferences = updatedPreferences
+                                    coroutineScope.launch {
+                                        try {
+                                            MapUiPreferencesStore.persistPreferences(
+                                                context,
+                                                updatedPreferences,
+                                            )
+                                        } catch (exception: Exception) {
+                                            Log.e(
+                                                MAP_SCREEN_TAG,
+                                                "Failed to persist action dock preference",
+                                                exception,
+                                            )
+                                        }
+                                    }
+                                },
+                                activeColorPreset = mapUiPreferences.activeColorPreset,
+                                onActiveColorPresetChange = { newColorPreset ->
+                                    val updatedPreferences =
+                                        mapUiPreferences.copy(activeColorPreset = newColorPreset)
+                                    mapUiPreferences = updatedPreferences
+                                    coroutineScope.launch {
+                                        try {
+                                            MapUiPreferencesStore.persistPreferences(
+                                                context,
+                                                updatedPreferences,
+                                            )
+                                        } catch (exception: Exception) {
+                                            Log.e(
+                                                MAP_SCREEN_TAG,
+                                                "Failed to persist active color preference",
+                                                exception,
+                                            )
+                                        }
+                                    }
+                                },
+                                userId = user.id,
+                                userEmail = user.email,
+                                userDisplayName = user.displayName,
+                                profileViewModel = profileViewModel,
+                                profileAvatarUrlForPath = profileRepository::avatarUrl,
+                                onSubmitFeedback = { name, email, feedback ->
+                                    submitFeedback(
+                                        name = name,
+                                        email = email,
+                                        feedback = feedback,
+                                    )
+                                },
+                                currentServerBaseUrl = currentServerBaseUrl,
+                                onApplyServerBaseUrl = { newBaseUrl ->
+                                    setDebugServerBaseUrlOverride(newBaseUrl)
+                                    currentServerBaseUrl = getCurrentServerBaseUrl()
+                                    mapViewModel.onServerBaseUrlChanged()
+                                },
+                                onResetServerBaseUrl = {
+                                    resetDebugServerBaseUrlOverride()
+                                    currentServerBaseUrl = getCurrentServerBaseUrl()
+                                    mapViewModel.onServerBaseUrlChanged()
+                                },
+                                onResetTutorials = {
+                                    MapTutorials.all.forEach { tutorial ->
+                                        tutorialCoordinator.reset(user.id, tutorial.id)
+                                    }
+                                    tutorialCoordinator.dismiss()
+                                    mapTutorialAvailableTargetIds = emptySet()
+                                    mainMenuTutorialAvailableTargetIds = emptySet()
+                                },
+                                onSignOut = onSignOut,
+                                selectedLibraryTab = selectedLibraryTab,
+                                onSelectedLibraryTabChange = {
+                                    selectedLibraryTabKey = it.name
+                                },
+                                onLibraryCanvasOpenRequested = { row ->
+                                    requestOpenSavedCanvas(row.canvas)
+                                },
+                                onLibraryRecordingOpenRequested = { row ->
+                                    val request = PendingLibraryMapOpenRequest(
+                                        requestToken = nextLibraryRequestToken,
+                                        regionId = row.regionId,
+                                        target = LibraryMapOpenTarget.Recording(
+                                            recording = row.recording,
+                                            startTrackingOnDisplay = false,
+                                        ),
+                                    )
+                                    nextLibraryRequestToken += 1
+                                    navigateToMapForLibraryRequest(
+                                        request = request,
+                                        openRegionImmediately = true,
+                                    )
+                                },
+                                onLibraryRecordingTrackRequested = { row ->
+                                    val request = PendingLibraryMapOpenRequest(
+                                        requestToken = nextLibraryRequestToken,
+                                        regionId = row.regionId,
+                                        target = LibraryMapOpenTarget.Recording(
+                                            recording = row.recording,
+                                            startTrackingOnDisplay = true,
+                                        ),
+                                    )
+                                    nextLibraryRequestToken += 1
+                                    navigateToMapForLibraryRequest(
+                                        request = request,
+                                        openRegionImmediately = true,
+                                    )
+                                },
+                                onTransientMapOpenRequested = { request ->
+                                    when (request.target) {
+                                        is TransientMapOpenTarget.Plan ->
+                                            navigateToMapForTransientPlanRequest(
+                                                request = request,
+                                                returnTab = MAIN_MENU_TAB_LIBRARY,
+                                                openRegionImmediately = true,
+                                            )
+
+                                        is TransientMapOpenTarget.Activity ->
+                                            navigateToMapForTransientActivityRequest(request)
+                                    }
+                                },
+                                onCommunityCanvasOpenRequested = { request ->
+                                    coroutineScope.launch {
+                                        if (!mapViewModel.canOpenRegionById(request.target.regionId)) {
+                                            showLibraryRegionUnavailableToast()
+                                            return@launch
+                                        }
+                                        val currentRegionId =
+                                            mapViewModel.drawingCanvasSession.loadedCanvasRegionId
+                                        val currentSavedCanvases =
+                                            if (currentRegionId != null) {
+                                                withContext(Dispatchers.IO) {
+                                                    canvasRepository.loadCanvases(
+                                                        userId = user.id,
+                                                        regionId = currentRegionId,
+                                                    )
+                                                }
+                                            } else {
+                                                emptyList()
+                                            }
+                                        val shouldGateRegionChange =
+                                            currentRegionId != null &&
+                                                    currentRegionId != request.target.regionId &&
+                                                    hasUnsavedCanvasChanges(
+                                                        drawingCanvasSession = mapViewModel.drawingCanvasSession,
+                                                    )
+                                        if (shouldGateRegionChange) {
+                                            pendingCanvasNavigation = PendingCanvasNavigation(
+                                                currentRegionId = currentRegionId,
+                                                currentSavedCanvases = currentSavedCanvases,
+                                                continueNavigation = {
+                                                    navigateToMapForTransientPlanRequest(
+                                                        request = request,
+                                                        returnTab = MAIN_MENU_TAB_COMMUNITY,
+                                                        openRegionImmediately = true,
+                                                    )
+                                                },
+                                            )
+                                            libraryCanvasSaveName =
+                                                resolveCanvasCloseDialogPrefillName(
+                                                    currentCanvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
+                                                    currentCanvasName = mapViewModel.drawingCanvasSession.currentCanvasName,
+                                                    savedCanvases = currentSavedCanvases,
+                                                )
+                                            showLibraryCanvasCloseDialog = true
+                                        } else {
+                                            navigateToMapForTransientPlanRequest(
+                                                request = request,
+                                                returnTab = MAIN_MENU_TAB_COMMUNITY,
+                                                openRegionImmediately = true,
+                                            )
+                                        }
+                                    }
+                                },
+                                canvasRepository = canvasRepository,
+                                communityViewModel = communityViewModel,
+                                libraryViewModel = libraryViewModel,
+                                geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+                                geoJsonSharingDataSource = geoJsonCloudApi,
+                                canvasPublishController = canvasPublishController,
+                            )
+                        }
+                    }
+                }
+
                 TutorialOverlayHost(
-                    definition = tutorialCoordinator.activeDefinition,
+                    definition = if (isMapRouteActive) {
+                        tutorialCoordinator.activeDefinition
+                    } else {
+                        null
+                    },
                     currentStepIndex = tutorialCoordinator.currentStepIndex,
-                    decision = tutorialCoordinator.presentationDecision,
+                    decision = if (isMapRouteActive) {
+                        tutorialCoordinator.presentationDecision
+                    } else {
+                        TutorialPresentationDecision.HIDE
+                    },
                     onAvailableTargetsChanged = { targetIds ->
-                        tutorialAvailableTargetIds = targetIds
+                        mapTutorialAvailableTargetIds = targetIds
                     },
                     onTargetTap = ::onTutorialTargetTap,
                     onBack = ::onTutorialBack,
                     onNext = ::onTutorialNext,
                     onDone = ::completeTutorial,
+                    modifier = Modifier.zIndex(if (isMapRouteActive) 1f else 0f),
                 ) { contentModifier ->
                     MapScreen(
                         mapViewModel = mapViewModel,
                         geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+                        sharingDataSource = geoJsonCloudApi,
                         canvasPublishController = canvasPublishController,
                         routeGpxRepository = routeGpxRepository,
                         activityCloudSyncCoordinator = activityCloudSyncCoordinator,
@@ -591,22 +1117,15 @@ internal fun MainScreen(
                         hasServerConnectionIssue = uiState.hasServerConnectionIssue,
                         regionNavigationNonce = uiState.regionNavigationNonce,
                         user = user,
-                        onBackToMainMenu = {
-                            mapViewModel.onSelectedMainTabChange(uiState.mapReturnTab)
-                            navController.navigate(Destination.MAIN_MENU.route) {
-                                popUpTo(Destination.MAP.route) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        },
-                        backNavigationEnabled = true,
+                        onBackToMainMenu = ::navigateBackFromMap,
+                        isActive = isMapRouteActive,
+                        backNavigationEnabled = isMapRouteActive,
                         mapUiPreferences = mapUiPreferences,
                         pendingExternalFileOpenRequest = confirmedExternalFileOpenRequestState,
                         pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
                         pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
                         onPendingExternalFileOpenRequestSucceeded = {
-                            navController.navigate(Destination.MAP.route) {
-                                launchSingleTop = true
-                            }
+                            navigateToMap()
                         },
                         onPendingExternalFileOpenRequestConsumed = { requestToken ->
                             confirmedExternalFileOpenRequestState =
@@ -627,507 +1146,165 @@ internal fun MainScreen(
                         onActivitySyncLocked = {
                             proFeaturePrompt = ProFeaturePrompt.ActivitySync
                         },
+                        onSharingProFeatureRequired = { feature ->
+                            proFeaturePrompt = when (feature) {
+                                GeoJsonSharingProFeature.DIRECT_SHARING -> ProFeaturePrompt.DirectSharing
+                                GeoJsonSharingProFeature.SHARE_LINKS -> ProFeaturePrompt.ShareLinks
+                            }
+                        },
+                        profileAvatarUrlForPath = profileRepository::avatarUrl,
                     )
                 }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(AppDarkGray),
+            }
+            proFeaturePrompt?.let { prompt ->
+                ProFeaturePromptSheet(
+                    prompt = prompt,
+                    subscriptionsEnabled = mapViewModel.subscriptionsEnabled,
+                    purchaseState = uiState.subscriptionPurchaseState,
+                    activity = context.findActivity(),
+                    productId = BuildConfig.GOOGLE_PRO_PRODUCT_ID,
+                    onPrepare = mapViewModel::prepareSubscriptionPaywall,
+                    onPurchase = {
+                        context.findActivity()?.let(mapViewModel::purchaseSubscription)
+                    },
+                    onRestore = mapViewModel::restoreSubscriptions,
+                    onRetry = mapViewModel::retrySubscription,
+                    onDismiss = {
+                        mapViewModel.onSubscriptionPaywallDismissed()
+                        proFeaturePrompt = null
+                    },
                 )
             }
-            NavHost(navController = navController, startDestination = startDestination.route) {
-                composable(Destination.MAP.route) {}
-                composable(Destination.MAIN_MENU.route) {
-                    TutorialOverlayHost(
-                        definition = tutorialCoordinator.activeDefinition,
-                        currentStepIndex = tutorialCoordinator.currentStepIndex,
-                        decision = tutorialCoordinator.presentationDecision,
-                        onAvailableTargetsChanged = { targetIds ->
-                            tutorialAvailableTargetIds = targetIds
-                        },
-                        onTargetTap = ::onTutorialTargetTap,
-                        onBack = ::onTutorialBack,
-                        onNext = ::onTutorialNext,
-                        onDone = ::completeTutorial,
-                    ) { contentModifier ->
-                        MainMenuScreen(
-                            modifier = Modifier.then(contentModifier),
-                            mapViewModel = mapViewModel,
-                            selectedTab = uiState.selectedMainMenuTab,
-                            onSelectedTabChange = mapViewModel::onSelectedMainTabChange,
-                            currentRegion = currentRegion,
-                            selectedOnlineRegion = selectedOnlineRegion,
-                            selectedOfflineRegion = uiState.offlineRegions.firstOrNull {
-                                it.offlineRegion.id == selectedOfflineRegion?.id
-                            },
-                            regionHistoryCount = uiState.regionHistoryNames.size,
-                            regionProviders = uiState.regionProviders,
-                            rootNavRegion = uiState.rootNavRegion,
-                            offlineRegions = uiState.offlineRegions,
-                            hasServerConnectionIssue = uiState.hasServerConnectionIssue,
-                            isLoadingInitial = uiState.isLoadingInitial,
-                            isEntitlementsLoading = uiState.isEntitlementsLoading,
-                            entitlements = uiState.entitlements,
-                            canSyncActivities = uiState.entitlements.hasActivePro,
-                            onActivitySyncLocked = {
-                                proFeaturePrompt = ProFeaturePrompt.ActivitySync
-                            },
-                            isRefreshingRegions = uiState.isRefreshingRegions,
-                            subscriptionStatus = if (mapViewModel.subscriptionsEnabled) {
-                                subscriptionStatusLabel(uiState.entitlements)
-                            } else {
-                                null
-                            },
-                            onSubscriptionClick = {
-                                proFeaturePrompt = ProFeaturePrompt.Subscription
-                            },
-                            showManageSubscription = mapViewModel.subscriptionsEnabled &&
-                                    uiState.entitlements.hasActivePro,
-                            onManageSubscriptionClick = {
-                                val hostActivity = context.findActivity()
-                                if (hostActivity == null) {
-                                    "Subscription management is unavailable right now."
-                                } else {
-                                    when (
-                                        val result =
-                                            AndroidGoogleSubscriptionManagementLauncher.launch(
-                                                hostActivity,
-                                                BuildConfig.GOOGLE_PRO_PRODUCT_ID,
-                                            )
-                                    ) {
-                                        GoogleSubscriptionManagementResult.Opened -> null
-                                        is GoogleSubscriptionManagementResult.Failure -> result.message
-                                    }
-                                }
-                            },
-                            onRefreshPulled = { mapViewModel.refreshServerData() },
-                            onOnlineRegionClicked = { region ->
-                                selectedRegionsTabKey = RegionsTab.Online.name
-                                if (uiState.isEntitlementsLoading) return@MainMenuScreen
-                                if (mapViewModel.isRegionLocked(region)) {
-                                    proFeaturePrompt = ProFeaturePrompt.Region(region.name)
-                                    return@MainMenuScreen
-                                }
-                                val openMap = mapViewModel.onOnlineRegionClicked(region)
-                                if (openMap) {
-                                    mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
-                                    navController.navigate(Destination.MAP.route) {
-                                        launchSingleTop = true
-                                    }
-                                }
-                            },
-                            onRootProviderRegionClicked = { providerId, region ->
-                                selectedRegionsTabKey = RegionsTab.Online.name
-                                if (uiState.isEntitlementsLoading) return@MainMenuScreen
-                                if (mapViewModel.isRegionLocked(region)) {
-                                    proFeaturePrompt = ProFeaturePrompt.Region(region.name)
-                                    return@MainMenuScreen
-                                }
-                                val openMap =
-                                    mapViewModel.onRootProviderRegionClicked(providerId, region)
-                                if (openMap) {
-                                    mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
-                                    navController.navigate(Destination.MAP.route) {
-                                        launchSingleTop = true
-                                    }
-                                }
-                            },
-                            onOfflineRegionClicked = { region ->
-                                selectedRegionsTabKey = RegionsTab.Offline.name
-                                if (mapViewModel.canAccessOfflineRegion(region)) {
-                                    mapViewModel.onOfflineRegionClicked(region)
-                                    mapViewModel.onMapReturnTabChange(MAIN_MENU_TAB_REGIONS)
-                                    navController.navigate(Destination.MAP.route) {
-                                        launchSingleTop = true
-                                    }
-                                }
-                            },
-                            selectedRegionsTab = selectedRegionsTab,
-                            onSelectedRegionsTabChange = {
-                                selectedRegionsTabKey = it.name
-                            },
-                            onRenameOfflineRegion = { region, requestedName ->
-                                mapViewModel.renameOfflineRegion(region, requestedName)
-                            },
-                            onDeleteOfflineRegion = mapViewModel::deleteOfflineRegion,
-                            onBackClick = mapViewModel::onRegionBackClick,
-                            actionDockPosition = mapUiPreferences.actionDockPosition,
-                            onActionDockPositionChange = { newPosition ->
-                                val updatedPreferences =
-                                    mapUiPreferences.copy(actionDockPosition = newPosition)
-                                mapUiPreferences = updatedPreferences
-                                coroutineScope.launch {
-                                    try {
-                                        MapUiPreferencesStore.persistPreferences(
-                                            context,
-                                            updatedPreferences,
-                                        )
-                                    } catch (exception: Exception) {
-                                        Log.e(
-                                            MAP_SCREEN_TAG,
-                                            "Failed to persist action dock preference",
-                                            exception,
-                                        )
-                                    }
-                                }
-                            },
-                            activeColorPreset = mapUiPreferences.activeColorPreset,
-                            onActiveColorPresetChange = { newColorPreset ->
-                                val updatedPreferences =
-                                    mapUiPreferences.copy(activeColorPreset = newColorPreset)
-                                mapUiPreferences = updatedPreferences
-                                coroutineScope.launch {
-                                    try {
-                                        MapUiPreferencesStore.persistPreferences(
-                                            context,
-                                            updatedPreferences,
-                                        )
-                                    } catch (exception: Exception) {
-                                        Log.e(
-                                            MAP_SCREEN_TAG,
-                                            "Failed to persist active color preference",
-                                            exception,
-                                        )
-                                    }
-                                }
-                            },
-                            userId = user.id,
-                            userEmail = user.email,
-                            onSubmitFeedback = { name, email, feedback ->
-                                submitFeedback(
-                                    name = name,
-                                    email = email,
-                                    feedback = feedback,
-                                )
-                            },
-                            currentServerBaseUrl = currentServerBaseUrl,
-                            onApplyServerBaseUrl = { newBaseUrl ->
-                                setDebugServerBaseUrlOverride(newBaseUrl)
-                                currentServerBaseUrl = getCurrentServerBaseUrl()
-                                mapViewModel.onServerBaseUrlChanged()
-                            },
-                            onResetServerBaseUrl = {
-                                resetDebugServerBaseUrlOverride()
-                                currentServerBaseUrl = getCurrentServerBaseUrl()
-                                mapViewModel.onServerBaseUrlChanged()
-                            },
-                            onResetTutorials = {
-                                MapTutorials.all.forEach { tutorial ->
-                                    tutorialCoordinator.reset(user.id, tutorial.id)
-                                }
-                                tutorialCoordinator.dismiss()
-                                tutorialAvailableTargetIds = emptySet()
-                            },
-                            onSignOut = onSignOut,
-                            selectedLibraryTab = selectedLibraryTab,
-                            onSelectedLibraryTabChange = {
-                                selectedLibraryTabKey = it.name
-                            },
-                            onLibraryCanvasOpenRequested = { row ->
-                                val requestToken = nextLibraryRequestToken
-                                nextLibraryRequestToken += 1
-                                coroutineScope.launch {
-                                    val targetRegionId = mapViewModel.resolvePlanOpenRegionId(
-                                        storedRegionId = row.canvas.regionId,
-                                        drawings = row.canvas.drawings,
-                                    ) ?: run {
-                                        showLibraryRegionUnavailableToast()
-                                        return@launch
-                                    }
-                                    val request = PendingLibraryMapOpenRequest(
-                                        requestToken = requestToken,
-                                        regionId = targetRegionId,
-                                        target = LibraryMapOpenTarget.Canvas(row.canvas),
-                                    )
-                                    val currentRegionId =
-                                        mapViewModel.drawingCanvasSession.loadedCanvasRegionId
-                                    val currentSavedCanvases =
-                                        if (currentRegionId != null) {
-                                            withContext(Dispatchers.IO) {
-                                                canvasRepository.loadCanvases(
-                                                    userId = user.id,
-                                                    regionId = currentRegionId,
-                                                )
-                                            }
-                                        } else {
-                                            emptyList()
-                                        }
-                                    val shouldGateRegionChange =
-                                        currentRegionId != null &&
-                                                currentRegionId != targetRegionId &&
-                                                hasUnsavedCanvasChanges(
-                                                    drawingCanvasSession = mapViewModel.drawingCanvasSession,
-                                                )
-                                    if (shouldGateRegionChange) {
-                                        pendingCanvasNavigation = PendingCanvasNavigation(
-                                            currentRegionId = currentRegionId,
-                                            currentSavedCanvases = currentSavedCanvases,
-                                            continueNavigation = {
-                                                navigateToMapForLibraryRequest(
-                                                    request = request,
-                                                    openRegionImmediately = true,
-                                                )
-                                            },
-                                        )
-                                        libraryCanvasSaveName = resolveCanvasCloseDialogPrefillName(
-                                            currentCanvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
-                                            currentCanvasName = mapViewModel.drawingCanvasSession.currentCanvasName,
-                                            savedCanvases = currentSavedCanvases,
-                                        )
-                                        showLibraryCanvasCloseDialog = true
-                                    } else {
-                                        navigateToMapForLibraryRequest(
-                                            request = request,
-                                            openRegionImmediately = true,
-                                        )
-                                    }
-                                }
-                            },
-                            onLibraryRecordingOpenRequested = { row ->
-                                val request = PendingLibraryMapOpenRequest(
-                                    requestToken = nextLibraryRequestToken,
-                                    regionId = row.regionId,
-                                    target = LibraryMapOpenTarget.Recording(
-                                        recording = row.recording,
-                                        startTrackingOnDisplay = false,
-                                    ),
-                                )
-                                nextLibraryRequestToken += 1
-                                navigateToMapForLibraryRequest(
-                                    request = request,
-                                    openRegionImmediately = true,
-                                )
-                            },
-                            onLibraryRecordingTrackRequested = { row ->
-                                val request = PendingLibraryMapOpenRequest(
-                                    requestToken = nextLibraryRequestToken,
-                                    regionId = row.regionId,
-                                    target = LibraryMapOpenTarget.Recording(
-                                        recording = row.recording,
-                                        startTrackingOnDisplay = true,
-                                    ),
-                                )
-                                nextLibraryRequestToken += 1
-                                navigateToMapForLibraryRequest(
-                                    request = request,
-                                    openRegionImmediately = true,
-                                )
-                            },
-                            onTransientMapOpenRequested = { request ->
-                                when (request.target) {
-                                    is TransientMapOpenTarget.Plan ->
-                                        navigateToMapForTransientPlanRequest(
-                                            request = request,
-                                            returnTab = MAIN_MENU_TAB_LIBRARY,
-                                            openRegionImmediately = true,
-                                        )
-
-                                    is TransientMapOpenTarget.Activity ->
-                                        navigateToMapForTransientActivityRequest(request)
-                                }
-                            },
-                            onCommunityCanvasOpenRequested = { request ->
-                                coroutineScope.launch {
-                                    if (!mapViewModel.canOpenRegionById(request.target.regionId)) {
-                                        showLibraryRegionUnavailableToast()
-                                        return@launch
-                                    }
-                                    val currentRegionId =
-                                        mapViewModel.drawingCanvasSession.loadedCanvasRegionId
-                                    val currentSavedCanvases =
-                                        if (currentRegionId != null) {
-                                            withContext(Dispatchers.IO) {
-                                                canvasRepository.loadCanvases(
-                                                    userId = user.id,
-                                                    regionId = currentRegionId,
-                                                )
-                                            }
-                                        } else {
-                                            emptyList()
-                                        }
-                                    val shouldGateRegionChange =
-                                        currentRegionId != null &&
-                                                currentRegionId != request.target.regionId &&
-                                                hasUnsavedCanvasChanges(
-                                                    drawingCanvasSession = mapViewModel.drawingCanvasSession,
-                                                )
-                                    if (shouldGateRegionChange) {
-                                        pendingCanvasNavigation = PendingCanvasNavigation(
-                                            currentRegionId = currentRegionId,
-                                            currentSavedCanvases = currentSavedCanvases,
-                                            continueNavigation = {
-                                                navigateToMapForTransientPlanRequest(
-                                                    request = request,
-                                                    returnTab = MAIN_MENU_TAB_COMMUNITY,
-                                                    openRegionImmediately = true,
-                                                )
-                                            },
-                                        )
-                                        libraryCanvasSaveName = resolveCanvasCloseDialogPrefillName(
-                                            currentCanvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
-                                            currentCanvasName = mapViewModel.drawingCanvasSession.currentCanvasName,
-                                            savedCanvases = currentSavedCanvases,
-                                        )
-                                        showLibraryCanvasCloseDialog = true
-                                    } else {
-                                        navigateToMapForTransientPlanRequest(
-                                            request = request,
-                                            returnTab = MAIN_MENU_TAB_COMMUNITY,
-                                            openRegionImmediately = true,
-                                        )
-                                    }
-                                }
-                            },
-                            canvasRepository = canvasRepository,
-                            communityViewModel = communityViewModel,
-                            libraryViewModel = libraryViewModel,
-                            canvasPublishController = canvasPublishController,
-                        )
-                    }
-                }
+            val activeExternalFileOpenRequest = pendingExternalFileOpenState.pendingRequest
+            if (pendingExternalFileOpenState.showConfirmDialog && activeExternalFileOpenRequest != null) {
+                ExternalFileOpenConfirmDialog(
+                    request = activeExternalFileOpenRequest,
+                    onConfirm = ::acceptPendingExternalFileOpenRequest,
+                    onDismiss = ::dismissPendingExternalFileOpenRequest,
+                )
             }
-        }
-        proFeaturePrompt?.let { prompt ->
-            ProFeaturePromptSheet(
-                prompt = prompt,
-                subscriptionsEnabled = mapViewModel.subscriptionsEnabled,
-                purchaseState = uiState.subscriptionPurchaseState,
-                activity = context.findActivity(),
-                productId = BuildConfig.GOOGLE_PRO_PRODUCT_ID,
-                onPrepare = mapViewModel::prepareSubscriptionPaywall,
-                onPurchase = { context.findActivity()?.let(mapViewModel::purchaseSubscription) },
-                onRestore = mapViewModel::restoreSubscriptions,
-                onRetry = mapViewModel::retrySubscription,
-                onDismiss = {
-                    mapViewModel.onSubscriptionPaywallDismissed()
-                    proFeaturePrompt = null
-                },
-            )
-        }
-        val activeExternalFileOpenRequest = pendingExternalFileOpenState.pendingRequest
-        if (pendingExternalFileOpenState.showConfirmDialog && activeExternalFileOpenRequest != null) {
-            ExternalFileOpenConfirmDialog(
-                request = activeExternalFileOpenRequest,
-                onConfirm = ::acceptPendingExternalFileOpenRequest,
-                onDismiss = ::dismissPendingExternalFileOpenRequest,
-            )
-        }
-        if (showLibraryCanvasCloseDialog && pendingCanvasNavigation != null) {
-            AlertDialog(
-                onDismissRequest = ::dismissPendingCanvasNavigation,
-                title = { Text("Save canvas changes?") },
-                text = { Text("Current draft has unsaved changes. Save before closing it?") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val pending = pendingCanvasNavigation ?: return@TextButton
-                            val saveDecision = resolveCanvasCloseSaveDecision(
-                                currentCanvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
-                                currentCanvasName = mapViewModel.drawingCanvasSession.currentCanvasName,
-                                savedCanvases = pending.currentSavedCanvases,
-                            )
-                            if (
-                                saveDecision.shouldOverwriteCurrent
-                            ) {
-                                showLibraryCanvasCloseDialog = false
-                                coroutineScope.launch {
-                                    val savedCanvas =
-                                        geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
-                                            userId = user.id,
-                                            regionId = pending.currentRegionId,
-                                            canvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
-                                            name = saveDecision.requestedName,
-                                            notes = mapViewModel.drawingCanvasSession.currentCanvasNotes,
-                                            drawings = mapViewModel.drawingCanvasSession.canvasState.snapshotDrawings(),
-                                            cloudOnlyOrigin = mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin,
+            if (showLibraryCanvasCloseDialog && pendingCanvasNavigation != null) {
+                AlertDialog(
+                    onDismissRequest = ::dismissPendingCanvasNavigation,
+                    title = { Text("Save canvas changes?") },
+                    text = { Text("Current draft has unsaved changes. Save before closing it?") },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val pending = pendingCanvasNavigation ?: return@TextButton
+                                val saveDecision = resolveCanvasCloseSaveDecision(
+                                    currentCanvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
+                                    currentCanvasName = mapViewModel.drawingCanvasSession.currentCanvasName,
+                                    savedCanvases = pending.currentSavedCanvases,
+                                )
+                                if (
+                                    saveDecision.shouldOverwriteCurrent
+                                ) {
+                                    showLibraryCanvasCloseDialog = false
+                                    coroutineScope.launch {
+                                        val savedCanvas =
+                                            geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
+                                                userId = user.id,
+                                                regionId = pending.currentRegionId,
+                                                canvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
+                                                name = saveDecision.requestedName,
+                                                notes = mapViewModel.drawingCanvasSession.currentCanvasNotes,
+                                                drawings = mapViewModel.drawingCanvasSession.canvasState.snapshotDrawings(),
+                                                cloudOnlyOrigin = mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin,
+                                            )
+                                        mapViewModel.drawingCanvasSession.currentCanvasSourceId =
+                                            savedCanvas.id
+                                        mapViewModel.drawingCanvasSession.currentCanvasInfo =
+                                            savedCanvas.info
+                                        mapViewModel.drawingCanvasSession.currentCanvasBaseline =
+                                            com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
+                                        mapViewModel.drawingCanvasSession.markCurrentCanvasPersistent()
+                                        mapViewModel.drawingCanvasSession.wipCanvasesByRegion[pending.currentRegionId] =
+                                            mapViewModel.drawingCanvasSession.snapshotCurrentDraft(
+                                                sourceCanvasId = savedCanvas.id,
+                                                name = savedCanvas.name,
+                                            )
+                                        continuePendingCanvasNavigation(
+                                            discardCurrentDraft = true,
                                         )
-                                    mapViewModel.drawingCanvasSession.currentCanvasSourceId =
-                                        savedCanvas.id
-                                    mapViewModel.drawingCanvasSession.currentCanvasInfo =
-                                        savedCanvas.info
-                                    mapViewModel.drawingCanvasSession.currentCanvasBaseline =
-                                        com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
-                                    mapViewModel.drawingCanvasSession.markCurrentCanvasPersistent()
-                                    mapViewModel.drawingCanvasSession.wipCanvasesByRegion[pending.currentRegionId] =
-                                        mapViewModel.drawingCanvasSession.snapshotCurrentDraft(
-                                            sourceCanvasId = savedCanvas.id,
-                                            name = savedCanvas.name,
-                                        )
+                                    }
+                                } else {
+                                    showLibraryCanvasCloseDialog = false
+                                    showLibraryCanvasSaveDialog = true
+                                }
+                            },
+                        ) {
+                            Text("Save")
+                        }
+                    },
+                    dismissButton = {
+                        Row {
+                            TextButton(onClick = ::dismissPendingCanvasNavigation) {
+                                Text("Cancel")
+                            }
+                            TextButton(
+                                onClick = {
                                     continuePendingCanvasNavigation(
                                         discardCurrentDraft = true,
                                     )
-                                }
-                            } else {
-                                showLibraryCanvasCloseDialog = false
-                                showLibraryCanvasSaveDialog = true
+                                },
+                            ) {
+                                Text("Discard")
                             }
-                        },
-                    ) {
-                        Text("Save")
-                    }
-                },
-                dismissButton = {
-                    Row {
-                        TextButton(onClick = ::dismissPendingCanvasNavigation) {
-                            Text("Cancel")
                         }
-                        TextButton(
-                            onClick = {
-                                continuePendingCanvasNavigation(
-                                    discardCurrentDraft = true,
-                                )
-                            },
-                        ) {
-                            Text("Discard")
-                        }
-                    }
-                },
-            )
-        }
-        if (showLibraryCanvasSaveDialog && pendingCanvasNavigation != null) {
-            CanvasSaveDialog(
-                canvasName = libraryCanvasSaveName,
-                onCanvasNameChange = { libraryCanvasSaveName = it },
-                onDismiss = ::dismissPendingCanvasNavigation,
-                onConfirm = { cloudOnlySaveDestination, syncLocalCopy ->
-                    val pending = pendingCanvasNavigation ?: return@CanvasSaveDialog
-                    val resolvedUserId = user.id
-                    val requestedName = libraryCanvasSaveName.trim()
-                    if (requestedName.isEmpty()) return@CanvasSaveDialog
-                    coroutineScope.launch {
-                        val savedCanvas = geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
-                            userId = resolvedUserId,
-                            regionId = pending.currentRegionId,
-                            canvasId = resolveCanvasIdForSave(
-                                currentCanvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
-                                currentCanvasName = mapViewModel.drawingCanvasSession.currentCanvasName,
-                                requestedName = requestedName,
-                            ),
-                            name = requestedName,
-                            notes = mapViewModel.drawingCanvasSession.currentCanvasNotes,
-                            drawings = mapViewModel.drawingCanvasSession.canvasState.snapshotDrawings(),
-                            cloudOnlyOrigin = mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin,
-                            cloudOnlySaveDestination = cloudOnlySaveDestination,
-                            syncLocalCopy = syncLocalCopy,
-                        )
-                        mapViewModel.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
-                        mapViewModel.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
-                        mapViewModel.drawingCanvasSession.currentCanvasBaseline =
-                            com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
-                        mapViewModel.drawingCanvasSession.markCurrentCanvasPersistent()
-                        mapViewModel.drawingCanvasSession.wipCanvasesByRegion[pending.currentRegionId] =
-                            mapViewModel.drawingCanvasSession.snapshotCurrentDraft(
-                                sourceCanvasId = savedCanvas.id,
-                                name = savedCanvas.name,
+                    },
+                )
+            }
+            if (showLibraryCanvasSaveDialog && pendingCanvasNavigation != null) {
+                CanvasSaveDialog(
+                    canvasName = libraryCanvasSaveName,
+                    onCanvasNameChange = { libraryCanvasSaveName = it },
+                    onDismiss = ::dismissPendingCanvasNavigation,
+                    onConfirm = { cloudOnlySaveDestination, syncLocalCopy ->
+                        val pending = pendingCanvasNavigation ?: return@CanvasSaveDialog
+                        val resolvedUserId = user.id
+                        val requestedName = libraryCanvasSaveName.trim()
+                        if (requestedName.isEmpty()) return@CanvasSaveDialog
+                        coroutineScope.launch {
+                            val savedCanvas = geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
+                                userId = resolvedUserId,
+                                regionId = pending.currentRegionId,
+                                canvasId = resolveCanvasIdForSave(
+                                    currentCanvasId = mapViewModel.drawingCanvasSession.currentCanvasSourceId,
+                                    currentCanvasName = mapViewModel.drawingCanvasSession.currentCanvasName,
+                                    requestedName = requestedName,
+                                ),
+                                name = requestedName,
+                                notes = mapViewModel.drawingCanvasSession.currentCanvasNotes,
+                                drawings = mapViewModel.drawingCanvasSession.canvasState.snapshotDrawings(),
+                                cloudOnlyOrigin = mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin,
+                                cloudOnlySaveDestination = cloudOnlySaveDestination,
+                                syncLocalCopy = syncLocalCopy,
                             )
-                        showLibraryCanvasSaveDialog = false
-                        continuePendingCanvasNavigation(discardCurrentDraft = true)
-                    }
-                },
-                showCloudOnlySaveChoices =
-                    mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin != null,
-            )
+                            mapViewModel.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
+                            mapViewModel.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+                            mapViewModel.drawingCanvasSession.currentCanvasBaseline =
+                                com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
+                            mapViewModel.drawingCanvasSession.markCurrentCanvasPersistent()
+                            mapViewModel.drawingCanvasSession.wipCanvasesByRegion[pending.currentRegionId] =
+                                mapViewModel.drawingCanvasSession.snapshotCurrentDraft(
+                                    sourceCanvasId = savedCanvas.id,
+                                    name = savedCanvas.name,
+                                )
+                            showLibraryCanvasSaveDialog = false
+                            continuePendingCanvasNavigation(discardCurrentDraft = true)
+                        }
+                    },
+                    saveMode = resolveCanvasSaveMode(
+                        savedCanvas = pendingCanvasNavigation
+                            ?.currentSavedCanvases
+                            ?.firstOrNull {
+                                it.id == mapViewModel.drawingCanvasSession.currentCanvasSourceId
+                            },
+                        cloudOnlyOrigin = mapViewModel.drawingCanvasSession.currentCloudOnlyOrigin,
+                    ),
+                )
+            }
         }
     }
 }
@@ -1171,11 +1348,17 @@ private fun MainMenuScreen(
     modifier: Modifier = Modifier,
     mapViewModel: MapViewModel,
     selectedTab: String,
+    hasOpenRegion: Boolean,
     onSelectedTabChange: (String) -> Unit,
     currentRegion: NavRegion?,
     selectedOnlineRegion: NavRegion?,
     selectedOfflineRegion: OfflineRegionItem?,
     regionHistoryCount: Int,
+    pinnedOnlineRegions: List<PinnedOnlineRegion>,
+    onPinClick: (PinnedOnlineRegion) -> Unit,
+    onPinnedRegionClick: (PinnedOnlineRegion) -> Unit,
+    onUnpinClick: (PinnedOnlineRegion) -> Unit,
+    onReorderPins: (Int, Int) -> Unit,
     regionProviders: List<com.dmcdev.yama.offline.MapRegionProvider>,
     rootNavRegion: NavRegion?,
     offlineRegions: List<OfflineRegionItem>,
@@ -1185,6 +1368,7 @@ private fun MainMenuScreen(
     entitlements: UserEntitlements,
     canSyncActivities: Boolean,
     onActivitySyncLocked: () -> Unit,
+    onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit,
     isRefreshingRegions: Boolean,
     subscriptionStatus: String?,
     onSubscriptionClick: () -> Unit,
@@ -1205,6 +1389,9 @@ private fun MainMenuScreen(
     onActiveColorPresetChange: (ActiveColorPreset) -> Unit,
     userId: String?,
     userEmail: String?,
+    userDisplayName: String?,
+    profileViewModel: ProfileViewModel,
+    profileAvatarUrlForPath: (String?) -> String?,
     onSubmitFeedback: suspend (name: String?, email: String?, feedback: String) -> Unit,
     currentServerBaseUrl: String,
     onApplyServerBaseUrl: (String) -> Unit,
@@ -1221,16 +1408,13 @@ private fun MainMenuScreen(
     canvasRepository: CanvasRepository,
     communityViewModel: CommunityViewModel,
     libraryViewModel: LibraryViewModel,
+    geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+    geoJsonSharingDataSource: GeoJsonSharingCloudDataSource,
     canvasPublishController: CanvasPublishController,
 ) {
     val currentTab = MAIN_MENU_TABS.firstOrNull { it.key == selectedTab }
         ?: MAIN_MENU_TABS.first()
-    val configuration = LocalConfiguration.current
-    val containerWidth = with(LocalDensity.current) {
-        LocalWindowInfo.current.containerSize.width.toDp()
-    }
-    val isCompactBottomNav = containerWidth < 360.dp || configuration.fontScale >= 1.15f
-
+    var isProfileSettingsOpen by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1238,6 +1422,7 @@ private fun MainMenuScreen(
             NavigationBar {
                 MAIN_MENU_TABS.forEach { tab ->
                     val isSelected = currentTab.key == tab.key
+                    val isUnavailableMap = tab.key == MAIN_MENU_TAB_MAP && !hasOpenRegion
                     NavigationBarItem(
                         modifier = if (tab.key == MAIN_MENU_TAB_COMMUNITY) {
                             Modifier.tutorialTarget(MapTutorials.mainMenuCommunityTarget)
@@ -1252,25 +1437,25 @@ private fun MainMenuScreen(
                                 contentDescription = tab.label,
                             )
                         },
-                        label = if (isCompactBottomNav) {
-                            null
-                        } else {
-                            {
-                                Text(
-                                    text = tab.label,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
+                        label = {
+                            Text(
+                                text = tab.label,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
                         },
-                        alwaysShowLabel = false,
+                        alwaysShowLabel = true,
                         colors = NavigationBarItemDefaults.colors(
                             indicatorColor = MaterialTheme.colorScheme.primary,
                             selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                             selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (isUnavailableMap) 0.38f else 1f
+                            ),
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (isUnavailableMap) 0.38f else 1f
+                            ),
                         ),
                     )
                 }
@@ -1285,6 +1470,11 @@ private fun MainMenuScreen(
                     onSelectedTabChange = onSelectedRegionsTabChange,
                     currentRegion = currentRegion,
                     regionHistoryCount = regionHistoryCount,
+                    pinnedOnlineRegions = pinnedOnlineRegions,
+                    onPinClick = onPinClick,
+                    onPinnedRegionClick = onPinnedRegionClick,
+                    onUnpinClick = onUnpinClick,
+                    onReorderPins = onReorderPins,
                     regionProviders = regionProviders,
                     rootNavRegion = rootNavRegion,
                     offlineRegions = offlineRegions,
@@ -1317,9 +1507,13 @@ private fun MainMenuScreen(
                     onTransientMapOpenRequested = onTransientMapOpenRequested,
                     canvasRepository = canvasRepository,
                     canvasPublishController = canvasPublishController,
+                    sharingDataSource = geoJsonSharingDataSource,
+                    profileAvatarUrlForPath = profileAvatarUrlForPath,
                     libraryViewModel = libraryViewModel,
                     canSyncActivities = canSyncActivities,
                     onActivitySyncLocked = onActivitySyncLocked,
+                    currentUserHasActivePro = entitlements.hasActivePro,
+                    onSharingProFeatureRequired = onSharingProFeatureRequired,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -1331,82 +1525,47 @@ private fun MainMenuScreen(
                     offlineRegion = selectedOfflineRegion,
                     communityViewModel = communityViewModel,
                     onOpenPublishedDocumentRequested = onCommunityCanvasOpenRequested,
+                    avatarUrlForPath = profileAvatarUrlForPath,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
 
             MAIN_MENU_TAB_PROFILE -> {
-                MainMenuPlaceholderScreen(
-                    title = "Profile",
-                    modifier = Modifier.padding(innerPadding),
-                ) {
-                    Text(
-                        text = "Profile features coming soon!",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                if (isProfileSettingsOpen) {
+                    SettingsScreen(
+                        userId = userId,
+                        userEmail = userEmail,
+                        onSubmitFeedback = onSubmitFeedback,
+                        actionDockPosition = actionDockPosition,
+                        onActionDockPositionChange = onActionDockPositionChange,
+                        activeColorPreset = activeColorPreset,
+                        onActiveColorPresetChange = onActiveColorPresetChange,
+                        currentServerBaseUrl = currentServerBaseUrl,
+                        onApplyServerBaseUrl = onApplyServerBaseUrl,
+                        onResetServerBaseUrl = onResetServerBaseUrl,
+                        onResetTutorials = onResetTutorials,
+                        onSignOut = onSignOut,
+                        onBackClick = { isProfileSettingsOpen = false },
+                        subscriptionStatus = subscriptionStatus,
+                        onSubscriptionClick = onSubscriptionClick,
+                        showManageSubscription = showManageSubscription,
+                        onManageSubscriptionClick = onManageSubscriptionClick,
+                        canSyncActivities = canSyncActivities,
+                        onActivitySyncLocked = onActivitySyncLocked,
+                        modifier = Modifier.padding(innerPadding),
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    PlaceholderBulletList(
-                        items = listOf(
-                            "Sync your activities and plans with your account",
-                            "See metrics on your activities",
-                        ),
+                } else {
+                    ProfileRoute(
+                        userId = userId,
+                        defaultDisplayName = userDisplayName,
+                        email = userEmail,
+                        isOffline = hasServerConnectionIssue,
+                        viewModel = profileViewModel,
+                        onSettingsClick = { isProfileSettingsOpen = true },
+                        modifier = Modifier.padding(innerPadding),
                     )
                 }
             }
-
-            MAIN_MENU_TAB_SETTINGS -> {
-                SettingsScreen(
-                    userId = userId,
-                    userEmail = userEmail,
-                    onSubmitFeedback = onSubmitFeedback,
-                    actionDockPosition = actionDockPosition,
-                    onActionDockPositionChange = onActionDockPositionChange,
-                    activeColorPreset = activeColorPreset,
-                    onActiveColorPresetChange = onActiveColorPresetChange,
-                    currentServerBaseUrl = currentServerBaseUrl,
-                    onApplyServerBaseUrl = onApplyServerBaseUrl,
-                    onResetServerBaseUrl = onResetServerBaseUrl,
-                    onResetTutorials = onResetTutorials,
-                    onSignOut = onSignOut,
-                    subscriptionStatus = subscriptionStatus,
-                    onSubscriptionClick = onSubscriptionClick,
-                    showManageSubscription = showManageSubscription,
-                    onManageSubscriptionClick = onManageSubscriptionClick,
-                    canSyncActivities = canSyncActivities,
-                    onActivitySyncLocked = onActivitySyncLocked,
-                    modifier = Modifier.padding(innerPadding),
-                )
-            }
         }
     }
 }
-
-@Composable
-private fun PlaceholderBulletList(items: List<String>) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items.forEach { item ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "\u2022",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = item,
-                    modifier = Modifier.padding(start = 8.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Start,
-                )
-            }
-        }
-    }
-}
-

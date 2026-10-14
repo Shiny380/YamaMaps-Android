@@ -14,9 +14,14 @@ import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.buildDrawingExportFileName
 import com.dmcdev.yama.draw.canExportCommittedDrawings
+import com.dmcdev.yama.draw.cloud.GEOJSON_DOCUMENT_RESTRICTION_COPY
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
+import com.dmcdev.yama.draw.cloud.canEditCloudDocument
 import com.dmcdev.yama.draw.cloud.toPrivateDocumentSummary
 import com.dmcdev.yama.draw.drawingSessionExportScopes
+import com.dmcdev.yama.draw.resolveCanvasSaveMode
 import com.dmcdev.yama.draw.resolveInitialExportScope
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
 import com.dmcdev.yama.map.featureTypel.MapActivityState
@@ -30,6 +35,7 @@ internal fun openDraftCanvasInfoEditor(
     isEditable: Boolean = true,
     cloudOnlyPlan: GeoJsonPrivateDocumentListItem? = null,
     isCommunityPublished: Boolean = false,
+    communityPublishedAuthor: GeoJsonPublishedAuthor? = null,
 ) {
     setCanvasInfoEditor(
         CanvasInfoEditorSession(
@@ -38,6 +44,7 @@ internal fun openDraftCanvasInfoEditor(
             isEditable = isEditable,
             cloudOnlyPlan = cloudOnlyPlan,
             isCommunityPublished = isCommunityPublished,
+            communityPublishedAuthor = communityPublishedAuthor.takeIf { isCommunityPublished },
         )
     )
     setCanvasInfoTitle(drawingCanvasSession.currentCanvasName.orEmpty())
@@ -67,9 +74,13 @@ internal fun openCurrentCanvasInfoEditor(
         setCanvasInfoTitle = setCanvasInfoTitle,
         setCanvasInfoNotes = setCanvasInfoNotes,
         savedCanvas = savedCanvas,
-        isEditable = isDraftEditable,
+        isEditable = isDraftEditable &&
+                (savedCanvas?.canEditCloudDocument()
+                    ?: origin?.permission?.canEditDocument
+                    ?: true),
         cloudOnlyPlan = cloudOnlyPlan,
         isCommunityPublished = isCommunityPublished,
+        communityPublishedAuthor = drawingCanvasSession.currentCanvasCommunityPublishedAuthor,
     )
 }
 
@@ -83,6 +94,7 @@ internal fun openSavedCanvasInfoEditor(
         CanvasInfoEditorSession(
             target = CanvasInfoEditorTarget.SavedCanvas,
             savedCanvas = savedCanvas,
+            isEditable = savedCanvas.canEditCloudDocument(),
         )
     )
     setCanvasInfoTitle(savedCanvas.name)
@@ -152,12 +164,73 @@ internal fun loadDraftForRegion(
     drawingCanvasSession.loadDraftForRegion(regionId)
 }
 
+internal data class CurrentCanvasPlanningAccess(
+    val canEdit: Boolean,
+    val canCopyOrExport: Boolean,
+)
+
+internal fun resolveCurrentCanvasPlanningAccess(
+    drawingCanvasSession: DrawingCanvasSessionState,
+    savedCanvases: List<SavedCanvas>,
+): CurrentCanvasPlanningAccess {
+    val currentSavedCanvas = drawingCanvasSession.currentCanvasSourceId?.let { sourceId ->
+        savedCanvases.firstOrNull { it.id == sourceId }
+    }
+    val cloudOnlyOrigin = drawingCanvasSession.currentCloudOnlyOrigin
+    return CurrentCanvasPlanningAccess(
+        canEdit = !resolveCanvasSaveMode(
+            savedCanvas = currentSavedCanvas,
+            cloudOnlyOrigin = cloudOnlyOrigin,
+        ).requiresCopy,
+        canCopyOrExport = cloudOnlyOrigin?.let {
+            GEOJSON_DOCUMENT_RESTRICTION_COPY !in it.restrictions
+        } ?: currentSavedCanvas?.canCopyOrExportCloudDocument()
+        ?: true,
+    )
+}
+
 internal fun enterDrawSession(
     setDrawingCanvasVisible: (Boolean) -> Unit,
     setActivityState: (MapActivityState) -> Unit,
 ) {
     setDrawingCanvasVisible(true)
     setActivityState(MapActivityState.DRAW)
+}
+
+internal fun beginPlanningForActiveRegion(
+    drawingCanvasSession: DrawingCanvasSessionState,
+    savedCanvases: List<SavedCanvas>,
+    activeCanvasRegionId: String?,
+    requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
+    clearTrackedLine: () -> Unit,
+    setDrawingCanvasVisible: (Boolean) -> Unit,
+    setActivityState: (MapActivityState) -> Unit,
+) {
+    val access = resolveCurrentCanvasPlanningAccess(
+        drawingCanvasSession = drawingCanvasSession,
+        savedCanvases = savedCanvases,
+    )
+    if (shouldStartBlankPlanForPlanning(access.canEdit, access.canCopyOrExport)) {
+        requestNewCanvasWithCloseCheck(
+            regionId = activeCanvasRegionId,
+            drawingCanvasSession = drawingCanvasSession,
+            requestCanvasCloseIfDirty = requestCanvasCloseIfDirty,
+            clearTrackedLine = clearTrackedLine,
+            dismissPicker = {},
+            enterDrawSession = {
+                enterDrawSession(setDrawingCanvasVisible, setActivityState)
+            },
+        )
+        return
+    }
+
+    beginDrawingForActiveRegion(
+        drawingCanvasSession = drawingCanvasSession,
+        activeCanvasRegionId = activeCanvasRegionId,
+        clearTrackedLine = clearTrackedLine,
+        setDrawingCanvasVisible = setDrawingCanvasVisible,
+        setActivityState = setActivityState,
+    )
 }
 
 internal fun beginDrawingForActiveRegion(

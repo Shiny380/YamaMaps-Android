@@ -6,10 +6,12 @@ import com.dmcdev.yama.cloud.CloudOnlyPlanOrigin
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.CloudOnlySaveDestination
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
+import com.dmcdev.yama.draw.DrawingGeoJsonImporter
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.SavedCanvasCloudDeleteState
 import com.dmcdev.yama.draw.SavedCanvasCloudState
 import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
+import com.dmcdev.yama.draw.SavedCanvasPublishState
 import com.dmcdev.yama.draw.SavedCanvasStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -395,6 +397,82 @@ class GeoJsonSyncCoordinatorTest {
     }
 
     @Test
+    fun outOfDatePromptOffersOnlySync() {
+        val canvas = sampleCanvas(
+            id = "doc-update",
+            cloud = SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "doc-update",
+                cloudVersion = 1,
+                cloudSyncDirty = false,
+                syncStatus = SavedCanvasCloudSyncStatus.OUT_OF_DATE,
+            ),
+        )
+
+        val prompt = requireNotNull(canvas.toGeoJsonSyncConflictPrompt())
+
+        assertEquals("Update available", prompt.title)
+        assertEquals(listOf("Sync"), prompt.actions.map { it.label })
+        assertEquals(
+            listOf(GeoJsonSyncConflictAction.SYNC_LOCAL),
+            prompt.actions.map { it.action },
+        )
+    }
+
+    @Test
+    fun applyAvailableUpdateDownloadsRemoteAndMarksCanvasClean() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "doc-update",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "doc-update",
+                    cloudVersion = 1,
+                    cloudSyncDirty = false,
+                    syncStatus = SavedCanvasCloudSyncStatus.OUT_OF_DATE,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(
+                documents = listOf(
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "doc-update",
+                        name = "Remote",
+                        version = 2,
+                        sizeBytes = 2048,
+                    ),
+                ),
+            ),
+            downloads = mutableMapOf(
+                "doc-update" to sampleGeoJson(
+                    regionId = "region-1",
+                    canvasName = "Updated remote",
+                    featureId = "remote-feature",
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val updated = requireNotNull(
+            coordinator.applyAvailableUpdate("user-1", "region-1", "doc-update"),
+        )
+
+        assertEquals("Updated remote", updated.info.title)
+        assertEquals("remote-feature", updated.drawings.single().id)
+        assertEquals(2, updated.cloud.cloudVersion)
+        assertFalse(updated.cloud.cloudSyncDirty)
+        assertEquals(SavedCanvasCloudSyncStatus.CLEAN, updated.cloud.syncStatus)
+        assertEquals(listOf("doc-update" to null), api.requestedDownloadTokens)
+    }
+
+    @Test
     fun disableSync_forPublishedDocClearsPublishState() = runBlocking {
         val store = FakeSavedCanvasStore()
         store.saveCanvas(
@@ -509,6 +587,56 @@ class GeoJsonSyncCoordinatorTest {
     }
 
     @Test
+    fun createCanvasCopy_createsIndependentRawPlanWithoutCloudOrPublishState() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val source = sampleCanvas(
+            id = "source-plan",
+            cloud = SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "cloud-source",
+                cloudVersion = 4,
+                ownerUserId = "user-1",
+                syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+            ),
+        ).copy(
+            info = CanvasInfo(title = "Original", notes = "Keep these notes"),
+            publish = SavedCanvasPublishState(
+                publishedDocumentId = "published-1",
+                publishedSlug = "original-plan",
+                publishedTitle = "Published original",
+            ),
+        )
+        store.saveCanvas(source)
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "source-plan"
+        }
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = FakeGeoJsonPrivateCloudDataSource(),
+            drawingCanvasSession = session,
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+            uuidProvider = { "copy-plan" },
+        )
+
+        val copied = coordinator.createCanvasCopyAndScheduleSync(
+            userId = "user-1",
+            source = source,
+            name = "Original - Copy",
+            enableSync = false,
+        )
+
+        assertEquals("copy-plan", copied.id)
+        assertEquals("Original - Copy", copied.name)
+        assertEquals("Keep these notes", copied.notes)
+        assertFalse(copied.cloud.syncEnabled)
+        assertNull(copied.cloud.cloudDocumentId)
+        assertFalse(copied.publish.isPublished)
+        assertEquals(source, store.loadCanvas("user-1", "region-1", "source-plan"))
+        assertNotNull(store.loadCanvas("user-1", "region-1", "copy-plan"))
+        assertEquals("source-plan", session.currentCanvasSourceId)
+    }
+
+    @Test
     fun saveCloudOnlyPlan_createsUnsyncedLocalCopyWhenRequested() = runBlocking {
         val store = FakeSavedCanvasStore()
         val api = FakeGeoJsonPrivateCloudDataSource()
@@ -533,6 +661,41 @@ class GeoJsonSyncCoordinatorTest {
         assertEquals("local-copy", saved.id)
         assertFalse(saved.cloud.syncEnabled)
         assertNull(saved.cloud.cloudDocumentId)
+        assertTrue(api.createdPayloads.isEmpty())
+        assertTrue(api.updatedDocumentIds.isEmpty())
+    }
+
+    @Test
+    fun saveCloudOnlyPlan_rejectsCopyWhenRestricted() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val api = FakeGeoJsonPrivateCloudDataSource()
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+            uuidProvider = { "local-copy" },
+        )
+
+        val result = runCatching {
+            coordinator.saveCanvasAndScheduleSync(
+                userId = "user-1",
+                regionId = "region-1",
+                canvasId = "remote",
+                name = "Local copy",
+                drawings = emptyList(),
+                cloudOnlyOrigin = CloudOnlyPlanOrigin(
+                    documentId = "remote",
+                    version = 3,
+                    sizeBytes = 100,
+                    publishedSlug = null,
+                    restrictions = setOf(GEOJSON_DOCUMENT_RESTRICTION_COPY),
+                ),
+                cloudOnlySaveDestination = CloudOnlySaveDestination.CREATE_LOCAL_COPY,
+            )
+        }
+
+        assertTrue(result.exceptionOrNull() is GeoJsonCopyRestrictedException)
         assertTrue(api.createdPayloads.isEmpty())
         assertTrue(api.updatedDocumentIds.isEmpty())
     }
@@ -613,6 +776,99 @@ class GeoJsonSyncCoordinatorTest {
     }
 
     @Test
+    fun saveViewerPlan_createsSyncedCopyInsteadOfUpdatingSharedDocument() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "shared-local",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "shared-doc",
+                    cloudVersion = 3,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.VIEWER,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+        )
+        val session = DrawingCanvasSessionState().apply {
+            currentCanvasSourceId = "shared-local"
+        }
+        val api = FakeGeoJsonPrivateCloudDataSource()
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = session,
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+            uuidProvider = { "viewer-copy" },
+        )
+
+        coordinator.saveCanvasAndScheduleSync(
+            userId = "user-1",
+            regionId = "region-1",
+            canvasId = "shared-local",
+            name = "Viewer copy",
+            drawings = emptyList(),
+            cloudOnlySaveDestination = CloudOnlySaveDestination.CREATE_LOCAL_COPY,
+            syncLocalCopy = true,
+        )
+
+        assertTrue(api.updatedDocumentIds.isEmpty())
+        assertEquals(1, api.createdPayloads.size)
+        assertNotNull(store.loadCanvas("user-1", "region-1", "shared-local"))
+        assertNotNull(store.loadCanvas("user-1", "region-1", "created-doc"))
+        assertEquals("created-doc", session.currentCanvasSourceId)
+    }
+
+    @Test
+    fun retrySync_mapsServerVersionConflictToConflictState() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "shared-edit",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "shared-edit",
+                    cloudVersion = 4,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.EDITOR,
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(
+                listOf(
+                    GeoJsonPrivateDocumentListItem(
+                        documentId = "shared-edit",
+                        ownerUserId = "owner-1",
+                        name = "Shared edit",
+                        version = 4,
+                        permission = GeoJsonDocumentPermission.EDITOR,
+                        sizeBytes = 100,
+                    ),
+                ),
+            ),
+            updateError = GeoJsonCloudException.Conflict("version conflict"),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val result = coordinator.retrySync("user-1", "region-1", "shared-edit")
+
+        assertEquals(SavedCanvasCloudSyncStatus.CONFLICT, result?.cloud?.syncStatus)
+        assertEquals(
+            SavedCanvasCloudSyncStatus.CONFLICT,
+            store.loadCanvas("user-1", "region-1", "shared-edit")?.cloud?.syncStatus,
+        )
+    }
+
+    @Test
     fun loadCloudOnlyPlan_parsesWithoutSavingOrChangingSession() = runBlocking {
         val store = FakeSavedCanvasStore()
         val session = DrawingCanvasSessionState()
@@ -655,6 +911,478 @@ class GeoJsonSyncCoordinatorTest {
         assertNull(session.currentCanvasSourceId)
         assertTrue(session.wipCanvasesByRegion.isEmpty())
     }
+
+    @Test
+    fun reconcile_linkOnlyPlanAbsentFromList_isValidatedAndRetained() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "link-doc",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "link-doc",
+                    cloudVersion = 2,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.VIEWER,
+                    shareToken = "share-token",
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            details = mutableMapOf(
+                "link-doc" to privateDetail(
+                    documentId = "link-doc",
+                    version = 2,
+                    permission = GeoJsonDocumentPermission.VIEWER,
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val result = coordinator.reconcileLibraryCanvases("user-1")
+
+        assertEquals(0, result.revokedShareLinkCount)
+        assertEquals("share-token", store.loadCanvas("user-1", "region-1", "link-doc")?.cloud?.shareToken)
+        assertEquals(listOf("link-doc" to "share-token"), api.requestedDetailTokens)
+    }
+
+    @Test
+    fun reconcile_linkValidationNetworkFailure_keepsCachedPlanAndToken() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "link-doc",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "link-doc",
+                    cloudVersion = 2,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.EDITOR,
+                    shareToken = "share-token",
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            detailError = GeoJsonCloudException.NetworkFailure(java.io.IOException("offline")),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        coordinator.reconcileLibraryCanvases("user-1")
+
+        val retained = store.loadCanvas("user-1", "region-1", "link-doc")
+        assertNotNull(retained)
+        assertEquals("share-token", retained?.cloud?.shareToken)
+    }
+
+    @Test
+    fun reconcile_invalidLinkWithoutDirectAccess_removesRememberedPlan() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "link-doc",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "link-doc",
+                    cloudVersion = 2,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.VIEWER,
+                    shareToken = "share-token",
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = FakeGeoJsonPrivateCloudDataSource(
+                detailError = GeoJsonCloudException.NotFound("missing"),
+            ),
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val result = coordinator.reconcileLibraryCanvases("user-1")
+
+        assertEquals(1, result.revokedShareLinkCount)
+        assertNull(store.loadCanvas("user-1", "region-1", "link-doc"))
+        assertEquals("This share link has expired or been revoked.", result.userMessage)
+    }
+
+    @Test
+    fun reconcile_invalidTokenWithDirectAccess_fallsBackToDirectPermission() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "shared-doc",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "shared-doc",
+                    cloudVersion = 4,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.EDITOR,
+                    shareToken = "share-token",
+                    directPermission = GeoJsonDocumentPermission.VIEWER,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+        )
+        val direct = GeoJsonPrivateDocumentListItem(
+            documentId = "shared-doc",
+            ownerUserId = "owner-1",
+            name = "Shared",
+            version = 4,
+            permission = GeoJsonDocumentPermission.VIEWER,
+            sizeBytes = 100,
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = FakeGeoJsonPrivateCloudDataSource(
+                listResponse = GeoJsonPrivateDocumentListResponse(listOf(direct)),
+                detailError = GeoJsonCloudException.NotFound("revoked"),
+            ),
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        coordinator.reconcileLibraryCanvases("user-1")
+
+        val fallback = store.loadCanvas("user-1", "region-1", "shared-doc")
+        assertNotNull(fallback)
+        assertNull(fallback?.cloud?.shareToken)
+        assertNull(fallback?.cloud?.directPermission)
+        assertEquals(GeoJsonDocumentPermission.VIEWER, fallback?.cloud?.permission)
+    }
+
+    @Test
+    fun retrySync_linkEditorWritesWithTokenAndIfMatchPath() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "link-edit",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "link-edit",
+                    cloudVersion = 3,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.EDITOR,
+                    shareToken = "editor-token",
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            details = mutableMapOf(
+                "link-edit" to privateDetail(
+                    documentId = "link-edit",
+                    version = 3,
+                    permission = GeoJsonDocumentPermission.EDITOR,
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        coordinator.retrySync("user-1", "region-1", "link-edit")
+
+        assertEquals(listOf("link-edit"), api.updatedDocumentIds)
+        assertEquals(listOf("editor-token"), api.updateShareTokens)
+    }
+
+    @Test
+    fun retrySync_linkViewerNeverUploadsAndDownloadsWithToken() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "link-view",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "link-view",
+                    cloudVersion = 3,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.VIEWER,
+                    shareToken = "viewer-token",
+                    cloudSyncDirty = true,
+                    syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            details = mutableMapOf(
+                "link-view" to privateDetail(
+                    documentId = "link-view",
+                    version = 3,
+                    permission = GeoJsonDocumentPermission.VIEWER,
+                ),
+            ),
+            downloads = mutableMapOf(
+                "link-view" to sampleGeoJson("region-1", "Remote", "feature-1"),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        coordinator.retrySync("user-1", "region-1", "link-view")
+
+        assertTrue(api.updatedDocumentIds.isEmpty())
+        assertEquals(listOf("link-view" to "viewer-token"), api.requestedDownloadTokens)
+    }
+
+    @Test
+    fun openShareLink_offlineReusesPreviouslyRememberedTokenBackedPlan() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val cached = sampleCanvas(
+            id = "cached-link",
+            cloud = SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "link-doc",
+                cloudVersion = 2,
+                ownerUserId = "owner-1",
+                permission = GeoJsonDocumentPermission.VIEWER,
+                shareToken = "same-token",
+                syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+            ),
+        )
+        store.saveCanvas(cached)
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = FakeGeoJsonPrivateCloudDataSource(
+                detailError = GeoJsonCloudException.NetworkFailure(java.io.IOException("offline")),
+            ),
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val opened = coordinator.openShareLink(
+            userId = "user-1",
+            link = PendingGeoJsonShareLink("link-doc", "same-token"),
+        )
+
+        assertEquals(cached, opened)
+        assertEquals(1, store.loadAllCanvases("user-1").size)
+    }
+
+    @Test
+    fun openShareLink_preservesUnsyncedLocalEditsAndMarksConflictWhenRemoteAdvanced() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val dirty = sampleCanvas(
+            id = "local-existing",
+            cloud = SavedCanvasCloudState(
+                syncEnabled = true,
+                cloudDocumentId = "link-doc",
+                cloudVersion = 2,
+                ownerUserId = "owner-1",
+                permission = GeoJsonDocumentPermission.EDITOR,
+                shareToken = "old-token",
+                cloudSyncDirty = true,
+                syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
+            ),
+        ).copy(
+            info = CanvasInfo(title = "Unsynced local"),
+            drawings = sampleGeoJsonDrawings("local-feature"),
+        )
+        store.saveCanvas(dirty)
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            details = mutableMapOf(
+                "link-doc" to privateDetail(
+                    documentId = "link-doc",
+                    version = 3,
+                    permission = GeoJsonDocumentPermission.EDITOR,
+                    geoJson = sampleGeoJson("region-1", "Remote changed", "remote-feature"),
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val opened = coordinator.openShareLink(
+            userId = "user-1",
+            link = PendingGeoJsonShareLink("link-doc", "new-token"),
+        )
+
+        assertEquals("Unsynced local", opened.info.title)
+        assertEquals("local-feature", opened.drawings.single().id)
+        assertTrue(opened.cloud.cloudSyncDirty)
+        assertEquals(SavedCanvasCloudSyncStatus.CONFLICT, opened.cloud.syncStatus)
+        assertEquals("new-token", opened.cloud.shareToken)
+    }
+
+    @Test
+    fun openShareLink_directViewerPlusEditorLinkRetainsTokenAsElevatedAccess() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val direct = GeoJsonPrivateDocumentListItem(
+            documentId = "link-doc",
+            ownerUserId = "owner-1",
+            name = "Shared",
+            version = 2,
+            permission = GeoJsonDocumentPermission.VIEWER,
+            sizeBytes = 100,
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(listOf(direct)),
+            details = mutableMapOf(
+                "link-doc" to privateDetail(
+                    documentId = "link-doc",
+                    version = 2,
+                    permission = GeoJsonDocumentPermission.EDITOR,
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val opened = coordinator.openShareLink(
+            userId = "user-1",
+            link = PendingGeoJsonShareLink("link-doc", "editor-token"),
+        )
+
+        assertEquals(GeoJsonDocumentPermission.EDITOR, opened.cloud.permission)
+        assertEquals(GeoJsonDocumentPermission.VIEWER, opened.cloud.directPermission)
+        assertEquals("editor-token", opened.cloud.shareToken)
+    }
+
+    @Test
+    fun openShareLink_directEditorWithViewerLinkDropsUnnecessaryToken() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        val direct = GeoJsonPrivateDocumentListItem(
+            documentId = "link-doc",
+            ownerUserId = "owner-1",
+            name = "Shared",
+            version = 2,
+            permission = GeoJsonDocumentPermission.EDITOR,
+            sizeBytes = 100,
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            listResponse = GeoJsonPrivateDocumentListResponse(listOf(direct)),
+            details = mutableMapOf(
+                "link-doc" to privateDetail(
+                    documentId = "link-doc",
+                    version = 2,
+                    permission = GeoJsonDocumentPermission.EDITOR,
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val opened = coordinator.openShareLink(
+            userId = "user-1",
+            link = PendingGeoJsonShareLink("link-doc", "viewer-token"),
+        )
+
+        assertEquals(GeoJsonDocumentPermission.EDITOR, opened.cloud.permission)
+        assertNull(opened.cloud.directPermission)
+        assertNull(opened.cloud.shareToken)
+    }
+
+    @Test
+    fun openShareLink_reusesExistingRemoteDocumentWithoutDuplicate() = runBlocking {
+        val store = FakeSavedCanvasStore()
+        store.saveCanvas(
+            sampleCanvas(
+                id = "local-existing",
+                cloud = SavedCanvasCloudState(
+                    syncEnabled = true,
+                    cloudDocumentId = "link-doc",
+                    cloudVersion = 1,
+                    ownerUserId = "owner-1",
+                    permission = GeoJsonDocumentPermission.VIEWER,
+                    shareToken = "old-token",
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                ),
+            ),
+        )
+        val api = FakeGeoJsonPrivateCloudDataSource(
+            details = mutableMapOf(
+                "link-doc" to privateDetail(
+                    documentId = "link-doc",
+                    version = 2,
+                    permission = GeoJsonDocumentPermission.EDITOR,
+                    geoJson = sampleGeoJson("region-1", "Opened", "feature-1"),
+                ),
+            ),
+        )
+        val coordinator = GeoJsonSyncCoordinator(
+            canvasRepository = store,
+            cloudApi = api,
+            drawingCanvasSession = DrawingCanvasSessionState(),
+            backgroundScope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        val opened = coordinator.openShareLink(
+            userId = "user-1",
+            link = PendingGeoJsonShareLink("link-doc", "new-token"),
+        )
+
+        assertEquals("local-existing", opened.id)
+        assertEquals("new-token", opened.cloud.shareToken)
+        assertEquals(GeoJsonDocumentPermission.EDITOR, opened.cloud.permission)
+        assertEquals("Plan Owner", opened.cloud.owner?.displayName)
+        assertEquals("owner-1/avatar.webp", opened.cloud.owner?.avatarPath)
+        assertEquals(1, store.loadAllCanvases("user-1").size)
+    }
+
+    private fun sampleGeoJsonDrawings(featureId: String) =
+        DrawingGeoJsonImporter.parseGeoJson(
+            geoJson = sampleGeoJson("region-1", "Sample", featureId),
+            fileDisplayName = null,
+        ).drawings
+
+    private fun privateDetail(
+        documentId: String,
+        version: Int,
+        permission: GeoJsonDocumentPermission,
+        geoJson: String = sampleGeoJson("region-1", "Shared", "feature-1"),
+    ) = GeoJsonPrivateDocumentDetail(
+        documentId = documentId,
+        owner = GeoJsonDocumentMemberUser(
+            userId = "owner-1",
+            username = "owner",
+            displayName = "Plan Owner",
+            avatarPath = "owner-1/avatar.webp",
+        ),
+        name = "Shared",
+        version = version,
+        permission = permission,
+        sizeBytes = 100,
+        createdAt = "2026-09-24T00:00:00Z",
+        updatedAt = "2026-09-25T00:00:00Z",
+        publishedSlug = null,
+        bbox = null,
+        centroid = null,
+        geoJson = geoJson,
+    )
 
     private fun sampleCanvas(
         id: String,
@@ -725,6 +1453,14 @@ private class FakeSavedCanvasStore : SavedCanvasStore {
         return canvas
     }
 
+    override suspend fun deleteCanvas(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ) {
+        canvases.remove(canvasId)
+    }
+
     fun deleteCanvas(canvasId: String) {
         canvases.remove(canvasId)
     }
@@ -740,15 +1476,35 @@ private class FakeGeoJsonPrivateCloudDataSource(
         created = true,
     ),
     val downloads: MutableMap<String, String> = mutableMapOf(),
+    val details: MutableMap<String, GeoJsonPrivateDocumentDetail> = mutableMapOf(),
+    var detailError: Exception? = null,
+    var updateError: Exception? = null,
 ) : GeoJsonPrivateCloudDataSource {
     val deletedDocumentIds = mutableListOf<String>()
     val createdPayloads = mutableListOf<String>()
     val updatedDocumentIds = mutableListOf<String>()
+    val requestedDetailTokens = mutableListOf<Pair<String, String?>>()
+    val requestedDownloadTokens = mutableListOf<Pair<String, String?>>()
+    val updateShareTokens = mutableListOf<String?>()
 
     override suspend fun listPrivateDocuments(): GeoJsonPrivateDocumentListResponse = listResponse
 
-    override suspend fun downloadPrivateDocument(documentId: String): String =
-        requireNotNull(downloads[documentId]) { "No download payload for $documentId" }
+    override suspend fun getPrivateDocument(
+        documentId: String,
+        shareToken: String?,
+    ): GeoJsonPrivateDocumentDetail {
+        requestedDetailTokens += documentId to shareToken
+        detailError?.let { throw it }
+        return requireNotNull(details[documentId]) { "No detail payload for $documentId" }
+    }
+
+    override suspend fun downloadPrivateDocument(
+        documentId: String,
+        shareToken: String?,
+    ): String {
+        requestedDownloadTokens += documentId to shareToken
+        return requireNotNull(downloads[documentId]) { "No download payload for $documentId" }
+    }
 
     override suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse {
         createdPayloads += geoJson
@@ -758,8 +1514,12 @@ private class FakeGeoJsonPrivateCloudDataSource(
     override suspend fun updatePrivateDocument(
         documentId: String,
         geoJson: String,
+        expectedVersion: Int?,
+        shareToken: String?,
     ): GeoJsonPrivateDocumentUpsertResponse {
         updatedDocumentIds += documentId
+        updateShareTokens += shareToken
+        updateError?.let { throw it }
         return GeoJsonPrivateDocumentUpsertResponse(
             documentId = documentId,
             version = 9,
@@ -767,7 +1527,7 @@ private class FakeGeoJsonPrivateCloudDataSource(
         )
     }
 
-    override suspend fun deletePrivateDocument(documentId: String) {
+    override suspend fun deletePrivateDocument(documentId: String, expectedVersion: Int?) {
         deletedDocumentIds += documentId
     }
 }

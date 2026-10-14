@@ -89,7 +89,6 @@ fun MapActionDock(
                         DockActionButton(
                             icon = R.drawable.iconcanvasfolder,
                             label = "Plans",
-                            enabled = canDraw,
                             onClick = {
                                 onCanvasPickerClick()
                                 onExpandedChange(false)

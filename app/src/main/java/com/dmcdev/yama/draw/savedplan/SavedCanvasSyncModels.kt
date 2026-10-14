@@ -64,7 +64,7 @@ fun buildLibraryCanvasSyncUiState(canvas: SavedCanvas): LibraryCanvasSyncUiState
 
         SavedCanvasCloudSyncStatus.OUT_OF_DATE -> LibraryCanvasSyncUiState(
             LibraryCanvasSyncBadge.OUT_OF_DATE,
-            "Cloud newer",
+            "Update available",
             false,
             canvas.toGeoJsonSyncConflictPrompt()
         )
@@ -93,7 +93,7 @@ fun buildLibraryCanvasSyncDetailMessage(canvas: SavedCanvas): String =
         SavedCanvasCloudSyncStatus.CLEAN -> "Cloud is up to date."
         SavedCanvasCloudSyncStatus.DIRTY -> "Local changes are waiting to sync."
         SavedCanvasCloudSyncStatus.SYNCING -> "Syncing..."
-        SavedCanvasCloudSyncStatus.OUT_OF_DATE -> "A newer private cloud version is available. Review sync options before editing further."
+        SavedCanvasCloudSyncStatus.OUT_OF_DATE -> "A newer cloud version is available. Sync to update this plan."
         SavedCanvasCloudSyncStatus.CONFLICT -> "This plan changed both locally and in the cloud. Choose how to resolve the conflict."
         SavedCanvasCloudSyncStatus.ERROR -> canvas.cloud.syncErrorMessage?.trim().orEmpty()
             .ifBlank {
@@ -101,6 +101,7 @@ fun buildLibraryCanvasSyncDetailMessage(canvas: SavedCanvas): String =
                     SavedCanvasCloudErrorCode.UNAUTHORIZED -> "Your session expired. Sign in again, then retry sync."
                     SavedCanvasCloudErrorCode.INVALID_REQUEST -> "The plan could not be synced because the server rejected it."
                     SavedCanvasCloudErrorCode.NOT_FOUND -> "The cloud plan could not be found. Review sync options before continuing."
+                    SavedCanvasCloudErrorCode.CONFLICT -> "The cloud plan changed while syncing. Review sync options before continuing."
                     SavedCanvasCloudErrorCode.TOO_LARGE -> "This plan is too large for cloud sync. Reduce it, then retry."
                     SavedCanvasCloudErrorCode.SERVER_ERROR -> "The server failed while syncing this plan. Try again later."
                     SavedCanvasCloudErrorCode.NETWORK_ERROR -> "Network error while syncing this plan. Check your connection and retry."

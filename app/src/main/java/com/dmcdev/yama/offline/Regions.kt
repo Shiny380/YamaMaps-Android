@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -25,7 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBackIosNew
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,6 +40,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -210,6 +217,11 @@ fun RegionNavigationList(
     onRegionClick: (NavRegion) -> Unit = {},
     onRootProviderRegionClick: (String, NavRegion) -> Unit = { _, _ -> },
     onInfoClick: (NavRegion) -> Unit = {},
+    pinnedOnlineRegions: List<PinnedOnlineRegion> = emptyList(),
+    onPinClick: (PinnedOnlineRegion) -> Unit = {},
+    onPinnedRegionClick: (PinnedOnlineRegion) -> Unit = {},
+    onUnpinClick: (PinnedOnlineRegion) -> Unit = {},
+    onReorderPins: (Int, Int) -> Unit = { _, _ -> },
     onBackClick: () -> Unit = {},
     isRegionEnabled: (NavRegion) -> Boolean = { it.available },
     isRegionLocked: (NavRegion) -> Boolean = { false },
@@ -232,6 +244,11 @@ fun RegionNavigationList(
             onRegionClick = onRegionClick,
             onRootProviderRegionClick = onRootProviderRegionClick,
             onInfoClick = onInfoClick,
+            pinnedOnlineRegions = pinnedOnlineRegions,
+            onPinClick = onPinClick,
+            onPinnedRegionClick = onPinnedRegionClick,
+            onUnpinClick = onUnpinClick,
+            onReorderPins = onReorderPins,
             onBackClick = onBackClick,
             isRegionEnabled = isRegionEnabled,
             isRegionLocked = isRegionLocked,
@@ -275,14 +292,23 @@ private fun RegionNavigationContent(
     onRegionClick: (NavRegion) -> Unit = {},
     onRootProviderRegionClick: (String, NavRegion) -> Unit = { _, _ -> },
     onInfoClick: (NavRegion) -> Unit = {},
+    pinnedOnlineRegions: List<PinnedOnlineRegion> = emptyList(),
+    onPinClick: (PinnedOnlineRegion) -> Unit = {},
+    onPinnedRegionClick: (PinnedOnlineRegion) -> Unit = {},
+    onUnpinClick: (PinnedOnlineRegion) -> Unit = {},
+    onReorderPins: (Int, Int) -> Unit = { _, _ -> },
     onBackClick: () -> Unit = {},
     isRegionEnabled: (NavRegion) -> Boolean = { it.available },
     isRegionLocked: (NavRegion) -> Boolean = { false },
     showInlineHeader: Boolean = false,
 ) {
     var refreshTrigger by remember { mutableIntStateOf(0) }
+    var showPinReorderSheet by remember { mutableStateOf(false) }
     val displayRegion = currentRegion
     val visibleRegions = displayRegion?.subRegions ?: emptyList()
+    val resolvedPins = if (displayRegion == null) {
+        pinnedOnlineRegions.mapNotNull { resolveOnlineRegionPin(it, regionProviders) }
+    } else emptyList()
 
     LaunchedEffect(refreshTrigger) {
         if (refreshTrigger > 0) {
@@ -372,6 +398,17 @@ private fun RegionNavigationContent(
                             }
                         }
                         if (displayRegion == null) {
+                            if (resolvedPins.isNotEmpty()) {
+                                item(key = "pinned-online-regions") {
+                                    PinnedOnlineRegionsGrid(
+                                        pins = resolvedPins,
+                                        isRegionLocked = isRegionLocked,
+                                        onPinnedRegionClick = onPinnedRegionClick,
+                                        onUnpinClick = onUnpinClick,
+                                        onReorderRequested = { showPinReorderSheet = true },
+                                    )
+                                }
+                            }
                             items(regionProviders, key = { it.id }) { provider ->
                                 ProviderRegionSection(
                                     modifier = Modifier.padding(vertical = 12.dp),
@@ -382,22 +419,42 @@ private fun RegionNavigationContent(
                                         onRootProviderRegionClick(provider.id, region)
                                     },
                                     onInfoClick = onInfoClick,
+                                    pinnedOnlineRegions = pinnedOnlineRegions,
+                                    onPinClick = onPinClick,
                                 )
                             }
                         } else {
                             items(visibleRegions) { region ->
+                                val pin = createOnlineRegionPin(regionProviders, region)
                                 NavRegionItem(
                                     region = region,
                                     isEnabled = isRegionEnabled(region),
                                     isLocked = isRegionLocked(region),
                                     onClick = onRegionClick,
                                     onInfoClick = onInfoClick,
+                                    isPinned = pin?.let {
+                                        isOnlineRegionPinned(
+                                            pinnedOnlineRegions,
+                                            it
+                                        )
+                                    } ?: false,
+                                    onPinClick = { _ -> pin?.let(onPinClick) },
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+    if (showPinReorderSheet) {
+        ModalBottomSheet(onDismissRequest = { showPinReorderSheet = false }) {
+            PinnedRegionReorderSheet(
+                pins = resolvedPins,
+                onReorder = onReorderPins,
+                onUnpinClick = onUnpinClick,
+                onDone = { showPinReorderSheet = false },
+            )
         }
     }
 }
@@ -434,6 +491,8 @@ private fun ProviderRegionSection(
     isRegionLocked: (NavRegion) -> Boolean,
     onRegionClick: (NavRegion) -> Unit,
     onInfoClick: (NavRegion) -> Unit,
+    pinnedOnlineRegions: List<PinnedOnlineRegion>,
+    onPinClick: (PinnedOnlineRegion) -> Unit,
 ) {
     Column(
         modifier = modifier,
@@ -448,12 +507,16 @@ private fun ProviderRegionSection(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             provider.navRegions.forEach { region ->
+                // Restrict identity to the provider whose row was tapped.
+                val pin = createOnlineRegionPin(listOf(provider), region)
                 NavRegionItem(
                     region = region,
                     isEnabled = isRegionEnabled(region),
                     isLocked = isRegionLocked(region),
                     onClick = onRegionClick,
                     onInfoClick = onInfoClick,
+                    isPinned = pin?.let { isOnlineRegionPinned(pinnedOnlineRegions, it) } ?: false,
+                    onPinClick = { _ -> pin?.let(onPinClick) },
                 )
             }
         }
@@ -467,64 +530,78 @@ fun NavRegionItem(
     isLocked: Boolean,
     onClick: (NavRegion) -> Unit,
     onInfoClick: (NavRegion) -> Unit,
+    isPinned: Boolean = false,
+    onPinClick: (NavRegion) -> Unit = {},
 ) {
     val showInfoButton = region.subRegions.isEmpty() && region.available
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(if (isEnabled) 1f else 0.6f),
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (isEnabled) 1f else 0.6f),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .clickable(enabled = region.available) { onClick(region) }
-                    .padding(
-                        start = 16.dp,
-                        top = 24.dp,
-                        end = if (showInfoButton) 60.dp else 16.dp,
-                        bottom = 24.dp,
-                    ),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(start = 16.dp, top = 24.dp, end = 4.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = region.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = region.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (region.subRegions.isNotEmpty()) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 if (!region.available) {
                     Text(
-                        text = "Coming soon",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp)
+                        "Coming soon", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else if (isLocked) {
                     Text(
-                        text = "Pro",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(start = 8.dp)
+                        "Pro", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }
-        }
-        if (showInfoButton) {
-            IconButton(
-                onClick = { onInfoClick(region) },
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = "Region info",
-                    modifier = Modifier.requiredSize(24.dp)
-                )
+            if (showInfoButton) {
+                IconButton(onClick = { onInfoClick(region) }) {
+                    Icon(
+                        Icons.Default.Info, contentDescription = "Region info",
+                        modifier = Modifier.requiredSize(24.dp)
+                    )
+                }
+            }
+            if (region.available) {
+                IconButton(onClick = { onPinClick(region) }) {
+                    Icon(
+                        imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        contentDescription = if (isPinned) "Unpin region" else "Pin region",
+                        modifier = Modifier.requiredSize(18.dp),
+                        tint = if (isPinned) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

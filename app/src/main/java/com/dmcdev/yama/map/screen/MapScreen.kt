@@ -1,7 +1,9 @@
 package com.dmcdev.yama.map.screen
 
 import android.annotation.SuppressLint
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -15,6 +17,8 @@ import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
 import com.dmcdev.yama.draw.MapDrawing
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
 import com.dmcdev.yama.files.ExternalFileOpenRequest
 import com.dmcdev.yama.library.PendingLibraryMapOpenRequest
@@ -72,6 +76,7 @@ internal data class ExportDialogContext(
 internal fun MapScreen(
     mapViewModel: MapViewModel,
     geoJsonSyncCoordinator: GeoJsonSyncCoordinator,
+    sharingDataSource: GeoJsonSharingCloudDataSource,
     canvasPublishController: CanvasPublishController,
     routeGpxRepository: RouteGpxRepository,
     activityCloudSyncCoordinator: ActivityCloudSyncCoordinator,
@@ -83,6 +88,7 @@ internal fun MapScreen(
     user: User?,
     onBackToMainMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    isActive: Boolean = true,
     backNavigationEnabled: Boolean = true,
     mapUiPreferences: MapUiPreferences = MapUiPreferences(),
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
@@ -95,6 +101,8 @@ internal fun MapScreen(
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit = {},
     canSyncActivities: Boolean = false,
     onActivitySyncLocked: () -> Unit = {},
+    onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit = {},
+    profileAvatarUrlForPath: (String?) -> String? = { null },
 ) {
     val env = rememberMapScreenEnvironment(
         mapViewModel = mapViewModel,
@@ -113,6 +121,21 @@ internal fun MapScreen(
     )
     val ui = rememberMapScreenUiState(env, routeDisplay)
     val syncChangeToken by geoJsonSyncCoordinator.changeToken.collectAsState()
+
+    LaunchedEffect(geoJsonSyncCoordinator, env.drawingCanvasSession) {
+        geoJsonSyncCoordinator.shareLinkAccessLostEvents.collect { event ->
+            if (event.wasActive) {
+                ui.isDrawingCanvasVisible.value = false
+                ui.activityState.value = MapActivityState.DEFAULT
+                Toast.makeText(
+                    env.context,
+                    "This share link has expired or been revoked.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
     val resolveCurrentRecordingRegionId = {
         resolveCurrentRecordingRegionId(
             onlineRegion = onlineRegion,
@@ -291,6 +314,19 @@ internal fun MapScreen(
         },
     )
     val drawingCallbacks = remember(env, ui) {
+        val requestCanvasClose: ((() -> Unit) -> Unit) = { continueClose ->
+            requestCanvasCloseIfDirty(
+                drawingCanvasSession = env.drawingCanvasSession,
+                savedCanvases = ui.savedCanvases.value,
+                setPendingCanvasCloseAction = {
+                    ui.pendingCanvasCloseAction.value = it
+                },
+                setShowUnsavedCanvasChangesDialog = {
+                    ui.showUnsavedCanvasChangesDialog.value = it
+                },
+                continueClose = continueClose,
+            )
+        }
         MapScreenDrawingCallbacks(
             cacheCurrentDraft = { regionId ->
                 cacheCurrentDraft(
@@ -312,19 +348,7 @@ internal fun MapScreen(
                     clearTrackedLine = { stopLineTracking(routeDisplay) },
                 )
             },
-            requestCanvasCloseIfDirty = { continueClose ->
-                requestCanvasCloseIfDirty(
-                    drawingCanvasSession = env.drawingCanvasSession,
-                    savedCanvases = ui.savedCanvases.value,
-                    setPendingCanvasCloseAction = {
-                        ui.pendingCanvasCloseAction.value = it
-                    },
-                    setShowUnsavedCanvasChangesDialog = {
-                        ui.showUnsavedCanvasChangesDialog.value = it
-                    },
-                    continueClose = continueClose,
-                )
-            },
+            requestCanvasCloseIfDirty = requestCanvasClose,
             continuePendingCanvasClose = {
                 continuePendingCanvasClose(
                     pendingCanvasCloseAction = ui.pendingCanvasCloseAction.value,
@@ -354,9 +378,11 @@ internal fun MapScreen(
                 )
             },
             beginDrawingForActiveRegion = {
-                beginDrawingForActiveRegion(
+                beginPlanningForActiveRegion(
                     drawingCanvasSession = env.drawingCanvasSession,
+                    savedCanvases = ui.savedCanvases.value,
                     activeCanvasRegionId = ui.activeCanvasRegionId.value,
+                    requestCanvasCloseIfDirty = requestCanvasClose,
                     clearTrackedLine = { stopLineTracking(routeDisplay) },
                     setDrawingCanvasVisible = { ui.isDrawingCanvasVisible.value = it },
                     setActivityState = { ui.activityState.value = it },
@@ -684,6 +710,7 @@ internal fun MapScreen(
         offlineRegion = offlineRegion,
         regionNavigationNonce = regionNavigationNonce,
         baseMapStyles = baseMapStyles,
+        isActive = isActive,
         pendingLibraryMapOpenRequest = pendingLibraryMapOpenRequest,
         pendingTransientMapOpenRequest = pendingTransientMapOpenRequest,
         onPendingLibraryMapOpenRequestConsumed = onPendingLibraryMapOpenRequestConsumed,
@@ -693,6 +720,7 @@ internal fun MapScreen(
     MapScreenRenderHost(
         mapViewModel = mapViewModel,
         geoJsonSyncCoordinator = geoJsonSyncCoordinator,
+        sharingDataSource = sharingDataSource,
         canvasPublishController = canvasPublishController,
         activityCloudSyncCoordinator = activityCloudSyncCoordinator,
         env = env,
@@ -708,11 +736,14 @@ internal fun MapScreen(
         onlineRegion = onlineRegion,
         offlineRegion = offlineRegion,
         baseMapStyles = baseMapStyles,
+        isActive = isActive,
         backNavigationEnabled = backNavigationEnabled,
         mapUiPreferences = mapUiPreferences,
         onLockedLayerClick = onLockedLayerClick,
         canSyncActivities = canSyncActivities,
         onActivitySyncLocked = onActivitySyncLocked,
+        onSharingProFeatureRequired = onSharingProFeatureRequired,
+        profileAvatarUrlForPath = profileAvatarUrlForPath,
         modifier = modifier,
     )
 }

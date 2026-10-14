@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.offline.MapRegionProvider
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
+import com.dmcdev.yama.offline.PinnedOnlineRegion
 import com.dmcdev.yama.offline.RegionInfoDialog
 import com.dmcdev.yama.offline.RegionNavigationList
 import com.dmcdev.yama.offline.SavedRegionsScreen
@@ -49,6 +50,11 @@ internal fun RegionsScreen(
     currentRegion: NavRegion?,
     regionHistoryCount: Int,
     regionProviders: List<MapRegionProvider>,
+    pinnedOnlineRegions: List<PinnedOnlineRegion>,
+    onPinClick: (PinnedOnlineRegion) -> Unit,
+    onPinnedRegionClick: (PinnedOnlineRegion) -> Unit,
+    onUnpinClick: (PinnedOnlineRegion) -> Unit,
+    onReorderPins: (Int, Int) -> Unit,
     rootNavRegion: NavRegion?,
     offlineRegions: List<OfflineRegionItem>,
     hasServerConnectionIssue: Boolean,
@@ -113,6 +119,11 @@ internal fun RegionsScreen(
                     onRegionClick = onOnlineRegionClicked,
                     onRootProviderRegionClick = onRootProviderRegionClicked,
                     onInfoClick = { selectedRegionInfo = it },
+                    pinnedOnlineRegions = pinnedOnlineRegions,
+                    onPinClick = onPinClick,
+                    onPinnedRegionClick = onPinnedRegionClick,
+                    onUnpinClick = onUnpinClick,
+                    onReorderPins = onReorderPins,
                     onBackClick = onBackClick,
                     isRegionEnabled = { region ->
                         isEntitlementsLoading || EntitlementPolicy.canOpenRegion(

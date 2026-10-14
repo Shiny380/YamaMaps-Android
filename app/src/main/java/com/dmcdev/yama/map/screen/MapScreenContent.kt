@@ -124,6 +124,7 @@ internal data class MapScreenSceneState(
     val trackedLineDrawingId: String?,
     val trackedSavedRouteRecordingId: String?,
     val isDrawingCanvasVisible: Boolean,
+    val canEditCurrentCanvas: Boolean,
     val displayedSavedRoute: DisplayedSavedRoute?,
     val isDisplayedSavedRouteVisible: Boolean,
     val recordingSnapshot: RouteRecordingSessionSnapshot,
@@ -145,6 +146,7 @@ internal data class MapScreenActionState(
     val activityStateState: MutableState<MapActivityState>,
     val downloadRegionSelection: MutableState<RememberRegionSelection>,
     val isDrawingCanvasVisible: Boolean,
+    val canEditCurrentCanvas: Boolean,
     val displayedSavedRoute: DisplayedSavedRoute?,
     val isDisplayedSavedRouteVisible: Boolean,
     val recordingSnapshot: RouteRecordingSessionSnapshot,
@@ -168,6 +170,7 @@ internal data class MapScreenActionState(
     val isTrackingSelectedLine: Boolean,
     val canTrackDisplayedSavedRoute: Boolean,
     val isTrackingDisplayedSavedRoute: Boolean,
+    val canCopyOrExportCurrentCanvas: Boolean = true,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -283,7 +286,8 @@ internal fun MapScreenContent(
                         canvasState = sceneState.drawingCanvasState,
                         handleSnapshot = sceneState.drawingHandleSnapshot,
                         trackedLineDrawingId = sceneState.trackedLineDrawingId,
-                        editingEnabled = sceneState.activityState == MapActivityState.DRAW,
+                        editingEnabled = sceneState.activityState == MapActivityState.DRAW &&
+                                sceneState.canEditCurrentCanvas,
                     )
                 }
                 if (sceneState.isDisplayedSavedRouteVisible) {
@@ -327,7 +331,7 @@ internal fun MapScreenContent(
                 map = sceneState.mapLibreMap,
                 layerGroups = sceneState.layerGroups,
                 canvasState = actionState.drawingCanvasState,
-                enabled = true,
+                enabled = actionState.canEditCurrentCanvas,
             )
         }
         if (sceneState.onlineRegion != null &&
@@ -504,7 +508,9 @@ private fun MapScreenActionArea(
                 MapActionDock(
                     dockOnLeft = actionState.dockOnLeft,
                     expanded = actionState.isActionDockExpanded,
-                    canDraw = actionState.activeRegionId != null,
+                    canDraw = actionState.activeRegionId != null &&
+                            (actionState.canEditCurrentCanvas ||
+                                    !actionState.canCopyOrExportCurrentCanvas),
                     canRecord = actionState.activeRegionId != null,
                     canDownloadRegion = actionState.onlineRegion != null,
                     onExpandedChange = events.onActionDockExpandedChange,
@@ -555,10 +561,11 @@ private fun MapScreenActionArea(
                     canTrackSelectedLine = actionState.canTrackSelectedLine,
                     isTrackingSelectedLine = actionState.isTrackingSelectedLine,
                     hasCanvasContent = actionState.drawingCanvasState.hasCanvasContent,
-                    canExport = canExportCommittedDrawings(
-                        hasCommittedDrawings = actionState.drawingCanvasState.hasDrawings,
-                        hasActiveStroke = actionState.drawingCanvasState.hasActiveStroke,
-                    ),
+                    canExport = actionState.canCopyOrExportCurrentCanvas &&
+                            canExportCommittedDrawings(
+                                hasCommittedDrawings = actionState.drawingCanvasState.hasDrawings,
+                                hasActiveStroke = actionState.drawingCanvasState.hasActiveStroke,
+                            ),
                     canUndo = actionState.drawingCanvasState.canUndo,
                     canRedo = actionState.drawingCanvasState.canRedo,
                     canCompleteActiveShape = actionState.drawingCanvasState.canCompleteActiveShape,
@@ -582,6 +589,8 @@ private fun MapScreenActionArea(
                     onTrackSelectedLine = events.onStartLineTracking,
                     onClose = events.onCloseDrawing,
                     modifier = paletteModifier,
+                    canSave = actionState.canEditCurrentCanvas ||
+                            actionState.canCopyOrExportCurrentCanvas,
                 )
             }
             val savedRoutePalette: @Composable () -> Unit = {

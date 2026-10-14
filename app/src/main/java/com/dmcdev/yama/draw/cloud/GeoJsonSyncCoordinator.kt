@@ -19,12 +19,16 @@ import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.SavedCanvasPublishState
 import com.dmcdev.yama.draw.SavedCanvasStore
 import com.dmcdev.yama.draw.deepCopy
+import com.dmcdev.yama.draw.resolveCanvasSaveMode
 import com.dmcdev.yama.offline.NavRegion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -38,6 +42,15 @@ private const val SYNC_TAG = "GeoJsonSync"
 private fun logGeoJsonSync(message: String) {
     runCatching { Log.d(SYNC_TAG, message) }
 }
+
+class GeoJsonShareLinkUnavailableException :
+    IllegalStateException("This share link has expired or been revoked.")
+
+data class GeoJsonShareLinkAccessLostEvent(
+    val canvasId: String,
+    val documentId: String,
+    val wasActive: Boolean,
+)
 
 enum class GeoJsonSyncConflictAction {
     SYNC_LOCAL,
@@ -62,6 +75,7 @@ data class GeoJsonSyncReconcileResult(
     val remoteMissingCount: Int = 0,
     val outOfDateCount: Int = 0,
     val conflictCount: Int = 0,
+    val revokedShareLinkCount: Int = 0,
 ) {
     val userMessage: String?
         get() {
@@ -73,6 +87,11 @@ data class GeoJsonSyncReconcileResult(
                                         " kept locally"
                     )
                 }
+                if (revokedShareLinkCount == 1) {
+                    add("This share link has expired or been revoked")
+                } else if (revokedShareLinkCount > 1) {
+                    add("$revokedShareLinkCount shared plans are no longer accessible")
+                }
             }
             return parts.takeIf { it.isNotEmpty() }?.joinToString(separator = ". ", postfix = ".")
         }
@@ -81,16 +100,12 @@ data class GeoJsonSyncReconcileResult(
 fun SavedCanvas.toGeoJsonSyncConflictPrompt(): GeoJsonSyncConflictPrompt? =
     when (cloud.syncStatus) {
         SavedCanvasCloudSyncStatus.OUT_OF_DATE -> GeoJsonSyncConflictPrompt(
-            title = "Cloud version changed",
-            message = "A newer cloud version is available for this plan. Replace this local copy, or keep this version as a separate local plan before syncing the cloud version here.",
+            title = "Update available",
+            message = "A newer cloud version is available for this plan. Sync to update this local copy.",
             actions = listOf(
                 GeoJsonSyncPromptAction(
                     action = GeoJsonSyncConflictAction.SYNC_LOCAL,
-                    label = "Sync local",
-                ),
-                GeoJsonSyncPromptAction(
-                    action = GeoJsonSyncConflictAction.COPY_AND_SYNC,
-                    label = "Copy and sync",
+                    label = "Sync",
                 ),
             ),
         )
@@ -110,8 +125,8 @@ fun SavedCanvas.toGeoJsonSyncConflictPrompt(): GeoJsonSyncConflictPrompt? =
                 GeoJsonSyncPromptAction(
                     action = GeoJsonSyncConflictAction.COPY_AND_SYNC,
                     label = "Copy and sync",
-                ),
-            ),
+                ).takeIf { canCopyOrExportCloudDocument() },
+            ).filterNotNull(),
         )
 
         else -> null
@@ -120,16 +135,26 @@ fun SavedCanvas.toGeoJsonSyncConflictPrompt(): GeoJsonSyncConflictPrompt? =
 interface GeoJsonPrivateCloudDataSource {
     suspend fun listPrivateDocuments(): GeoJsonPrivateDocumentListResponse
 
-    suspend fun downloadPrivateDocument(documentId: String): String
+    suspend fun getPrivateDocument(
+        documentId: String,
+        shareToken: String? = null,
+    ): GeoJsonPrivateDocumentDetail
+
+    suspend fun downloadPrivateDocument(
+        documentId: String,
+        shareToken: String? = null,
+    ): String
 
     suspend fun createPrivateDocument(geoJson: String): GeoJsonPrivateDocumentUpsertResponse
 
     suspend fun updatePrivateDocument(
         documentId: String,
         geoJson: String,
+        expectedVersion: Int? = null,
+        shareToken: String? = null,
     ): GeoJsonPrivateDocumentUpsertResponse
 
-    suspend fun deletePrivateDocument(documentId: String)
+    suspend fun deletePrivateDocument(documentId: String, expectedVersion: Int? = null)
 }
 
 class GeoJsonSyncCoordinator(
@@ -143,8 +168,18 @@ class GeoJsonSyncCoordinator(
 ) {
     private val docMutexes = ConcurrentHashMap<String, Mutex>()
     private val _changeToken = MutableStateFlow(0L)
+    private val _shareLinkAccessLostEvents = MutableSharedFlow<GeoJsonShareLinkAccessLostEvent>(
+        extraBufferCapacity = 1,
+    )
 
     val changeToken: StateFlow<Long> = _changeToken.asStateFlow()
+    val shareLinkAccessLostEvents: SharedFlow<GeoJsonShareLinkAccessLostEvent> =
+        _shareLinkAccessLostEvents.asSharedFlow()
+
+    private data class RemoteAccessResolution(
+        val canvas: SavedCanvas,
+        val remote: GeoJsonPrivateDocumentListItem?,
+    )
 
     suspend fun reconcileLibraryCanvases(
         userId: String,
@@ -165,46 +200,129 @@ class GeoJsonSyncCoordinator(
         var remoteMissingCount = 0
         var outOfDateCount = 0
         var conflictCount = 0
+        var revokedShareLinkCount = 0
         var changed = false
 
-        localCanvases.forEach { canvas ->
-            val reconciled = when {
-                !canvas.cloud.syncEnabled -> normalizeLocalOnlyCanvas(canvas)
-                canvas.cloud.cloudDocumentId.isNullOrBlank() -> normalizePendingSyncCanvas(canvas)
-                else -> {
-                    val remote = remoteById[canvas.cloud.cloudDocumentId]
+        for (canvas in localCanvases) {
+            val documentId = canvas.cloud.cloudDocumentId
+            val shareToken = canvas.cloud.shareToken?.takeIf(String::isNotBlank)
+            var reconciled: SavedCanvas? = null
+
+            when {
+                !canvas.cloud.syncEnabled -> {
+                    reconciled = normalizeLocalOnlyCanvas(canvas)
+                }
+
+                documentId.isNullOrBlank() -> {
+                    reconciled = normalizePendingSyncCanvas(canvas)
+                }
+
+                shareToken == null -> {
+                    val remote = remoteById[documentId]
                     if (remote == null) {
                         remoteMissingCount += 1
-                        convertToRemoteMissingLocalCanvas(canvas)
+                        reconciled = convertToRemoteMissingLocalCanvas(canvas)
                     } else {
-                        when {
-                            canvas.cloud.cloudVersion == null -> markDirtyPendingSync(
-                                canvas,
-                                remote
+                        reconciled = reconcileCanvasAgainstRemote(canvas, remote)
+                    }
+                }
+
+                remoteById[documentId] != null -> {
+                    val directRemote = requireNotNull(remoteById[documentId])
+                    var accessCanvas = canvas
+                    var effectiveRemote = directRemote
+                    try {
+                        val tokenDetail = cloudApi.getPrivateDocument(documentId, shareToken)
+                        val tokenRemote = tokenDetail.toPrivateDocumentSummary()
+                        val tokenAddsAccess =
+                            tokenRemote.permission.accessRank() > directRemote.permission.accessRank()
+                        if (tokenAddsAccess) {
+                            accessCanvas = canvas.copy(
+                                cloud = canvas.cloud.copy(
+                                    shareToken = shareToken,
+                                    directPermission = directRemote.permission,
+                                ),
                             )
+                            effectiveRemote = tokenRemote
+                        } else {
+                            accessCanvas = canvas.copy(
+                                cloud = canvas.cloud.copy(
+                                    shareToken = null,
+                                    directPermission = null,
+                                ),
+                            )
+                            effectiveRemote = directRemote
+                        }
+                    } catch (error: GeoJsonCloudException.NotFound) {
+                        accessCanvas = canvas.copy(
+                            cloud = canvas.cloud.copy(
+                                shareToken = null,
+                                directPermission = null,
+                            ),
+                        )
+                        effectiveRemote = directRemote
+                    } catch (error: GeoJsonCloudException.InvalidRequest) {
+                        accessCanvas = canvas.copy(
+                            cloud = canvas.cloud.copy(
+                                shareToken = null,
+                                directPermission = null,
+                            ),
+                        )
+                        effectiveRemote = directRemote
+                    } catch (error: GeoJsonCloudException.NetworkFailure) {
+                        accessCanvas = canvas.copy(
+                            cloud = canvas.cloud.copy(directPermission = directRemote.permission),
+                        )
+                        effectiveRemote = directRemote.copy(
+                            permission = if (
+                                canvas.cloud.permission.accessRank() >
+                                directRemote.permission.accessRank()
+                            ) {
+                                canvas.cloud.permission
+                            } else {
+                                directRemote.permission
+                            },
+                        )
+                    }
+                    reconciled = reconcileCanvasAgainstRemote(accessCanvas, effectiveRemote)
+                }
 
-                            remote.version > canvas.cloud.cloudVersion -> {
-                                if (canvas.cloud.cloudSyncDirty) {
-                                    conflictCount += 1
-                                    markConflict(canvas, remote)
-                                } else {
-                                    outOfDateCount += 1
-                                    markOutOfDate(canvas, remote)
-                                }
-                            }
-
-                            remote.version == canvas.cloud.cloudVersion && canvas.cloud.cloudSyncDirty ->
-                                markDirtyPendingSync(canvas, remote)
-
-                            else -> markClean(canvas, remote)
-                        }.withPublishedSlug(remote.publishedSlug)
+                else -> {
+                    try {
+                        val tokenRemote = cloudApi
+                            .getPrivateDocument(documentId, shareToken)
+                            .toPrivateDocumentSummary()
+                        val accessCanvas = canvas.copy(
+                            cloud = canvas.cloud.copy(
+                                shareToken = shareToken,
+                                directPermission = null,
+                            ),
+                        )
+                        reconciled = reconcileCanvasAgainstRemote(accessCanvas, tokenRemote)
+                    } catch (error: GeoJsonCloudException.NetworkFailure) {
+                        reconciled = canvas
+                    } catch (error: GeoJsonCloudException.NotFound) {
+                        removeRevokedLinkCanvas(canvas, bumpToken = false)
+                        revokedShareLinkCount += 1
+                        changed = true
+                    } catch (error: GeoJsonCloudException.InvalidRequest) {
+                        removeRevokedLinkCanvas(canvas, bumpToken = false)
+                        revokedShareLinkCount += 1
+                        changed = true
                     }
                 }
             }
 
-            if (reconciled != canvas) {
-                canvasRepository.saveCanvas(reconciled)
-                changed = true
+            reconciled?.let { updated ->
+                when (updated.cloud.syncStatus) {
+                    SavedCanvasCloudSyncStatus.OUT_OF_DATE -> outOfDateCount += 1
+                    SavedCanvasCloudSyncStatus.CONFLICT -> conflictCount += 1
+                    else -> Unit
+                }
+                if (updated != canvas) {
+                    canvasRepository.saveCanvas(updated)
+                    changed = true
+                }
             }
         }
 
@@ -215,7 +333,7 @@ class GeoJsonSyncCoordinator(
         val reconciledCanvases = canvasRepository.loadAllCanvases(userId)
         logGeoJsonSync(
             "Library reconcile result changed=$changed missing=$remoteMissingCount " +
-                    "local=${
+                    "revokedLinks=$revokedShareLinkCount local=${
                         reconciledCanvases.map { canvas ->
                             "${canvas.id}:${canvas.cloud.cloudDocumentId}:${canvas.cloud.syncStatus}"
                         }
@@ -226,8 +344,29 @@ class GeoJsonSyncCoordinator(
             remoteMissingCount = remoteMissingCount,
             outOfDateCount = outOfDateCount,
             conflictCount = conflictCount,
+            revokedShareLinkCount = revokedShareLinkCount,
         )
     }
+
+    private fun reconcileCanvasAgainstRemote(
+        canvas: SavedCanvas,
+        remote: GeoJsonPrivateDocumentListItem,
+    ): SavedCanvas = when {
+        canvas.cloud.cloudVersion == null -> markDirtyPendingSync(canvas, remote)
+
+        remote.version > canvas.cloud.cloudVersion -> {
+            if (canvas.cloud.cloudSyncDirty) {
+                markConflict(canvas, remote)
+            } else {
+                markOutOfDate(canvas, remote)
+            }
+        }
+
+        remote.version == canvas.cloud.cloudVersion && canvas.cloud.cloudSyncDirty ->
+            markDirtyPendingSync(canvas, remote)
+
+        else -> markClean(canvas, remote)
+    }.withPublishedSlug(remote.publishedSlug)
 
     suspend fun cloudOnlySummaries(
         userId: String,
@@ -248,6 +387,138 @@ class GeoJsonSyncCoordinator(
                     }",
         )
         return cloudOnly
+    }
+
+    suspend fun openShareLink(
+        userId: String,
+        link: PendingGeoJsonShareLink,
+    ): SavedCanvas {
+        val existingCanvases = canvasRepository.loadAllCanvases(userId)
+        val matchingCanvases = existingCanvases.filter {
+            it.cloud.cloudDocumentId == link.documentId || it.id == link.documentId
+        }
+        val existing = matchingCanvases.maxByOrNull(SavedCanvas::updatedAtEpochMs)
+
+        suspend fun removeMatchingCachedLinkIfDirectAccessIsConfirmedAbsent() {
+            val cached = existing?.takeIf { canvas ->
+                canvas.cloud.cloudDocumentId == link.documentId &&
+                        canvas.cloud.shareToken == link.token
+            } ?: return
+            val directLookup = runCatching { cloudApi.listPrivateDocuments() }
+            if (directLookup.isSuccess &&
+                directLookup.getOrThrow().documents.none { it.documentId == link.documentId }
+            ) {
+                removeRevokedLinkCanvas(cached)
+            }
+        }
+
+        val detail = try {
+            cloudApi.getPrivateDocument(
+                documentId = link.documentId,
+                shareToken = link.token,
+            )
+        } catch (error: GeoJsonCloudException.NetworkFailure) {
+            val cached = existing?.takeIf { canvas ->
+                val alreadyUsesThisToken = canvas.cloud.shareToken == link.token
+                val directPermission = canvas.cloud.directPermission
+                    ?: canvas.cloud.permission.takeIf { canvas.cloud.shareToken == null }
+                val directAccessAlreadySufficient =
+                    (directPermission?.accessRank() ?: 0) >=
+                            GeoJsonDocumentPermission.EDITOR.accessRank()
+                canvas.cloud.cloudDocumentId == link.documentId &&
+                        (alreadyUsesThisToken || directAccessAlreadySufficient)
+            }
+            if (cached != null) {
+                return cached
+            }
+            throw error
+        } catch (error: GeoJsonCloudException.NotFound) {
+            removeMatchingCachedLinkIfDirectAccessIsConfirmedAbsent()
+            throw error
+        } catch (error: GeoJsonCloudException.InvalidRequest) {
+            removeMatchingCachedLinkIfDirectAccessIsConfirmedAbsent()
+            throw error
+        }
+
+        val listedDirectRemote = runCatching {
+            cloudApi.listPrivateDocuments().documents
+                .firstOrNull { it.documentId == link.documentId }
+        }.getOrNull()
+        val directPermission = when {
+            detail.ownerUserId == userId ||
+                    detail.permission == GeoJsonDocumentPermission.MANAGER ->
+                GeoJsonDocumentPermission.MANAGER
+
+            else -> listedDirectRemote?.permission
+        }
+        val keepToken = directPermission == null ||
+                detail.permission.accessRank() > directPermission.accessRank()
+        val effectivePermission = if (keepToken) {
+            detail.permission
+        } else {
+            directPermission ?: detail.permission
+        }
+        val effectiveRestrictions = detail.restrictions
+        val remoteSummary = detail.toPrivateDocumentSummary().copy(
+            permission = effectivePermission,
+        )
+        val accessCloudState = (existing?.cloud ?: SavedCanvasCloudState()).copy(
+            syncEnabled = true,
+            cloudDocumentId = detail.documentId,
+            cloudSizeBytes = detail.sizeBytes,
+            ownerUserId = detail.owner.userId,
+            owner = detail.owner,
+            permission = effectivePermission,
+            shareToken = link.token.takeIf { keepToken },
+            restrictions = effectiveRestrictions,
+            directPermission = directPermission.takeIf { keepToken },
+            deleteState = SavedCanvasCloudDeleteState.NONE,
+            deletedAtEpochMs = null,
+        )
+
+        val now = nowProvider()
+        val opened = if (existing?.cloud?.cloudSyncDirty == true) {
+            reconcileCanvasAgainstRemote(
+                canvas = existing.copy(cloud = accessCloudState),
+                remote = remoteSummary,
+            ).withPublishedSlug(detail.publishedSlug)
+        } else {
+            val payload = DrawingGeoJsonImporter.parseGeoJson(
+                geoJson = detail.geoJson,
+                fileDisplayName = null,
+            )
+            val targetRegionId = payload.regionId.ifBlank { existing?.regionId.orEmpty() }
+            SavedCanvas(
+                id = existing?.id ?: detail.documentId,
+                userId = userId,
+                regionId = targetRegionId,
+                info = payload.info,
+                createdAtEpochMs = existing?.createdAtEpochMs ?: now,
+                updatedAtEpochMs = now,
+                drawings = payload.drawings.map { it.deepCopy() },
+                cloud = accessCloudState.copy(
+                    cloudVersion = detail.version,
+                    cloudSyncDirty = false,
+                    syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
+                    syncErrorCode = null,
+                    syncErrorMessage = null,
+                    lastSyncSucceededAtEpochMs = now,
+                ),
+                publish = existing?.publish ?: SavedCanvasPublishState(),
+            ).withPublishedSlug(detail.publishedSlug)
+        }
+
+        matchingCanvases.forEach { duplicate ->
+            if (duplicate.id != opened.id || duplicate.regionId != opened.regionId) {
+                canvasRepository.deleteCanvas(userId, duplicate.regionId, duplicate.id)
+            }
+        }
+        if (existing != null && existing.regionId != opened.regionId) {
+            canvasRepository.deleteCanvas(userId, existing.regionId, existing.id)
+        }
+        canvasRepository.saveCanvas(opened)
+        bumpChangeToken()
+        return opened
     }
 
     suspend fun restoreCloudOnlyPlan(
@@ -272,6 +543,36 @@ class GeoJsonSyncCoordinator(
         )
     }
 
+    suspend fun createCanvasCopyAndScheduleSync(
+        userId: String,
+        source: SavedCanvas,
+        name: String,
+        enableSync: Boolean,
+    ): SavedCanvas {
+        if (!source.canCopyOrExportCloudDocument()) {
+            throw GeoJsonCopyRestrictedException()
+        }
+        val now = nowProvider()
+        val copied = buildNewLocalCanvas(
+            userId = userId,
+            regionId = source.regionId,
+            name = name,
+            notes = source.notes,
+            drawings = source.drawings,
+            now = now,
+            syncEnabled = enableSync,
+        )
+        persistCanvas(copied)
+        if (copied.cloud.syncEnabled) {
+            scheduleSync(
+                userId = copied.userId,
+                regionId = copied.regionId,
+                canvasId = copied.id,
+            )
+        }
+        return copied
+    }
+
     suspend fun saveCanvasAndScheduleSync(
         userId: String,
         regionId: String,
@@ -288,8 +589,21 @@ class GeoJsonSyncCoordinator(
             canvasRepository.loadCanvas(userId, regionId, existingId)
         }
         val now = nowProvider()
+        val saveMode = resolveCanvasSaveMode(
+            savedCanvas = existingCanvas,
+            cloudOnlyOrigin = cloudOnlyOrigin,
+        )
+        val effectiveSaveDestination = saveMode.resolveDestination(cloudOnlySaveDestination)
+        val isCreatingCopy =
+            effectiveSaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY
+        val canCreateCopy = existingCanvas?.canCopyOrExportCloudDocument()
+            ?: cloudOnlyOrigin?.let { GEOJSON_DOCUMENT_RESTRICTION_COPY !in it.restrictions }
+            ?: true
+        if (isCreatingCopy && !canCreateCopy) {
+            throw GeoJsonCopyRestrictedException()
+        }
         val savedCanvas = when {
-            existingCanvas != null -> existingCanvas.copy(
+            existingCanvas != null && !saveMode.requiresCopy -> existingCanvas.copy(
                 info = CanvasInfo(
                     title = name,
                     notes = notes,
@@ -300,7 +614,7 @@ class GeoJsonSyncCoordinator(
             )
 
             cloudOnlyOrigin != null &&
-                    cloudOnlySaveDestination == CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
+                    effectiveSaveDestination == CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
                 buildCloudOnlyCanvas(
                     userId = userId,
                     regionId = regionId,
@@ -320,17 +634,18 @@ class GeoJsonSyncCoordinator(
                 notes = notes,
                 drawings = drawings,
                 now = now,
-                syncEnabled = cloudOnlyOrigin != null &&
-                        cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY &&
-                        syncLocalCopy,
+                syncEnabled = isCreatingCopy && syncLocalCopy,
             )
         }
         persistCanvas(savedCanvas)
-        if (cloudOnlyOrigin != null &&
-            cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY
-        ) {
+        val copiedSourceId = if (isCreatingCopy) {
+            existingCanvas?.id ?: cloudOnlyOrigin?.documentId
+        } else {
+            null
+        }
+        copiedSourceId?.let { sourceId ->
             drawingCanvasSession.replaceCanvasSourceId(
-                oldCanvasId = cloudOnlyOrigin.documentId,
+                oldCanvasId = sourceId,
                 newCanvasId = savedCanvas.id,
             )
         }
@@ -393,7 +708,13 @@ class GeoJsonSyncCoordinator(
             val latestDocumentId = latest.cloud.cloudDocumentId
                 ?: return@withLock persistAndReturn(normalizeLocalOnlyCanvas(latest))
             try {
-                cloudApi.deletePrivateDocument(latestDocumentId)
+                if (latest.isSharedPlan()) {
+                    throw IllegalStateException("Use Leave plan to remove a shared plan.")
+                }
+                cloudApi.deletePrivateDocument(
+                    documentId = latestDocumentId,
+                    expectedVersion = latest.cloud.cloudVersion,
+                )
                 summaryStore?.remove(userId, latestDocumentId)
                 val updated = normalizeLocalOnlyCanvas(
                     latest.withCloudState {
@@ -429,6 +750,49 @@ class GeoJsonSyncCoordinator(
         return syncCanvas(userId, regionId, canvasId)
     }
 
+    suspend fun applyAvailableUpdate(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ): SavedCanvas? {
+        val canvas = canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return null
+        return applyAvailableUpdate(canvas)
+    }
+
+    private suspend fun applyAvailableUpdate(canvas: SavedCanvas): SavedCanvas {
+        if (!canvas.cloud.syncEnabled ||
+            canvas.cloud.syncStatus != SavedCanvasCloudSyncStatus.OUT_OF_DATE
+        ) {
+            return canvas
+        }
+
+        val documentId = canvas.cloud.cloudDocumentId ?: return canvas
+        val access = resolveCurrentRemoteAccess(canvas)
+        val remote = access.remote
+        if (remote == null) {
+            if (!canvas.cloud.shareToken.isNullOrBlank()) {
+                removeRevokedLinkCanvas(canvas)
+                throw GeoJsonShareLinkUnavailableException()
+            }
+            return persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+        }
+
+        val accessCanvas = access.canvas
+        if (accessCanvas.cloud.cloudSyncDirty) {
+            return persistAndReturn(markConflict(accessCanvas, remote))
+        }
+
+        val localVersion = accessCanvas.cloud.cloudVersion
+        if (localVersion != null && remote.version <= localVersion) {
+            return persistAndReturn(markClean(accessCanvas, remote))
+        }
+
+        return overwriteLocalWithRemote(
+            canvas = accessCanvas,
+            remote = remote,
+        )
+    }
+
     suspend fun resolveConflict(
         userId: String,
         regionId: String,
@@ -436,23 +800,39 @@ class GeoJsonSyncCoordinator(
         action: GeoJsonSyncConflictAction,
     ): SavedCanvas? {
         val canvas = canvasRepository.loadCanvas(userId, regionId, canvasId) ?: return null
+        if (action == GeoJsonSyncConflictAction.SYNC_LOCAL) {
+            return applyAvailableUpdate(canvas)
+        }
+
         val documentId = canvas.cloud.cloudDocumentId ?: return canvas
-        val remote = findRemoteDocument(documentId)
-            ?: return persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+        val access = resolveCurrentRemoteAccess(canvas)
+        val remote = access.remote
+        if (remote == null) {
+            if (!canvas.cloud.shareToken.isNullOrBlank()) {
+                removeRevokedLinkCanvas(canvas)
+                throw GeoJsonShareLinkUnavailableException()
+            }
+            return persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+        }
+        val accessCanvas = access.canvas
         return when (action) {
-            GeoJsonSyncConflictAction.SYNC_LOCAL,
+            GeoJsonSyncConflictAction.SYNC_LOCAL -> accessCanvas
+
             GeoJsonSyncConflictAction.OVERWRITE_LOCAL -> overwriteLocalWithRemote(
-                canvas = canvas,
+                canvas = accessCanvas,
                 remote = remote,
             )
 
             GeoJsonSyncConflictAction.COPY_AND_SYNC -> {
-                saveLocalConflictCopy(canvas)
-                overwriteLocalWithRemote(canvas = canvas, remote = remote)
+                if (!accessCanvas.canCopyOrExportCloudDocument()) {
+                    throw GeoJsonCopyRestrictedException()
+                }
+                saveLocalConflictCopy(accessCanvas)
+                overwriteLocalWithRemote(canvas = accessCanvas, remote = remote)
             }
 
             GeoJsonSyncConflictAction.OVERWRITE_CLOUD -> {
-                val updated = canvas.withCloudState {
+                val updated = accessCanvas.withCloudState {
                     copy(
                         cloudSyncDirty = true,
                         syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
@@ -523,35 +903,80 @@ class GeoJsonSyncCoordinator(
         ignoreRemoteVersionConflict: Boolean,
     ): SavedCanvas {
         val documentId = requireNotNull(canvas.cloud.cloudDocumentId)
-        val remote = findRemoteDocument(documentId)
-            ?: return persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
-
-        val localVersion = canvas.cloud.cloudVersion
-        if (!ignoreRemoteVersionConflict && localVersion != null && remote.version > localVersion) {
-            val conflicted = if (canvas.cloud.cloudSyncDirty) {
-                markConflict(canvas, remote)
+        val access = resolveCurrentRemoteAccess(canvas)
+        val remote = access.remote
+        if (remote == null) {
+            if (!canvas.cloud.shareToken.isNullOrBlank()) {
+                removeRevokedLinkCanvas(canvas)
+                throw GeoJsonShareLinkUnavailableException()
+            }
+            return persistAndReturn(convertToRemoteMissingLocalCanvas(canvas))
+        }
+        val accessCanvas = access.canvas
+        val localVersion = accessCanvas.cloud.cloudVersion
+        if (!remote.permission.canEditDocument) {
+            return if (accessCanvas.cloud.cloudSyncDirty || localVersion != remote.version) {
+                overwriteLocalWithRemote(canvas = accessCanvas, remote = remote)
             } else {
-                markOutOfDate(canvas, remote)
+                persistAndReturn(markClean(accessCanvas, remote))
+            }
+        }
+        if (!ignoreRemoteVersionConflict && localVersion != null && remote.version > localVersion) {
+            val conflicted = if (accessCanvas.cloud.cloudSyncDirty) {
+                markConflict(accessCanvas, remote)
+            } else {
+                markOutOfDate(accessCanvas, remote)
             }
             return persistAndReturn(conflicted)
         }
-        if (!canvas.cloud.cloudSyncDirty && localVersion == remote.version) {
-            return persistAndReturn(markClean(canvas, remote))
+        if (!accessCanvas.cloud.cloudSyncDirty && localVersion == remote.version) {
+            return persistAndReturn(markClean(accessCanvas, remote))
         }
 
-        return performCloudUpsert(
-            canvas = canvas,
-            executeRequest = { payload ->
-                cloudApi.updatePrivateDocument(
-                    documentId,
-                    payload
-                )
-            },
-            updateCanvasId = false,
-            persistWithPreviousCanvasId = false,
-            replaceCanvasSourceId = false,
-            bumpBeforeReschedule = true,
-        )
+        return try {
+            performCloudUpsert(
+                canvas = accessCanvas,
+                executeRequest = { payload ->
+                    cloudApi.updatePrivateDocument(
+                        documentId = documentId,
+                        geoJson = payload,
+                        expectedVersion = if (ignoreRemoteVersionConflict) {
+                            remote.version
+                        } else {
+                            localVersion ?: remote.version
+                        },
+                        shareToken = accessCanvas.cloud.shareToken,
+                    )
+                },
+                updateCanvasId = false,
+                persistWithPreviousCanvasId = false,
+                replaceCanvasSourceId = false,
+                bumpBeforeReschedule = true,
+                propagateConflict = true,
+                propagateNotFound = !accessCanvas.cloud.shareToken.isNullOrBlank(),
+            )
+        } catch (error: GeoJsonCloudException.NotFound) {
+            val refreshedAccess = resolveCurrentRemoteAccess(accessCanvas)
+            if (refreshedAccess.remote == null) {
+                removeRevokedLinkCanvas(accessCanvas)
+                throw GeoJsonShareLinkUnavailableException()
+            }
+            return syncExistingCanvas(
+                canvas = refreshedAccess.canvas,
+                ignoreRemoteVersionConflict = ignoreRemoteVersionConflict,
+            )
+        } catch (error: GeoJsonCloudException.Conflict) {
+            val refreshedAccess = resolveCurrentRemoteAccess(accessCanvas)
+            val refreshedRemote = refreshedAccess.remote
+            if (refreshedRemote == null) {
+                if (!accessCanvas.cloud.shareToken.isNullOrBlank()) {
+                    removeRevokedLinkCanvas(accessCanvas)
+                    throw GeoJsonShareLinkUnavailableException()
+                }
+                return persistAndReturn(convertToRemoteMissingLocalCanvas(accessCanvas))
+            }
+            persistAndReturn(markConflict(refreshedAccess.canvas, refreshedRemote))
+        }
     }
 
     private suspend fun performCloudUpsert(
@@ -561,6 +986,8 @@ class GeoJsonSyncCoordinator(
         persistWithPreviousCanvasId: Boolean,
         replaceCanvasSourceId: Boolean,
         bumpBeforeReschedule: Boolean,
+        propagateConflict: Boolean = false,
+        propagateNotFound: Boolean = false,
     ): SavedCanvas {
         val syncingCanvas = markSyncing(canvas)
         persistCanvas(syncingCanvas)
@@ -584,15 +1011,20 @@ class GeoJsonSyncCoordinator(
                 persistWithPreviousCanvasId
             }
             persistCanvasWithoutBump(merged, previousCanvasId = previousCanvasId)
-            summaryStore?.upsert(
-                userId = merged.userId,
-                summary = GeoJsonPrivateDocumentListItem(
-                    documentId = response.documentId,
-                    name = merged.name,
-                    version = response.version,
-                    sizeBytes = payload.toByteArray().size.toLong(),
-                ),
-            )
+            if (!merged.isLinkOnlyCloudAccess()) {
+                summaryStore?.upsert(
+                    userId = merged.userId,
+                    summary = GeoJsonPrivateDocumentListItem(
+                        documentId = response.documentId,
+                        ownerUserId = merged.cloud.ownerUserId ?: merged.userId,
+                        owner = merged.cloud.owner,
+                        name = merged.name,
+                        version = response.version,
+                        permission = merged.cloud.directPermission ?: merged.cloud.permission,
+                        sizeBytes = payload.toByteArray().size.toLong(),
+                    ),
+                )
+            }
             if (replaceCanvasSourceId && merged.id != syncingCanvas.id) {
                 drawingCanvasSession.replaceCanvasSourceId(
                     oldCanvasId = syncingCanvas.id,
@@ -607,6 +1039,12 @@ class GeoJsonSyncCoordinator(
             maybeScheduleFollowUpSync(merged, changedDuringUpload)
             bumpChangeToken()
             merged
+        } catch (error: GeoJsonCloudException.Conflict) {
+            if (propagateConflict) throw error
+            handleSyncFailure(syncingCanvas, error)
+        } catch (error: GeoJsonCloudException.NotFound) {
+            if (propagateNotFound) throw error
+            handleSyncFailure(syncingCanvas, error)
         } catch (error: Exception) {
             handleSyncFailure(syncingCanvas, error)
         }
@@ -624,6 +1062,8 @@ class GeoJsonSyncCoordinator(
             cloudDocumentId = response.documentId,
             cloudVersion = response.version,
             cloudSizeBytes = latestLocal.cloud.cloudSizeBytes,
+            ownerUserId = latestLocal.cloud.ownerUserId ?: latestLocal.userId,
+            permission = latestLocal.cloud.permission,
             cloudSyncDirty = changedDuringUpload,
             syncStatus = if (changedDuringUpload) {
                 SavedCanvasCloudSyncStatus.DIRTY
@@ -686,7 +1126,10 @@ class GeoJsonSyncCoordinator(
         remote: GeoJsonPrivateDocumentListItem,
         existingCanvas: SavedCanvas?,
     ): SavedCanvas {
-        val payload = downloadPrivatePayload(remote.documentId)
+        val payload = downloadPrivatePayload(
+            documentId = remote.documentId,
+            shareToken = existingCanvas?.cloud?.shareToken,
+        )
         val now = nowProvider()
         return buildCloudOnlyCanvas(
             userId = userId,
@@ -749,6 +1192,12 @@ class GeoJsonSyncCoordinator(
             cloudDocumentId = origin.documentId,
             cloudVersion = origin.version,
             cloudSizeBytes = origin.sizeBytes,
+            ownerUserId = origin.ownerUserId,
+            owner = origin.owner,
+            permission = origin.permission,
+            shareToken = existingCanvas?.cloud?.shareToken,
+            restrictions = origin.restrictions,
+            directPermission = existingCanvas?.cloud?.directPermission,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
             lastSyncAttemptAtEpochMs = existingCanvas?.cloud?.lastSyncAttemptAtEpochMs,
@@ -758,14 +1207,110 @@ class GeoJsonSyncCoordinator(
         publish = existingCanvas?.publish ?: SavedCanvasPublishState(),
     ).withPublishedSlug(origin.publishedSlug)
 
-    private suspend fun downloadPrivatePayload(documentId: String) =
-        DrawingGeoJsonImporter.parseGeoJson(
-            geoJson = cloudApi.downloadPrivateDocument(documentId),
-            fileDisplayName = null,
-        )
+    private suspend fun downloadPrivatePayload(
+        documentId: String,
+        shareToken: String? = null,
+    ) = DrawingGeoJsonImporter.parseGeoJson(
+        geoJson = cloudApi.downloadPrivateDocument(documentId, shareToken),
+        fileDisplayName = null,
+    )
 
-    private suspend fun findRemoteDocument(documentId: String): GeoJsonPrivateDocumentListItem? =
-        cloudApi.listPrivateDocuments().documents.firstOrNull { it.documentId == documentId }
+    private suspend fun resolveCurrentRemoteAccess(
+        canvas: SavedCanvas,
+    ): RemoteAccessResolution {
+        val documentId = requireNotNull(canvas.cloud.cloudDocumentId)
+        val directRemote = cloudApi.listPrivateDocuments().documents
+            .firstOrNull { it.documentId == documentId }
+        val shareToken = canvas.cloud.shareToken?.takeIf(String::isNotBlank)
+            ?: return RemoteAccessResolution(canvas = canvas, remote = directRemote)
+
+        return try {
+            val tokenRemote = cloudApi
+                .getPrivateDocument(documentId, shareToken)
+                .toPrivateDocumentSummary()
+            val keepToken = directRemote == null ||
+                    tokenRemote.permission.accessRank() > directRemote.permission.accessRank()
+            if (keepToken) {
+                RemoteAccessResolution(
+                    canvas = canvas.copy(
+                        cloud = canvas.cloud.copy(
+                            shareToken = shareToken,
+                            directPermission = directRemote?.permission,
+                        ),
+                    ),
+                    remote = tokenRemote,
+                )
+            } else {
+                RemoteAccessResolution(
+                    canvas = canvas.copy(
+                        cloud = canvas.cloud.copy(
+                            shareToken = null,
+                            directPermission = null,
+                        ),
+                    ),
+                    remote = directRemote ?: tokenRemote,
+                )
+            }
+        } catch (error: GeoJsonCloudException.NotFound) {
+            if (directRemote == null) {
+                RemoteAccessResolution(canvas = canvas, remote = null)
+            } else {
+                RemoteAccessResolution(
+                    canvas = canvas.copy(
+                        cloud = canvas.cloud.copy(
+                            shareToken = null,
+                            directPermission = null,
+                        ),
+                    ),
+                    remote = directRemote,
+                )
+            }
+        } catch (error: GeoJsonCloudException.InvalidRequest) {
+            if (directRemote == null) {
+                RemoteAccessResolution(canvas = canvas, remote = null)
+            } else {
+                RemoteAccessResolution(
+                    canvas = canvas.copy(
+                        cloud = canvas.cloud.copy(
+                            shareToken = null,
+                            directPermission = null,
+                        ),
+                    ),
+                    remote = directRemote,
+                )
+            }
+        }
+    }
+
+    private suspend fun removeRevokedLinkCanvas(
+        canvas: SavedCanvas,
+        bumpToken: Boolean = true,
+    ) {
+        canvasRepository.deleteCanvas(canvas.userId, canvas.regionId, canvas.id)
+        val documentId = canvas.cloud.cloudDocumentId
+        documentId?.let { summaryStore?.remove(canvas.userId, it) }
+
+        val wasActive = drawingCanvasSession.currentCanvasSourceId == canvas.id
+        drawingCanvasSession.wipCanvasesByRegion.entries.removeAll { (_, draft) ->
+            draft.sourceCanvasId == canvas.id
+        }
+        if (wasActive) {
+            drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+        }
+
+        if (documentId != null) {
+            _shareLinkAccessLostEvents.emit(
+                GeoJsonShareLinkAccessLostEvent(
+                    canvasId = canvas.id,
+                    documentId = documentId,
+                    wasActive = wasActive,
+                ),
+            )
+        }
+        if (bumpToken) {
+            bumpChangeToken()
+        }
+    }
 
     private suspend fun loadCanvasByEitherId(
         userId: String,
@@ -820,6 +1365,12 @@ class GeoJsonSyncCoordinator(
                 cloudDocumentId = null,
                 cloudVersion = null,
                 cloudSizeBytes = null,
+                ownerUserId = null,
+                owner = null,
+                permission = GeoJsonDocumentPermission.MANAGER,
+                shareToken = null,
+                directPermission = null,
+                restrictions = emptySet(),
                 cloudSyncDirty = false,
                 syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
                 syncErrorCode = null,
@@ -848,6 +1399,10 @@ class GeoJsonSyncCoordinator(
     ): SavedCanvas = canvas.withCloudState {
         copy(
             cloudSizeBytes = remote?.sizeBytes ?: cloudSizeBytes,
+            ownerUserId = remote?.ownerUserId ?: ownerUserId,
+            owner = remote?.owner ?: owner,
+            permission = remote?.permission ?: permission,
+            restrictions = remote?.restrictions ?: restrictions,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.CLEAN,
             syncErrorCode = null,
@@ -862,6 +1417,10 @@ class GeoJsonSyncCoordinator(
     ): SavedCanvas = canvas.withCloudState {
         copy(
             cloudSizeBytes = remote?.sizeBytes ?: cloudSizeBytes,
+            ownerUserId = remote?.ownerUserId ?: ownerUserId,
+            owner = remote?.owner ?: owner,
+            permission = remote?.permission ?: permission,
+            restrictions = remote?.restrictions ?: restrictions,
             cloudSyncDirty = true,
             syncStatus = SavedCanvasCloudSyncStatus.DIRTY,
             syncErrorCode = null,
@@ -875,6 +1434,10 @@ class GeoJsonSyncCoordinator(
     ): SavedCanvas = canvas.withCloudState {
         copy(
             cloudSizeBytes = remote.sizeBytes,
+            ownerUserId = remote.ownerUserId,
+            owner = remote.owner ?: owner,
+            permission = remote.permission,
+            restrictions = remote.restrictions,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.OUT_OF_DATE,
             syncErrorCode = null,
@@ -888,6 +1451,10 @@ class GeoJsonSyncCoordinator(
     ): SavedCanvas = canvas.withCloudState {
         copy(
             cloudSizeBytes = remote.sizeBytes,
+            ownerUserId = remote.ownerUserId,
+            owner = remote.owner ?: owner,
+            permission = remote.permission,
+            restrictions = remote.restrictions,
             cloudSyncDirty = true,
             syncStatus = SavedCanvasCloudSyncStatus.CONFLICT,
             syncErrorCode = null,
@@ -901,6 +1468,9 @@ class GeoJsonSyncCoordinator(
             cloudDocumentId = null,
             cloudVersion = null,
             cloudSizeBytes = null,
+            ownerUserId = null,
+            owner = null,
+            permission = GeoJsonDocumentPermission.MANAGER,
             cloudSyncDirty = false,
             syncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
             syncErrorCode = null,
@@ -974,6 +1544,7 @@ private fun Exception.toCloudErrorCode(): SavedCanvasCloudErrorCode = when (this
     is GeoJsonCloudException.Unauthorized -> SavedCanvasCloudErrorCode.UNAUTHORIZED
     is GeoJsonCloudException.InvalidRequest -> SavedCanvasCloudErrorCode.INVALID_REQUEST
     is GeoJsonCloudException.NotFound -> SavedCanvasCloudErrorCode.NOT_FOUND
+    is GeoJsonCloudException.Conflict -> SavedCanvasCloudErrorCode.CONFLICT
     is GeoJsonCloudException.DocumentTooLarge -> SavedCanvasCloudErrorCode.TOO_LARGE
     is GeoJsonCloudException.ServerFailure,
     is GeoJsonCloudException.UnexpectedResponse -> SavedCanvasCloudErrorCode.SERVER_ERROR
@@ -988,7 +1559,14 @@ private fun GeoJsonPrivateDocumentListItem.toCloudOnlyPlanOrigin(): CloudOnlyPla
         version = version,
         sizeBytes = sizeBytes,
         publishedSlug = publishedSlug,
+        ownerUserId = ownerUserId,
+        owner = owner,
+        permission = permission,
+        restrictions = restrictions,
     )
+
+internal class GeoJsonCopyRestrictedException :
+    IllegalStateException("Copying and exporting are disabled for this shared plan.")
 
 private fun SavedCanvas.deepCopy(): SavedCanvas = copy(
     drawings = drawings.map { it.deepCopy() },

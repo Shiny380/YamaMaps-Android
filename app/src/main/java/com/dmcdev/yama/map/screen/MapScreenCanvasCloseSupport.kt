@@ -4,7 +4,6 @@ import com.dmcdev.yama.draw.CanvasDraft
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.baselineFromSavedCanvas
-import com.dmcdev.yama.draw.resolveCanvasIdForSave
 
 internal data class PendingCanvasCloseAction(
     val continueClose: () -> Unit,
@@ -69,15 +68,7 @@ internal fun resolveCanvasCloseSaveDecision(
     val requestedName = normalizedCurrentName.ifEmpty { fallbackSavedName }
     val shouldOverwriteCurrent = currentCanvasId != null &&
             requestedName.isNotEmpty() &&
-            savedCanvas != null &&
-            (
-                    normalizedCurrentName.isEmpty() ||
-                            resolveCanvasIdForSave(
-                                currentCanvasId = currentCanvasId,
-                                currentCanvasName = savedCanvas.name,
-                                requestedName = requestedName,
-                            ) != null
-                    )
+            savedCanvas != null
     return CanvasCloseSaveDecision(
         shouldOverwriteCurrent = shouldOverwriteCurrent,
         requestedName = requestedName,
@@ -94,20 +85,29 @@ internal fun resolveCanvasCloseDialogPrefillName(
     return resolveSavedCanvas(currentCanvasId, savedCanvases)?.name.orEmpty()
 }
 
+internal fun shouldOpenPlanReadOnly(
+    canEdit: Boolean,
+    canCopyOrExport: Boolean,
+): Boolean = !canEdit || !canCopyOrExport
+
+internal fun shouldStartBlankPlanForPlanning(
+    canEdit: Boolean,
+    canCopyOrExport: Boolean,
+): Boolean = !canEdit && !canCopyOrExport
+
 internal fun requestNewCanvasWithCloseCheck(
     regionId: String?,
+    drawingCanvasSession: DrawingCanvasSessionState,
     requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
     clearTrackedLine: () -> Unit,
-    clearActiveCanvas: () -> Unit,
-    setRegionDraft: (String, CanvasDraft) -> Unit,
     dismissPicker: () -> Unit,
     enterDrawSession: () -> Unit,
 ) {
     if (regionId == null) return
     requestCanvasCloseIfDirty {
         clearTrackedLine()
-        clearActiveCanvas()
-        setRegionDraft(regionId, CanvasDraft())
+        drawingCanvasSession.clearActiveCanvas(resetHistory = true)
+        drawingCanvasSession.wipCanvasesByRegion[regionId] = CanvasDraft()
         dismissPicker()
         enterDrawSession()
     }

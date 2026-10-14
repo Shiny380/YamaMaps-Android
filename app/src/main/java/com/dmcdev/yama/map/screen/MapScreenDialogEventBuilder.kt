@@ -14,16 +14,23 @@ import com.dmcdev.yama.draw.DrawingExportFormat
 import com.dmcdev.yama.draw.ExportScope
 import com.dmcdev.yama.draw.ExportableCanvasMetadata
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.buildDrawingExportFileName
 import com.dmcdev.yama.draw.buildSavedCanvasConflictResolutionSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasDeleteSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasDisableSyncSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasEnableSyncSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasRetrySyncSuccessMessage
+import com.dmcdev.yama.draw.cloud.GEOJSON_DOCUMENT_RESTRICTION_COPY
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncCoordinator
+import com.dmcdev.yama.draw.cloud.canCopyOrExport
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
+import com.dmcdev.yama.draw.cloud.canEditCloudDocument
+import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.normalizeDrawingExportFileName
 import com.dmcdev.yama.draw.requireManagedSavedCanvas
 import com.dmcdev.yama.draw.resolveCanvasIdForSave
+import com.dmcdev.yama.draw.resolveCanvasSaveMode
 import com.dmcdev.yama.draw.savedCanvasExportScopes
 import com.dmcdev.yama.draw.stripDrawingExportFileExtension
 import com.dmcdev.yama.map.screen.route.DisplayedSavedRoute
@@ -92,7 +99,8 @@ internal data class MapScreenDialogEventBuilderState(
 
 internal data class MapScreenDialogEventBuilderCallbacks(
     val enterDrawSession: () -> Unit,
-    val loadDraftForRegion: (String) -> Unit,
+    val enterReadOnlyCanvasSession: () -> Unit,
+    val beginPlanningForActiveRegion: () -> Unit,
     val requestCanvasCloseIfDirty: (() -> Unit) -> Unit,
     val continuePendingCanvasClose: () -> Unit,
     val cancelPendingCanvasClose: () -> Unit,
@@ -171,25 +179,17 @@ internal fun buildMapScreenDialogEvents(
     onNewCanvas = {
         requestNewCanvasWithCloseCheck(
             regionId = state.activeCanvasRegionId,
+            drawingCanvasSession = state.drawingCanvasSession,
             requestCanvasCloseIfDirty = callbacks.requestCanvasCloseIfDirty,
             clearTrackedLine = callbacks.clearTrackedLine,
-            clearActiveCanvas = {
-                state.drawingCanvasSession.clearActiveCanvas(resetHistory = true)
-            },
-            setRegionDraft = { regionId, draft ->
-                state.drawingCanvasSession.wipCanvasesByRegion[regionId] = draft
-            },
             dismissPicker = { callbacks.setShowCanvasPicker(false) },
             enterDrawSession = callbacks.enterDrawSession,
         )
     },
     onOpenWipCanvas = {
-        val regionId = state.activeCanvasRegionId
-        if (regionId != null) {
-            callbacks.clearTrackedLine()
-            callbacks.loadDraftForRegion(regionId)
+        if (state.activeCanvasRegionId != null) {
             callbacks.setShowCanvasPicker(false)
-            callbacks.enterDrawSession()
+            callbacks.beginPlanningForActiveRegion()
         }
     },
     onCanvasImportRequested = {
@@ -197,45 +197,119 @@ internal fun buildMapScreenDialogEvents(
         state.activityLaunchers.importCanvasDocument()
     },
     onCanvasSelected = { savedCanvas ->
-        requestSavedCanvasOpenWithCloseCheck(
-            regionId = state.activeCanvasRegionId,
-            currentCanvasSourceId = state.currentCanvasSourceId,
-            savedCanvas = savedCanvas,
-            requestCanvasCloseIfDirty = callbacks.requestCanvasCloseIfDirty,
-            clearTrackedLine = callbacks.clearTrackedLine,
-            loadCanvas = { selectedCanvas ->
-                val regionId = requireNotNull(state.activeCanvasRegionId)
-                loadSavedCanvasIntoSession(
-                    regionId = regionId,
-                    savedCanvas = selectedCanvas,
-                    drawingCanvasSession = state.drawingCanvasSession,
-                )
-                callbacks.requestDrawingCamera(selectedCanvas.drawings)
-            },
-            onCurrentCanvasOpened = {
-                callbacks.requestDrawingCamera(savedCanvas.drawings)
-            },
-            dismissPicker = { callbacks.setShowCanvasPicker(false) },
-            enterDrawSession = callbacks.enterDrawSession,
-        )
+        fun openResolvedCanvas(resolvedCanvas: SavedCanvas) {
+            requestSavedCanvasOpenWithCloseCheck(
+                regionId = state.activeCanvasRegionId,
+                currentCanvasSourceId = state.currentCanvasSourceId,
+                savedCanvas = resolvedCanvas,
+                requestCanvasCloseIfDirty = callbacks.requestCanvasCloseIfDirty,
+                clearTrackedLine = callbacks.clearTrackedLine,
+                loadCanvas = { selectedCanvas ->
+                    val regionId = requireNotNull(state.activeCanvasRegionId)
+                    loadSavedCanvasIntoSession(
+                        regionId = regionId,
+                        savedCanvas = selectedCanvas,
+                        drawingCanvasSession = state.drawingCanvasSession,
+                    )
+                    callbacks.requestDrawingCamera(selectedCanvas.drawings)
+                },
+                onCurrentCanvasOpened = {
+                    callbacks.requestDrawingCamera(resolvedCanvas.drawings)
+                },
+                dismissPicker = { callbacks.setShowCanvasPicker(false) },
+                enterDrawSession = if (
+                    shouldOpenPlanReadOnly(
+                        canEdit = resolvedCanvas.canEditCloudDocument(),
+                        canCopyOrExport = resolvedCanvas.canCopyOrExportCloudDocument(),
+                    )
+                ) {
+                    callbacks.enterReadOnlyCanvasSession
+                } else {
+                    callbacks.enterDrawSession
+                },
+            )
+        }
+
+        if (savedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.OUT_OF_DATE) {
+            val userId = state.currentUserId ?: return@MapScreenDialogEvents
+            state.coroutineScope.launch {
+                runCatching {
+                    requireManagedSavedCanvas(
+                        state.geoJsonSyncCoordinator.applyAvailableUpdate(
+                            userId = userId,
+                            regionId = savedCanvas.regionId,
+                            canvasId = savedCanvas.id,
+                        ),
+                    )
+                }.onSuccess { updatedCanvas ->
+                    callbacks.refreshSavedCanvases(updatedCanvas.regionId)
+                    if (updatedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.CLEAN) {
+                        openResolvedCanvas(updatedCanvas)
+                    } else {
+                        val message = if (
+                            updatedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.CONFLICT
+                        ) {
+                            "This plan changed locally and in the cloud. Resolve the conflict before opening."
+                        } else {
+                            "Couldn't update this plan. Review its sync status and try again."
+                        }
+                        showShortToast(state.context, message)
+                    }
+                }.onFailure { error ->
+                    Log.e(MAP_SCREEN_TAG, "Failed to update canvas before opening.", error)
+                    showShortToast(
+                        state.context,
+                        "Couldn't update this plan. Check your connection and try again.",
+                    )
+                }
+            }
+        } else {
+            openResolvedCanvas(savedCanvas)
+        }
     },
     onCanvasExportRequested = { savedCanvas ->
-        callbacks.setShowCanvasPicker(false)
-        callbacks.openExportDialog(
-            savedCanvas.drawings,
-            ExportableCanvasMetadata(
-                regionId = state.activeCanvasRegionId,
-                canvasName = savedCanvas.name,
-                canvasNotes = savedCanvas.notes,
-                canvasId = savedCanvas.id,
-                exportedAt = OffsetDateTime.now().toString(),
-            ),
-            null,
-            savedCanvasExportScopes(),
-            false,
-            false,
-            ExportScope.EntireCanvas,
-        )
+        if (!savedCanvas.canCopyOrExportCloudDocument()) {
+            showShortToast(
+                state.context,
+                "Copying and exporting are disabled for this shared plan.",
+            )
+        } else {
+            callbacks.setShowCanvasPicker(false)
+            callbacks.openExportDialog(
+                savedCanvas.drawings,
+                ExportableCanvasMetadata(
+                    regionId = state.activeCanvasRegionId,
+                    canvasName = savedCanvas.name,
+                    canvasNotes = savedCanvas.notes,
+                    canvasId = savedCanvas.id,
+                    exportedAt = OffsetDateTime.now().toString(),
+                ),
+                null,
+                savedCanvasExportScopes(),
+                false,
+                false,
+                ExportScope.EntireCanvas,
+            )
+        }
+    },
+    onCanvasCopyRequested = { source, name, enableSync ->
+        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        state.coroutineScope.launch {
+            runCatching {
+                state.geoJsonSyncCoordinator.createCanvasCopyAndScheduleSync(
+                    userId = userId,
+                    source = source,
+                    name = name,
+                    enableSync = enableSync,
+                )
+            }.onSuccess {
+                callbacks.refreshSavedCanvases(source.regionId)
+                showShortToast(state.context, "Plan copy created.")
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to create plan copy.", error)
+                showShortToast(state.context, error.message ?: "Couldn't create a copy.")
+            }
+        }
     },
     onCanvasInfoRequested = callbacks.openSavedCanvasInfoEditor,
     onCanvasDeleteRequested = { savedCanvas, deleteCloudCopy ->
@@ -372,6 +446,15 @@ internal fun buildMapScreenDialogEvents(
         }
     },
     onCanvasSyncConflictActionRequested = { savedCanvas, action ->
+        if (action == com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction.COPY_AND_SYNC &&
+            !savedCanvas.canCopyOrExportCloudDocument()
+        ) {
+            showShortToast(
+                state.context,
+                "Copying and exporting are disabled for this shared plan.",
+            )
+            return@MapScreenDialogEvents
+        }
         val userId = state.currentUserId ?: return@MapScreenDialogEvents
         state.coroutineScope.launch {
             val syncResult = runCatching {
@@ -388,10 +471,19 @@ internal fun buildMapScreenDialogEvents(
                 callbacks.updateCanvasInfoSavedCanvas(savedCanvas, updatedCanvas)
                 callbacks.syncSavedCanvasToDrafts(savedCanvas.regionId, updatedCanvas)
                 callbacks.refreshSavedCanvases(savedCanvas.regionId)
-                showShortToast(
-                    state.context,
-                    buildSavedCanvasConflictResolutionSuccessMessage(action),
-                )
+                if (action == com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction.SYNC_LOCAL &&
+                    updatedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.CONFLICT
+                ) {
+                    showShortToast(
+                        state.context,
+                        "This plan changed locally and in the cloud. Review the conflict before syncing.",
+                    )
+                } else {
+                    showShortToast(
+                        state.context,
+                        buildSavedCanvasConflictResolutionSuccessMessage(action),
+                    )
+                }
             }.onFailure { error ->
                 Log.e(MAP_SCREEN_TAG, "Failed to resolve canvas sync conflict.", error)
                 showShortToast(
@@ -576,6 +668,77 @@ internal fun buildMapScreenDialogEvents(
             }
         }
     },
+    onCanvasInfoSaveSharedCopy = {
+        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        val editor = callbacks.getCanvasInfoEditor() ?: return@MapScreenDialogEvents
+        val savedCanvas = editor.savedCanvas
+        val regionId = savedCanvas?.regionId ?: state.activeCanvasRegionId
+        ?: return@MapScreenDialogEvents
+        val name = callbacks.getCanvasInfoTitle().trim().ifEmpty {
+            savedCanvas?.name ?: "Shared plan copy"
+        }
+        val notes = callbacks.getCanvasInfoNotes()
+        val drawings = savedCanvas?.drawings ?: state.drawingCanvasState.snapshotDrawings()
+        val canSaveCopy = savedCanvas?.canCopyOrExportCloudDocument()
+            ?: editor.cloudOnlyPlan?.canCopyOrExport()
+            ?: true
+        if (!canSaveCopy) {
+            showShortToast(
+                state.context,
+                "Copying and exporting are disabled for this shared plan.",
+            )
+            return@MapScreenDialogEvents
+        }
+        state.coroutineScope.launch {
+            runCatching {
+                state.geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
+                    userId = userId,
+                    regionId = regionId,
+                    canvasId = null,
+                    name = name,
+                    notes = notes,
+                    drawings = drawings,
+                )
+            }.onSuccess {
+                callbacks.refreshSavedCanvases(regionId)
+                showShortToast(state.context, "Plan copy saved.")
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to save shared plan copy.", error)
+                showShortToast(state.context, error.message ?: "Couldn't save a copy.")
+            }
+        }
+    },
+    onCanvasLeftSharedPlan = {
+        val userId = state.currentUserId ?: return@MapScreenDialogEvents
+        val sharedCanvas = callbacks.getCanvasInfoEditor()
+            ?.savedCanvas
+            ?.takeIf { it.isSharedPlan() }
+        callbacks.dismissCanvasInfoEditor()
+        state.coroutineScope.launch {
+            if (sharedCanvas != null) {
+                runCatching {
+                    state.canvasRepository.deleteCanvas(
+                        userId = userId,
+                        regionId = sharedCanvas.regionId,
+                        canvasId = sharedCanvas.id,
+                    )
+                }.onSuccess {
+                    callbacks.detachDeletedCanvasFromDrafts(
+                        sharedCanvas.regionId,
+                        sharedCanvas.id,
+                    )
+                }
+            }
+            runCatching {
+                state.geoJsonSyncCoordinator.reconcileLibraryCanvases(
+                    userId = userId,
+                    regionRoot = state.rootNavRegion,
+                )
+            }
+            callbacks.refreshSavedCanvases(state.activeCanvasRegionId)
+            showShortToast(state.context, "Left shared plan.")
+        }
+    },
     onDismissCanvasInfo = { requestCanvasInfoDismiss(state, callbacks) },
     onConfirmCanvasInfo = {
         confirmCanvasInfo(
@@ -630,7 +793,15 @@ internal fun buildMapScreenDialogEvents(
             currentCanvasName = state.currentCanvasName,
             savedCanvases = state.savedCanvases,
         )
-        if (regionId != null && userId != null && saveDecision.shouldOverwriteCurrent) {
+        val saveMode = resolveCanvasSaveMode(
+            savedCanvas = currentSavedCanvasForSave(state),
+            cloudOnlyOrigin = state.drawingCanvasSession.currentCloudOnlyOrigin,
+        )
+        if (regionId != null &&
+            userId != null &&
+            saveDecision.shouldOverwriteCurrent &&
+            !saveMode.requiresCopy
+        ) {
             val drawingsToSave = state.drawingCanvasState.snapshotDrawings()
             callbacks.setShowUnsavedCanvasChangesDialog(false)
             state.coroutineScope.launch {
@@ -643,18 +814,12 @@ internal fun buildMapScreenDialogEvents(
                     drawings = drawingsToSave,
                     cloudOnlyOrigin = state.drawingCanvasSession.currentCloudOnlyOrigin,
                 )
-                state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
-                state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
-                state.drawingCanvasSession.currentCanvasBaseline =
-                    com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
-                state.drawingCanvasSession.markCurrentCanvasPersistent()
-                state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
-                    callbacks.snapshotCurrentDraft(
-                        savedCanvas.id,
-                        savedCanvas.name,
-                    )
-                callbacks.refreshSavedCanvases(regionId)
-                callbacks.continuePendingCanvasClose()
+                applySavedCanvasSaveResult(
+                    state = state,
+                    callbacks = callbacks,
+                    regionId = regionId,
+                    savedCanvas = savedCanvas,
+                )
             }
         } else {
             openSaveCanvasDialog(
@@ -681,35 +846,58 @@ internal fun buildMapScreenDialogEvents(
         val requestedName = state.saveCanvasName.trim()
         if (regionId != null && userId != null && requestedName.isNotEmpty()) {
             val drawingsToSave = state.drawingCanvasState.snapshotDrawings()
+            val currentSavedCanvas = currentSavedCanvasForSave(state)
+            val saveMode = resolveCanvasSaveMode(
+                savedCanvas = currentSavedCanvas,
+                cloudOnlyOrigin = state.drawingCanvasSession.currentCloudOnlyOrigin,
+            )
+            val effectiveSaveDestination = saveMode.resolveDestination(cloudOnlySaveDestination)
+            val canCreateCopy = currentSavedCanvas?.canCopyOrExportCloudDocument()
+                ?: state.drawingCanvasSession.currentCloudOnlyOrigin?.let {
+                    GEOJSON_DOCUMENT_RESTRICTION_COPY !in it.restrictions
+                }
+                ?: true
+            if (!canCreateCopy &&
+                (saveMode.requiresCopy ||
+                        effectiveSaveDestination ==
+                        com.dmcdev.yama.draw.CloudOnlySaveDestination.CREATE_LOCAL_COPY)
+            ) {
+                showShortToast(
+                    state.context,
+                    "Copying and exporting are disabled for this shared plan.",
+                )
+                return@MapScreenDialogEvents
+            }
+            val canvasIdForSave = if (!canCreateCopy && currentSavedCanvas != null) {
+                currentSavedCanvas.id
+            } else if (saveMode.requiresCopy && currentSavedCanvas != null) {
+                currentSavedCanvas.id
+            } else {
+                resolveCanvasIdForSave(
+                    currentCanvasId = state.currentCanvasSourceId,
+                    currentCanvasName = state.currentCanvasName,
+                    requestedName = requestedName,
+                )
+            }
             state.coroutineScope.launch {
                 val savedCanvas = state.geoJsonSyncCoordinator.saveCanvasAndScheduleSync(
                     userId = userId,
                     regionId = regionId,
-                    canvasId = resolveCanvasIdForSave(
-                        currentCanvasId = state.currentCanvasSourceId,
-                        currentCanvasName = state.currentCanvasName,
-                        requestedName = requestedName,
-                    ),
+                    canvasId = canvasIdForSave,
                     name = requestedName,
                     notes = state.currentCanvasNotes,
                     drawings = drawingsToSave,
                     cloudOnlyOrigin = state.drawingCanvasSession.currentCloudOnlyOrigin,
-                    cloudOnlySaveDestination = cloudOnlySaveDestination,
+                    cloudOnlySaveDestination = effectiveSaveDestination,
                     syncLocalCopy = syncLocalCopy,
                 )
-                state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
-                state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
-                state.drawingCanvasSession.currentCanvasBaseline =
-                    com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
-                state.drawingCanvasSession.markCurrentCanvasPersistent()
-                state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
-                    callbacks.snapshotCurrentDraft(
-                        savedCanvas.id,
-                        savedCanvas.name,
-                    )
-                callbacks.refreshSavedCanvases(regionId)
-                callbacks.setShowSaveCanvasDialog(false)
-                callbacks.continuePendingCanvasClose()
+                applySavedCanvasSaveResult(
+                    state = state,
+                    callbacks = callbacks,
+                    regionId = regionId,
+                    savedCanvas = savedCanvas,
+                    dismissSaveDialog = true,
+                )
             }
         }
     },
@@ -1009,6 +1197,31 @@ private fun confirmCanvasInfo(
             }
         }
     }
+}
+
+private fun currentSavedCanvasForSave(
+    state: MapScreenDialogEventBuilderState,
+): SavedCanvas? = state.currentCanvasSourceId?.let { sourceId ->
+    state.savedCanvases.firstOrNull { it.id == sourceId }
+}
+
+private suspend fun applySavedCanvasSaveResult(
+    state: MapScreenDialogEventBuilderState,
+    callbacks: MapScreenDialogEventBuilderCallbacks,
+    regionId: String,
+    savedCanvas: SavedCanvas,
+    dismissSaveDialog: Boolean = false,
+) {
+    state.drawingCanvasSession.currentCanvasSourceId = savedCanvas.id
+    state.drawingCanvasSession.currentCanvasInfo = savedCanvas.info
+    state.drawingCanvasSession.currentCanvasBaseline =
+        com.dmcdev.yama.draw.baselineFromSavedCanvas(savedCanvas)
+    state.drawingCanvasSession.markCurrentCanvasPersistent()
+    state.drawingCanvasSession.wipCanvasesByRegion[regionId] =
+        callbacks.snapshotCurrentDraft(savedCanvas.id, savedCanvas.name)
+    callbacks.refreshSavedCanvases(regionId)
+    if (dismissSaveDialog) callbacks.setShowSaveCanvasDialog(false)
+    callbacks.continuePendingCanvasClose()
 }
 
 private fun confirmRecordingInfo(

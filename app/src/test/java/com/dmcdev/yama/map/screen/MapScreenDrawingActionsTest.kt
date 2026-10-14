@@ -8,6 +8,7 @@ import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.DrawingCanvasSessionState
 import com.dmcdev.yama.draw.DrawingCanvasState
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -124,8 +125,15 @@ class MapScreenDrawingActionsTest {
 
     @Test
     fun openCurrentCanvasInfoEditor_communityPlanFlagsSaveAction() {
+        val author = GeoJsonPublishedAuthor(
+            userId = "user-1",
+            username = "dan",
+            displayName = "Daniel",
+            avatarPath = "user-1/avatar.webp",
+        )
         val session = DrawingCanvasSessionState().apply {
             currentCanvasCommunityPublished = true
+            currentCanvasCommunityPublishedAuthor = author
             currentCanvasName = "Community plan"
         }
         var editor: CanvasInfoEditorSession? = null
@@ -141,6 +149,7 @@ class MapScreenDrawingActionsTest {
 
         assertNull(editor?.cloudOnlyPlan)
         assertTrue(editor?.isCommunityPublished == true)
+        assertEquals(author, editor?.communityPublishedAuthor)
     }
 
     @Test

@@ -16,12 +16,19 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.savedplan.PlanOwnershipFilter
+import com.dmcdev.yama.draw.savedplan.PlanOwnershipFilterChips
+import com.dmcdev.yama.draw.savedplan.matchesPlanOwnershipFilter
 import com.dmcdev.yama.record.cloud.ActivityCloudSummary
 import com.dmcdev.yama.ui.TextTabOption
 import com.dmcdev.yama.ui.TextTabbedSwitch
@@ -39,6 +46,7 @@ internal fun resolveLibraryTab(savedKey: String?): LibraryTab =
 
 internal data class LibraryScreenState(
     val selectedTab: LibraryTab,
+    val currentUserId: String? = null,
     val canImport: Boolean,
     val isLoading: Boolean,
     val isRefreshing: Boolean,
@@ -62,6 +70,7 @@ internal fun LibraryScreen(
     onImportClick: () -> Unit,
     onCanvasOpenRequested: (LibraryCanvasRow) -> Unit,
     onCanvasExportRequested: (LibraryCanvasRow) -> Unit,
+    onCanvasCopyRequested: ((LibraryCanvasRow) -> Unit)? = null,
     onCanvasInfoRequested: (LibraryCanvasRow) -> Unit,
     onCanvasDeleteRequested: (LibraryCanvasRow) -> Unit,
     onCloudPlanOpenRequested: (GeoJsonPrivateDocumentListItem) -> Unit,
@@ -77,6 +86,19 @@ internal fun LibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val pullRefreshState = rememberPullToRefreshState()
+    var planOwnershipFilter by rememberSaveable { mutableStateOf(PlanOwnershipFilter.ALL) }
+    val visibleCanvasGroups = state.canvasGroups
+        .map { group ->
+            group.copy(items = group.items.filter {
+                it.canvas.matchesPlanOwnershipFilter(
+                    planOwnershipFilter
+                )
+            })
+        }
+        .filter { it.items.isNotEmpty() }
+    val visibleCloudOnlyPlans = state.cloudOnlyPlans.filter {
+        it.matchesPlanOwnershipFilter(planOwnershipFilter, state.currentUserId)
+    }
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -102,6 +124,13 @@ internal fun LibraryScreen(
             },
             onValueSelected = onTabSelected,
         )
+        if (state.selectedTab == LibraryTab.Canvases) {
+            PlanOwnershipFilterChips(
+                selected = planOwnershipFilter,
+                onSelected = { planOwnershipFilter = it },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
         PullToRefreshBox(
             modifier = Modifier
                 .fillMaxSize()
@@ -150,16 +179,18 @@ internal fun LibraryScreen(
                 }
 
                 state.selectedTab == LibraryTab.Canvases &&
-                        (state.canvasGroups.isNotEmpty() || state.cloudOnlyPlans.isNotEmpty()) -> {
+                        (visibleCanvasGroups.isNotEmpty() || visibleCloudOnlyPlans.isNotEmpty()) -> {
                     LibraryCanvasGroupList(
-                        groups = state.canvasGroups,
-                        cloudOnlyPlans = state.cloudOnlyPlans,
+                        groups = visibleCanvasGroups,
+                        cloudOnlyPlans = visibleCloudOnlyPlans,
+                        currentUserId = state.currentUserId,
                         onCloudPlanOpenRequested = onCloudPlanOpenRequested,
                         onCloudPlanRestoreRequested = onCloudPlanRestoreRequested,
                         restoringPlanIds = state.restoringPlanIds,
                         openingPlanIds = state.openingPlanIds,
                         onCanvasSelected = onCanvasOpenRequested,
                         onCanvasExportRequested = onCanvasExportRequested,
+                        onCanvasCopyRequested = onCanvasCopyRequested,
                         onCanvasInfoRequested = onCanvasInfoRequested,
                         onCanvasDeleteRequested = onCanvasDeleteRequested,
                         modifier = Modifier
@@ -170,7 +201,15 @@ internal fun LibraryScreen(
 
                 else -> {
                     LibraryEmptyState(
-                        message = state.emptyMessage,
+                        message = if (state.selectedTab == LibraryTab.Canvases &&
+                            planOwnershipFilter != PlanOwnershipFilter.ALL
+                        ) {
+                            if (planOwnershipFilter == PlanOwnershipFilter.SHARED) {
+                                "No shared plans yet."
+                            } else {
+                                "No plans owned by you yet."
+                            }
+                        } else state.emptyMessage,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

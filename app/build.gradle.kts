@@ -21,7 +21,7 @@ android {
         applicationId = "com.dmcdev.yama"
         minSdk = 30
         targetSdk = 36
-        versionCode = 18
+        versionCode = 21
         versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -144,6 +144,9 @@ dependencies {
     implementation(libs.supabase.storage.kt)
     implementation(libs.supabase.realtime.kt)
     implementation(libs.ktor.client.okhttp)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.ktor3)
+    implementation("com.github.yalantis:ucrop:2.2.11")
 
     //implementation("org.ramani-maps:ramani-maplibre:0.11.0-local.2")
     implementation("org.ramani-maps:ramani-maplibre:0.11.0") {

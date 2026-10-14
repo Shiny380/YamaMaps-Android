@@ -20,10 +20,16 @@ import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.NavRegionBoundsCandidate
 import com.dmcdev.yama.offline.OfflineRegionItem
 import com.dmcdev.yama.offline.OfflineRegionsRepository
+import com.dmcdev.yama.offline.PinnedOnlineRegion
 import com.dmcdev.yama.offline.RegionSelection
 import com.dmcdev.yama.offline.buildAvailableRegionsRoot
 import com.dmcdev.yama.offline.flattenRegions
+import com.dmcdev.yama.offline.moveVisibleOnlineRegionPin
 import com.dmcdev.yama.offline.providerRegionId
+import com.dmcdev.yama.offline.reconcileOnlineRegionPins
+import com.dmcdev.yama.offline.resolveOnlineRegionPin
+import com.dmcdev.yama.offline.sameOnlineRegionPin
+import com.dmcdev.yama.offline.toggleOnlineRegionPin
 import com.dmcdev.yama.record.RouteRecordingRuntime
 import com.dmcdev.yama.record.RouteRecordingSessionState
 import com.dmcdev.yama.subscriptions.DataStoreEntitlementsCacheStore
@@ -142,6 +148,7 @@ data class MapUiState(
     val mapReturnTab: String = MAIN_MENU_TAB_REGIONS,
     val regionHistoryNames: List<String> = emptyList(),
     val regionHistory: List<NavRegion> = emptyList(),
+    val pinnedOnlineRegions: List<PinnedOnlineRegion> = emptyList(),
     val selectedOnlineRegionRef: SelectedOnlineRegionRef? = null,
     val selectedOfflineRegionRef: SelectedOfflineRegionRef? = null,
     val regionNavigationNonce: Int = 0,
@@ -276,6 +283,8 @@ class MapViewModel(
         },
     )
     private val mapSessionStore = MapSessionStore(application.applicationContext)
+    private var pinnedOnlineRegionsLoaded = false
+    private var pinnedOnlineRegionsSaveJob: Job? = null
     private val entitlementsStore = EntitlementsStore(
         repository = EntitlementsRepository(httpClient),
         cacheStore = DataStoreEntitlementsCacheStore(application.applicationContext),
@@ -591,6 +600,13 @@ class MapViewModel(
     }
 
     private suspend fun fetchServerData(force: Boolean) {
+        if (!pinnedOnlineRegionsLoaded) {
+            val restored = withContext(Dispatchers.IO) {
+                mapSessionStore.loadPinnedOnlineRegions()
+            }
+            pinnedOnlineRegionsLoaded = true
+            _uiState.update { it.copy(pinnedOnlineRegions = restored) }
+        }
         val current = _uiState.value
         if (!force && current.baseMapStyles.isNotEmpty() && current.rootNavRegion != null) {
             return
@@ -617,7 +633,7 @@ class MapViewModel(
                     availableRegionsRepository.loadCachedRegions()
                 }
                 if (cachedProviders != null) {
-                    applyAvailableRegionProviders(cachedProviders)
+                    applyAvailableRegionProviders(cachedProviders, pruneMissingPins = false)
                 }
             }
         }
@@ -653,7 +669,12 @@ class MapViewModel(
         if (nextOnlineStyleIdsByRegion != _uiState.value.mapSessionState.onlineStyleIdsByRegion) {
             persistOnlineStyleIdsByRegion(nextOnlineStyleIdsByRegion)
         }
-        refreshedRegionsResult?.providers?.let(::applyAvailableRegionProviders)
+        refreshedRegionsResult?.providers?.let {
+            applyAvailableRegionProviders(
+                it,
+                pruneMissingPins = true
+            )
+        }
         val hasRegions =
             refreshedRegionsResult?.providers != null || _uiState.value.rootNavRegion != null
         _uiState.update {
@@ -671,7 +692,10 @@ class MapViewModel(
         reconcileEntitlementAccess()
     }
 
-    private fun applyAvailableRegionProviders(providers: List<MapRegionProvider>) {
+    private fun applyAvailableRegionProviders(
+        providers: List<MapRegionProvider>,
+        pruneMissingPins: Boolean,
+    ) {
         val root = buildAvailableRegionsRoot(providers)
         val savedHistoryNames = savedStateHandle[KEY_REGION_HISTORY_NAMES] ?: emptyList<String>()
         val restoredHistoryNames = collapseProviderOnlyHistory(
@@ -689,6 +713,12 @@ class MapViewModel(
             savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
         }
         savedStateHandle[KEY_REGION_HISTORY_NAMES] = restoredHistoryNames
+        val previousPins = _uiState.value.pinnedOnlineRegions
+        // Cached region data can be old. Only permanently prune pins after a successful refresh.
+        val validPins = if (pruneMissingPins) reconcileOnlineRegionPins(
+            previousPins,
+            providers
+        ) else previousPins
 
         _uiState.update {
             it.copy(
@@ -696,21 +726,95 @@ class MapViewModel(
                 rootNavRegion = root,
                 regionHistoryNames = restoredHistoryNames,
                 regionHistory = restoredHistory,
+                pinnedOnlineRegions = validPins,
                 selectedOnlineRegionRef = selectedOnlineRegionRef,
                 error = null,
             )
         }
+        if (previousPins != validPins) persistPinnedOnlineRegions(validPins)
         reconcileEntitlementAccess()
     }
 
+    private fun persistPinnedOnlineRegions(pins: List<PinnedOnlineRegion>) {
+        pinnedOnlineRegionsSaveJob?.cancel()
+        pinnedOnlineRegionsSaveJob = viewModelScope.launch(Dispatchers.IO) {
+            mapSessionStore.savePinnedOnlineRegions(pins)
+        }
+    }
+
+    private fun updatePinnedOnlineRegions(pins: List<PinnedOnlineRegion>) {
+        if (pins == _uiState.value.pinnedOnlineRegions) return
+        _uiState.update { it.copy(pinnedOnlineRegions = pins) }
+        persistPinnedOnlineRegions(pins)
+    }
+
+    fun togglePinnedOnlineRegion(pin: PinnedOnlineRegion) {
+        val state = _uiState.value
+        val resolved = resolveOnlineRegionPin(pin, state.regionProviders) ?: return
+        if (!resolved.region.available) return
+        updatePinnedOnlineRegions(toggleOnlineRegionPin(state.pinnedOnlineRegions, resolved.pin))
+    }
+
+    fun reorderPinnedOnlineRegions(fromIndex: Int, toIndex: Int) {
+        val state = _uiState.value
+        updatePinnedOnlineRegions(
+            moveVisibleOnlineRegionPin(
+                state.pinnedOnlineRegions, state.regionProviders, fromIndex, toIndex
+            )
+        )
+    }
+
+    fun unpinOnlineRegion(pin: PinnedOnlineRegion) {
+        updatePinnedOnlineRegions(_uiState.value.pinnedOnlineRegions.filterNot {
+            sameOnlineRegionPin(it, pin)
+        })
+    }
+
+    /** Returns true only when a pinned leaf opens the map. Parents navigate the region browser. */
+    fun onPinnedOnlineRegionClicked(pin: PinnedOnlineRegion): Boolean {
+        val state = _uiState.value
+        val resolved = resolveOnlineRegionPin(pin, state.regionProviders) ?: return false
+        if (!canAccessRegion(resolved.region)) return false
+        if (resolved.region.subRegions.isEmpty()) return onOnlineRegionClicked(resolved.region)
+        val root = state.rootNavRegion ?: return false
+        val provider = state.regionProviders.firstOrNull { it.id == pin.providerId } ?: return false
+        val history = listOf(root.name, provider.name) + resolved.path.map { it.name }
+        savedStateHandle[KEY_REGION_HISTORY_NAMES] = history
+        _uiState.update {
+            it.copy(
+                regionHistoryNames = history,
+                regionHistory = resolveRegionHistory(root, history)
+            )
+        }
+        return false
+    }
+
     fun onSelectedMainTabChange(tab: String) {
-        savedStateHandle[KEY_SELECTED_MAIN_TAB] = tab
-        _uiState.update { it.copy(selectedMainMenuTab = tab) }
+        val currentState = _uiState.value
+        val nextMapReturnTab = resolveMapReturnTabForTopLevelSelection(
+            currentTab = currentState.selectedMainMenuTab,
+            selectedTab = tab,
+            currentMapReturnTab = currentState.mapReturnTab,
+        )
+        savedStateHandle[KEY_SELECTED_MAIN_TAB] =
+            if (tab == MAIN_MENU_TAB_MAP) nextMapReturnTab else tab
+        savedStateHandle[KEY_MAP_RETURN_TAB] = nextMapReturnTab
+        _uiState.update {
+            it.copy(
+                selectedMainMenuTab = tab,
+                mapReturnTab = nextMapReturnTab,
+            )
+        }
     }
 
     fun onMapReturnTabChange(tab: String) {
-        savedStateHandle[KEY_MAP_RETURN_TAB] = tab
-        _uiState.update { it.copy(mapReturnTab = tab) }
+        val currentState = _uiState.value
+        val nextMapReturnTab = resolveRequestedMapReturnTab(
+            requestedTab = tab,
+            currentMapReturnTab = currentState.mapReturnTab,
+        )
+        savedStateHandle[KEY_MAP_RETURN_TAB] = nextMapReturnTab
+        _uiState.update { it.copy(mapReturnTab = nextMapReturnTab) }
     }
 
     fun canAccessRegion(region: NavRegion): Boolean =

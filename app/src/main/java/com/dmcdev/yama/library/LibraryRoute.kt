@@ -20,12 +20,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.dmcdev.yama.PlanRegionResolver
 import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
+import com.dmcdev.yama.draw.CanvasCopyDialog
 import com.dmcdev.yama.draw.CanvasExportDialog
 import com.dmcdev.yama.draw.CanvasInfoDialog
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.calculateCanvasDrawingStats
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
+import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
+import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.draw.findMatchingSavedCanvas
 import com.dmcdev.yama.draw.normalizeDrawingExportFileName
 import com.dmcdev.yama.draw.savedCanvasExportScopes
@@ -51,6 +58,7 @@ import com.dmcdev.yama.map.screen.loadRecordingInfoStatsFromRepository
 import com.dmcdev.yama.map.screen.openDrawingExportDialog
 import com.dmcdev.yama.map.screen.openSavedCanvasInfoEditor
 import com.dmcdev.yama.map.screen.openSavedRecordingInfoEditor
+import com.dmcdev.yama.map.screen.rebaseSavedCanvasInfoDraft
 import com.dmcdev.yama.map.screen.recordingInfoConfirmLabel
 import com.dmcdev.yama.offline.NavRegion
 import com.dmcdev.yama.offline.OfflineRegionItem
@@ -80,9 +88,13 @@ internal fun LibraryRoute(
     onTransientMapOpenRequested: (PendingTransientMapOpenRequest) -> Unit,
     canvasRepository: CanvasRepository,
     canvasPublishController: CanvasPublishController,
+    sharingDataSource: GeoJsonSharingCloudDataSource,
+    profileAvatarUrlForPath: (String?) -> String?,
     libraryViewModel: LibraryViewModel,
     canSyncActivities: Boolean,
     onActivitySyncLocked: () -> Unit,
+    currentUserHasActivePro: Boolean = false,
+    onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -121,6 +133,7 @@ internal fun LibraryRoute(
     var pendingRecordingExportRequest by remember {
         mutableStateOf<LibraryPendingRecordingExportRequest?>(null)
     }
+    var pendingCanvasCopy by remember { mutableStateOf<SavedCanvas?>(null) }
     var pendingCanvasDelete by remember { mutableStateOf<SavedCanvas?>(null) }
     var pendingRecordingDelete by remember { mutableStateOf<LibraryRecordingRow?>(null) }
     var deleteCloudCopy by remember { mutableStateOf(false) }
@@ -163,6 +176,29 @@ internal fun LibraryRoute(
         ).show()
     }
 
+    fun applyManagedCanvasToInfoEditor(
+        previousCanvas: SavedCanvas,
+        updatedCanvas: SavedCanvas,
+    ) {
+        val currentEditor = canvasInfoEditor ?: return
+        val currentCanvas = currentEditor.savedCanvas ?: return
+        if (currentCanvas.id != previousCanvas.id ||
+            currentCanvas.regionId != previousCanvas.regionId
+        ) {
+            return
+        }
+
+        val rebasedDraft = rebaseSavedCanvasInfoDraft(
+            previousCanvas = currentCanvas,
+            updatedCanvas = updatedCanvas,
+            title = canvasInfoTitle,
+            notes = canvasInfoNotes,
+        )
+        canvasInfoEditor = currentEditor.copy(savedCanvas = updatedCanvas)
+        canvasInfoTitle = rebasedDraft.title
+        canvasInfoNotes = rebasedDraft.notes
+    }
+
     LaunchedEffect(userId, availableRegionsRoot, offlineRegions) {
         libraryViewModel.loadLibrary(
             userId = userId,
@@ -177,12 +213,10 @@ internal fun LibraryRoute(
                 is LibraryUiEvent.ShowToast -> showToast(event.message, event.feedback)
                 is LibraryUiEvent.OpenTransientMapContent -> onTransientMapOpenRequested(event.request)
                 is LibraryUiEvent.CanvasManaged -> {
-                    val currentEditor = canvasInfoEditor
-                    if (currentEditor?.savedCanvas?.id == event.previousCanvas.id &&
-                        currentEditor.savedCanvas.regionId == event.previousCanvas.regionId
-                    ) {
-                        canvasInfoEditor = currentEditor.copy(savedCanvas = event.updatedCanvas)
-                    }
+                    applyManagedCanvasToInfoEditor(
+                        previousCanvas = event.previousCanvas,
+                        updatedCanvas = event.updatedCanvas,
+                    )
                 }
 
                 LibraryUiEvent.DismissCanvasInfoEditor -> {
@@ -206,7 +240,10 @@ internal fun LibraryRoute(
             .findMatchingSavedCanvas(currentCanvas)
             ?: return@LaunchedEffect
         if (refreshedCanvas != currentCanvas) {
-            canvasInfoEditor = currentEditor.copy(savedCanvas = refreshedCanvas)
+            applyManagedCanvasToInfoEditor(
+                previousCanvas = currentCanvas,
+                updatedCanvas = refreshedCanvas,
+            )
         }
     }
 
@@ -311,6 +348,7 @@ internal fun LibraryRoute(
 
     val state = LibraryScreenState(
         selectedTab = selectedTab,
+        currentUserId = userId,
         canImport = !userId.isNullOrBlank() && !uiState.isInitialLoadRunning,
         isLoading = uiState.isInitialLoadRunning,
         isRefreshing = uiState.isRemoteRefreshRunning,
@@ -342,24 +380,31 @@ internal fun LibraryRoute(
         onImportClick = activityLaunchers.importDocument,
         onCanvasOpenRequested = onCanvasOpenRequested,
         onCanvasExportRequested = { row ->
-            openDrawingExportDialog(
-                drawings = row.canvas.drawings,
-                metadata = com.dmcdev.yama.draw.ExportableCanvasMetadata(
-                    regionId = row.regionId,
-                    canvasName = row.canvas.name,
-                    canvasNotes = row.canvas.notes,
-                    canvasId = row.canvas.id,
-                    exportedAt = OffsetDateTime.now().toString(),
-                ),
-                setExportDialogContext = { exportDialogContext = it },
-                setExportFormat = { exportFormat = it },
-                setExportScope = { exportScope = it },
-                setExportFileName = { exportFileName = it },
-                availableScopes = savedCanvasExportScopes(),
-                hasSelectedDrawing = false,
-                hasActiveStroke = false,
-                initialScope = com.dmcdev.yama.draw.ExportScope.EntireCanvas,
-            )
+            if (!row.canvas.canCopyOrExportCloudDocument()) {
+                showToast("Copying and exporting are disabled for this shared plan.")
+            } else {
+                openDrawingExportDialog(
+                    drawings = row.canvas.drawings,
+                    metadata = com.dmcdev.yama.draw.ExportableCanvasMetadata(
+                        regionId = row.regionId,
+                        canvasName = row.canvas.name,
+                        canvasNotes = row.canvas.notes,
+                        canvasId = row.canvas.id,
+                        exportedAt = OffsetDateTime.now().toString(),
+                    ),
+                    setExportDialogContext = { exportDialogContext = it },
+                    setExportFormat = { exportFormat = it },
+                    setExportScope = { exportScope = it },
+                    setExportFileName = { exportFileName = it },
+                    availableScopes = savedCanvasExportScopes(),
+                    hasSelectedDrawing = false,
+                    hasActiveStroke = false,
+                    initialScope = com.dmcdev.yama.draw.ExportScope.EntireCanvas,
+                )
+            }
+        },
+        onCanvasCopyRequested = { row ->
+            pendingCanvasCopy = row.canvas
         },
         onCanvasInfoRequested = { row ->
             openSavedCanvasInfoEditor(
@@ -411,17 +456,34 @@ internal fun LibraryRoute(
         modifier = modifier,
     )
 
+    pendingCanvasCopy?.let { source ->
+        CanvasCopyDialog(
+            sourceName = source.name,
+            onDismiss = { pendingCanvasCopy = null },
+            onConfirm = { name, enableSync ->
+                pendingCanvasCopy = null
+                libraryViewModel.createCanvasCopy(
+                    savedCanvas = source,
+                    name = name,
+                    enableSync = enableSync,
+                )
+            },
+        )
+    }
+
     pendingCanvasDelete?.let { savedCanvas ->
         LibraryDeleteConfirmationDialog(
             itemLabel = "plan",
             deleteCloudCopy = deleteCloudCopy,
-            showCloudCopyOption = savedCanvas.cloud.canDeletePrivateCloudCopy,
+            showCloudCopyOption = savedCanvas.cloud.canDeletePrivateCloudCopy &&
+                    !savedCanvas.isSharedPlan(),
             onDeleteCloudCopyChange = { deleteCloudCopy = it },
             onDismiss = { pendingCanvasDelete = null },
             onConfirm = {
                 libraryViewModel.deleteCanvas(
                     savedCanvas,
-                    deleteCloudCopy && savedCanvas.cloud.canDeletePrivateCloudCopy,
+                    deleteCloudCopy && savedCanvas.cloud.canDeletePrivateCloudCopy &&
+                            !savedCanvas.isSharedPlan(),
                 )
                 pendingCanvasDelete = null
             },
@@ -469,7 +531,7 @@ internal fun LibraryRoute(
         }
     }
 
-    canvasInfoEditor?.let { editor ->
+    canvasInfoEditor?.takeIf { pendingCanvasCopy == null }?.let { editor ->
         CanvasInfoDialog(
             title = canvasInfoTitle,
             notes = canvasInfoNotes,
@@ -483,21 +545,50 @@ internal fun LibraryRoute(
             savedCanvas = editor.savedCanvas,
             isSyncActionRunning = editor.savedCanvas?.id in uiState.syncingCanvasIds,
             publishController = canvasPublishController,
+            canEdit = editor.isEditable,
+            currentUserId = userId,
+            sharingDataSource = sharingDataSource,
+            avatarUrlForPath = profileAvatarUrlForPath,
+            currentUserHasActivePro = currentUserHasActivePro,
+            onSharingProFeatureRequired = { feature ->
+                dismissCanvasInfoEditorState()
+                onSharingProFeatureRequired(feature)
+            },
+            onLeftSharedPlan = {
+                dismissCanvasInfoEditorState()
+                libraryViewModel.refreshLibraryFromRemote()
+            },
+            onCreateSavedPlanCopy = editor.savedCanvas?.let { savedCanvas ->
+                {
+                    pendingCanvasCopy = savedCanvas
+                }
+            },
             onSavedCanvasUpdated = { updatedCanvas ->
                 canvasInfoEditor = canvasInfoEditor?.copy(savedCanvas = updatedCanvas)
                 refreshLibrary()
             },
-            onEnableSyncRequested = editor.savedCanvas?.let { savedCanvas ->
-                { libraryViewModel.enableCanvasSync(savedCanvas) }
-            },
-            onDisableSyncRequested = editor.savedCanvas?.let { savedCanvas ->
-                { pendingCanvasDisableSync = savedCanvas }
-            },
+            onEnableSyncRequested = editor.savedCanvas?.takeIf { !it.isSharedPlan() }
+                ?.let { savedCanvas ->
+                    { libraryViewModel.enableCanvasSync(savedCanvas) }
+                },
+            onDisableSyncRequested = editor.savedCanvas?.takeIf { !it.isSharedPlan() }
+                ?.let { savedCanvas ->
+                    { pendingCanvasDisableSync = savedCanvas }
+                },
             onRetrySyncRequested = editor.savedCanvas?.let { savedCanvas ->
                 { libraryViewModel.retryCanvasSync(savedCanvas) }
             },
             onResolveSyncRequested = editor.savedCanvas?.let { savedCanvas ->
-                { pendingCanvasConflict = savedCanvas }
+                {
+                    if (savedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.OUT_OF_DATE) {
+                        libraryViewModel.resolveCanvasConflict(
+                            savedCanvas,
+                            GeoJsonSyncConflictAction.SYNC_LOCAL,
+                        )
+                    } else {
+                        pendingCanvasConflict = savedCanvas
+                    }
+                }
             },
             onTitleChange = { canvasInfoTitle = it },
             onNotesChange = { canvasInfoNotes = it },

@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMemberUser
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
@@ -80,6 +82,11 @@ private data class StoredCanvasCloudState(
     val cloudDocumentId: String? = null,
     val cloudVersion: Int? = null,
     val cloudSizeBytes: Long? = null,
+    val ownerUserId: String? = null,
+    val owner: GeoJsonDocumentMemberUser? = null,
+    val permission: GeoJsonDocumentPermission? = null,
+    val shareToken: String? = null,
+    val directPermission: GeoJsonDocumentPermission? = null,
     val cloudSyncDirty: Boolean? = null,
     val syncStatus: SavedCanvasCloudSyncStatus? = null,
     val syncErrorCode: SavedCanvasCloudErrorCode? = null,
@@ -88,12 +95,18 @@ private data class StoredCanvasCloudState(
     val lastSyncSucceededAtEpochMs: Long? = null,
     val deleteState: SavedCanvasCloudDeleteState? = null,
     val deletedAtEpochMs: Long? = null,
+    val restrictions: Set<String>? = null,
 ) {
     fun toSavedCanvasCloudState(): SavedCanvasCloudState = SavedCanvasCloudState(
         syncEnabled = syncEnabled ?: false,
         cloudDocumentId = cloudDocumentId,
         cloudVersion = cloudVersion,
         cloudSizeBytes = cloudSizeBytes,
+        ownerUserId = ownerUserId,
+        owner = owner,
+        permission = permission ?: GeoJsonDocumentPermission.MANAGER,
+        shareToken = shareToken,
+        directPermission = directPermission,
         cloudSyncDirty = cloudSyncDirty ?: false,
         syncStatus = syncStatus ?: SavedCanvasCloudSyncStatus.LOCAL_ONLY,
         syncErrorCode = syncErrorCode,
@@ -102,6 +115,7 @@ private data class StoredCanvasCloudState(
         lastSyncSucceededAtEpochMs = lastSyncSucceededAtEpochMs,
         deleteState = deleteState ?: SavedCanvasCloudDeleteState.NONE,
         deletedAtEpochMs = deletedAtEpochMs,
+        restrictions = restrictions.orEmpty(),
     )
 }
 
@@ -155,6 +169,11 @@ internal fun encodeSavedCanvases(
                 cloudDocumentId = canvas.cloud.cloudDocumentId,
                 cloudVersion = canvas.cloud.cloudVersion,
                 cloudSizeBytes = canvas.cloud.cloudSizeBytes,
+                ownerUserId = canvas.cloud.ownerUserId,
+                owner = canvas.cloud.owner,
+                permission = canvas.cloud.permission,
+                shareToken = canvas.cloud.shareToken,
+                directPermission = canvas.cloud.directPermission,
                 cloudSyncDirty = canvas.cloud.cloudSyncDirty,
                 syncStatus = canvas.cloud.syncStatus,
                 syncErrorCode = canvas.cloud.syncErrorCode,
@@ -163,6 +182,7 @@ internal fun encodeSavedCanvases(
                 lastSyncSucceededAtEpochMs = canvas.cloud.lastSyncSucceededAtEpochMs,
                 deleteState = canvas.cloud.deleteState,
                 deletedAtEpochMs = canvas.cloud.deletedAtEpochMs,
+                restrictions = canvas.cloud.restrictions,
             ),
             publish = StoredCanvasPublishState(
                 publishedDocumentId = canvas.publish.publishedDocumentId,
@@ -247,6 +267,14 @@ interface SavedCanvasStore {
         canvas: SavedCanvas,
         previousCanvasId: String? = null,
     ): SavedCanvas
+
+    suspend fun deleteCanvas(
+        userId: String,
+        regionId: String,
+        canvasId: String,
+    ) {
+        throw UnsupportedOperationException("Canvas deletion is not supported by this store")
+    }
 }
 
 class CanvasRepository(
@@ -347,7 +375,7 @@ class CanvasRepository(
         return savedCanvas
     }
 
-    suspend fun deleteCanvas(
+    override suspend fun deleteCanvas(
         userId: String,
         regionId: String,
         canvasId: String,
@@ -399,6 +427,7 @@ class CanvasRepository(
 
 private fun SavedCanvas.deepCopy(): SavedCanvas = copy(
     drawings = drawings.map(MapDrawing::deepCopy),
+    cloud = cloud.copy(restrictions = cloud.restrictions.toSet()),
     publish = publish.copy(
         publishedBbox = publish.publishedBbox.toList(),
         publishedCentroid = publish.publishedCentroid.toList(),

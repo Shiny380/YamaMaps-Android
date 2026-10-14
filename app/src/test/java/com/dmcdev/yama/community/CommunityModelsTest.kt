@@ -2,7 +2,9 @@ package com.dmcdev.yama.community
 
 import com.dmcdev.yama.draw.CanvasInfo
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudState
 import com.dmcdev.yama.draw.SavedCanvasPublishState
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentDetail
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedDocumentListItem
 import com.dmcdev.yama.draw.cloud.GeoJsonPublishedVisibility
@@ -57,12 +59,22 @@ class CommunityModelsTest {
             centroid = null,
             createdAt = "2026-06-15T00:00:00Z",
             updatedAt = "2026-06-15T01:00:00Z",
+            author = GeoJsonPublishedAuthor(
+                userId = "user-1",
+                username = "dan",
+                displayName = "Daniel",
+                avatarPath = "user-1/avatar.webp",
+            ),
         ).toCommunityListItem()
 
         assertEquals("ridge-plan", item.slug)
         assertEquals("Ridge Plan", item.title)
         assertEquals("Contours and water points", item.description)
         assertEquals("2026-06-15T01:00:00Z", item.updatedAt)
+        assertEquals("user-1", item.author?.userId)
+        assertEquals("Daniel", communityAuthorDisplayName(item.author))
+        assertEquals("@dan", communityAuthorUsername(item.author))
+        assertEquals("Daniel", communityAuthorFallbackText(item.author))
     }
 
     @Test
@@ -113,15 +125,17 @@ class CommunityModelsTest {
     }
 
     @Test
-    fun findOwnedPublishedSlugs_returnsUniqueNonBlankPublishedSlugs() {
+    fun findOwnedPublishedSlugs_excludesPublishedPlansOwnedBySomeoneElse() {
         val slugs = findOwnedPublishedSlugs(
-            listOf(
-                savedCanvasWithPublishedSlug("ridge-plan"),
-                savedCanvasWithPublishedSlug(" ridge-plan "),
-                savedCanvasWithPublishedSlug(""),
-                savedCanvasWithPublishedSlug(null),
-                savedCanvasWithPublishedSlug("lake-plan"),
+            canvases = listOf(
+                savedCanvasWithPublishedSlug("ridge-plan", ownerUserId = "user-1"),
+                savedCanvasWithPublishedSlug(" ridge-plan ", ownerUserId = "user-1"),
+                savedCanvasWithPublishedSlug("", ownerUserId = "user-1"),
+                savedCanvasWithPublishedSlug(null, ownerUserId = "user-1"),
+                savedCanvasWithPublishedSlug("lake-plan", ownerUserId = "user-1"),
+                savedCanvasWithPublishedSlug("shared-plan", ownerUserId = "user-2"),
             ),
+            currentUserId = "user-1",
         )
 
         assertEquals(setOf("ridge-plan", "lake-plan"), slugs)
@@ -144,9 +158,30 @@ class CommunityModelsTest {
             ),
         )
     }
+
+    @Test
+    fun communityAuthorFallbacks_handleMissingProfile() {
+        assertEquals("Yama user", communityAuthorDisplayName(null))
+        assertNull(communityAuthorUsername(null))
+        assertEquals("Yama user", communityAuthorFallbackText(null))
+
+        val author = CommunityAuthor(
+            userId = "user-2",
+            username = null,
+            displayName = null,
+            avatarPath = null,
+        )
+        assertEquals("Yama user", communityAuthorDisplayName(author))
+        assertNull(communityAuthorUsername(author))
+        assertEquals("Yama user", communityAuthorFallbackText(author))
+    }
+
 }
 
-private fun savedCanvasWithPublishedSlug(slug: String?): SavedCanvas = SavedCanvas(
+private fun savedCanvasWithPublishedSlug(
+    slug: String?,
+    ownerUserId: String?,
+): SavedCanvas = SavedCanvas(
     id = slug ?: "local-only",
     userId = "user-1",
     regionId = "region-1",
@@ -154,6 +189,7 @@ private fun savedCanvasWithPublishedSlug(slug: String?): SavedCanvas = SavedCanv
     createdAtEpochMs = 1L,
     updatedAtEpochMs = 1L,
     drawings = emptyList(),
+    cloud = SavedCanvasCloudState(ownerUserId = ownerUserId),
     publish = SavedCanvasPublishState(
         publishedDocumentId = slug?.ifBlank { null }?.let { "doc-$it" },
         publishedSlug = slug,

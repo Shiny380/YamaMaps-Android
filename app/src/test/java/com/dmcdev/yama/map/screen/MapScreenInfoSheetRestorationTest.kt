@@ -10,6 +10,9 @@ import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.SavedCanvasCloudState
 import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.replaceManagedSavedCanvas
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
+import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
 import com.dmcdev.yama.record.RecordingRegionMetadata
 import com.dmcdev.yama.record.SavedRouteRecording
 import org.junit.Assert.assertEquals
@@ -75,6 +78,51 @@ class MapScreenInfoSheetRestorationTest {
         )
 
         assertNull(restored)
+    }
+
+    @Test
+    fun restoreCanvasInfoEditor_restoresCommunityAuthor() {
+        val author = GeoJsonPublishedAuthor(
+            userId = "user-1",
+            username = "dan",
+            displayName = "Daniel",
+            avatarPath = "user-1/avatar.webp",
+        )
+        val editor = CanvasInfoEditorSession(
+            target = CanvasInfoEditorTarget.Draft,
+            isCommunityPublished = true,
+            communityPublishedAuthor = author,
+        )
+
+        val restored = restoreCanvasInfoEditor(
+            restoreState = editor.toRestoreState(),
+            savedCanvases = emptyList(),
+        )
+
+        assertEquals(true, restored?.isCommunityPublished)
+        assertEquals(author, restored?.communityPublishedAuthor)
+    }
+
+    @Test
+    fun restoreCanvasInfoEditor_preservesCloudOnlySharingAccess() {
+        val editor = CanvasInfoEditorSession(
+            target = CanvasInfoEditorTarget.Draft,
+            isEditable = false,
+            cloudOnlyPlan = GeoJsonPrivateDocumentListItem(
+                documentId = "shared-doc",
+                ownerUserId = "owner-user",
+                name = "Shared plan",
+                version = 7,
+                permission = GeoJsonDocumentPermission.VIEWER,
+                sizeBytes = 123L,
+            ),
+        )
+
+        val restored = restoreCanvasInfoEditor(editor.toRestoreState(), emptyList())
+
+        assertEquals(false, restored?.isEditable)
+        assertEquals("owner-user", restored?.cloudOnlyPlan?.ownerUserId)
+        assertEquals(GeoJsonDocumentPermission.VIEWER, restored?.cloudOnlyPlan?.permission)
     }
 
     @Test

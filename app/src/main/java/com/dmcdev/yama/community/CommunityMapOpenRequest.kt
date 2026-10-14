@@ -22,6 +22,7 @@ internal fun loadTransientCanvasIntoSession(
         sourceCanvasId = plan.cloudOnlyOrigin?.documentId,
         cloudOnlyOrigin = plan.cloudOnlyOrigin,
         isCommunityPublished = plan.cloudOnlyOrigin == null,
+        communityPublishedAuthor = plan.publishedAuthor.takeIf { plan.cloudOnlyOrigin == null },
         info = info,
         drawings = copiedDrawings.map(MapDrawing::deepCopy),
         baseline = baseline,

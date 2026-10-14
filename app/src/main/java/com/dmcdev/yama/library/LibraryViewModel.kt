@@ -11,6 +11,7 @@ import com.dmcdev.yama.cloud.PendingTransientMapOpenRequest
 import com.dmcdev.yama.cloud.TransientMapOpenTarget
 import com.dmcdev.yama.draw.CanvasRepository
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.SavedCanvasCloudSyncStatus
 import com.dmcdev.yama.draw.buildSavedCanvasConflictResolutionSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasDeleteSuccessMessage
 import com.dmcdev.yama.draw.buildSavedCanvasDisableSyncSuccessMessage
@@ -133,18 +134,41 @@ internal class LibraryViewModel(
     private var latestArgs: LibraryLoadArgs? = null
     private var nextTransientOpenRequestToken = 1
     private var loadJob: Job? = null
+    private var localChangeRefreshJob: Job? = null
     private var isLocalContentStale = false
     private val remoteBootstrapAttemptedUserIds = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
             canvasRepository.changeToken.drop(1).collect {
-                isLocalContentStale = true
+                onLocalContentChanged()
             }
         }
         viewModelScope.launch {
             routeGpxRepository.changeToken.drop(1).collect {
-                isLocalContentStale = true
+                onLocalContentChanged()
+            }
+        }
+    }
+
+    private fun onLocalContentChanged() {
+        isLocalContentStale = true
+        if (!_uiState.value.hasLoadedContent || latestArgs?.userId.isNullOrBlank()) return
+        if (localChangeRefreshJob?.isActive == true) return
+
+        localChangeRefreshJob = viewModelScope.launch {
+            while (isLocalContentStale) {
+                loadJob?.takeIf(Job::isActive)?.join()
+
+                val args = latestArgs ?: return@launch
+                if (args.userId.isNullOrBlank() || !_uiState.value.hasLoadedContent) {
+                    return@launch
+                }
+                if (!isLocalContentStale) {
+                    return@launch
+                }
+
+                startLoad(args, reconcileRemote = false).join()
             }
         }
     }
@@ -178,6 +202,40 @@ internal class LibraryViewModel(
 
     fun refreshLibraryFromRemote() {
         latestArgs?.let { args -> startLoad(args, reconcileRemote = true) }
+    }
+
+    fun createCanvasCopy(
+        savedCanvas: SavedCanvas,
+        name: String,
+        enableSync: Boolean,
+    ) {
+        val resolvedUserId = latestArgs?.userId
+        if (resolvedUserId.isNullOrBlank()) {
+            viewModelScope.launch {
+                _events.emit(LibraryUiEvent.ShowToast("Sign in to create a plan copy."))
+            }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                geoJsonSyncCoordinator.createCanvasCopyAndScheduleSync(
+                    userId = resolvedUserId,
+                    source = savedCanvas,
+                    name = name,
+                    enableSync = enableSync,
+                )
+            }.onSuccess {
+                refreshLibraryAndAwait()
+                _events.emit(LibraryUiEvent.ShowToast("Plan copy created."))
+            }.onFailure { error ->
+                Log.e(MAP_SCREEN_TAG, "Failed to create library canvas copy.", error)
+                _events.emit(
+                    LibraryUiEvent.ShowToast(
+                        error.message ?: "Couldn't create a copy.",
+                    ),
+                )
+            }
+        }
     }
 
     fun saveCanvasInfo(
@@ -558,38 +616,54 @@ internal class LibraryViewModel(
         action: GeoJsonSyncConflictAction,
     ) {
         val resolvedUserId = latestArgs?.userId ?: return
+        if (!startCanvasSyncOperation(savedCanvas.id)) return
         viewModelScope.launch {
-            runCatching {
-                requireManagedSavedCanvas(
-                    geoJsonSyncCoordinator.resolveConflict(
-                        userId = resolvedUserId,
-                        regionId = savedCanvas.regionId,
-                        canvasId = savedCanvas.id,
-                        action = action,
-                    ),
-                )
-            }.onSuccess { updatedCanvas ->
-                _events.emit(
-                    LibraryUiEvent.CanvasManaged(
-                        previousCanvas = savedCanvas,
-                        updatedCanvas = updatedCanvas,
-                    ),
-                )
-                refreshLibrary()
-                _events.emit(
-                    LibraryUiEvent.ShowToast(
-                        message = buildSavedCanvasConflictResolutionSuccessMessage(action),
-                        feedback = LibraryToastFeedback.SyncSuccess,
-                    ),
-                )
-            }.onFailure { error ->
-                Log.e(MAP_SCREEN_TAG, "Failed to resolve library canvas sync conflict.", error)
-                _events.emit(
-                    LibraryUiEvent.ShowToast(
-                        message = error.message ?: "Couldn't resolve sync right now.",
-                        feedback = LibraryToastFeedback.SyncError,
-                    ),
-                )
+            try {
+                runCatching {
+                    requireManagedSavedCanvas(
+                        geoJsonSyncCoordinator.resolveConflict(
+                            userId = resolvedUserId,
+                            regionId = savedCanvas.regionId,
+                            canvasId = savedCanvas.id,
+                            action = action,
+                        ),
+                    )
+                }.onSuccess { updatedCanvas ->
+                    _events.emit(
+                        LibraryUiEvent.CanvasManaged(
+                            previousCanvas = savedCanvas,
+                            updatedCanvas = updatedCanvas,
+                        ),
+                    )
+                    refreshLibrary()
+                    val updateBecameConflict =
+                        action == GeoJsonSyncConflictAction.SYNC_LOCAL &&
+                                updatedCanvas.cloud.syncStatus == SavedCanvasCloudSyncStatus.CONFLICT
+                    _events.emit(
+                        LibraryUiEvent.ShowToast(
+                            message = if (updateBecameConflict) {
+                                "This plan changed locally and in the cloud. Review the conflict before syncing."
+                            } else {
+                                buildSavedCanvasConflictResolutionSuccessMessage(action)
+                            },
+                            feedback = if (updateBecameConflict) {
+                                LibraryToastFeedback.SyncError
+                            } else {
+                                LibraryToastFeedback.SyncSuccess
+                            },
+                        ),
+                    )
+                }.onFailure { error ->
+                    Log.e(MAP_SCREEN_TAG, "Failed to resolve library canvas sync conflict.", error)
+                    _events.emit(
+                        LibraryUiEvent.ShowToast(
+                            message = error.message ?: "Couldn't resolve sync right now.",
+                            feedback = LibraryToastFeedback.SyncError,
+                        ),
+                    )
+                }
+            } finally {
+                finishCanvasSyncOperation(savedCanvas.id)
             }
         }
     }

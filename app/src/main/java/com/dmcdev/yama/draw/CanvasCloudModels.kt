@@ -1,5 +1,8 @@
 package com.dmcdev.yama.draw
 
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentMemberUser
+import com.dmcdev.yama.draw.cloud.GeoJsonDocumentPermission
+
 enum class SavedCanvasCloudSyncStatus {
     LOCAL_ONLY,
     CLEAN,
@@ -14,6 +17,7 @@ enum class SavedCanvasCloudErrorCode {
     UNAUTHORIZED,
     INVALID_REQUEST,
     NOT_FOUND,
+    CONFLICT,
     TOO_LARGE,
     SERVER_ERROR,
     NETWORK_ERROR,
@@ -31,6 +35,14 @@ data class SavedCanvasCloudState(
     val cloudDocumentId: String? = null,
     val cloudVersion: Int? = null,
     val cloudSizeBytes: Long? = null,
+    val ownerUserId: String? = null,
+    val owner: GeoJsonDocumentMemberUser? = null,
+    /** Effective permission after combining direct membership/ownership and any share token. */
+    val permission: GeoJsonDocumentPermission = GeoJsonDocumentPermission.MANAGER,
+    /** Remembered bearer token when this local plan still relies on link access. */
+    val shareToken: String? = null,
+    /** Direct owner/member permission retained only while a token provides stronger access. */
+    val directPermission: GeoJsonDocumentPermission? = null,
     val cloudSyncDirty: Boolean = false,
     val syncStatus: SavedCanvasCloudSyncStatus = SavedCanvasCloudSyncStatus.LOCAL_ONLY,
     val syncErrorCode: SavedCanvasCloudErrorCode? = null,
@@ -39,6 +51,8 @@ data class SavedCanvasCloudState(
     val lastSyncSucceededAtEpochMs: Long? = null,
     val deleteState: SavedCanvasCloudDeleteState = SavedCanvasCloudDeleteState.NONE,
     val deletedAtEpochMs: Long? = null,
+    /** Effective capability restrictions for the current cloud access path. */
+    val restrictions: Set<String> = emptySet(),
 ) {
     val hasCloudLinkage: Boolean
         get() = !cloudDocumentId.isNullOrBlank()

@@ -111,6 +111,27 @@ fun getGeoJsonPrivateDocumentDownloadURL(documentId: String): String = buildBack
     pathSegments = listOf("geojson", documentId, "geojson"),
 )
 
+fun getGeoJsonDocumentMembersURL(documentId: String): String = buildBackendUrl(
+    pathSegments = listOf("geojson", documentId, "members"),
+)
+
+fun getGeoJsonDocumentMemberURL(documentId: String, userId: String): String = buildBackendUrl(
+    pathSegments = listOf("geojson", documentId, "members", userId),
+)
+
+fun getGeoJsonDocumentShareLinksURL(documentId: String): String = buildBackendUrl(
+    pathSegments = listOf("geojson", documentId, "share-links"),
+)
+
+fun getGeoJsonDocumentShareLinkURL(documentId: String, linkId: String): String = buildBackendUrl(
+    pathSegments = listOf("geojson", documentId, "share-links", linkId),
+)
+
+fun getUserSearchURL(query: String): String = buildBackendUrl(
+    pathSegments = listOf("users", "search"),
+    queryParameters = listOf("q" to query),
+)
+
 fun getGeoJsonPublishURL(documentId: String): String = buildBackendUrl(
     pathSegments = listOf("geojson", documentId, "publish"),
 )

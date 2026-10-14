@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,10 +36,24 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.draw.cloud.CanvasPublishController
 import com.dmcdev.yama.draw.cloud.GeoJsonPrivateDocumentListItem
+import com.dmcdev.yama.draw.cloud.GeoJsonPublishedAuthor
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingCloudDataSource
+import com.dmcdev.yama.draw.cloud.GeoJsonSharingProFeature
+import com.dmcdev.yama.draw.cloud.canCopyOrExport
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
+import com.dmcdev.yama.draw.cloud.canManageCloudPublication
+import com.dmcdev.yama.draw.cloud.isLinkOnlyCloudAccess
+import com.dmcdev.yama.draw.cloud.isSharedWith
+import com.dmcdev.yama.draw.savedplan.GeoJsonOwnerIdentityRow
+import com.dmcdev.yama.draw.savedplan.GeoJsonSharingSection
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasPublishSection
 import com.dmcdev.yama.draw.savedplan.LibraryCanvasSyncSection
+import com.dmcdev.yama.draw.savedplan.PlanOwnershipFilter
+import com.dmcdev.yama.draw.savedplan.PlanOwnershipFilterChips
 import com.dmcdev.yama.draw.savedplan.SavedCanvasList
+import com.dmcdev.yama.draw.savedplan.SharedPlanIndicator
 import com.dmcdev.yama.draw.savedplan.buildLibraryCanvasSyncUiState
+import com.dmcdev.yama.draw.savedplan.matchesPlanOwnershipFilter
 import com.dmcdev.yama.ui.DialogStatItem
 import com.dmcdev.yama.ui.DialogStatsGrid
 import com.dmcdev.yama.ui.DialogStatsSection
@@ -47,7 +62,9 @@ import com.dmcdev.yama.ui.EntityInfoDialogStrings
 import com.dmcdev.yama.ui.EntityInfoSectionDivider
 import com.dmcdev.yama.ui.LibrarySyncStatusChip
 import com.dmcdev.yama.ui.LibrarySyncStatusChipStyle
+import com.dmcdev.yama.ui.PublishedAuthorSummary
 import com.dmcdev.yama.ui.entityInfoDisplayValue
+import com.dmcdev.yama.ui.publishedAuthorUsername
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +79,7 @@ fun CanvasPickerSheet(
     onCanvasSelected: (SavedCanvas) -> Unit,
     onCanvasImportRequested: () -> Unit,
     onCanvasExportRequested: (SavedCanvas) -> Unit,
+    onCanvasCopyRequested: ((SavedCanvas) -> Unit)? = null,
     onCanvasInfoRequested: (SavedCanvas) -> Unit,
     onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     modifier: Modifier = Modifier,
@@ -69,7 +87,13 @@ fun CanvasPickerSheet(
     restoringPlanIds: Set<String> = emptySet(),
     onCloudPlanOpenRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
     onCloudPlanRestoreRequested: (GeoJsonPrivateDocumentListItem) -> Unit = {},
+    currentUserId: String? = null,
 ) {
+    var ownershipFilter by rememberSaveable { mutableStateOf(PlanOwnershipFilter.ALL) }
+    val visibleCanvases = canvases.filter { it.matchesPlanOwnershipFilter(ownershipFilter) }
+    val visibleCloudPlans = cloudOnlyPlans.filter {
+        it.matchesPlanOwnershipFilter(ownershipFilter, currentUserId)
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -99,16 +123,25 @@ fun CanvasPickerSheet(
                     Text("New canvas")
                 }
             }
+            PlanOwnershipFilterChips(
+                selected = ownershipFilter,
+                onSelected = { ownershipFilter = it },
+            )
             SavedCanvasList(
-                canvases = canvases,
+                canvases = visibleCanvases,
                 currentCanvasId = currentCanvasId,
-                emptyMessage = "No saved canvases for this region yet.",
+                emptyMessage = when (ownershipFilter) {
+                    PlanOwnershipFilter.ALL -> "No saved canvases for this region yet."
+                    PlanOwnershipFilter.MINE -> "No plans owned by you in this region."
+                    PlanOwnershipFilter.SHARED -> "No shared plans in this region."
+                },
                 onCanvasSelected = onCanvasSelected,
                 onCanvasExportRequested = onCanvasExportRequested,
+                onCanvasCopyRequested = onCanvasCopyRequested,
                 onCanvasInfoRequested = onCanvasInfoRequested,
                 onCanvasDeleteRequested = onCanvasDeleteRequested,
             )
-            cloudOnlyPlans.forEach { summary ->
+            visibleCloudPlans.forEach { summary ->
                 val isRestoring = summary.documentId in restoringPlanIds
                 androidx.compose.material3.Card(
                     modifier = Modifier
@@ -127,7 +160,15 @@ fun CanvasPickerSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(summary.name, style = MaterialTheme.typography.titleMedium)
-                            LibrarySyncStatusChip("Cloud", LibrarySyncStatusChipStyle.CLOUD)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                LibrarySyncStatusChip("Cloud", LibrarySyncStatusChipStyle.CLOUD)
+                                if (summary.isSharedWith(currentUserId)) {
+                                    SharedPlanIndicator(permission = summary.permission)
+                                }
+                            }
                         }
                         TextButton(
                             enabled = !isRestoring,
@@ -152,14 +193,17 @@ fun CanvasSaveDialog(
     onCanvasNameChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (CloudOnlySaveDestination, Boolean) -> Unit,
-    showCloudOnlySaveChoices: Boolean = false,
+    saveMode: CanvasSaveMode = CanvasSaveMode.STANDARD,
+    canCreateCopy: Boolean = true,
 ) {
     val trimmedName = canvasName.trim()
     var canvasNameValue by remember {
         mutableStateOf(TextFieldValue(canvasName, selection = TextRange(canvasName.length)))
     }
-    var cloudOnlySaveDestination by remember {
-        mutableStateOf(CloudOnlySaveDestination.UPDATE_CLOUD_PLAN)
+    var cloudOnlySaveDestination by remember(saveMode) {
+        mutableStateOf(
+            saveMode.resolveDestination(CloudOnlySaveDestination.UPDATE_CLOUD_PLAN),
+        )
     }
     var syncLocalCopy by remember { mutableStateOf(false) }
     LaunchedEffect(canvasName) {
@@ -187,13 +231,23 @@ fun CanvasSaveDialog(
                     label = { Text("Canvas name") },
                     supportingText = {
                         Text(
-                            if (showCloudOnlySaveChoices &&
-                                cloudOnlySaveDestination ==
-                                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN
-                            ) {
-                                "A name is required. This updates the cloud plan, including its name."
-                            } else {
-                                "A name is required. Saving with a different name creates a new canvas."
+                            when {
+                                saveMode.requiresCopy && !canCreateCopy ->
+                                    "Copying/exporting is restricted for this shared plan."
+
+                                !canCreateCopy ->
+                                    "A name is required. This updates the shared plan; creating a copy is restricted."
+
+                                saveMode.requiresCopy ->
+                                    "A name is required. Saving creates a separate copy of this shared plan."
+
+                                saveMode.showsCloudOptions &&
+                                        cloudOnlySaveDestination ==
+                                        CloudOnlySaveDestination.UPDATE_CLOUD_PLAN ->
+                                    "A name is required. This updates the cloud plan, including its name."
+
+                                else ->
+                                    "A name is required."
                             },
                         )
                     },
@@ -201,30 +255,35 @@ fun CanvasSaveDialog(
                         capitalization = KeyboardCapitalization.Sentences,
                     ),
                 )
-                if (showCloudOnlySaveChoices) {
+                if (saveMode.showsCloudOptions) {
                     Text("Save destination", style = MaterialTheme.typography.titleSmall)
-                    CloudOnlySaveDestinationRow(
-                        selected = cloudOnlySaveDestination ==
-                                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN,
-                        label = "Update cloud plan",
-                        description = "Apply these changes to original cloud plan.",
-                        onClick = {
-                            cloudOnlySaveDestination =
-                                CloudOnlySaveDestination.UPDATE_CLOUD_PLAN
-                            syncLocalCopy = false
-                        },
-                    )
-                    CloudOnlySaveDestinationRow(
+                    if (!saveMode.requiresCopy) {
+                        CanvasSaveDestinationRow(
+                            selected = cloudOnlySaveDestination ==
+                                    CloudOnlySaveDestination.UPDATE_CLOUD_PLAN,
+                            label = "Update cloud plan",
+                            description = "Apply these changes to original cloud plan.",
+                            onClick = {
+                                cloudOnlySaveDestination =
+                                    CloudOnlySaveDestination.UPDATE_CLOUD_PLAN
+                                syncLocalCopy = false
+                            },
+                        )
+                    }
+                    CanvasSaveDestinationRow(
                         selected = cloudOnlySaveDestination ==
                                 CloudOnlySaveDestination.CREATE_LOCAL_COPY,
                         label = "Create local copy",
                         description = "Keep these changes as separate plan on device.",
+                        enabled = canCreateCopy,
                         onClick = {
                             cloudOnlySaveDestination =
                                 CloudOnlySaveDestination.CREATE_LOCAL_COPY
                         },
                     )
-                    if (cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY) {
+                    if (canCreateCopy &&
+                        cloudOnlySaveDestination == CloudOnlySaveDestination.CREATE_LOCAL_COPY
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -253,10 +312,11 @@ fun CanvasSaveDialog(
                 onClick = {
                     onConfirm(
                         cloudOnlySaveDestination,
-                        showCloudOnlySaveChoices && syncLocalCopy,
+                        saveMode.showsCloudOptions && syncLocalCopy,
                     )
                 },
-                enabled = trimmedName.isNotEmpty(),
+                enabled = trimmedName.isNotEmpty() &&
+                        !(saveMode.requiresCopy && !canCreateCopy),
             ) {
                 Text("Save")
             }
@@ -270,22 +330,110 @@ fun CanvasSaveDialog(
 }
 
 @Composable
-private fun CloudOnlySaveDestinationRow(
+fun CanvasCopyDialog(
+    sourceName: String,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, enableSync: Boolean) -> Unit,
+) {
+    val initialName = remember(sourceName) { defaultCanvasCopyName(sourceName) }
+    var nameValue by remember(sourceName) {
+        mutableStateOf(
+            TextFieldValue(
+                initialName,
+                selection = TextRange(0, initialName.length),
+            ),
+        )
+    }
+    var enableSync by remember { mutableStateOf(false) }
+    val nameFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(sourceName) {
+        nameFocusRequester.requestFocus()
+        nameValue = TextFieldValue(
+            initialName,
+            selection = TextRange(0, initialName.length),
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Create Copy") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = nameValue,
+                    onValueChange = { nameValue = it },
+                    modifier = Modifier.focusRequester(nameFocusRequester),
+                    singleLine = true,
+                    label = { Text("Plan name") },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                    ),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { enableSync = !enableSync },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = enableSync,
+                        onCheckedChange = { enableSync = it },
+                    )
+                    Column {
+                        Text("Enable Sync")
+                        Text(
+                            "Create a separate cloud plan after creation.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = nameValue.text.trim().isNotEmpty(),
+                onClick = { onConfirm(nameValue.text.trim(), enableSync) },
+            ) {
+                Text("Create Copy")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun CanvasSaveDestinationRow(
     selected: Boolean,
     label: String,
     description: String,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val primaryColor = MaterialTheme.colorScheme.onSurface.copy(
+        alpha = if (enabled) 1f else 0.38f,
+    )
+    val secondaryColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+        alpha = if (enabled) 1f else 0.38f,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(selected = selected, enabled = enabled, onClick = null)
         Column {
-            Text(label)
-            Text(description, style = MaterialTheme.typography.bodySmall)
+            Text(label, color = primaryColor)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = secondaryColor,
+            )
         }
     }
 }
@@ -423,6 +571,14 @@ internal fun CanvasInfoDialog(
     onSavedCanvasUpdated: ((SavedCanvas) -> Unit)? = null,
     onRestoreCloudOnlyPlan: (() -> Unit)? = null,
     onSaveCommunityPlan: (() -> Unit)? = null,
+    onCreateSavedPlanCopy: (() -> Unit)? = null,
+    onSaveSharedPlanCopy: (() -> Unit)? = null,
+    cloudOnlyPlan: GeoJsonPrivateDocumentListItem? = null,
+    currentUserId: String? = null,
+    sharingDataSource: GeoJsonSharingCloudDataSource? = null,
+    currentUserHasActivePro: Boolean = false,
+    onSharingProFeatureRequired: (GeoJsonSharingProFeature) -> Unit = {},
+    onLeftSharedPlan: () -> Unit = {},
     onEnableSyncRequested: (() -> Unit)? = null,
     onDisableSyncRequested: (() -> Unit)? = null,
     onRetrySyncRequested: (() -> Unit)? = null,
@@ -432,6 +588,8 @@ internal fun CanvasInfoDialog(
     onNotesChange: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    publishedAuthor: GeoJsonPublishedAuthor? = null,
+    avatarUrlForPath: (String?) -> String? = { null },
 ) {
     EntityInfoDialog(
         title = title,
@@ -450,6 +608,21 @@ internal fun CanvasInfoDialog(
         ),
         canEdit = canEdit,
         exitEditModeAfterConfirm = true,
+        topContent = if (onSaveCommunityPlan != null) {
+            {
+                PublishedAuthorSummary(
+                    displayName = publishedAuthor?.displayName,
+                    username = publishedAuthor?.username,
+                    avatarModel = avatarUrlForPath(publishedAuthor?.avatarPath),
+                    secondaryText = publishedAuthorUsername(publishedAuthor?.username),
+                    avatarSize = 44.dp,
+                    profileUserId = publishedAuthor?.userId,
+                )
+                EntityInfoSectionDivider()
+            }
+        } else {
+            null
+        },
         footerContent = {
             DialogStatsSection(title = "Stats") {
                 DialogStatsGrid(
@@ -478,6 +651,26 @@ internal fun CanvasInfoDialog(
                     Text("Restore plan")
                 }
             }
+            if (savedCanvas != null && onCreateSavedPlanCopy != null) {
+                EntityInfoSectionDivider()
+                TextButton(
+                    enabled = savedCanvas.canCopyOrExportCloudDocument(),
+                    onClick = onCreateSavedPlanCopy,
+                ) {
+                    Text("Create Copy")
+                }
+            }
+            if (savedCanvas == null &&
+                onSaveSharedPlanCopy != null &&
+                cloudOnlyPlan?.isSharedWith(currentUserId) == true
+            ) {
+                TextButton(
+                    enabled = cloudOnlyPlan.canCopyOrExport(),
+                    onClick = onSaveSharedPlanCopy,
+                ) {
+                    Text("Save a copy")
+                }
+            }
             if (savedCanvas == null && onSaveCommunityPlan != null) {
                 EntityInfoSectionDivider()
                 TextButton(onClick = onSaveCommunityPlan) {
@@ -495,15 +688,78 @@ internal fun CanvasInfoDialog(
                     onRetrySyncRequested = onRetrySyncRequested,
                     onResolveSyncRequested = onResolveSyncRequested,
                 )
-                publishController?.let { controller ->
-                    onSavedCanvasUpdated?.let { updateCallback ->
-                        LibraryCanvasPublishSection(
-                            canvas = persistedCanvas,
-                            publishController = controller,
-                            onCanvasUpdated = updateCallback,
+                val sharingDocumentId = persistedCanvas.cloud.cloudDocumentId
+                if (sharingDocumentId != null && currentUserId != null && sharingDataSource != null) {
+                    EntityInfoSectionDivider()
+                    if (persistedCanvas.isLinkOnlyCloudAccess()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Sharing", style = MaterialTheme.typography.titleMedium)
+                            persistedCanvas.cloud.owner?.let { owner ->
+                                GeoJsonOwnerIdentityRow(
+                                    owner = owner,
+                                    avatarUrlForPath = avatarUrlForPath,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("Access", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "Shared via link",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("Permission", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    persistedCanvas.cloud.permission.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else {
+                        GeoJsonSharingSection(
+                            documentId = sharingDocumentId,
+                            currentUserId = currentUserId,
+                            dataSource = sharingDataSource,
+                            avatarUrlForPath = avatarUrlForPath,
+                            currentUserHasActivePro = currentUserHasActivePro,
+                            onProFeatureRequired = onSharingProFeatureRequired,
+                            onLeftPlan = onLeftSharedPlan,
                         )
                     }
                 }
+                if (persistedCanvas.canManageCloudPublication()) {
+                    publishController?.let { controller ->
+                        onSavedCanvasUpdated?.let { updateCallback ->
+                            LibraryCanvasPublishSection(
+                                canvas = persistedCanvas,
+                                publishController = controller,
+                                onCanvasUpdated = updateCallback,
+                            )
+                        }
+                    }
+                }
+            }
+            val transientSharingDocumentId =
+                if (savedCanvas == null) cloudOnlyPlan?.documentId else null
+            if (transientSharingDocumentId != null && currentUserId != null && sharingDataSource != null) {
+                EntityInfoSectionDivider()
+                GeoJsonSharingSection(
+                    documentId = transientSharingDocumentId,
+                    currentUserId = currentUserId,
+                    dataSource = sharingDataSource,
+                    avatarUrlForPath = avatarUrlForPath,
+                    currentUserHasActivePro = currentUserHasActivePro,
+                    onProFeatureRequired = onSharingProFeatureRequired,
+                    onLeftPlan = onLeftSharedPlan,
+                )
             }
         },
         onTitleChange = onTitleChange,

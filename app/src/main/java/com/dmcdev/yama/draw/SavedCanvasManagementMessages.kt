@@ -26,7 +26,7 @@ fun buildSavedCanvasDeleteSuccessMessage(
 fun buildSavedCanvasConflictResolutionSuccessMessage(
     action: GeoJsonSyncConflictAction,
 ): String = when (action) {
-    GeoJsonSyncConflictAction.SYNC_LOCAL -> "Local plan replaced with cloud version."
+    GeoJsonSyncConflictAction.SYNC_LOCAL -> "Plan updated to latest cloud version."
     GeoJsonSyncConflictAction.COPY_AND_SYNC -> "Created a local copy, then synced cloud version."
     GeoJsonSyncConflictAction.OVERWRITE_LOCAL -> "Local changes discarded in favor of cloud version."
     GeoJsonSyncConflictAction.OVERWRITE_CLOUD -> "Cloud version overwritten with local plan."

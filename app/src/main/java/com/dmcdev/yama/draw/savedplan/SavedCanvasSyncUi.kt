@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.dmcdev.yama.draw.SavedCanvas
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictAction
 import com.dmcdev.yama.draw.cloud.GeoJsonSyncConflictPrompt
+import com.dmcdev.yama.draw.cloud.isSharedPlan
 import com.dmcdev.yama.ui.LibrarySyncActionButton
 import com.dmcdev.yama.ui.LibrarySyncActionStyle
 import com.dmcdev.yama.ui.LibrarySyncStatusChip
@@ -97,7 +98,13 @@ fun LibraryCanvasSyncSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (!canvas.syncEnabled) {
+        if (canvas.isSharedPlan()) {
+            Text(
+                text = "Shared access · ${canvas.cloud.permission.label}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (!canvas.syncEnabled) {
             onEnableSyncRequested?.let { callback ->
                 LibrarySyncActionButton(
                     label = "Enable sync",
@@ -128,7 +135,11 @@ fun LibraryCanvasSyncSection(
         if (sync.conflictPrompt != null) {
             onResolveSyncRequested?.let { callback ->
                 LibrarySyncActionButton(
-                    label = "Review sync options",
+                    label = if (sync.badge == LibraryCanvasSyncBadge.OUT_OF_DATE) {
+                        "Sync"
+                    } else {
+                        "Review sync options"
+                    },
                     isLoading = isActionRunning,
                     onClick = callback,
                 )

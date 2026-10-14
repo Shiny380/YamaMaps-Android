@@ -7,8 +7,11 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.dmcdev.yama.offline.PinnedOnlineRegion
+import com.dmcdev.yama.offline.distinctOnlineRegionPins
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
@@ -21,20 +24,15 @@ private val Context.mapSessionDataStore: DataStore<Preferences> by preferencesDa
 class MapSessionStore(
     private val context: Context,
 ) {
-    suspend fun loadSelectedOnlineStyleIdsByRegion(): Map<String, String> {
-        val preferences = context.mapSessionDataStore.data
+    private suspend fun storedString(key: Preferences.Key<String>): String? =
+        context.mapSessionDataStore.data
             .catch { exception ->
-                if (exception is IOException) {
-                    emit(emptyPreferences())
-                } else {
-                    throw exception
-                }
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
             }
-            .first()
-        return decodeSelectedOnlineStyleIdsByRegion(
-            preferences[selectedOnlineStyleIdsByRegionKey]
-        )
-    }
+            .first()[key]
+
+    suspend fun loadSelectedOnlineStyleIdsByRegion(): Map<String, String> =
+        decodeSelectedOnlineStyleIdsByRegion(storedString(selectedOnlineStyleIdsByRegionKey))
 
     suspend fun saveSelectedOnlineStyleIdsByRegion(styleIdsByRegion: Map<String, String>) {
         context.mapSessionDataStore.edit { preferences ->
@@ -47,7 +45,48 @@ class MapSessionStore(
         }
     }
 
+    suspend fun loadPinnedOnlineRegions(): List<PinnedOnlineRegion> =
+        decodePinnedOnlineRegions(storedString(pinnedOnlineRegionsKey))
+
+    suspend fun savePinnedOnlineRegions(pins: List<PinnedOnlineRegion>) {
+        context.mapSessionDataStore.edit { preferences ->
+            if (pins.isEmpty()) {
+                preferences.remove(pinnedOnlineRegionsKey)
+            } else {
+                preferences[pinnedOnlineRegionsKey] = encodePinnedOnlineRegions(pins)
+            }
+        }
+    }
+
     companion object {
+        internal val pinnedOnlineRegionsKey = stringPreferencesKey("pinned_online_regions")
+
+        internal fun encodePinnedOnlineRegions(pins: List<PinnedOnlineRegion>): String =
+            JSONArray().apply {
+                pins.forEach { pin ->
+                    put(JSONObject().apply {
+                        put("providerId", pin.providerId)
+                        put("regionId", pin.regionId)
+                        put("pathNames", JSONArray(pin.pathNames))
+                    })
+                }
+            }.toString()
+
+        internal fun decodePinnedOnlineRegions(raw: String?): List<PinnedOnlineRegion> {
+            if (raw.isNullOrBlank()) return emptyList()
+            val json = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+            return distinctOnlineRegionPins(buildList {
+                for (index in 0 until json.length()) {
+                    val item = json.optJSONObject(index) ?: continue
+                    val providerId = item.optString("providerId").trim()
+                    val pathArray = item.optJSONArray("pathNames") ?: continue
+                    val path = (0 until pathArray.length()).map { pathArray.optString(it) }
+                    if (providerId.isBlank() || path.isEmpty() || path.any { it.isBlank() }) continue
+                    add(PinnedOnlineRegion(providerId, path, item.optString("regionId")))
+                }
+            })
+        }
+
         internal val selectedOnlineStyleIdsByRegionKey =
             stringPreferencesKey("selected_online_style_ids_by_region")
 

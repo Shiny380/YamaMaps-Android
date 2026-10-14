@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,7 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
@@ -33,6 +35,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.dmcdev.yama.R
 import com.dmcdev.yama.draw.SavedCanvas
+import com.dmcdev.yama.draw.cloud.canCopyOrExportCloudDocument
+import com.dmcdev.yama.draw.cloud.isLinkOnlyCloudAccess
+import com.dmcdev.yama.draw.cloud.isSharedPlan
 
 @Composable
 fun SavedCanvasList(
@@ -41,6 +46,7 @@ fun SavedCanvasList(
     emptyMessage: String,
     onCanvasSelected: (SavedCanvas) -> Unit,
     onCanvasExportRequested: (SavedCanvas) -> Unit,
+    onCanvasCopyRequested: ((SavedCanvas) -> Unit)? = null,
     onCanvasInfoRequested: (SavedCanvas) -> Unit,
     onCanvasDeleteRequested: (SavedCanvas) -> Unit,
     modifier: Modifier = Modifier,
@@ -63,6 +69,9 @@ fun SavedCanvasList(
                     isCurrent = canvas.id == currentCanvasId,
                     onClick = { onCanvasSelected(canvas) },
                     onExportClick = { onCanvasExportRequested(canvas) },
+                    onCopyClick = onCanvasCopyRequested?.let { callback ->
+                        { callback(canvas) }
+                    },
                     onInfoClick = { onCanvasInfoRequested(canvas) },
                     onDeleteClick = { onCanvasDeleteRequested(canvas) },
                 )
@@ -71,6 +80,7 @@ fun SavedCanvasList(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SavedCanvasCard(
     canvas: SavedCanvas,
@@ -78,6 +88,7 @@ fun SavedCanvasCard(
     isCurrent: Boolean,
     onClick: () -> Unit,
     onExportClick: () -> Unit,
+    onCopyClick: (() -> Unit)? = null,
     onInfoClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
@@ -103,25 +114,32 @@ fun SavedCanvasCard(
                     text = canvas.name,
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     LibraryCanvasSyncBadge(sync = sync)
                     if (canvas.publish.isPublished) {
                         LibraryCanvasPublishedBadge()
+                    }
+                    if (isCurrent) {
+                        Text(
+                            text = "Current",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (canvas.isSharedPlan()) {
+                        SharedPlanIndicator(
+                            permission = canvas.cloud.permission,
+                            isLinkAccess = canvas.isLinkOnlyCloudAccess(),
+                        )
                     }
                 }
                 Text(
                     text = formatSavedCanvasDateTime(canvas.createdAtEpochMs),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (isCurrent) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = "Current canvas",
                 )
             }
             Box {
@@ -137,6 +155,7 @@ fun SavedCanvasCard(
                 ) {
                     DropdownMenuItem(
                         text = { Text("Export") },
+                        enabled = canvas.canCopyOrExportCloudDocument(),
                         leadingIcon = {
                             Icon(
                                 painter = painterResource(id = R.drawable.iconexport),
@@ -149,6 +168,22 @@ fun SavedCanvasCard(
                             onExportClick()
                         },
                     )
+                    onCopyClick?.let { copyClick ->
+                        DropdownMenuItem(
+                            text = { Text("Create Copy") },
+                            enabled = canvas.canCopyOrExportCloudDocument(),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                isMenuExpanded = false
+                                copyClick()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Info") },
                         leadingIcon = {
