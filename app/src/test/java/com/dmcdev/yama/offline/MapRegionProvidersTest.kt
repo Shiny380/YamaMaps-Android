@@ -65,10 +65,10 @@ class MapRegionProvidersTest {
 
         assertEquals("Japan", japan.name)
         assertEquals("日本", japan.nameNonLatin)
-        assertEquals("日本 | Japan", japan.displayName)
+        assertEquals("日本  ·  Japan", japan.displayName)
         assertEquals("Hakuba", hakuba.name)
         assertEquals("白馬", hakuba.nameNonLatin)
-        assertEquals("白馬 | Hakuba", hakuba.displayName)
+        assertEquals("白馬  ·  Hakuba", hakuba.displayName)
     }
 
     @Test
@@ -126,12 +126,12 @@ class MapRegionProvidersTest {
         assertEquals("Japan", japan.name)
         assertEquals("JP", japan.countryCode)
         assertEquals("🇯🇵", japan.flagEmoji)
-        assertEquals("日本 | Japan", japan.displayName)
-        assertEquals("🇯🇵 日本 | Japan", japan.displayLabel)
+        assertEquals("日本  ·  Japan", japan.displayName)
+        assertEquals("🇯🇵 日本  ·  Japan", japan.displayLabel)
 
         val hakuba = japan.subRegions.single()
         assertNull(hakuba.flagEmoji)
-        assertEquals("白馬 | Hakuba", hakuba.displayLabel)
+        assertEquals("白馬  ·  Hakuba", hakuba.displayLabel)
 
         val australia = providers.single().navRegions[1]
         assertEquals("🇦🇺 Australia", australia.displayLabel)

@@ -107,7 +107,7 @@ data class NavRegion(
     val countryCode: String? = null,
 ) : Parcelable {
     val displayName: String
-        get() = nameNonLatin?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it | $name" } ?: name
+        get() = nameNonLatin?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it  ·  $name" } ?: name
 
     val flagEmoji: String?
         get() {
