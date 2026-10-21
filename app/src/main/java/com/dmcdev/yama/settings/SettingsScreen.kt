@@ -46,7 +46,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -127,6 +126,7 @@ fun SettingsScreen(
     val dockOnLeft = actionDockPosition == ActionDockPosition.BOTTOM_LEFT
     var isFeedbackDialogOpen by remember { mutableStateOf(false) }
     var activeColorMenuExpanded by remember { mutableStateOf(false) }
+    var mapMenuPositionExpanded by remember { mutableStateOf(false) }
     var regionNameMenuExpanded by remember { mutableStateOf(false) }
     val regionDisplayPreferences by remember(context) {
         MapUiPreferencesStore.regionDisplayPreferencesFlow(context)
@@ -187,6 +187,10 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 8.dp),
             ) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(bottom = 12.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
                 val buttonModifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
@@ -232,26 +236,31 @@ fun SettingsScreen(
             LazyColumn {
                 item {
                     ListItem(
-                        headlineContent = { Text("Main action button position") },
+                        headlineContent = { Text("Map menu position") },
                         trailingContent = {
-                            Row(
-                                horizontalArrangement = spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                FabPositionOption(
-                                    label = "Left",
-                                    selected = actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
-                                    onClick = {
-                                        onActionDockPositionChange(ActionDockPosition.BOTTOM_LEFT)
-                                    },
-                                )
-                                FabPositionOption(
-                                    label = "Right",
-                                    selected = actionDockPosition == ActionDockPosition.BOTTOM_RIGHT,
-                                    onClick = {
-                                        onActionDockPositionChange(ActionDockPosition.BOTTOM_RIGHT)
-                                    },
-                                )
+                            Box {
+                                OutlinedButton(onClick = { mapMenuPositionExpanded = true }) {
+                                    Text(if (dockOnLeft) "Left" else "Right")
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                }
+                                DropdownMenu(
+                                    expanded = mapMenuPositionExpanded,
+                                    onDismissRequest = { mapMenuPositionExpanded = false },
+                                ) {
+                                    listOf(
+                                        ActionDockPosition.BOTTOM_LEFT to "Left",
+                                        ActionDockPosition.BOTTOM_RIGHT to "Right",
+                                    ).forEach { (position, label) ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            onClick = {
+                                                mapMenuPositionExpanded = false
+                                                onActionDockPositionChange(position)
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         },
                     )
@@ -319,9 +328,6 @@ fun SettingsScreen(
                 item {
                     ListItem(
                         headlineContent = { Text("Automatic activity syncing") },
-                        supportingContent = {
-                            Text("Sync new and changed activities when connected.")
-                        },
                         trailingContent = {
                             Switch(
                                 checked = automaticActivitySyncing,
@@ -344,54 +350,39 @@ fun SettingsScreen(
                 item { HorizontalDivider() }
                 item {
                     ListItem(
-                        headlineContent = { Text("Active Colour") },
-                        supportingContent = {
-                            Column(
-                                verticalArrangement = spacedBy(12.dp),
-                                modifier = Modifier.padding(top = 8.dp),
-                            ) {
-                                Text("Also used as the app primary colour")
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = if (dockOnLeft) {
-                                        Alignment.CenterStart
-                                    } else {
-                                        Alignment.CenterEnd
-                                    },
+                        headlineContent = { Text("Primary Colour") },
+                        trailingContent = {
+                            Box {
+                                OutlinedButton(onClick = { activeColorMenuExpanded = true }) {
+                                    ColorPresetSwatch(
+                                        color = activeColorPreset.color,
+                                        label = activeColorPreset.label,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(activeColorPreset.label)
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = null,
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = activeColorMenuExpanded,
+                                    onDismissRequest = { activeColorMenuExpanded = false },
                                 ) {
-                                    OutlinedButton(
-                                        onClick = { activeColorMenuExpanded = true },
-                                    ) {
-                                        ColorPresetSwatch(
-                                            color = activeColorPreset.color,
-                                            label = activeColorPreset.label,
+                                    ActiveColorPreset.entries.forEach { preset ->
+                                        DropdownMenuItem(
+                                            text = { Text(preset.label) },
+                                            leadingIcon = {
+                                                ColorPresetSwatch(
+                                                    color = preset.color,
+                                                    label = preset.label,
+                                                )
+                                            },
+                                            onClick = {
+                                                activeColorMenuExpanded = false
+                                                onActiveColorPresetChange(preset)
+                                            },
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(activeColorPreset.label)
-                                        Icon(
-                                            imageVector = Icons.Default.ArrowDropDown,
-                                            contentDescription = null,
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = activeColorMenuExpanded,
-                                        onDismissRequest = { activeColorMenuExpanded = false },
-                                    ) {
-                                        ActiveColorPreset.entries.forEach { preset ->
-                                            DropdownMenuItem(
-                                                text = { Text(preset.label) },
-                                                leadingIcon = {
-                                                    ColorPresetSwatch(
-                                                        color = preset.color,
-                                                        label = preset.label,
-                                                    )
-                                                },
-                                                onClick = {
-                                                    activeColorMenuExpanded = false
-                                                    onActiveColorPresetChange(preset)
-                                                },
-                                            )
-                                        }
                                     }
                                 }
                             }
@@ -768,25 +759,3 @@ private fun FeedbackDialog(
     }
 }
 
-@Composable
-private fun FabPositionOption(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .widthIn(min = 84.dp)
-            .heightIn(min = 40.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = spacedBy(2.dp),
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = onClick,
-        )
-        Text(text = label)
-    }
-}
