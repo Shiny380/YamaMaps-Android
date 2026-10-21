@@ -93,6 +93,75 @@ class MapRegionProvidersTest {
         assertEquals(listOf(null, null, null), providers.single().navRegions.map { it.nameNonLatin })
     }
 
+
+    @Test
+    fun parseMapRegionProviders_displaysNativeCountryFlagWithExistingNames() {
+        val providers = parseMapRegionProviders(
+            JSONObject(
+                """
+                {
+                  "yama_maps": {
+                    "nav_regions": [
+                      {
+                        "name": "Japan",
+                        "name:nonlatin": "日本",
+                        "country_code": " jp ",
+                        "subRegions": [
+                          {
+                            "name": "Hakuba",
+                            "name:nonlatin": "白馬",
+                            "available": false
+                          }
+                        ]
+                      },
+                      { "name": "Australia", "country_code": "AU", "available": false }
+                    ]
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+
+        val japan = providers.single().navRegions[0]
+        assertEquals("Japan", japan.name)
+        assertEquals("JP", japan.countryCode)
+        assertEquals("🇯🇵", japan.flagEmoji)
+        assertEquals("日本 | Japan", japan.displayName)
+        assertEquals("🇯🇵 日本 | Japan", japan.displayLabel)
+
+        val hakuba = japan.subRegions.single()
+        assertNull(hakuba.flagEmoji)
+        assertEquals("白馬 | Hakuba", hakuba.displayLabel)
+
+        val australia = providers.single().navRegions[1]
+        assertEquals("🇦🇺 Australia", australia.displayLabel)
+    }
+
+    @Test
+    fun parseMapRegionProviders_ignoresMissingAndInvalidCountryCodes() {
+        val providers = parseMapRegionProviders(
+            JSONObject(
+                """
+                {
+                  "yama_maps": {
+                    "nav_regions": [
+                      { "name": "No code", "available": false },
+                      { "name": "Blank", "country_code": "  ", "available": false },
+                      { "name": "Unknown", "country_code": "ZZ", "available": false },
+                      { "name": "Malformed", "country_code": "JPN", "available": false },
+                      { "name": "Null", "country_code": null, "available": false }
+                    ]
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+
+        val regions = providers.single().navRegions
+        assertEquals(listOf("No code", "Blank", "Unknown", "Malformed", "Null"), regions.map { it.displayLabel })
+        assertEquals(listOf(null, null, null, null, null), regions.map { it.flagEmoji })
+    }
+
     @Test
     fun parseMapRegionProviders_defaultsProviderNameToId() {
         val providers = parseMapRegionProviders(

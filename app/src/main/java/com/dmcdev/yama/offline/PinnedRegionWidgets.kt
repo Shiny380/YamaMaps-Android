@@ -95,7 +95,7 @@ internal fun PinnedOnlineRegionsGrid(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            entry.region.displayName,
+                                            entry.region.displayLabel,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -215,7 +215,7 @@ internal fun PinnedRegionReorderSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            entry.region.name,
+                            entry.region.displayLabel,
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,

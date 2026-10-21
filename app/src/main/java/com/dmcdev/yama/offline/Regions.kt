@@ -73,8 +73,10 @@ import kotlinx.parcelize.Parcelize
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLngBounds
 import java.net.URI
+import java.util.Locale
 
 private const val MAP_SCREEN_LOG_TAG = "MapScreen"
+private val ISO_COUNTRY_CODES = Locale.getISOCountries().toSet()
 
 @Parcelize
 data class NavRegionConditionsReport(
@@ -102,9 +104,22 @@ data class NavRegion(
     val info: NavRegionInfo? = null,
     val access: EntitlementAccessLevel = EntitlementAccessLevel.FREE,
     val nameNonLatin: String? = null,
+    val countryCode: String? = null,
 ) : Parcelable {
     val displayName: String
         get() = nameNonLatin?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it | $name" } ?: name
+
+    val flagEmoji: String?
+        get() {
+            val code = countryCode?.trim()?.uppercase(Locale.ROOT) ?: return null
+            if (code !in ISO_COUNTRY_CODES) return null
+            return code.map { letter ->
+                String(Character.toChars(0x1F1E6 + (letter - 'A')))
+            }.joinToString("")
+        }
+
+    val displayLabel: String
+        get() = flagEmoji?.let { "$it $displayName" } ?: displayName
 }
 
 // Helper function to flatten the region hierarchy for save/restore
@@ -173,6 +188,8 @@ fun parseNavRegion(json: JSONObject): NavRegion? {
         ),
         nameNonLatin = if (json.isNull("name:nonlatin")) null
             else json.optString("name:nonlatin").trim().ifEmpty { null },
+        countryCode = if (json.isNull("country_code")) null
+            else json.optString("country_code").trim().uppercase(Locale.ROOT).ifEmpty { null },
     )
 }
 
@@ -265,7 +282,7 @@ fun RegionNavigationList(
         Scaffold(
             modifier = modifier,
             topBar = {
-                TopAppBar(title = { Text(displayRegion?.displayName ?: "") }, navigationIcon = {
+                TopAppBar(title = { Text(displayRegion?.displayLabel ?: "") }, navigationIcon = {
                     if (regionHistoryCount > 1) {
                         IconButton(onClick = onBackClick) {
                             Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")
@@ -389,7 +406,7 @@ private fun RegionNavigationContent(
                         if (showInlineHeader && displayRegion != null) {
                             item {
                                 RegionNavigationInlineHeader(
-                                    title = displayRegion.displayName,
+                                    title = displayRegion.displayLabel,
                                     canNavigateBack = regionHistoryCount > 1,
                                     onBackClick = onBackClick,
                                 )
@@ -562,7 +579,7 @@ fun NavRegionItem(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = region.displayName,
+                        text = region.displayLabel,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
