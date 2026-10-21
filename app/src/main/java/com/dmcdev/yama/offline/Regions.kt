@@ -101,7 +101,11 @@ data class NavRegion(
     val defaultStyleId: String? = null,
     val info: NavRegionInfo? = null,
     val access: EntitlementAccessLevel = EntitlementAccessLevel.FREE,
-) : Parcelable
+    val nameNonLatin: String? = null,
+) : Parcelable {
+    val displayName: String
+        get() = nameNonLatin?.trim()?.takeIf { it.isNotEmpty() }?.let { "$it | $name" } ?: name
+}
 
 // Helper function to flatten the region hierarchy for save/restore
 fun flattenRegions(region: NavRegion): List<NavRegion> {
@@ -167,6 +171,8 @@ fun parseNavRegion(json: JSONObject): NavRegion? {
         access = EntitlementAccessLevel.fromServerValue(
             if (json.isNull("access")) null else json.optString("access")
         ),
+        nameNonLatin = if (json.isNull("name:nonlatin")) null
+            else json.optString("name:nonlatin").trim().ifEmpty { null },
     )
 }
 
@@ -259,7 +265,7 @@ fun RegionNavigationList(
         Scaffold(
             modifier = modifier,
             topBar = {
-                TopAppBar(title = { Text(displayRegion?.name ?: "") }, navigationIcon = {
+                TopAppBar(title = { Text(displayRegion?.displayName ?: "") }, navigationIcon = {
                     if (regionHistoryCount > 1) {
                         IconButton(onClick = onBackClick) {
                             Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")
@@ -383,7 +389,7 @@ private fun RegionNavigationContent(
                         if (showInlineHeader && displayRegion != null) {
                             item {
                                 RegionNavigationInlineHeader(
-                                    title = displayRegion.name,
+                                    title = displayRegion.displayName,
                                     canNavigateBack = regionHistoryCount > 1,
                                     onBackClick = onBackClick,
                                 )
@@ -556,7 +562,7 @@ fun NavRegionItem(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = region.name,
+                        text = region.displayName,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -617,7 +623,7 @@ fun RegionInfoDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(region.name)
+            Text(region.displayName)
         },
         text = {
             Column(

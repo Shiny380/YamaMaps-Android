@@ -32,6 +32,67 @@ class MapRegionProvidersTest {
         assertEquals("Kosciuszko", root.subRegions.single().subRegions.single().name)
     }
 
+
+    @Test
+    fun parseMapRegionProviders_displaysOptionalNonLatinNamesRecursively() {
+        val providers = parseMapRegionProviders(
+            JSONObject(
+                """
+                {
+                  "yama_maps": {
+                    "name": "Yama Maps",
+                    "nav_regions": [
+                      {
+                        "name": "Japan",
+                        "name:nonlatin": " 日本 ",
+                        "subRegions": [
+                          {
+                            "name": "Hakuba",
+                            "name:nonlatin": "白馬",
+                            "available": false
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+
+        val japan = providers.single().navRegions.single()
+        val hakuba = japan.subRegions.single()
+
+        assertEquals("Japan", japan.name)
+        assertEquals("日本", japan.nameNonLatin)
+        assertEquals("日本 | Japan", japan.displayName)
+        assertEquals("Hakuba", hakuba.name)
+        assertEquals("白馬", hakuba.nameNonLatin)
+        assertEquals("白馬 | Hakuba", hakuba.displayName)
+    }
+
+    @Test
+    fun parseMapRegionProviders_usesOriginalNameWhenNonLatinNameMissingOrBlank() {
+        val providers = parseMapRegionProviders(
+            JSONObject(
+                """
+                {
+                  "yama_maps": {
+                    "nav_regions": [
+                      { "name": "Australia", "available": false },
+                      { "name": "Japan", "name:nonlatin": "  ", "available": false },
+                      { "name": "Korea", "name:nonlatin": null, "available": false }
+                    ]
+                  }
+                }
+                """.trimIndent()
+            )
+        )
+
+        assertEquals(listOf("Australia", "Japan", "Korea"), providers.single().navRegions.map { it.displayName })
+        assertEquals(listOf(null, null, null), providers.single().navRegions.map { it.nameNonLatin })
+    }
+
     @Test
     fun parseMapRegionProviders_defaultsProviderNameToId() {
         val providers = parseMapRegionProviders(

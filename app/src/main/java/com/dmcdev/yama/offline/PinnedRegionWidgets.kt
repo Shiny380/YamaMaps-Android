@@ -95,7 +95,7 @@ internal fun PinnedOnlineRegionsGrid(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            entry.region.name,
+                                            entry.region.displayName,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
