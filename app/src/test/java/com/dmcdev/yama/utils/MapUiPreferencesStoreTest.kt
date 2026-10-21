@@ -1,11 +1,28 @@
 package com.dmcdev.yama.utils
 
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
+import com.dmcdev.yama.offline.RegionNameDisplayMode
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MapUiPreferencesStoreTest {
+
+    @Test
+    fun regionDisplayPreferencesFromDefaultsAndInvalidValues() {
+        val defaults = MapUiPreferencesStore.regionDisplayPreferencesFrom(null, null)
+        assertEquals(RegionNameDisplayMode.NATIVE_ENGLISH, defaults.nameMode)
+        assertEquals(true, defaults.showFlags)
+        val invalid = MapUiPreferencesStore.regionDisplayPreferencesFrom("UNKNOWN", "nonsense")
+        assertEquals(defaults, invalid)
+    }
+
+    @Test
+    fun regionDisplayPreferencesFromUsesStoredValues() {
+        val stored = MapUiPreferencesStore.regionDisplayPreferencesFrom("ENGLISH_NATIVE", "false")
+        assertEquals(RegionNameDisplayMode.ENGLISH_NATIVE, stored.nameMode)
+        assertEquals(false, stored.showFlags)
+    }
 
     @Test
     fun mapUiPreferencesFrom_returnsPersistedValues_whenValuesAreValid() {

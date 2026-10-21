@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
 import com.dmcdev.yama.map.featureTypel.MapUiPreferences
+import com.dmcdev.yama.offline.RegionDisplayPreferences
+import com.dmcdev.yama.offline.RegionNameDisplayMode
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
 import com.dmcdev.yama.ui.theme.DefaultActiveColorPreset
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +27,8 @@ private val Context.mapUiPreferencesDataStore: DataStore<Preferences> by prefere
 object MapUiPreferencesStore {
     private val actionDockPositionKey = stringPreferencesKey("action_dock_position")
     private val activeColorPresetKey = stringPreferencesKey("active_color_preset")
+    private val regionNameModeKey = stringPreferencesKey("region_name_mode")
+    private val regionShowFlagsKey = stringPreferencesKey("region_show_flags")
 
     fun preferencesFlow(context: Context): Flow<MapUiPreferences> {
         return context.mapUiPreferencesDataStore.data
@@ -42,6 +46,34 @@ object MapUiPreferencesStore {
                 )
             }
     }
+
+    fun regionDisplayPreferencesFlow(context: Context): Flow<RegionDisplayPreferences> {
+        return context.mapUiPreferencesDataStore.data
+            .catch { exception ->
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
+            }
+            .map { preferences ->
+                regionDisplayPreferencesFrom(
+                    modeName = preferences[regionNameModeKey],
+                    showFlagsName = preferences[regionShowFlagsKey],
+                )
+            }
+    }
+
+    suspend fun setRegionNameMode(context: Context, mode: RegionNameDisplayMode) {
+        context.mapUiPreferencesDataStore.edit { it[regionNameModeKey] = mode.name }
+    }
+
+    suspend fun setRegionShowFlags(context: Context, show: Boolean) {
+        context.mapUiPreferencesDataStore.edit { it[regionShowFlagsKey] = show.toString() }
+    }
+
+    internal fun regionDisplayPreferencesFrom(modeName: String?, showFlagsName: String?): RegionDisplayPreferences =
+        RegionDisplayPreferences(
+            nameMode = RegionNameDisplayMode.entries.firstOrNull { it.name == modeName }
+                ?: RegionNameDisplayMode.NATIVE_ENGLISH,
+            showFlags = showFlagsName?.toBooleanStrictOrNull() ?: true,
+        )
 
     suspend fun persistPreferences(context: Context, mapUiPreferences: MapUiPreferences) {
         context.mapUiPreferencesDataStore.edit { preferences ->

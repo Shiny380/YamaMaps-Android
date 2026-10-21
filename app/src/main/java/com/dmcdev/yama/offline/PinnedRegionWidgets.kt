@@ -51,6 +51,7 @@ import kotlin.math.sign
 @Composable
 internal fun PinnedOnlineRegionsGrid(
     pins: List<ResolvedPinnedOnlineRegion>,
+    displayPreferences: RegionDisplayPreferences = RegionDisplayPreferences(),
     isRegionLocked: (NavRegion) -> Boolean,
     onPinnedRegionClick: (PinnedOnlineRegion) -> Unit,
     onUnpinClick: (PinnedOnlineRegion) -> Unit,
@@ -95,7 +96,7 @@ internal fun PinnedOnlineRegionsGrid(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            entry.region.displayLabel,
+                                            entry.region.formattedDisplayLabel(displayPreferences),
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -156,6 +157,7 @@ internal fun PinnedOnlineRegionsGrid(
 @Composable
 internal fun PinnedRegionReorderSheet(
     pins: List<ResolvedPinnedOnlineRegion>,
+    displayPreferences: RegionDisplayPreferences = RegionDisplayPreferences(),
     onReorder: (Int, Int) -> Unit,
     onUnpinClick: (PinnedOnlineRegion) -> Unit,
     onDone: () -> Unit,

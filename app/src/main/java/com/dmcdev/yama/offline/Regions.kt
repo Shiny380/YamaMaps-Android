@@ -49,6 +49,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.dmcdev.yama.ConnectionStatusBanner
 import com.dmcdev.yama.R
+import com.dmcdev.yama.utils.MapUiPreferencesStore
 import com.dmcdev.yama.subscriptions.EntitlementAccessLevel
 import kotlinx.parcelize.Parcelize
 import org.json.JSONObject
@@ -91,6 +93,18 @@ data class NavRegionInfo(
     val demPrecision: String? = null,
     val conditionsReport: NavRegionConditionsReport? = null,
 ) : Parcelable
+
+enum class RegionNameDisplayMode(val label: String) {
+    NATIVE_ENGLISH("Native + English"),
+    ENGLISH_ONLY("English only"),
+    NATIVE_ONLY("Native only"),
+    ENGLISH_NATIVE("English + Native"),
+}
+
+data class RegionDisplayPreferences(
+    val nameMode: RegionNameDisplayMode = RegionNameDisplayMode.NATIVE_ENGLISH,
+    val showFlags: Boolean = true,
+)
 
 @Parcelize
 data class NavRegion(
@@ -119,7 +133,20 @@ data class NavRegion(
         }
 
     val displayLabel: String
-        get() = flagEmoji?.let { "$it $displayName" } ?: displayName
+        get() = formattedDisplayLabel(RegionDisplayPreferences())
+
+    fun formattedDisplayLabel(preferences: RegionDisplayPreferences): String {
+        val nativeName = nameNonLatin?.trim()?.takeIf { it.isNotEmpty() }
+        val names = when (preferences.nameMode) {
+            RegionNameDisplayMode.NATIVE_ENGLISH ->
+                nativeName?.let { "$it  ·  $name" } ?: name
+            RegionNameDisplayMode.ENGLISH_NATIVE ->
+                nativeName?.let { "$name  ·  $it" } ?: name
+            RegionNameDisplayMode.ENGLISH_ONLY -> name
+            RegionNameDisplayMode.NATIVE_ONLY -> nativeName ?: name
+        }
+        return if (preferences.showFlags) flagEmoji?.let { "$it $names" } ?: names else names
+    }
 }
 
 // Helper function to flatten the region hierarchy for save/restore
@@ -250,6 +277,10 @@ fun RegionNavigationList(
     isRegionLocked: (NavRegion) -> Boolean = { false },
     showTopBar: Boolean = true,
 ) {
+    val context = LocalContext.current
+    val displayPreferences by remember(context) {
+        MapUiPreferencesStore.regionDisplayPreferencesFlow(context)
+    }.collectAsState(initial = RegionDisplayPreferences())
     val displayRegion = currentRegion ?: rootNavRegion
     val content: @Composable (PaddingValues) -> Unit = { padding ->
         RegionNavigationContent(
@@ -276,13 +307,14 @@ fun RegionNavigationList(
             isRegionEnabled = isRegionEnabled,
             isRegionLocked = isRegionLocked,
             showInlineHeader = !showTopBar,
+            displayPreferences = displayPreferences,
         )
     }
     if (showTopBar) {
         Scaffold(
             modifier = modifier,
             topBar = {
-                TopAppBar(title = { Text(displayRegion?.displayLabel ?: "") }, navigationIcon = {
+                TopAppBar(title = { Text(displayRegion?.formattedDisplayLabel(displayPreferences) ?: "") }, navigationIcon = {
                     if (regionHistoryCount > 1) {
                         IconButton(onClick = onBackClick) {
                             Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")
@@ -324,6 +356,7 @@ private fun RegionNavigationContent(
     isRegionEnabled: (NavRegion) -> Boolean = { it.available },
     isRegionLocked: (NavRegion) -> Boolean = { false },
     showInlineHeader: Boolean = false,
+    displayPreferences: RegionDisplayPreferences = RegionDisplayPreferences(),
 ) {
     var refreshTrigger by remember { mutableIntStateOf(0) }
     var showPinReorderSheet by remember { mutableStateOf(false) }
@@ -406,7 +439,7 @@ private fun RegionNavigationContent(
                         if (showInlineHeader && displayRegion != null) {
                             item {
                                 RegionNavigationInlineHeader(
-                                    title = displayRegion.displayLabel,
+                                    title = displayRegion.formattedDisplayLabel(displayPreferences),
                                     canNavigateBack = regionHistoryCount > 1,
                                     onBackClick = onBackClick,
                                 )
@@ -425,6 +458,7 @@ private fun RegionNavigationContent(
                                 item(key = "pinned-online-regions") {
                                     PinnedOnlineRegionsGrid(
                                         pins = resolvedPins,
+                                        displayPreferences = displayPreferences,
                                         isRegionLocked = isRegionLocked,
                                         onPinnedRegionClick = onPinnedRegionClick,
                                         onUnpinClick = onUnpinClick,
@@ -436,6 +470,7 @@ private fun RegionNavigationContent(
                                 ProviderRegionSection(
                                     modifier = Modifier.padding(vertical = 12.dp),
                                     provider = provider,
+                                    displayPreferences = displayPreferences,
                                     isRegionEnabled = isRegionEnabled,
                                     isRegionLocked = isRegionLocked,
                                     onRegionClick = { region ->
@@ -451,6 +486,7 @@ private fun RegionNavigationContent(
                                 val pin = createOnlineRegionPin(regionProviders, region)
                                 NavRegionItem(
                                     region = region,
+                                    displayPreferences = displayPreferences,
                                     isEnabled = isRegionEnabled(region),
                                     isLocked = isRegionLocked(region),
                                     onClick = onRegionClick,
@@ -474,6 +510,7 @@ private fun RegionNavigationContent(
         ModalBottomSheet(onDismissRequest = { showPinReorderSheet = false }) {
             PinnedRegionReorderSheet(
                 pins = resolvedPins,
+                displayPreferences = displayPreferences,
                 onReorder = onReorderPins,
                 onUnpinClick = onUnpinClick,
                 onDone = { showPinReorderSheet = false },
@@ -510,6 +547,7 @@ private fun RegionNavigationInlineHeader(
 private fun ProviderRegionSection(
     modifier: Modifier = Modifier,
     provider: MapRegionProvider,
+    displayPreferences: RegionDisplayPreferences,
     isRegionEnabled: (NavRegion) -> Boolean,
     isRegionLocked: (NavRegion) -> Boolean,
     onRegionClick: (NavRegion) -> Unit,
@@ -534,6 +572,7 @@ private fun ProviderRegionSection(
                 val pin = createOnlineRegionPin(listOf(provider), region)
                 NavRegionItem(
                     region = region,
+                    displayPreferences = displayPreferences,
                     isEnabled = isRegionEnabled(region),
                     isLocked = isRegionLocked(region),
                     onClick = onRegionClick,
@@ -555,6 +594,7 @@ fun NavRegionItem(
     onInfoClick: (NavRegion) -> Unit,
     isPinned: Boolean = false,
     onPinClick: (NavRegion) -> Unit = {},
+    displayPreferences: RegionDisplayPreferences = RegionDisplayPreferences(),
 ) {
     val showInfoButton = region.subRegions.isEmpty() && region.available
     Card(
@@ -579,7 +619,7 @@ fun NavRegionItem(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = region.displayLabel,
+                        text = region.formattedDisplayLabel(displayPreferences),
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -636,11 +676,14 @@ fun RegionInfoDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val displayPreferences by remember(context) {
+        MapUiPreferencesStore.regionDisplayPreferencesFlow(context)
+    }.collectAsState(initial = RegionDisplayPreferences())
     val info = region.info
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(region.displayName)
+            Text(region.formattedDisplayLabel(displayPreferences))
         },
         text = {
             Column(

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,8 +87,11 @@ import androidx.core.net.toUri
 import com.dmcdev.yama.BuildConfig
 import com.dmcdev.yama.R
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
+import com.dmcdev.yama.offline.RegionDisplayPreferences
+import com.dmcdev.yama.offline.RegionNameDisplayMode
 import com.dmcdev.yama.record.cloud.ActivitySyncPreferencesStore
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
+import com.dmcdev.yama.utils.MapUiPreferencesStore
 import com.dmcdev.yama.utils.isValidServerBaseUrl
 import com.dmcdev.yama.utils.validateEmailAddress
 import kotlinx.coroutines.launch
@@ -122,6 +127,10 @@ fun SettingsScreen(
     val dockOnLeft = actionDockPosition == ActionDockPosition.BOTTOM_LEFT
     var isFeedbackDialogOpen by remember { mutableStateOf(false) }
     var activeColorMenuExpanded by remember { mutableStateOf(false) }
+    var regionNameMenuExpanded by remember { mutableStateOf(false) }
+    val regionDisplayPreferences by remember(context) {
+        MapUiPreferencesStore.regionDisplayPreferencesFlow(context)
+    }.collectAsState(initial = RegionDisplayPreferences())
     var isResettingTutorials by remember { mutableStateOf(false) }
     var isServerUrlFocused by remember { mutableStateOf(false) }
     var serverUrlFieldBounds by remember { mutableStateOf<Rect?>(null) }
@@ -243,6 +252,65 @@ fun SettingsScreen(
                                         onActionDockPositionChange(ActionDockPosition.BOTTOM_RIGHT)
                                     },
                                 )
+                            }
+                        },
+                    )
+                }
+                item { HorizontalDivider() }
+                item {
+                    ListItem(
+                        headlineContent = { Text("Region display") },
+                        supportingContent = {
+                            Column(
+                                modifier = Modifier.padding(top = 8.dp),
+                                verticalArrangement = spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Region names", modifier = Modifier.weight(1f))
+                                    Box {
+                                        OutlinedButton(onClick = { regionNameMenuExpanded = true }) {
+                                            Text(regionDisplayPreferences.nameMode.label)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                        }
+                                        DropdownMenu(
+                                            expanded = regionNameMenuExpanded,
+                                            onDismissRequest = { regionNameMenuExpanded = false },
+                                        ) {
+                                            RegionNameDisplayMode.entries.forEach { mode ->
+                                                DropdownMenuItem(
+                                                    text = { Text(mode.label) },
+                                                    onClick = {
+                                                        regionNameMenuExpanded = false
+                                                        coroutineScope.launch {
+                                                            MapUiPreferencesStore.setRegionNameMode(context, mode)
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                HorizontalDivider()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Show country flags")
+                                    Checkbox(
+                                        checked = regionDisplayPreferences.showFlags,
+                                        onCheckedChange = { show ->
+                                            coroutineScope.launch {
+                                                MapUiPreferencesStore.setRegionShowFlags(context, show)
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         },
                     )

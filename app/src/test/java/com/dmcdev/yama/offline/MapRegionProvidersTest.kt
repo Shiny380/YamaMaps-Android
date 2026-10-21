@@ -162,6 +162,25 @@ class MapRegionProvidersTest {
         assertEquals(listOf(null, null, null, null, null), regions.map { it.flagEmoji })
     }
 
+
+    @Test
+    fun displayLabelSupportsAllNameModesAndFlagVisibility() {
+        val region = NavRegion(id = "japan", name = "Japan", nameNonLatin = "日本", countryCode = "JP", bounds = null)
+        val labels = RegionNameDisplayMode.entries.map { mode ->
+            region.formattedDisplayLabel(RegionDisplayPreferences(mode, showFlags = true))
+        }
+        assertEquals(
+            listOf("🇯🇵 日本  ·  Japan", "🇯🇵 Japan", "🇯🇵 日本", "🇯🇵 Japan  ·  日本"),
+            labels,
+        )
+        assertEquals(
+            "Japan  ·  日本",
+            region.formattedDisplayLabel(RegionDisplayPreferences(RegionNameDisplayMode.ENGLISH_NATIVE, showFlags = false)),
+        )
+        assertEquals("Japan", NavRegion(id = "", name = "Japan", bounds = null)
+            .formattedDisplayLabel(RegionDisplayPreferences(RegionNameDisplayMode.NATIVE_ONLY, showFlags = false)))
+    }
+
     @Test
     fun parseMapRegionProviders_defaultsProviderNameToId() {
         val providers = parseMapRegionProviders(
