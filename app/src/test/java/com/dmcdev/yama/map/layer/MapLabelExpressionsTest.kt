@@ -152,6 +152,21 @@ class MapLabelExpressionsTest {
     }
 
     @Test
+    fun stylesWithoutLocalizableMetadataRemainUntouched() {
+        val source = expression("basic", "poi_label")
+        val noMetadata = JSONObject().put("layers", JSONArray().put(
+            JSONObject()
+                .put("id", "legacy-label")
+                .put("type", "symbol")
+                .put("layout", JSONObject().put("text-field", source))
+        ))
+        val results = mapLabelStyleExpressions(noMetadata.toString(),
+            MapLabelDisplayMode.ENGLISH_ONLY)
+        assertTrue(results.layers.isEmpty())
+        assertTrue(results.skippedLayerIds.isEmpty())
+    }
+
+    @Test
     fun metadataMustBeExplicitlyTrueAndArbitraryLayerIdsWork() {
         val original = JSONObject(fixture("basic"))
         val layer = original.getJSONArray("layers").getJSONObject(0)

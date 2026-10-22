@@ -24,8 +24,8 @@ internal fun applyMapLabelDisplay(
     }
 
     for (layer in planned.layers) {
-        val symbol = style.getLayer(layer.layerId) as? SymbolLayer ?: continue
         runCatching {
+            val symbol = style.getLayer(layer.layerId) as? SymbolLayer ?: return@runCatching
             val expression = Expression.Converter.convert(layer.expression.toString())
             symbol.setProperties(PropertyFactory.textField(expression))
         }.onFailure {
