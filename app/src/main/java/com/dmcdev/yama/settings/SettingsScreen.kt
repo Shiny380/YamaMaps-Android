@@ -86,6 +86,7 @@ import androidx.core.net.toUri
 import com.dmcdev.yama.BuildConfig
 import com.dmcdev.yama.R
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
+import com.dmcdev.yama.map.layer.MapLabelDisplayMode
 import com.dmcdev.yama.offline.RegionDisplayPreferences
 import com.dmcdev.yama.offline.RegionNameDisplayMode
 import com.dmcdev.yama.record.cloud.ActivitySyncPreferencesStore
@@ -128,6 +129,10 @@ fun SettingsScreen(
     var activeColorMenuExpanded by remember { mutableStateOf(false) }
     var mapMenuPositionExpanded by remember { mutableStateOf(false) }
     var regionNameMenuExpanded by remember { mutableStateOf(false) }
+    var mapLabelMenuExpanded by remember { mutableStateOf(false) }
+    val mapLabelDisplayMode by remember(context) {
+        MapUiPreferencesStore.mapLabelDisplayModeFlow(context)
+    }.collectAsState(initial = MapLabelDisplayMode.NATIVE_ENGLISH)
     val regionDisplayPreferences by remember(context) {
         MapUiPreferencesStore.regionDisplayPreferencesFlow(context)
     }.collectAsState(initial = RegionDisplayPreferences())
@@ -257,6 +262,39 @@ fun SettingsScreen(
                                             onClick = {
                                                 mapMenuPositionExpanded = false
                                                 onActionDockPositionChange(position)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                item { HorizontalDivider() }
+                item {
+                    ListItem(
+                        headlineContent = { Text("Map label display") },
+                        trailingContent = {
+                            Box {
+                                OutlinedButton(onClick = { mapLabelMenuExpanded = true }) {
+                                    Text(mapLabelDisplayMode.label)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                }
+                                DropdownMenu(
+                                    expanded = mapLabelMenuExpanded,
+                                    onDismissRequest = { mapLabelMenuExpanded = false },
+                                ) {
+                                    MapLabelDisplayMode.entries.forEach { mode ->
+                                        DropdownMenuItem(
+                                            text = { Text(mode.label) },
+                                            onClick = {
+                                                mapLabelMenuExpanded = false
+                                                coroutineScope.launch {
+                                                    MapUiPreferencesStore.setMapLabelDisplayMode(
+                                                        context, mode
+                                                    )
+                                                }
                                             },
                                         )
                                     }

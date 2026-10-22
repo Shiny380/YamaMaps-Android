@@ -10,6 +10,8 @@ import com.dmcdev.yama.TileSource
 import com.dmcdev.yama.map.featureTypel.MapMode
 import com.dmcdev.yama.map.featureTypel.mergeLayerGroupOverrides
 import com.dmcdev.yama.map.featureTypel.resolveLayerOverrideKey
+import com.dmcdev.yama.map.layer.MapLabelDisplayMode
+import com.dmcdev.yama.map.layer.applyMapLabelDisplay
 import com.dmcdev.yama.map.layer.applyLayerSettings
 import com.dmcdev.yama.map.layer.parseStyleJson
 import com.dmcdev.yama.utils.getStyleIdFromURL
@@ -30,6 +32,7 @@ internal fun createMapScreenStyleLoadedCallback(
     onRasterDemSourceIdChange: (String?) -> Unit,
     onRasterDemElevationChange: (Double?) -> Unit,
     onLocationStyleLoaded: () -> Unit,
+    currentMapLabelDisplayMode: () -> MapLabelDisplayMode = { MapLabelDisplayMode.NATIVE_ENGLISH },
 ): (Style) -> Unit = onStyleLoaded@{ loadedStyle ->
     val styleUri = runCatching { loadedStyle.uri }
         .onFailure { exception ->
@@ -133,6 +136,7 @@ internal fun createMapScreenStyleLoadedCallback(
     if (mergedLayerGroups.isNotEmpty()) {
         applyLayerSettings(mergedLayerGroups, mapView)
     }
+    applyMapLabelDisplay(loadedStyle, styleJson, currentMapLabelDisplayMode())
     onLocationStyleLoaded()
 }
 
