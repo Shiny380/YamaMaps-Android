@@ -89,8 +89,27 @@ class MapLabelExpressionsTest {
                 else "登山道\nTrail"
             assertEquals(trail, eval(updated.expression, input))
             assertEquals("R12", eval(updated.expression, mapOf("route_1_ref" to "R12")))
+            // The separate route label follows the SAME mode as the trail name.
             val routeOnly = input - "name:nonlatin" - "name:latin"
-            assertTrue((eval(updated.expression, routeOnly) as String).contains("Route"))
+            val expectedRoute = when (mode) {
+                MapLabelDisplayMode.NATIVE_ENGLISH -> "ルート\nRoute"
+                MapLabelDisplayMode.ENGLISH_NATIVE -> "Route\nルート"
+                MapLabelDisplayMode.NATIVE_ONLY -> "ルート"
+                MapLabelDisplayMode.ENGLISH_ONLY -> "Route"
+            }
+            assertEquals(expectedRoute, eval(updated.expression, routeOnly))
+
+            // Either script remains usable when the preferred script is unavailable.
+            assertEquals("ルート", eval(updated.expression, mapOf(
+                "route_1_name:nonlatin" to "ルート",
+            )))
+            assertEquals("Route", eval(updated.expression, mapOf(
+                "route_1_name:latin" to "Route",
+            )))
+            // Preserve the route-specific fallback and outer route reference fallback.
+            assertEquals("Generic route", eval(updated.expression, mapOf(
+                "route_1_name" to "Generic route",
+            )))
         }
     }
 
