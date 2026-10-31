@@ -42,7 +42,7 @@ internal data class AnnouncementCache(
 
     fun appendFetched(fetched: List<Announcement>): AnnouncementCache = copy(
         items = (items + fetched).associateBy(Announcement::id)
-            .toSortedMap().values.toList().takeLast(200),
+            .toSortedMap().values.toList(),
     )
 }
 
