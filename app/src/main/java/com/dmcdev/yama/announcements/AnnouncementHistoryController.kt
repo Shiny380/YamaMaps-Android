@@ -22,6 +22,13 @@ internal fun cachedAnnouncementHistory(
     .sortedByDescending(Announcement::id)
     .toList()
 
+internal fun mergeAnnouncementHistory(
+    existing: List<Announcement>,
+    fetched: List<Announcement>,
+): List<Announcement> = (existing + fetched)
+    .associateBy(Announcement::id)
+    .values.sortedByDescending(Announcement::id)
+
 /**
  * Settings history is read-only: no acknowledgement calls, no change to the
  * read cursor. Cached pages can be opened without connectivity.
@@ -61,6 +68,7 @@ internal class AnnouncementHistoryController(
             throw error
         } catch (_: Exception) {
             // An unreadable cache must not be overwritten with empty state.
+            started = false
             errorMessage = "Unable to load saved announcements."
             return
         }
@@ -69,7 +77,9 @@ internal class AnnouncementHistoryController(
 
     suspend fun retry() {
         if (isLoading) return
-        if (nextBeforeId == null) {
+        if (!started) {
+            start()
+        } else if (nextBeforeId == null) {
             loadFirstPage()
         } else {
             loadNextPage()
@@ -98,9 +108,12 @@ internal class AnnouncementHistoryController(
                 // remain visible offline on subsequent visits. This sends no ack.
                 val state = store.update(userId) { it.confirmServerCursor(serverCursor) }
                 upperBound = maxOf(upperBound, state.acknowledgedThrough)
+                announcements = mergeAnnouncementHistory(
+                    announcements,
+                    cachedAnnouncementHistory(state),
+                )
             }
             if (upperBound <= 0) {
-                if (reset) announcements = emptyList()
                 nextBeforeId = null
                 hasMore = false
                 return
@@ -111,12 +124,8 @@ internal class AnnouncementHistoryController(
                 limit = ANNOUNCEMENT_HISTORY_PAGE_SIZE,
             )
             val next = historyNextBeforeId(page, ANNOUNCEMENT_HISTORY_PAGE_SIZE)
-            announcements = if (reset) {
-                page
-            } else {
-                (announcements + page).distinctBy(Announcement::id)
-                    .sortedByDescending(Announcement::id)
-            }
+            // Preserve cached history while fetching newer or missing pages.
+            announcements = mergeAnnouncementHistory(announcements, page)
             // Add history bodies to the existing per-user offline cache.
             store.update(userId) { state -> state.appendFetched(page) }
             nextBeforeId = next
