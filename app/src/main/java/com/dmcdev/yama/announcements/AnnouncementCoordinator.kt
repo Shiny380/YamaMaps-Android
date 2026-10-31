@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.dmcdev.yama.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
@@ -18,6 +19,7 @@ internal class AnnouncementCoordinator(
     private val appContext = context.applicationContext
     private val store = AnnouncementLocalStore(appContext)
     private val refreshMutex = Mutex()
+    private val stateMutex = Mutex()
     private var cached = AnnouncementCache()
     private var loaded = false
     private var dismissed = false
@@ -31,8 +33,8 @@ internal class AnnouncementCoordinator(
     var errorMessage by mutableStateOf<String?>(null)
         private set
 
-    suspend fun loadCached() {
-        if (loaded) return
+    suspend fun loadCached() = stateMutex.withLock {
+        if (loaded) return@withLock
         cached = store.read(userId)
         loaded = true
         publish()
@@ -62,15 +64,29 @@ internal class AnnouncementCoordinator(
                 }
                 if (page.size < 20 || blocked) break
             }
-            cached = store.update(userId) { state ->
-                state.confirmServerCursor(serverCursor).appendFetched(fetched)
+            stateMutex.withLock {
+                // A user may acknowledge a cached notice while the network
+                // scan is in flight. Apply and publish one atomic state update.
+                cached = store.update(userId) { state ->
+                    state.confirmServerCursor(serverCursor).appendFetched(fetched)
+                }
+                publish()
             }
-            publish()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
-            // Use cached announcements offline. The next healthy session can refresh.
+            // Use cached announcements offline. The next explicit check can retry.
         }
-        if (store.read(userId).pendingAcknowledgements.isNotEmpty()) {
-            runCatching { AnnouncementAckScheduler.enqueue(appContext, userId) }
+        // Keep the acknowledgement retry independent of the discovery request,
+        // including when the latter fails due to connectivity or cache errors.
+        try {
+            if (store.read(userId).pendingAcknowledgements.isNotEmpty()) {
+                runCatching { AnnouncementAckScheduler.enqueue(appContext, userId) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A corrupt cache must not be cleared to recover from the failure.
         }
     }
 
@@ -81,11 +97,15 @@ internal class AnnouncementCoordinator(
         errorMessage = null
         try {
             // Local durable write is the commit point, not the remote RPC.
-            cached = store.update(userId) { it.recordAcknowledgement(item.id) }
-            publish()
+            stateMutex.withLock {
+                cached = store.update(userId) { it.recordAcknowledgement(item.id) }
+                publish()
+            }
             // WorkManager scheduling is best-effort; a persisted acknowledgement must
             // never be rolled back or presented again because scheduling failed.
             runCatching { AnnouncementAckScheduler.enqueue(appContext, userId) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             errorMessage = "Unable to save this announcement as read. Please try again."
         } finally {
