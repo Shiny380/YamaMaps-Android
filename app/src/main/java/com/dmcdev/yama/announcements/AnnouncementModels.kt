@@ -2,6 +2,10 @@ package com.dmcdev.yama.announcements
 
 import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 /** IDs are ordered read cursors, shared by every device for the same account. */
 internal data class Announcement(
@@ -17,13 +21,13 @@ internal data class Announcement(
 ) {
     /** Device-local publication date; absent for older cached records. */
     fun publicationDateLabel(
-        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
-        locale: java.util.Locale = java.util.Locale.getDefault(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
     ): String? = publishedAt?.let { timestamp ->
         runCatching {
             val date = OffsetDateTime.parse(timestamp).toInstant().atZone(zone)
-            java.time.format.DateTimeFormatter
-                .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+            DateTimeFormatter
+                .ofLocalizedDate(FormatStyle.MEDIUM)
                 .withLocale(locale)
                 .format(date)
         }.getOrNull()
