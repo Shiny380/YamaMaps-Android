@@ -86,6 +86,19 @@ class AnnouncementModelsTest {
     }
 
     @Test
+    fun successfulScanPrunesInactiveUnreadNoticesWithoutDiscardingReadHistory() {
+        val cache = AnnouncementCache(
+            acknowledgedThrough = 1,
+            pendingAcknowledgements = listOf(1),
+            items = listOf(announcement(1), announcement(2, format = "html"), announcement(3)),
+        )
+        val updated = cache.reconcileUnread(scanStartId = 1, fetched = listOf(announcement(3)))
+        assertEquals(listOf(1, 3), updated.items.map { it.id })
+        assertEquals(listOf(1), updated.pendingAcknowledgements)
+        assertEquals(1, updated.acknowledgedThrough)
+    }
+
+    @Test
     fun paginationMergeDeduplicatesAndSortsById() {
         val cache = AnnouncementCache(items = listOf(announcement(3), announcement(1)))
             .appendFetched(listOf(announcement(3), announcement(2)))
