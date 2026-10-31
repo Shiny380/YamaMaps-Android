@@ -12,7 +12,20 @@ internal data class Announcement(
     val bodyMarkdown: String?,
     val expiresAt: String?,
     val minAndroidVersionCode: Int?,
+    /** Optional so cache snapshots written by older app versions still load. */
+    val publishedAt: String? = null,
 ) {
+    /** Device-local publication date; absent for older cached records. */
+    fun publicationDateLabel(
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+        locale: java.util.Locale = java.util.Locale.getDefault(),
+    ): String? = publishedAt?.let { timestamp ->
+        runCatching {
+            val date = OffsetDateTime.parse(timestamp).toInstant().atZone(zone)
+            java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", locale).format(date)
+        }.getOrNull()
+    }
+
     fun isExpired(now: Instant): Boolean = expiresAt?.let {
         runCatching { !OffsetDateTime.parse(it).toInstant().isAfter(now) }.getOrDefault(false)
     } ?: false
