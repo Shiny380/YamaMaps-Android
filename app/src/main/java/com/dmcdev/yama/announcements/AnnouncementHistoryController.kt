@@ -94,7 +94,11 @@ internal class AnnouncementHistoryController(
             val remote = remoteFactory()
             if (reset) {
                 // Local acknowledgements may still be queued while offline.
-                upperBound = maxOf(upperBound, remote.serverCursor())
+                val serverCursor = remote.serverCursor()
+                // Reconcile the server-confirmed cursor so these history pages
+                // remain visible offline on subsequent visits. This sends no ack.
+                val state = store.update(userId) { it.confirmServerCursor(serverCursor) }
+                upperBound = maxOf(upperBound, state.acknowledgedThrough)
             }
             if (upperBound <= 0) {
                 if (reset) announcements = emptyList()
