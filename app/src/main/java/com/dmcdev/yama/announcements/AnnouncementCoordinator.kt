@@ -68,7 +68,8 @@ internal class AnnouncementCoordinator(
                 // A user may acknowledge a cached notice while the network
                 // scan is in flight. Apply and publish one atomic state update.
                 cached = store.update(userId) { state ->
-                    state.confirmServerCursor(serverCursor).appendFetched(fetched)
+                    state.confirmServerCursor(serverCursor)
+                        .reconcileUnread(scanStartId = maxOf(serverCursor, local.acknowledgedThrough), fetched = fetched)
                 }
                 publish()
             }
