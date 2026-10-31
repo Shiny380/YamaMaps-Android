@@ -1,5 +1,6 @@
 package com.dmcdev.yama.announcements
 
+import com.dmcdev.yama.auth.SupabaseAuthRepository
 import com.dmcdev.yama.auth.SupabaseClientProvider
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
@@ -27,19 +28,29 @@ internal interface AnnouncementRemote {
 }
 
 internal class SupabaseAnnouncementRemote(
+    private val expectedUserId: String,
     private val client: SupabaseClient = SupabaseClientProvider.requireClient(),
 ) : AnnouncementRemote {
-    override suspend fun serverCursor(): Int =
-        client.from("user_state")
+    private fun verifyAccount() {
+        check(SupabaseAuthRepository.currentUser()?.id == expectedUserId) {
+            "Authenticated user changed during announcement request"
+        }
+    }
+
+    override suspend fun serverCursor(): Int {
+        verifyAccount()
+        return client.from("user_state")
             .select(columns = Columns.raw("last_read_announcement_id")) {
                 limit(1)
             }
             .decodeList<JsonObject>()
             .firstOrNull()?.get("last_read_announcement_id")
             ?.jsonPrimitive?.intOrNull ?: 0
+    }
 
-    override suspend fun fetchAfter(id: Int, limit: Int): List<Announcement> =
-        client.from("announcements")
+    override suspend fun fetchAfter(id: Int, limit: Int): List<Announcement> {
+        verifyAccount()
+        return client.from("announcements")
             .select(
                 columns = Columns.raw(
                     "id,title,summary,content_format,body_markdown,published_at,expires_at,min_android_version_code"
@@ -51,13 +62,15 @@ internal class SupabaseAnnouncementRemote(
             }
             .decodeList<JsonObject>()
             .map { it.toAnnouncement() }
+    }
 
     override suspend fun fetchHistory(
         throughId: Int,
         beforeId: Int?,
         limit: Int,
-    ): List<Announcement> =
-        client.from("announcements")
+    ): List<Announcement> {
+        verifyAccount()
+        return client.from("announcements")
             .select(
                 columns = Columns.raw(
                     "id,title,summary,content_format,body_markdown,published_at,expires_at,min_android_version_code"
@@ -73,12 +86,15 @@ internal class SupabaseAnnouncementRemote(
             }
             .decodeList<JsonObject>()
             .map { it.toAnnouncement() }
+    }
 
-    override suspend fun acknowledge(id: Int): Int =
-        client.postgrest.rpc(
+    override suspend fun acknowledge(id: Int): Int {
+        verifyAccount()
+        return client.postgrest.rpc(
             "mark_announcement_read",
             buildJsonObject { put("p_announcement_id", JsonPrimitive(id)) },
         ).data.trim().toInt()
+    }
 }
 
 private fun JsonObject.toAnnouncement(): Announcement = Announcement(
