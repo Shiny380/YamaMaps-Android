@@ -22,7 +22,10 @@ internal data class Announcement(
     ): String? = publishedAt?.let { timestamp ->
         runCatching {
             val date = OffsetDateTime.parse(timestamp).toInstant().atZone(zone)
-            java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", locale).format(date)
+            java.time.format.DateTimeFormatter
+                .ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+                .withLocale(locale)
+                .format(date)
         }.getOrNull()
     }
 
