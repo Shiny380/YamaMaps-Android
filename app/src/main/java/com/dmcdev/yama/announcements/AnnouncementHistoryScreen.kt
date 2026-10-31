@@ -79,7 +79,19 @@ internal fun AnnouncementHistoryScreen(
                 )
                 HorizontalDivider()
             }
-            if (history.isLoading) {
+            if (history.hasMore && history.errorMessage == null) {
+                item(key = "next-page") {
+                    // Keep this item composed during requests; disposing it
+                    // would cancel the LaunchedEffect that fetches the page.
+                    LaunchedEffect(history.announcements.lastOrNull()?.id) {
+                        history.loadNextPage()
+                    }
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { CircularProgressIndicator() }
+                }
+            } else if (history.isLoading) {
                 item(key = "loading") {
                     Box(
                         modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -102,18 +114,6 @@ internal fun AnnouncementHistoryScreen(
                             Text("Retry")
                         }
                     }
-                }
-            } else if (history.hasMore) {
-                item(key = "next-page") {
-                    // The footer only enters composition near the end of the list.
-                    // The next cursor changes after each successful page.
-                    LaunchedEffect(history.announcements.lastOrNull()?.id) {
-                        history.loadNextPage()
-                    }
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
                 }
             } else if (history.announcements.isEmpty()) {
                 item(key = "empty") {
