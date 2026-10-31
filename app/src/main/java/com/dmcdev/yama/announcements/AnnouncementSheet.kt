@@ -29,16 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.m3.Markdown
-import com.mikepenz.markdown.m3.markdownTypography
 
 /** Unread announcements keep their Next/Done acknowledgement action. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,28 +110,9 @@ internal fun AnnouncementDetailSheet(
                             .fillMaxWidth()
                             .verticalScroll(scrollState),
                     ) {
-                        val readingText = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 18.sp,
-                            lineHeight = 26.sp,
-                        )
                         Markdown(
                             content = item.bodyMarkdown ?: item.summary,
                             modifier = Modifier.fillMaxWidth(),
-                            typography = markdownTypography(
-                                text = readingText,
-                                paragraph = readingText,
-                                ordered = readingText,
-                                bullet = readingText,
-                                list = readingText,
-                                quote = readingText.copy(fontStyle = FontStyle.Italic),
-                                inlineCode = readingText.copy(fontFamily = FontFamily.Monospace),
-                                textLink = TextLinkStyles(
-                                    style = readingText.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        textDecoration = TextDecoration.Underline,
-                                    ).toSpanStyle(),
-                                ),
-                            ),
                             imageTransformer = Coil3ImageTransformerImpl,
                             error = { modifier -> Text(item.summary, modifier = modifier) },
                         )
