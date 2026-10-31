@@ -1,15 +1,19 @@
 package com.dmcdev.yama.announcements
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -21,7 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -99,37 +106,61 @@ internal fun AnnouncementDetailSheet(
             }
             HorizontalDivider()
             key(item.id) {
-                Column(
+                val scrollState = rememberScrollState()
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 480.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .heightIn(max = 480.dp),
                 ) {
-                    val readingText = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 18.sp,
-                        lineHeight = 26.sp,
-                    )
-                    Markdown(
-                        content = item.bodyMarkdown ?: item.summary,
-                        modifier = Modifier.fillMaxWidth(),
-                        typography = markdownTypography(
-                            text = readingText,
-                            paragraph = readingText,
-                            ordered = readingText,
-                            bullet = readingText,
-                            list = readingText,
-                            quote = readingText.copy(fontStyle = FontStyle.Italic),
-                            inlineCode = readingText.copy(fontFamily = FontFamily.Monospace),
-                            textLink = TextLinkStyles(
-                                style = readingText.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    textDecoration = TextDecoration.Underline,
-                                ).toSpanStyle(),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState),
+                    ) {
+                        val readingText = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 18.sp,
+                            lineHeight = 26.sp,
+                        )
+                        Markdown(
+                            content = item.bodyMarkdown ?: item.summary,
+                            modifier = Modifier.fillMaxWidth(),
+                            typography = markdownTypography(
+                                text = readingText,
+                                paragraph = readingText,
+                                ordered = readingText,
+                                bullet = readingText,
+                                list = readingText,
+                                quote = readingText.copy(fontStyle = FontStyle.Italic),
+                                inlineCode = readingText.copy(fontFamily = FontFamily.Monospace),
+                                textLink = TextLinkStyles(
+                                    style = readingText.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        textDecoration = TextDecoration.Underline,
+                                    ).toSpanStyle(),
+                                ),
                             ),
-                        ),
-                        imageTransformer = Coil3ImageTransformerImpl,
-                        error = { modifier -> Text(item.summary, modifier = modifier) },
-                    )
+                            imageTransformer = Coil3ImageTransformerImpl,
+                            error = { modifier -> Text(item.summary, modifier = modifier) },
+                        )
+                    }
+                    // A transparent-to-sheet-colour fade signals additional
+                    // content, then disappears automatically at the bottom.
+                    if (scrollState.canScrollForward) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(28.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            BottomSheetDefaults.ContainerColor,
+                                        ),
+                                    ),
+                                ),
+                        )
+                    }
                 }
             }
             errorMessage?.let { message ->
