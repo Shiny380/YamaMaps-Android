@@ -63,7 +63,7 @@ internal class AnnouncementCoordinator(
                 if (page.size < 20 || blocked) break
             }
             cached = store.update(userId) { state ->
-                state.confirmServerCursor(serverCursor).copy(items = fetched)
+                state.confirmServerCursor(serverCursor).appendFetched(fetched)
             }
             publish()
         } catch (_: Exception) {
