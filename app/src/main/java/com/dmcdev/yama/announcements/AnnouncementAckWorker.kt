@@ -61,7 +61,7 @@ internal class AnnouncementAckWorker(
             // Never submit a previous account's queued acknowledgements with another account's JWT.
             if (currentUser.id != userId) return Result.success()
 
-            val remote = SupabaseAnnouncementRemote()
+            val remote = SupabaseAnnouncementRemote(userId)
             val serverCursor = remote.serverCursor()
             store.update(userId) { it.confirmServerCursor(serverCursor) }
             for (id in store.read(userId).pendingAcknowledgements) {
