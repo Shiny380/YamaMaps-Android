@@ -32,6 +32,7 @@ class AnnouncementLocalStoreInstrumentedTest {
                             bodyMarkdown = "![Map](https://yamamaps.com/map.png)",
                             expiresAt = null,
                             minAndroidVersionCode = null,
+                            publishedAt = "2026-10-31T02:00:00Z",
                         ),
                     ),
                 ).recordAcknowledgement(12)
@@ -43,6 +44,7 @@ class AnnouncementLocalStoreInstrumentedTest {
             assertEquals(listOf(12), persisted.pendingAcknowledgements)
             assertEquals(1, persisted.items.size)
             assertEquals("Offline map update", persisted.items.single().title)
+            assertEquals("2026-10-31T02:00:00Z", persisted.items.single().publishedAt)
             assertTrue(reopened.read(otherUser).pendingAcknowledgements.isEmpty())
 
             reopened.update(userId) { it.confirmServerCursor(12) }
