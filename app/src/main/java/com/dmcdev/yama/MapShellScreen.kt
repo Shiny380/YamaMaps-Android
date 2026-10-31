@@ -48,6 +48,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dmcdev.yama.announcements.AnnouncementCoordinator
 import com.dmcdev.yama.announcements.AnnouncementSheet
+import com.dmcdev.yama.announcements.AnnouncementHistoryScreen
 import com.dmcdev.yama.auth.AuthSessionHealth
 import com.dmcdev.yama.auth.SupabaseClientProvider
 import com.dmcdev.yama.auth.User
@@ -1443,6 +1444,7 @@ private fun MainMenuScreen(
     val currentTab = MAIN_MENU_TABS.firstOrNull { it.key == selectedTab }
         ?: MAIN_MENU_TABS.first()
     var isProfileSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    var isAnnouncementHistoryOpen by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1559,7 +1561,13 @@ private fun MainMenuScreen(
             }
 
             MAIN_MENU_TAB_PROFILE -> {
-                if (isProfileSettingsOpen) {
+                if (isAnnouncementHistoryOpen && userId != null) {
+                    AnnouncementHistoryScreen(
+                        userId = userId,
+                        onBackClick = { isAnnouncementHistoryOpen = false },
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                } else if (isProfileSettingsOpen) {
                     SettingsScreen(
                         userId = userId,
                         userEmail = userEmail,
@@ -1574,6 +1582,7 @@ private fun MainMenuScreen(
                         onResetTutorials = onResetTutorials,
                         onSignOut = onSignOut,
                         onBackClick = { isProfileSettingsOpen = false },
+                        onPreviousAnnouncementsClick = { isAnnouncementHistoryOpen = true },
                         subscriptionStatus = subscriptionStatus,
                         onSubscriptionClick = onSubscriptionClick,
                         showManageSubscription = showManageSubscription,
