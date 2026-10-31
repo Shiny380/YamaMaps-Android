@@ -19,17 +19,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.sp
-import com.mikepenz.markdown.m3.markdownTypography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownTypography
 
 /** Unread announcements keep their Next/Done acknowledgement action. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,8 +118,8 @@ internal fun AnnouncementDetailSheet(
                             ordered = readingText,
                             bullet = readingText,
                             list = readingText,
-                            quote = readingText.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
-                            inlineCode = readingText.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                            quote = readingText.copy(fontStyle = FontStyle.Italic),
+                            inlineCode = readingText.copy(fontFamily = FontFamily.Monospace),
                             textLink = TextLinkStyles(
                                 style = readingText.copy(
                                     fontWeight = FontWeight.Bold,
