@@ -95,6 +95,7 @@ private fun JSONObject.toAnnouncement() = Announcement(
     bodyMarkdown = if (isNull("bodyMarkdown")) null else getString("bodyMarkdown"),
     expiresAt = if (isNull("expiresAt")) null else getString("expiresAt"),
     minAndroidVersionCode = if (isNull("minAndroidVersionCode")) null else getInt("minAndroidVersionCode"),
+    publishedAt = if (isNull("publishedAt")) null else getString("publishedAt"),
 )
 
 private fun Announcement.toJson() = JSONObject().apply {
@@ -105,4 +106,5 @@ private fun Announcement.toJson() = JSONObject().apply {
     put("bodyMarkdown", bodyMarkdown)
     put("expiresAt", expiresAt)
     put("minAndroidVersionCode", minAndroidVersionCode)
+    put("publishedAt", publishedAt)
 }
