@@ -71,6 +71,9 @@ internal fun AnnouncementSheet(
                         content = item.bodyMarkdown ?: item.summary,
                         modifier = Modifier.fillMaxWidth(),
                         imageTransformer = Coil3ImageTransformerImpl,
+                        error = { modifier ->
+                            Text(item.summary, modifier = modifier)
+                        },
                     )
                 }
             }
