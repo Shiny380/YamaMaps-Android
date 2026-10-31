@@ -147,9 +147,9 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.ktor3)
     // Native Compose Markdown with existing Coil 3 image loading.
-    implementation("com.mikepenz:multiplatform-markdown-renderer:0.43.0")
-    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.43.0")
-    implementation("com.mikepenz:multiplatform-markdown-renderer-coil3:0.43.0")
+    implementation("com.mikepenz:multiplatform-markdown-renderer:0.41.0")
+    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.41.0")
+    implementation("com.mikepenz:multiplatform-markdown-renderer-coil3:0.41.0")
     // Durable network-constrained acknowledgement retry.
     implementation("androidx.work:work-runtime-ktx:2.11.2")
     implementation("com.github.yalantis:ucrop:2.2.11")
