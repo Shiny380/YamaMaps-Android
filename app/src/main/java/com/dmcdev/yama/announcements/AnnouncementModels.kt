@@ -60,6 +60,14 @@ internal data class AnnouncementCache(
         items = (items + fetched).associateBy(Announcement::id)
             .toSortedMap().values.toList(),
     )
+
+    /** Replace the successfully scanned unread range, preserving acknowledged
+     *  history and any acknowledgement committed during an in-flight fetch. */
+    fun reconcileUnread(scanStartId: Int, fetched: List<Announcement>): AnnouncementCache {
+        val protectedThrough = maxOf(scanStartId, acknowledgedThrough)
+        return copy(items = items.filter { it.id <= protectedThrough })
+            .appendFetched(fetched)
+    }
 }
 
 /**
