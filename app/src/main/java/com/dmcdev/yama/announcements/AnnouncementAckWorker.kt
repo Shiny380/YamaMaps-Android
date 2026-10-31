@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkerParameters
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import kotlinx.coroutines.CancellationException
 import com.dmcdev.yama.auth.SupabaseAuthRepository
 import com.dmcdev.yama.auth.SupabaseClientProvider
 import com.dmcdev.yama.auth.UserManager
@@ -70,6 +71,8 @@ internal class AnnouncementAckWorker(
                 store.update(userId) { it.confirmServerCursor(confirmed) }
             }
             Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             Result.retry()
         }
