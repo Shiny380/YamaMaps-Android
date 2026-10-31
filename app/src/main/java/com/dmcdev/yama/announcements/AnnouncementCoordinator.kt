@@ -83,7 +83,9 @@ internal class AnnouncementCoordinator(
             // Local durable write is the commit point, not the remote RPC.
             cached = store.update(userId) { it.recordAcknowledgement(item.id) }
             publish()
-            AnnouncementAckScheduler.enqueue(appContext, userId)
+            // WorkManager scheduling is best-effort; a persisted acknowledgement must
+            // never be rolled back or presented again because scheduling failed.
+            runCatching { AnnouncementAckScheduler.enqueue(appContext, userId) }
         } catch (_: Exception) {
             errorMessage = "Unable to save this announcement as read. Please try again."
         } finally {
