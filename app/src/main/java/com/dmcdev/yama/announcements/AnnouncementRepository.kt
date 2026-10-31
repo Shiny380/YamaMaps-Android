@@ -1,0 +1,63 @@
+package com.dmcdev.yama.announcements
+
+import com.dmcdev.yama.auth.SupabaseClientProvider
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+internal interface AnnouncementRemote {
+    suspend fun serverCursor(): Int
+    suspend fun fetchAfter(id: Int, limit: Int = 20): List<Announcement>
+    suspend fun acknowledge(id: Int): Int
+}
+
+internal class SupabaseAnnouncementRemote(
+    private val client: SupabaseClient = SupabaseClientProvider.requireClient(),
+) : AnnouncementRemote {
+    override suspend fun serverCursor(): Int =
+        client.from("user_state")
+            .select(columns = Columns.raw("last_read_announcement_id")) {
+                limit(1)
+            }
+            .decodeList<JsonObject>()
+            .firstOrNull()?.get("last_read_announcement_id")
+            ?.jsonPrimitive?.intOrNull ?: 0
+
+    override suspend fun fetchAfter(id: Int, limit: Int): List<Announcement> =
+        client.from("announcements")
+            .select(
+                columns = Columns.raw(
+                    "id,title,summary,content_format,body_markdown,expires_at,min_android_version_code"
+                )
+            ) {
+                filter { gt("id", id) }
+                order("id", Order.ASCENDING)
+                limit(limit)
+            }
+            .decodeList<JsonObject>()
+            .map { it.toAnnouncement() }
+
+    override suspend fun acknowledge(id: Int): Int =
+        client.postgrest.rpc(
+            "mark_announcement_read",
+            buildJsonObject { put("p_announcement_id", JsonPrimitive(id)) },
+        ).data.trim().toInt()
+}
+
+private fun JsonObject.toAnnouncement(): Announcement = Announcement(
+    id = requireNotNull(get("id")?.jsonPrimitive?.intOrNull) { "Announcement ID is missing" },
+    title = requireNotNull(get("title")?.jsonPrimitive?.contentOrNull),
+    summary = requireNotNull(get("summary")?.jsonPrimitive?.contentOrNull),
+    contentFormat = requireNotNull(get("content_format")?.jsonPrimitive?.contentOrNull),
+    bodyMarkdown = get("body_markdown")?.jsonPrimitive?.contentOrNull,
+    expiresAt = get("expires_at")?.jsonPrimitive?.contentOrNull,
+    minAndroidVersionCode = get("min_android_version_code")?.jsonPrimitive?.intOrNull,
+)
