@@ -40,7 +40,7 @@ internal class AnnouncementHistoryController(
         check(SupabaseAuthRepository.currentUser()?.id == userId) {
             "Authenticated account does not match announcement history."
         }
-        SupabaseAnnouncementRemote()
+        SupabaseAnnouncementRemote(userId)
     },
 ) {
     private val store = AnnouncementLocalStore(context.applicationContext)
