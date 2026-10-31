@@ -46,6 +46,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.dmcdev.yama.announcements.AnnouncementCoordinator
+import com.dmcdev.yama.announcements.AnnouncementSheet
 import com.dmcdev.yama.auth.AuthSessionHealth
 import com.dmcdev.yama.auth.SupabaseClientProvider
 import com.dmcdev.yama.auth.User
@@ -166,6 +168,16 @@ internal fun MainScreen(
     val applicationContext = context.applicationContext
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val announcementCoordinator = remember(applicationContext, user.id) {
+        AnnouncementCoordinator(applicationContext, user.id)
+    }
+    LaunchedEffect(user.id, sessionHealth) {
+        // Cached content is available even when the existing session is degraded.
+        announcementCoordinator.loadCached()
+        if (sessionHealth == AuthSessionHealth.Healthy) {
+            announcementCoordinator.refresh()
+        }
+    }
     var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
         mutableStateOf(MapUiPreferences())
     }
@@ -652,7 +664,7 @@ internal fun MainScreen(
         hasExternalFileConfirmation = pendingExternalFileOpenState.showConfirmDialog,
         hasCanvasCloseDialog = showLibraryCanvasCloseDialog,
         hasCanvasSaveDialog = showLibraryCanvasSaveDialog,
-        hasSheet = proFeaturePrompt != null,
+        hasSheet = proFeaturePrompt != null || announcementCoordinator.current != null,
     )
     LaunchedEffect(
         currentRoute,
@@ -1155,6 +1167,18 @@ internal fun MainScreen(
                         profileAvatarUrlForPath = profileRepository::avatarUrl,
                     )
                 }
+            }
+            if (proFeaturePrompt == null &&
+                !pendingExternalFileOpenState.showConfirmDialog &&
+                !showLibraryCanvasCloseDialog && !showLibraryCanvasSaveDialog &&
+                announcementCoordinator.current != null
+            ) {
+                AnnouncementSheet(
+                    coordinator = announcementCoordinator,
+                    onAcknowledge = {
+                        coroutineScope.launch { announcementCoordinator.acknowledgeCurrent() }
+                    },
+                )
             }
             proFeaturePrompt?.let { prompt ->
                 ProFeaturePromptSheet(
