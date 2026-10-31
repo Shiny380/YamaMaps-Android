@@ -1175,7 +1175,7 @@ internal fun MainScreen(
             if (proFeaturePrompt == null &&
                 !pendingExternalFileOpenState.showConfirmDialog &&
                 !showLibraryCanvasCloseDialog && !showLibraryCanvasSaveDialog &&
-                announcementCoordinator.current != null
+                !isMapRouteActive && announcementCoordinator.current != null
             ) {
                 AnnouncementSheet(
                     coordinator = announcementCoordinator,
