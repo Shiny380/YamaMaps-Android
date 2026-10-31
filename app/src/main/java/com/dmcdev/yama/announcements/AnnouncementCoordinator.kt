@@ -14,7 +14,7 @@ import java.time.Instant
 internal class AnnouncementCoordinator(
     context: Context,
     private val userId: String,
-    private val remoteFactory: () -> AnnouncementRemote = { SupabaseAnnouncementRemote() },
+    private val remoteFactory: () -> AnnouncementRemote = { SupabaseAnnouncementRemote(userId) },
 ) {
     private val appContext = context.applicationContext
     private val store = AnnouncementLocalStore(appContext)
