@@ -75,7 +75,18 @@ internal fun AnnouncementHistoryScreen(
                         .fillMaxWidth()
                         .clickable { selected = item },
                     headlineContent = { Text(item.title) },
-                    supportingContent = { Text(item.summary, maxLines = 2) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            item.publicationDateLabel()?.let { date ->
+                                Text(
+                                    text = date,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(item.summary, maxLines = 2)
+                        }
+                    },
                 )
                 HorizontalDivider()
             }
