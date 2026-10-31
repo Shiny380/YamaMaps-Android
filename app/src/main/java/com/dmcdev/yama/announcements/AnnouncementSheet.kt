@@ -19,6 +19,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.sp
+import com.mikepenz.markdown.m3.markdownTypography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
@@ -70,11 +75,22 @@ internal fun AnnouncementDetailSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleLarge,
+                Column(
                     modifier = Modifier.weight(1f).padding(top = 6.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    item.publicationDateLabel()?.let { date ->
+                        Text(
+                            text = date,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 IconButton(onClick = onDismiss, enabled = !isSaving) {
                     Icon(Icons.Default.Close, contentDescription = "Dismiss announcement")
                 }
@@ -87,9 +103,28 @@ internal fun AnnouncementDetailSheet(
                         .heightIn(max = 480.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    val readingText = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 26.sp,
+                    )
                     Markdown(
                         content = item.bodyMarkdown ?: item.summary,
                         modifier = Modifier.fillMaxWidth(),
+                        typography = markdownTypography(
+                            text = readingText,
+                            paragraph = readingText,
+                            ordered = readingText,
+                            bullet = readingText,
+                            list = readingText,
+                            quote = readingText.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                            inlineCode = readingText.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                            textLink = TextLinkStyles(
+                                style = readingText.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    textDecoration = TextDecoration.Underline,
+                                ).toSpanStyle(),
+                            ),
+                        ),
                         imageTransformer = Coil3ImageTransformerImpl,
                         error = { modifier -> Text(item.summary, modifier = modifier) },
                     )
