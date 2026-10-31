@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
 
 class AnnouncementModelsTest {
     private val now = Instant.parse("2026-10-31T00:00:00Z")
@@ -88,6 +90,17 @@ class AnnouncementModelsTest {
         val cache = AnnouncementCache(items = listOf(announcement(3), announcement(1)))
             .appendFetched(listOf(announcement(3), announcement(2)))
         assertEquals(listOf(1, 2, 3), cache.items.map(Announcement::id))
+    }
+
+    @Test
+    fun publishedDateUsesDeviceTimeZoneAndHandlesLegacyEntries() {
+        val published = announcement(7).copy(publishedAt = "2026-10-30T18:45:00.123Z")
+        assertEquals(
+            "31 Oct 2026",
+            published.publicationDateLabel(ZoneId.of("Australia/Sydney"), Locale.UK),
+        )
+        assertEquals(null, announcement(8).publicationDateLabel())
+        assertEquals(null, announcement(9).copy(publishedAt = "invalid").publicationDateLabel())
     }
 
     @Test
