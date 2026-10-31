@@ -173,9 +173,13 @@ internal fun MainScreen(
     }
     LaunchedEffect(user.id, sessionHealth) {
         // Cached content is available even when the existing session is degraded.
-        announcementCoordinator.loadCached()
-        if (sessionHealth == AuthSessionHealth.Healthy) {
-            announcementCoordinator.refresh()
+        try {
+            announcementCoordinator.loadCached()
+            if (sessionHealth == AuthSessionHealth.Healthy) {
+                announcementCoordinator.refresh()
+            }
+        } catch (error: Exception) {
+            Log.w("Announcements", "Unable to load local announcement state", error)
         }
     }
     var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
