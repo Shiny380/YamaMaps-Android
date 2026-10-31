@@ -42,7 +42,7 @@ internal class SupabaseAnnouncementRemote(
         client.from("announcements")
             .select(
                 columns = Columns.raw(
-                    "id,title,summary,content_format,body_markdown,expires_at,min_android_version_code"
+                    "id,title,summary,content_format,body_markdown,published_at,expires_at,min_android_version_code"
                 )
             ) {
                 filter { gt("id", id) }
@@ -60,7 +60,7 @@ internal class SupabaseAnnouncementRemote(
         client.from("announcements")
             .select(
                 columns = Columns.raw(
-                    "id,title,summary,content_format,body_markdown,expires_at,min_android_version_code"
+                    "id,title,summary,content_format,body_markdown,published_at,expires_at,min_android_version_code"
                 )
             ) {
                 filter {
@@ -89,4 +89,5 @@ private fun JsonObject.toAnnouncement(): Announcement = Announcement(
     bodyMarkdown = get("body_markdown")?.jsonPrimitive?.contentOrNull,
     expiresAt = get("expires_at")?.jsonPrimitive?.contentOrNull,
     minAndroidVersionCode = get("min_android_version_code")?.jsonPrimitive?.intOrNull,
+    publishedAt = get("published_at")?.jsonPrimitive?.contentOrNull,
 )
