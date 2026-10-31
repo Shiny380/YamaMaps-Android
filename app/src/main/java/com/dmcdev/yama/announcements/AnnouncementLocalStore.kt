@@ -87,8 +87,8 @@ private fun JSONObject.toAnnouncement() = Announcement(
     title = getString("title"),
     summary = getString("summary"),
     contentFormat = getString("contentFormat"),
-    bodyMarkdown = optString("bodyMarkdown").takeIf { it.isNotBlank() },
-    expiresAt = optString("expiresAt").takeIf { it.isNotBlank() },
+    bodyMarkdown = if (isNull("bodyMarkdown")) null else getString("bodyMarkdown"),
+    expiresAt = if (isNull("expiresAt")) null else getString("expiresAt"),
     minAndroidVersionCode = if (isNull("minAndroidVersionCode")) null else getInt("minAndroidVersionCode"),
 )
 
