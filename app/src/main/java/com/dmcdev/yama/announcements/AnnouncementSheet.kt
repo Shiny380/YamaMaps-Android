@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.m3.Markdown
 
-/** The same native sheet will host history and HTML content in later slices. */
+/** Unread announcements keep their Next/Done acknowledgement action. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AnnouncementSheet(
@@ -34,8 +34,29 @@ internal fun AnnouncementSheet(
     onAcknowledge: () -> Unit,
 ) {
     val item = coordinator.current ?: return
+    AnnouncementDetailSheet(
+        item = item,
+        onDismiss = coordinator::dismiss,
+        primaryLabel = if (coordinator.hasNext) "Next" else "Done",
+        onPrimaryAction = onAcknowledge,
+        isSaving = coordinator.isAcknowledging,
+        errorMessage = coordinator.errorMessage,
+    )
+}
+
+/** Shared native sheet. History mode closes without reading/acknowledging anything. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AnnouncementDetailSheet(
+    item: Announcement,
+    onDismiss: () -> Unit,
+    primaryLabel: String = "Close",
+    onPrimaryAction: () -> Unit = onDismiss,
+    isSaving: Boolean = false,
+    errorMessage: String? = null,
+) {
     ModalBottomSheet(
-        onDismissRequest = coordinator::dismiss,
+        onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
@@ -54,12 +75,11 @@ internal fun AnnouncementSheet(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f).padding(top = 6.dp),
                 )
-                IconButton(onClick = coordinator::dismiss, enabled = !coordinator.isAcknowledging) {
+                IconButton(onClick = onDismiss, enabled = !isSaving) {
                     Icon(Icons.Default.Close, contentDescription = "Dismiss announcement")
                 }
             }
             HorizontalDivider()
-            // Changing announcement IDs resets scroll while retaining native Markdown/image rendering.
             key(item.id) {
                 Column(
                     modifier = Modifier
@@ -71,24 +91,22 @@ internal fun AnnouncementSheet(
                         content = item.bodyMarkdown ?: item.summary,
                         modifier = Modifier.fillMaxWidth(),
                         imageTransformer = Coil3ImageTransformerImpl,
-                        error = { modifier ->
-                            Text(item.summary, modifier = modifier)
-                        },
+                        error = { modifier -> Text(item.summary, modifier = modifier) },
                     )
                 }
             }
-            coordinator.errorMessage?.let { error ->
-                Text(error, color = MaterialTheme.colorScheme.error)
+            errorMessage?.let { message ->
+                Text(message, color = MaterialTheme.colorScheme.error)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
                 Button(
-                    onClick = onAcknowledge,
-                    enabled = !coordinator.isAcknowledging,
+                    onClick = onPrimaryAction,
+                    enabled = !isSaving,
                 ) {
-                    Text(if (coordinator.hasNext) "Next" else "Done")
+                    Text(primaryLabel)
                 }
             }
         }
