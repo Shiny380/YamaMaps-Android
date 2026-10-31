@@ -29,9 +29,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.markdownPadding
 
 /** Unread announcements keep their Next/Done acknowledgement action. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -110,9 +114,25 @@ internal fun AnnouncementDetailSheet(
                             .fillMaxWidth()
                             .verticalScroll(scrollState),
                     ) {
+                        val bodyText = MaterialTheme.typography.bodyLarge
+                        val smallHeading = bodyText.copy(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         Markdown(
                             content = item.bodyMarkdown ?: item.summary,
                             modifier = Modifier.fillMaxWidth(),
+                            typography = markdownTypography(
+                                h1 = bodyText.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                                h2 = bodyText.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                                h3 = smallHeading,
+                                h4 = smallHeading,
+                                h5 = smallHeading,
+                                h6 = smallHeading,
+                            ),
+                            // Default block spacing is 2.dp; add breathing room
+                            // between paragraphs without enlarging body text.
+                            padding = markdownPadding(block = 8.dp),
                             imageTransformer = Coil3ImageTransformerImpl,
                             error = { modifier -> Text(item.summary, modifier = modifier) },
                         )
