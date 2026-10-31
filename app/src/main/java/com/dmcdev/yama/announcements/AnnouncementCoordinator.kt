@@ -55,14 +55,14 @@ internal class AnnouncementCoordinator(
             while (true) {
                 val page = remote.fetchAfter(nextCursor)
                 if (page.isEmpty()) break
-                fetched += page
-                nextCursor = page.last().id
-                val blocked = page.any {
+                val blockedIndex = page.indexOfFirst {
                     !it.isExpired(Instant.now()) &&
                         ((it.minAndroidVersionCode ?: 0) > BuildConfig.VERSION_CODE ||
-                            it.contentFormat != "markdown")
+                            it.contentFormat != "markdown" || it.bodyMarkdown.isNullOrBlank())
                 }
-                if (page.size < 20 || blocked) break
+                fetched += if (blockedIndex >= 0) page.take(blockedIndex + 1) else page
+                nextCursor = page.last().id
+                if (page.size < 20 || blockedIndex >= 0) break
             }
             stateMutex.withLock {
                 // A user may acknowledge a cached notice while the network
