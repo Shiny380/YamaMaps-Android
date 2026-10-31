@@ -58,7 +58,7 @@ internal class SupabaseAnnouncementRemote(
             ) {
                 filter { gt("id", id) }
                 order("id", Order.ASCENDING)
-                limit(limit)
+                limit(limit.toLong())
             }
             .decodeList<JsonObject>()
             .map { it.toAnnouncement() }
@@ -82,7 +82,7 @@ internal class SupabaseAnnouncementRemote(
                     eq("content_format", "markdown")
                 }
                 order("id", Order.DESCENDING)
-                limit(limit)
+                limit(limit.toLong())
             }
             .decodeList<JsonObject>()
             .map { it.toAnnouncement() }
