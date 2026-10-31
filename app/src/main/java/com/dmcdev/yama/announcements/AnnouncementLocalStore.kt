@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileNotFoundException
 import java.security.MessageDigest
 
 /**
@@ -40,8 +41,12 @@ internal class AnnouncementLocalStore(context: Context) {
 
     private fun readFile(userId: String): AnnouncementCache {
         val file = stateFile(userId)
-        if (!file.baseFile.exists()) return AnnouncementCache()
-        val json = JSONObject(file.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
+        val raw = try {
+            file.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } catch (_: FileNotFoundException) {
+            return AnnouncementCache()
+        }
+        val json = JSONObject(raw)
         val items = json.optJSONArray("items") ?: JSONArray()
         val pending = json.optJSONArray("pendingAcknowledgements") ?: JSONArray()
         return AnnouncementCache(
