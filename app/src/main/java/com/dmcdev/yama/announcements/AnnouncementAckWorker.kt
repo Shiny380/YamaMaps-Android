@@ -37,9 +37,8 @@ internal class AnnouncementAckWorker(
     override suspend fun doWork(): Result {
         val userId = inputData.getString(USER_ID) ?: return Result.success()
         val store = AnnouncementLocalStore(applicationContext)
-        if (store.read(userId).pendingAcknowledgements.isEmpty()) return Result.success()
-
         return try {
+            if (store.read(userId).pendingAcknowledgements.isEmpty()) return Result.success()
             UserManager.init(applicationContext)
             SupabaseClientProvider.init(applicationContext)
             // A worker may run before MainActivity restores the persisted Supabase session.
@@ -50,7 +49,15 @@ internal class AnnouncementAckWorker(
                 } else {
                     null
                 }
-            if (currentUser == null) return Result.retry()
+            if (currentUser == null) {
+                // Signed out: keep the per-user queue for the next login, without
+                // retrying forever while no session exists.
+                return if (SupabaseClientProvider.hasPersistedSession()) {
+                    Result.retry()
+                } else {
+                    Result.success()
+                }
+            }
             // Never submit a previous account's queued acknowledgements with another account's JWT.
             if (currentUser.id != userId) return Result.success()
 
