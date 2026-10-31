@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -114,6 +115,7 @@ fun SettingsScreen(
     onResetTutorials: suspend () -> Unit,
     onSignOut: () -> Unit,
     onBackClick: (() -> Unit)? = null,
+    onPreviousAnnouncementsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     subscriptionStatus: String? = null,
     onSubscriptionClick: () -> Unit = {},
@@ -435,6 +437,22 @@ fun SettingsScreen(
                         onResettingChange = { isResettingTutorials = it },
                         onReset = onResetTutorials,
                         onMessage = { snackbarHostState.showSnackbar(it) },
+                    )
+                }
+                item { HorizontalDivider() }
+                item {
+                    ListItem(
+                        modifier = Modifier.clickable(
+                            enabled = userId != null,
+                            onClick = onPreviousAnnouncementsClick,
+                        ),
+                        headlineContent = { Text("Previous Announcements") },
+                        trailingContent = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                            )
+                        },
                     )
                 }
                 item { HorizontalDivider() }
