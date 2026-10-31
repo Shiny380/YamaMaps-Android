@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.dmcdev.yama.auth.SupabaseAuthRepository
 import kotlinx.coroutines.CancellationException
-import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val ANNOUNCEMENT_HISTORY_PAGE_SIZE = 20
 
