@@ -17,6 +17,13 @@ internal interface AnnouncementRemote {
     suspend fun serverCursor(): Int
     suspend fun fetchAfter(id: Int, limit: Int = 20): List<Announcement>
     suspend fun acknowledge(id: Int): Int
+
+    /** Newest first; the server's read cursor bounds history. */
+    suspend fun fetchHistory(
+        throughId: Int,
+        beforeId: Int? = null,
+        limit: Int = 20,
+    ): List<Announcement>
 }
 
 internal class SupabaseAnnouncementRemote(
@@ -40,6 +47,28 @@ internal class SupabaseAnnouncementRemote(
             ) {
                 filter { gt("id", id) }
                 order("id", Order.ASCENDING)
+                limit(limit)
+            }
+            .decodeList<JsonObject>()
+            .map { it.toAnnouncement() }
+
+    override suspend fun fetchHistory(
+        throughId: Int,
+        beforeId: Int?,
+        limit: Int,
+    ): List<Announcement> =
+        client.from("announcements")
+            .select(
+                columns = Columns.raw(
+                    "id,title,summary,content_format,body_markdown,expires_at,min_android_version_code"
+                )
+            ) {
+                filter {
+                    lte("id", throughId)
+                    beforeId?.let { lt("id", it) }
+                    eq("content_format", "markdown")
+                }
+                order("id", Order.DESCENDING)
                 limit(limit)
             }
             .decodeList<JsonObject>()
