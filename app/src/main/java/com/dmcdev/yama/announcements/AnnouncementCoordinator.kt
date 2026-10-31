@@ -37,7 +37,7 @@ internal class AnnouncementCoordinator(
         loaded = true
         publish()
         if (cached.pendingAcknowledgements.isNotEmpty()) {
-            AnnouncementAckScheduler.enqueue(appContext, userId)
+            runCatching { AnnouncementAckScheduler.enqueue(appContext, userId) }
         }
     }
 
@@ -70,7 +70,7 @@ internal class AnnouncementCoordinator(
             // Use cached announcements offline. The next healthy session can refresh.
         }
         if (store.read(userId).pendingAcknowledgements.isNotEmpty()) {
-            AnnouncementAckScheduler.enqueue(appContext, userId)
+            runCatching { AnnouncementAckScheduler.enqueue(appContext, userId) }
         }
     }
 
