@@ -872,7 +872,18 @@ internal fun MainScreen(
                                         }
                                     }
                                 },
-                                onRefreshPulled = { mapViewModel.refreshServerData() },
+                                onRefreshPulled = {
+                                    // Only a user-initiated Regions refresh checks for new notices.
+                                    // Keep the existing region fetch and announcement check independent.
+                                    kotlinx.coroutines.coroutineScope {
+                                        launch { mapViewModel.refreshServerData() }
+                                        launch {
+                                            if (sessionHealth == AuthSessionHealth.Healthy) {
+                                                announcementCoordinator.refresh()
+                                            }
+                                        }
+                                    }
+                                },
                                 onOnlineRegionClicked = { region ->
                                     selectedRegionsTabKey = RegionsTab.Online.name
                                     if (uiState.isEntitlementsLoading) return@MainMenuScreen
