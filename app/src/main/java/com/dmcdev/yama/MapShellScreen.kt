@@ -172,7 +172,9 @@ internal fun MainScreen(
     val announcementCoordinator = remember(applicationContext, user.id) {
         AnnouncementCoordinator(applicationContext, user.id)
     }
-    LaunchedEffect(user.id, sessionHealth) {
+    LaunchedEffect(user.id) {
+        // Discover announcements once on app-shell launch/sign-in.
+        // Subsequent auth-health transitions do not trigger another fetch.
         // Cached content is available even when the existing session is degraded.
         try {
             announcementCoordinator.loadCached()
