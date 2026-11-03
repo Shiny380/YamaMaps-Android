@@ -46,6 +46,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.dmcdev.yama.announcements.AnnouncementCoordinator
+import com.dmcdev.yama.announcements.AnnouncementHistoryScreen
+import com.dmcdev.yama.announcements.AnnouncementSheet
 import com.dmcdev.yama.auth.AuthSessionHealth
 import com.dmcdev.yama.auth.SupabaseClientProvider
 import com.dmcdev.yama.auth.User
@@ -151,10 +154,17 @@ private data class PendingCanvasNavigation(
     val continueNavigation: () -> Unit,
 )
 
+internal fun shouldLeaveMapWithoutRegion(
+    mapRouteActive: Boolean,
+    onlineRegionSelected: Boolean,
+    offlineRegionSelected: Boolean,
+): Boolean = mapRouteActive && !onlineRegionSelected && !offlineRegionSelected
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MainScreen(
     user: User,
+    mapViewModel: MapViewModel,
     sessionHealth: AuthSessionHealth,
     onSignOut: () -> Unit,
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
@@ -166,13 +176,28 @@ internal fun MainScreen(
     val applicationContext = context.applicationContext
     val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val announcementCoordinator = remember(applicationContext, user.id) {
+        AnnouncementCoordinator(applicationContext, user.id)
+    }
+    LaunchedEffect(user.id) {
+        // Discover announcements once on app-shell launch/sign-in.
+        // Subsequent auth-health transitions do not trigger another fetch.
+        // Cached content is available even when the existing session is degraded.
+        try {
+            announcementCoordinator.loadCached()
+            if (sessionHealth == AuthSessionHealth.Healthy) {
+                announcementCoordinator.refresh()
+            }
+        } catch (error: Exception) {
+            Log.w("Announcements", "Unable to load local announcement state", error)
+        }
+    }
     var mapUiPreferences by rememberSaveable(stateSaver = MapUiPreferencesSaver) {
         mutableStateOf(MapUiPreferences())
     }
     var currentServerBaseUrl by rememberSaveable {
         mutableStateOf(getCurrentServerBaseUrl())
     }
-    val mapViewModel: MapViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val canvasRepository = remember(context.applicationContext) {
         CanvasRepository(context.applicationContext)
     }
@@ -250,11 +275,6 @@ internal fun MainScreen(
             mapViewModel.onSessionRecovered()
         }
         previousSessionHealth = sessionHealth
-    }
-    DisposableEffect(mapViewModel) {
-        onDispose {
-            mapViewModel.onAuthenticatedUserChanged(null)
-        }
     }
 
     LaunchedEffect(context) {
@@ -383,6 +403,23 @@ internal fun MainScreen(
         navController.navigate(Destination.MAIN_MENU.route) {
             popUpTo(Destination.MAP.route) { inclusive = true }
             launchSingleTop = true
+        }
+    }
+
+    // NavController may restore the Map destination after Android kills the process.
+    // A missing selection must never trap the user on an empty map.
+    LaunchedEffect(
+        isMapRouteActive,
+        uiState.selectedOnlineRegionRef,
+        uiState.selectedOfflineRegionRef,
+    ) {
+        if (shouldLeaveMapWithoutRegion(
+                isMapRouteActive,
+                uiState.selectedOnlineRegionRef != null,
+                uiState.selectedOfflineRegionRef != null,
+            )
+        ) {
+            navigateBackFromMap()
         }
     }
 
@@ -652,7 +689,7 @@ internal fun MainScreen(
         hasExternalFileConfirmation = pendingExternalFileOpenState.showConfirmDialog,
         hasCanvasCloseDialog = showLibraryCanvasCloseDialog,
         hasCanvasSaveDialog = showLibraryCanvasSaveDialog,
-        hasSheet = proFeaturePrompt != null,
+        hasSheet = proFeaturePrompt != null || announcementCoordinator.current != null,
     )
     LaunchedEffect(
         currentRoute,
@@ -855,7 +892,18 @@ internal fun MainScreen(
                                         }
                                     }
                                 },
-                                onRefreshPulled = { mapViewModel.refreshServerData() },
+                                onRefreshPulled = {
+                                    // Only a user-initiated Regions refresh checks for new notices.
+                                    // Keep the existing region fetch and announcement check independent.
+                                    kotlinx.coroutines.coroutineScope {
+                                        launch { mapViewModel.refreshServerData() }
+                                        launch {
+                                            if (sessionHealth == AuthSessionHealth.Healthy) {
+                                                announcementCoordinator.refresh()
+                                            }
+                                        }
+                                    }
+                                },
                                 onOnlineRegionClicked = { region ->
                                     selectedRegionsTabKey = RegionsTab.Online.name
                                     if (uiState.isEntitlementsLoading) return@MainMenuScreen
@@ -1156,6 +1204,18 @@ internal fun MainScreen(
                     )
                 }
             }
+            if (proFeaturePrompt == null &&
+                !pendingExternalFileOpenState.showConfirmDialog &&
+                !showLibraryCanvasCloseDialog && !showLibraryCanvasSaveDialog &&
+                !isMapRouteActive && announcementCoordinator.current != null
+            ) {
+                AnnouncementSheet(
+                    coordinator = announcementCoordinator,
+                    onAcknowledge = {
+                        coroutineScope.launch { announcementCoordinator.acknowledgeCurrent() }
+                    },
+                )
+            }
             proFeaturePrompt?.let { prompt ->
                 ProFeaturePromptSheet(
                     prompt = prompt,
@@ -1415,6 +1475,7 @@ private fun MainMenuScreen(
     val currentTab = MAIN_MENU_TABS.firstOrNull { it.key == selectedTab }
         ?: MAIN_MENU_TABS.first()
     var isProfileSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    var isAnnouncementHistoryOpen by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1531,7 +1592,13 @@ private fun MainMenuScreen(
             }
 
             MAIN_MENU_TAB_PROFILE -> {
-                if (isProfileSettingsOpen) {
+                if (isAnnouncementHistoryOpen && userId != null) {
+                    AnnouncementHistoryScreen(
+                        userId = userId,
+                        onBackClick = { isAnnouncementHistoryOpen = false },
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                } else if (isProfileSettingsOpen) {
                     SettingsScreen(
                         userId = userId,
                         userEmail = userEmail,
@@ -1546,6 +1613,7 @@ private fun MainMenuScreen(
                         onResetTutorials = onResetTutorials,
                         onSignOut = onSignOut,
                         onBackClick = { isProfileSettingsOpen = false },
+                        onPreviousAnnouncementsClick = { isAnnouncementHistoryOpen = true },
                         subscriptionStatus = subscriptionStatus,
                         onSubscriptionClick = onSubscriptionClick,
                         showManageSubscription = showManageSubscription,

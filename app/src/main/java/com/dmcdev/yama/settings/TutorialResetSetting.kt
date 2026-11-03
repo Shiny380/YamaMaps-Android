@@ -18,7 +18,6 @@ internal fun TutorialResetSetting(
     val coroutineScope = rememberCoroutineScope()
     ListItem(
         headlineContent = { Text("Tutorials") },
-        supportingContent = { Text("Show all tutorials again for this account on this device.") },
         trailingContent = {
             TextButton(
                 enabled = userId != null && !isResetting,

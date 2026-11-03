@@ -51,6 +51,7 @@ import kotlin.math.sign
 @Composable
 internal fun PinnedOnlineRegionsGrid(
     pins: List<ResolvedPinnedOnlineRegion>,
+    displayPreferences: RegionDisplayPreferences = RegionDisplayPreferences(),
     isRegionLocked: (NavRegion) -> Boolean,
     onPinnedRegionClick: (PinnedOnlineRegion) -> Unit,
     onUnpinClick: (PinnedOnlineRegion) -> Unit,
@@ -95,7 +96,7 @@ internal fun PinnedOnlineRegionsGrid(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            entry.region.name,
+                                            entry.region.formattedDisplayLabel(displayPreferences),
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -156,6 +157,7 @@ internal fun PinnedOnlineRegionsGrid(
 @Composable
 internal fun PinnedRegionReorderSheet(
     pins: List<ResolvedPinnedOnlineRegion>,
+    displayPreferences: RegionDisplayPreferences = RegionDisplayPreferences(),
     onReorder: (Int, Int) -> Unit,
     onUnpinClick: (PinnedOnlineRegion) -> Unit,
     onDone: () -> Unit,
@@ -174,9 +176,11 @@ internal fun PinnedRegionReorderSheet(
     val rowMinHeight = 64.dp
     val rowStepPx = with(LocalDensity.current) { (rowMinHeight + rowSpacing).toPx() }
 
-    Column(modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Reorder pins",
@@ -215,7 +219,7 @@ internal fun PinnedRegionReorderSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            entry.region.name,
+                            entry.region.displayLabel,
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,

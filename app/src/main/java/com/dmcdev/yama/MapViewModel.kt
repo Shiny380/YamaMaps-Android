@@ -72,6 +72,16 @@ import kotlin.time.Duration.Companion.milliseconds
 data class SelectedOnlineRegionRef(val regionId: String)
 data class SelectedOfflineRegionRef(val offlineRegionId: Long)
 
+/**
+ * A recreated ViewModel must not treat the same cached account as an account switch.
+ * Without a saved owner we clear the old session instead of leaking its map to a new user.
+ */
+internal fun shouldPreserveRestoredMapSession(
+    currentUserId: String?,
+    savedUserId: String?,
+    nextUserId: String?,
+): Boolean = nextUserId != null && (currentUserId ?: savedUserId) == nextUserId
+
 internal fun isProviderRegion(region: NavRegion): Boolean =
     region.id.startsWith(providerRegionId(""))
 
@@ -362,7 +372,15 @@ class MapViewModel(
     }
 
     fun onAuthenticatedUserChanged(userId: String?) {
-        if (activeAuthenticatedUserId == userId) return
+        val restoredUserId: String? = savedStateHandle[KEY_MAP_SESSION_USER_ID]
+        if (activeAuthenticatedUserId == userId &&
+            (userId != null || restoredUserId == null)
+        ) return
+        val keepMapSession = shouldPreserveRestoredMapSession(
+            currentUserId = activeAuthenticatedUserId,
+            savedUserId = restoredUserId,
+            nextUserId = userId,
+        )
         entitlementRefreshJob?.cancel()
         entitlementExpiryJob?.cancel()
         entitlementExpiryJob = null
@@ -375,7 +393,8 @@ class MapViewModel(
         entitlementRefreshGeneration += 1
         val refreshGeneration = entitlementRefreshGeneration
         activeAuthenticatedUserId = userId
-        resetAuthenticatedUserState()
+        savedStateHandle[KEY_MAP_SESSION_USER_ID] = userId
+        resetAuthenticatedUserState(clearMapSession = !keepMapSession)
         if (userId == null) return
         _uiState.update { it.copy(isEntitlementsLoading = true) }
         entitlementRefreshJob = viewModelScope.launch {
@@ -387,6 +406,7 @@ class MapViewModel(
             } finally {
                 if (entitlementRefreshGeneration == refreshGeneration) {
                     _uiState.update { it.copy(isEntitlementsLoading = false) }
+                    reconcileEntitlementAccess()
                 }
             }
         }
@@ -524,21 +544,23 @@ class MapViewModel(
         }
     }
 
-    private fun resetAuthenticatedUserState() {
+    private fun resetAuthenticatedUserState(clearMapSession: Boolean) {
         entitlementsStore.clear()
-        savedStateHandle[KEY_SELECTED_MAIN_TAB] = MAIN_MENU_TAB_REGIONS
-        savedStateHandle[KEY_MAP_RETURN_TAB] = MAIN_MENU_TAB_REGIONS
-        savedStateHandle[KEY_REGION_HISTORY_NAMES] = emptyList<String>()
-        savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
-        savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
+        if (clearMapSession) {
+            savedStateHandle[KEY_SELECTED_MAIN_TAB] = MAIN_MENU_TAB_REGIONS
+            savedStateHandle[KEY_MAP_RETURN_TAB] = MAIN_MENU_TAB_REGIONS
+            savedStateHandle[KEY_REGION_HISTORY_NAMES] = emptyList<String>()
+            savedStateHandle[KEY_SELECTED_ONLINE_REGION_ID] = null
+            savedStateHandle[KEY_SELECTED_OFFLINE_REGION_ID] = null
+        }
         _uiState.update {
             it.copy(
-                selectedMainMenuTab = MAIN_MENU_TAB_REGIONS,
-                mapReturnTab = MAIN_MENU_TAB_REGIONS,
-                regionHistoryNames = emptyList(),
-                regionHistory = emptyList(),
-                selectedOnlineRegionRef = null,
-                selectedOfflineRegionRef = null,
+                selectedMainMenuTab = if (clearMapSession) MAIN_MENU_TAB_REGIONS else it.selectedMainMenuTab,
+                mapReturnTab = if (clearMapSession) MAIN_MENU_TAB_REGIONS else it.mapReturnTab,
+                regionHistoryNames = if (clearMapSession) emptyList() else it.regionHistoryNames,
+                regionHistory = if (clearMapSession) emptyList() else it.regionHistory,
+                selectedOnlineRegionRef = if (clearMapSession) null else it.selectedOnlineRegionRef,
+                selectedOfflineRegionRef = if (clearMapSession) null else it.selectedOfflineRegionRef,
                 entitlements = UserEntitlements.Free,
                 subscriptionPurchaseState = GoogleSubscriptionPurchaseState.Idle,
                 isEntitlementsLoading = false,
@@ -1128,6 +1150,8 @@ class MapViewModel(
 
     private fun reconcileEntitlementAccess() {
         val state = _uiState.value
+        // Never discard a restored map while cached entitlements are still loading.
+        if (activeAuthenticatedUserId == null || state.isEntitlementsLoading) return
         val shouldClearOnline = resolveSelectedOnlineRegion()?.let(::canAccessRegion) == false
         val selectedOfflineRegion =
             state.selectedOfflineRegionRef?.offlineRegionId?.let { offlineRegionId ->
@@ -1332,6 +1356,7 @@ class MapViewModel(
 
     companion object {
         private const val TAG = "MapViewModel"
+        private const val KEY_MAP_SESSION_USER_ID = "map_session_user_id"
         private const val KEY_SELECTED_MAIN_TAB = "selected_main_tab"
         private const val KEY_MAP_RETURN_TAB = "map_return_tab"
         private const val KEY_REGION_HISTORY_NAMES = "region_history_names"

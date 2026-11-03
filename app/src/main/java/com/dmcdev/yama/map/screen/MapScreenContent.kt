@@ -257,7 +257,14 @@ internal fun MapScreenContent(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (sceneState.styleBuilder != null) {
+        if (sceneState.styleBuilder == null) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.CircularProgressIndicator()
+            }
+        } else {
             MapLibre(
                 modifier = Modifier
                     .fillMaxSize()
@@ -319,8 +326,6 @@ internal fun MapScreenContent(
                     )
                 }
             }
-        } else {
-            Box(modifier = Modifier.fillMaxSize())
         }
         if (actionState.activityState == MapActivityState.DRAW &&
             actionState.isDrawingCanvasVisible &&

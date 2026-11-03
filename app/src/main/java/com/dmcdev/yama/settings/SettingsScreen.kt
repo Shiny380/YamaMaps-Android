@@ -32,9 +32,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,7 +47,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -56,6 +57,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,8 +87,12 @@ import androidx.core.net.toUri
 import com.dmcdev.yama.BuildConfig
 import com.dmcdev.yama.R
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
+import com.dmcdev.yama.map.layer.MapLabelDisplayMode
+import com.dmcdev.yama.offline.RegionDisplayPreferences
+import com.dmcdev.yama.offline.RegionNameDisplayMode
 import com.dmcdev.yama.record.cloud.ActivitySyncPreferencesStore
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
+import com.dmcdev.yama.utils.MapUiPreferencesStore
 import com.dmcdev.yama.utils.isValidServerBaseUrl
 import com.dmcdev.yama.utils.validateEmailAddress
 import kotlinx.coroutines.launch
@@ -109,6 +115,7 @@ fun SettingsScreen(
     onResetTutorials: suspend () -> Unit,
     onSignOut: () -> Unit,
     onBackClick: (() -> Unit)? = null,
+    onPreviousAnnouncementsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     subscriptionStatus: String? = null,
     onSubscriptionClick: () -> Unit = {},
@@ -122,6 +129,15 @@ fun SettingsScreen(
     val dockOnLeft = actionDockPosition == ActionDockPosition.BOTTOM_LEFT
     var isFeedbackDialogOpen by remember { mutableStateOf(false) }
     var activeColorMenuExpanded by remember { mutableStateOf(false) }
+    var mapMenuPositionExpanded by remember { mutableStateOf(false) }
+    var regionNameMenuExpanded by remember { mutableStateOf(false) }
+    var mapLabelMenuExpanded by remember { mutableStateOf(false) }
+    val mapLabelDisplayMode by remember(context) {
+        MapUiPreferencesStore.mapLabelDisplayModeFlow(context)
+    }.collectAsState(initial = MapLabelDisplayMode.NATIVE_ENGLISH)
+    val regionDisplayPreferences by remember(context) {
+        MapUiPreferencesStore.regionDisplayPreferencesFlow(context)
+    }.collectAsState(initial = RegionDisplayPreferences())
     var isResettingTutorials by remember { mutableStateOf(false) }
     var isServerUrlFocused by remember { mutableStateOf(false) }
     var serverUrlFieldBounds by remember { mutableStateOf<Rect?>(null) }
@@ -178,6 +194,10 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 8.dp),
             ) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(bottom = 12.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
                 val buttonModifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
@@ -223,26 +243,134 @@ fun SettingsScreen(
             LazyColumn {
                 item {
                     ListItem(
-                        headlineContent = { Text("Main action button position") },
+                        headlineContent = { Text("Map menu position") },
                         trailingContent = {
-                            Row(
-                                horizontalArrangement = spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Box {
+                                OutlinedButton(onClick = { mapMenuPositionExpanded = true }) {
+                                    Text(if (dockOnLeft) "Left" else "Right")
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                }
+                                DropdownMenu(
+                                    expanded = mapMenuPositionExpanded,
+                                    onDismissRequest = { mapMenuPositionExpanded = false },
+                                ) {
+                                    listOf(
+                                        ActionDockPosition.BOTTOM_LEFT to "Left",
+                                        ActionDockPosition.BOTTOM_RIGHT to "Right",
+                                    ).forEach { (position, label) ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            onClick = {
+                                                mapMenuPositionExpanded = false
+                                                onActionDockPositionChange(position)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                item { HorizontalDivider() }
+                item {
+                    ListItem(
+                        headlineContent = { Text("Map label display") },
+                        trailingContent = {
+                            Box {
+                                OutlinedButton(onClick = { mapLabelMenuExpanded = true }) {
+                                    Text(mapLabelDisplayMode.label)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                }
+                                DropdownMenu(
+                                    expanded = mapLabelMenuExpanded,
+                                    onDismissRequest = { mapLabelMenuExpanded = false },
+                                ) {
+                                    MapLabelDisplayMode.entries.forEach { mode ->
+                                        DropdownMenuItem(
+                                            text = { Text(mode.label) },
+                                            onClick = {
+                                                mapLabelMenuExpanded = false
+                                                coroutineScope.launch {
+                                                    MapUiPreferencesStore.setMapLabelDisplayMode(
+                                                        context, mode
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                item { HorizontalDivider() }
+                item {
+                    ListItem(
+                        headlineContent = { Text("Region display") },
+                        supportingContent = {
+                            Column(
+                                modifier = Modifier.padding(top = 8.dp),
+                                verticalArrangement = spacedBy(12.dp),
                             ) {
-                                FabPositionOption(
-                                    label = "Left",
-                                    selected = actionDockPosition == ActionDockPosition.BOTTOM_LEFT,
-                                    onClick = {
-                                        onActionDockPositionChange(ActionDockPosition.BOTTOM_LEFT)
-                                    },
-                                )
-                                FabPositionOption(
-                                    label = "Right",
-                                    selected = actionDockPosition == ActionDockPosition.BOTTOM_RIGHT,
-                                    onClick = {
-                                        onActionDockPositionChange(ActionDockPosition.BOTTOM_RIGHT)
-                                    },
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Region names", modifier = Modifier.weight(1f))
+                                    Box {
+                                        OutlinedButton(onClick = {
+                                            regionNameMenuExpanded = true
+                                        }) {
+                                            Text(regionDisplayPreferences.nameMode.label)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(
+                                                Icons.Default.ArrowDropDown,
+                                                contentDescription = null
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = regionNameMenuExpanded,
+                                            onDismissRequest = { regionNameMenuExpanded = false },
+                                        ) {
+                                            RegionNameDisplayMode.entries.forEach { mode ->
+                                                DropdownMenuItem(
+                                                    text = { Text(mode.label) },
+                                                    onClick = {
+                                                        regionNameMenuExpanded = false
+                                                        coroutineScope.launch {
+                                                            MapUiPreferencesStore.setRegionNameMode(
+                                                                context,
+                                                                mode
+                                                            )
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                HorizontalDivider()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Show country flags")
+                                    Checkbox(
+                                        checked = regionDisplayPreferences.showFlags,
+                                        onCheckedChange = { show ->
+                                            coroutineScope.launch {
+                                                MapUiPreferencesStore.setRegionShowFlags(
+                                                    context,
+                                                    show
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         },
                     )
@@ -251,9 +379,6 @@ fun SettingsScreen(
                 item {
                     ListItem(
                         headlineContent = { Text("Automatic activity syncing") },
-                        supportingContent = {
-                            Text("Sync new and changed activities when connected.")
-                        },
                         trailingContent = {
                             Switch(
                                 checked = automaticActivitySyncing,
@@ -276,54 +401,39 @@ fun SettingsScreen(
                 item { HorizontalDivider() }
                 item {
                     ListItem(
-                        headlineContent = { Text("Active Colour") },
-                        supportingContent = {
-                            Column(
-                                verticalArrangement = spacedBy(12.dp),
-                                modifier = Modifier.padding(top = 8.dp),
-                            ) {
-                                Text("Also used as the app primary colour")
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = if (dockOnLeft) {
-                                        Alignment.CenterStart
-                                    } else {
-                                        Alignment.CenterEnd
-                                    },
+                        headlineContent = { Text("Primary Colour") },
+                        trailingContent = {
+                            Box {
+                                OutlinedButton(onClick = { activeColorMenuExpanded = true }) {
+                                    ColorPresetSwatch(
+                                        color = activeColorPreset.color,
+                                        label = activeColorPreset.label,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(activeColorPreset.label)
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = null,
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = activeColorMenuExpanded,
+                                    onDismissRequest = { activeColorMenuExpanded = false },
                                 ) {
-                                    OutlinedButton(
-                                        onClick = { activeColorMenuExpanded = true },
-                                    ) {
-                                        ColorPresetSwatch(
-                                            color = activeColorPreset.color,
-                                            label = activeColorPreset.label,
+                                    ActiveColorPreset.entries.forEach { preset ->
+                                        DropdownMenuItem(
+                                            text = { Text(preset.label) },
+                                            leadingIcon = {
+                                                ColorPresetSwatch(
+                                                    color = preset.color,
+                                                    label = preset.label,
+                                                )
+                                            },
+                                            onClick = {
+                                                activeColorMenuExpanded = false
+                                                onActiveColorPresetChange(preset)
+                                            },
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(activeColorPreset.label)
-                                        Icon(
-                                            imageVector = Icons.Default.ArrowDropDown,
-                                            contentDescription = null,
-                                        )
-                                    }
-                                    DropdownMenu(
-                                        expanded = activeColorMenuExpanded,
-                                        onDismissRequest = { activeColorMenuExpanded = false },
-                                    ) {
-                                        ActiveColorPreset.entries.forEach { preset ->
-                                            DropdownMenuItem(
-                                                text = { Text(preset.label) },
-                                                leadingIcon = {
-                                                    ColorPresetSwatch(
-                                                        color = preset.color,
-                                                        label = preset.label,
-                                                    )
-                                                },
-                                                onClick = {
-                                                    activeColorMenuExpanded = false
-                                                    onActiveColorPresetChange(preset)
-                                                },
-                                            )
-                                        }
                                     }
                                 }
                             }
@@ -338,6 +448,22 @@ fun SettingsScreen(
                         onResettingChange = { isResettingTutorials = it },
                         onReset = onResetTutorials,
                         onMessage = { snackbarHostState.showSnackbar(it) },
+                    )
+                }
+                item { HorizontalDivider() }
+                item {
+                    ListItem(
+                        modifier = Modifier.clickable(
+                            enabled = userId != null,
+                            onClick = onPreviousAnnouncementsClick,
+                        ),
+                        headlineContent = { Text("Previous Announcements") },
+                        trailingContent = {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                            )
+                        },
                     )
                 }
                 item { HorizontalDivider() }
@@ -700,25 +826,3 @@ private fun FeedbackDialog(
     }
 }
 
-@Composable
-private fun FabPositionOption(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .widthIn(min = 84.dp)
-            .heightIn(min = 40.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = spacedBy(2.dp),
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = onClick,
-        )
-        Text(text = label)
-    }
-}

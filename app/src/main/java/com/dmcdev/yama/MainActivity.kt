@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                 val authViewModel: AuthViewModel = viewModel(
                     factory = AuthViewModel.factory()
                 )
+                val mapViewModel: MapViewModel = viewModel()
                 val authState by authViewModel.uiState.collectAsState()
                 var isLoggingOut by remember { mutableStateOf(false) }
                 val coroutineScope = rememberCoroutineScope()
@@ -112,6 +113,14 @@ class MainActivity : ComponentActivity() {
                 val displayedUser = currentAuthState.currentUserOrNull()
                 val sessionHealth = currentAuthState.sessionHealth()
                 val isAuthInitializing = currentAuthState.isBootstrapping()
+
+                // Clear map selections only on a real sign-out, not when a Compose tree
+                // is disposed during Activity recreation or process restoration.
+                LaunchedEffect(currentAuthState) {
+                    if (currentAuthState === AuthUiState.SignedOut) {
+                        mapViewModel.onAuthenticatedUserChanged(null)
+                    }
+                }
 
                 val signOut: () -> Unit = {
                     isLoggingOut = true
@@ -237,6 +246,7 @@ class MainActivity : ComponentActivity() {
                         displayedUser != null -> {
                             MainScreen(
                                 user = displayedUser,
+                                mapViewModel = mapViewModel,
                                 sessionHealth = sessionHealth,
                                 onSignOut = signOut,
                                 pendingExternalFileOpenRequest = pendingExternalFileOpenRequestState.value,

@@ -51,6 +51,8 @@ import com.dmcdev.yama.map.featureTypel.MapActivityState
 import com.dmcdev.yama.map.featureTypel.MapMode
 import com.dmcdev.yama.map.featureTypel.MapUiPreferences
 import com.dmcdev.yama.map.featureTypel.resolveLayerOverrideKey
+import com.dmcdev.yama.map.layer.MapLabelDisplayMode
+import com.dmcdev.yama.map.layer.applyMapLabelDisplay
 import com.dmcdev.yama.map.layer.createMapScreenLayerController
 import com.dmcdev.yama.map.location.MapScreenLocationController
 import com.dmcdev.yama.map.location.PendingLocationAction
@@ -95,6 +97,7 @@ import com.dmcdev.yama.resolveOfflineRegionDisplayLabel
 import com.dmcdev.yama.resolveOnlineMapOpenKey
 import com.dmcdev.yama.resolveOnlineStyleSelection
 import com.dmcdev.yama.shouldShowMapboxLogo
+import com.dmcdev.yama.utils.MapUiPreferencesStore
 import com.dmcdev.yama.utils.PlayServicesAppLocationClient
 import com.dmcdev.yama.utils.checkLocationPermissions
 import com.dmcdev.yama.withRequestedStyle
@@ -1124,6 +1127,32 @@ internal fun MapScreenRenderHost(
         selectedDrawing = selectedDrawingForSheet,
         trackedLineTarget = routeDisplayRenderState.trackedLineTarget,
     )
+    val mapLabelDisplayMode by remember(env.context) {
+        MapUiPreferencesStore.mapLabelDisplayModeFlow(env.context)
+    }.collectAsState(initial = MapLabelDisplayMode.NATIVE_ENGLISH)
+    val latestMapLabelMode by rememberUpdatedState(mapLabelDisplayMode)
+
+    // Reapply on preference changes without changing style URLs or reloading tiles.
+    // Guard against applying an old style snapshot while a new style is loading.
+    LaunchedEffect(
+        mapLabelDisplayMode,
+        runtime.currentStyleUri,
+        runtime.activeStyleState.loadedStyleUri,
+        runtime.activeStyleState.loadedStyleJson,
+        runtime.mapLibreMap.value,
+    ) {
+        if (runtime.currentStyleUri == runtime.activeStyleState.loadedStyleUri) {
+            val currentStyle = runtime.mapLibreMap.value?.style
+            if (currentStyle != null && currentStyle.uri == runtime.currentStyleUri) {
+                applyMapLabelDisplay(
+                    currentStyle,
+                    runtime.activeStyleState.loadedStyleJson,
+                    mapLabelDisplayMode,
+                )
+            }
+        }
+    }
+
     val onStyleLoaded = createMapScreenStyleLoadedCallback(
         currentStyleUri = runtime.currentStyleUri,
         activeMode = runtime.activeMode,
@@ -1140,6 +1169,14 @@ internal fun MapScreenRenderHost(
             runtime.isLocationComponentReady.value = false
             runtime.locationStyleGeneration.intValue += 1
         },
+        currentMapLabelDisplayMode = { latestMapLabelMode },
+    )
+    MapScreenStyleResumeRecoveryEffect(
+        lifecycleOwner = env.lifecycleOwner,
+        mapView = runtime.mapView,
+        isActive = isActive,
+        requestedStyleUri = runtime.currentStyleUri,
+        onStyleReloaded = onStyleLoaded,
     )
     val onDownloadRegionSave = createMapScreenDownloadRegionSave(
         onlineRegion = onlineRegion,
