@@ -326,8 +326,6 @@ internal fun MapScreenContent(
                     )
                 }
             }
-        } else {
-            Box(modifier = Modifier.fillMaxSize())
         }
         if (actionState.activityState == MapActivityState.DRAW &&
             actionState.isDrawingCanvasVisible &&
