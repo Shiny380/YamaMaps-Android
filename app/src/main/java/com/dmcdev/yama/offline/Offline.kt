@@ -167,13 +167,15 @@ class OfflineRegionManager(context: Context) {
     private val TAG = "OfflineRegMan"
     private val appContext = context.applicationContext
 
+    private val offlineManager: OfflineManager by lazy {
+        OfflineManager.getInstance(appContext)
+    }
+
     init {
         // OfflineManager depends on MapLibre singleton initialization.
         MapLibre.getInstance(appContext)
-    }
-
-    private val offlineManager: OfflineManager by lazy {
-        OfflineManager.getInstance(appContext)
+        // Preserve more map resources across process death; offline packs are unaffected.
+        offlineManager.setMaximumAmbientCacheSize(200L * 1024 * 1024, null)
     }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val regionsLock = Any()
