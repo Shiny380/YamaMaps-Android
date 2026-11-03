@@ -104,7 +104,7 @@ internal fun transformMapLabelExpression(
 
 private fun isNativeLatinCandidate(node: JSONArray): Boolean =
     node.optString(0) == "let" && node.length() >= 5 &&
-        setOf(node.optString(1), node.optString(3)) == setOf("native", "latin")
+            setOf(node.optString(1), node.optString(3)) == setOf("native", "latin")
 
 private fun isKnownNativeLatinBlock(node: JSONArray): Boolean {
     if (node.length() != 6 || node.optString(1) != "native" ||
@@ -121,11 +121,14 @@ private fun isKnownNativeLatinBlock(node: JSONArray): Boolean {
     val nativeExists = nonEmpty("native")
     val englishExists = nonEmpty("latin")
     return sameExpression(selection.optJSONArray(1), array("all", nativeExists, englishExists)) &&
-        sameExpression(selection.optJSONArray(2), array("concat", variable("native"), "\n", variable("latin"))) &&
-        sameExpression(selection.optJSONArray(3), nativeExists) &&
-        sameExpression(selection.optJSONArray(4), variable("native")) &&
-        sameExpression(selection.optJSONArray(5), englishExists) &&
-        sameExpression(selection.optJSONArray(6), variable("latin"))
+            sameExpression(
+                selection.optJSONArray(2),
+                array("concat", variable("native"), "\n", variable("latin"))
+            ) &&
+            sameExpression(selection.optJSONArray(3), nativeExists) &&
+            sameExpression(selection.optJSONArray(4), variable("native")) &&
+            sameExpression(selection.optJSONArray(5), englishExists) &&
+            sameExpression(selection.optJSONArray(6), variable("latin"))
     // The final fallback at index 7 is deliberately not constrained to a specific name field.
 }
 
@@ -135,7 +138,7 @@ private fun isNameBinding(binding: JSONArray?): Boolean {
     ) return false
     val get = binding.optJSONArray(1) ?: return false
     return get.length() == 2 && get.optString(0) == "get" &&
-        get.optString(1).isNotBlank()
+            get.optString(1).isNotBlank()
 }
 
 private fun sameExpression(actual: JSONArray?, expected: JSONArray): Boolean =

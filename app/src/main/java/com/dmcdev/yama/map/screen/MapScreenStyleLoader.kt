@@ -11,8 +11,8 @@ import com.dmcdev.yama.map.featureTypel.MapMode
 import com.dmcdev.yama.map.featureTypel.mergeLayerGroupOverrides
 import com.dmcdev.yama.map.featureTypel.resolveLayerOverrideKey
 import com.dmcdev.yama.map.layer.MapLabelDisplayMode
-import com.dmcdev.yama.map.layer.applyMapLabelDisplay
 import com.dmcdev.yama.map.layer.applyLayerSettings
+import com.dmcdev.yama.map.layer.applyMapLabelDisplay
 import com.dmcdev.yama.map.layer.parseStyleJson
 import com.dmcdev.yama.utils.getStyleIdFromURL
 import com.dmcdev.yama.withLoadedStyle

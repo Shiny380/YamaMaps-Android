@@ -20,7 +20,10 @@ internal fun applyMapLabelDisplay(
         .getOrNull() ?: return
 
     for (id in planned.skippedLayerIds) {
-        Log.w(LABEL_STYLE_TAG, "Unrecognised localizable text-field in layer $id; leaving unchanged")
+        Log.w(
+            LABEL_STYLE_TAG,
+            "Unrecognised localizable text-field in layer $id; leaving unchanged"
+        )
     }
 
     for (layer in planned.layers) {

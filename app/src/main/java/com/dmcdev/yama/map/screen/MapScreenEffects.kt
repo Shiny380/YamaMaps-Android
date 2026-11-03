@@ -75,7 +75,7 @@ internal fun shouldReloadMissingMapStyle(
     requestedStyleUri: String?,
     nativeStyleUri: String?,
 ): Boolean = mapIsActive && !requestedStyleUri.isNullOrBlank() &&
-    nativeStyleUri != requestedStyleUri
+        nativeStyleUri != requestedStyleUri
 
 /**
  * MapLibre normally retains its style on resume. If Android drops the native style
@@ -107,10 +107,21 @@ internal fun MapScreenStyleResumeRecoveryEffect(
                                 if (latestIsActive.value && latestRequestedStyleUri.value == uri) {
                                     mapView.getMapAsync { map ->
                                         if (latestIsActive.value && latestRequestedStyleUri.value == uri) {
-                                            val nativeStyleUri = runCatching { map.style?.uri }.getOrNull()
-                                            if (shouldReloadMissingMapStyle(true, uri, nativeStyleUri)) {
-                                                Log.w(MAP_SCREEN_TAG, "Restoring missing native map style: $uri")
-                                                map.setStyle(Style.Builder().fromUri(uri)) { style ->
+                                            val nativeStyleUri =
+                                                runCatching { map.style?.uri }.getOrNull()
+                                            if (shouldReloadMissingMapStyle(
+                                                    true,
+                                                    uri,
+                                                    nativeStyleUri
+                                                )
+                                            ) {
+                                                Log.w(
+                                                    MAP_SCREEN_TAG,
+                                                    "Restoring missing native map style: $uri"
+                                                )
+                                                map.setStyle(
+                                                    Style.Builder().fromUri(uri)
+                                                ) { style ->
                                                     if (latestIsActive.value && latestRequestedStyleUri.value == uri) {
                                                         latestOnStyleReloaded.value(style)
                                                     }
@@ -123,6 +134,7 @@ internal fun MapScreenStyleResumeRecoveryEffect(
                         }
                     }
                 }
+
                 else -> Unit
             }
         }

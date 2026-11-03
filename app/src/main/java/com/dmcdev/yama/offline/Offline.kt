@@ -177,6 +177,7 @@ class OfflineRegionManager(context: Context) {
         // Preserve more map resources across process death; offline packs are unaffected.
         offlineManager.setMaximumAmbientCacheSize(200L * 1024 * 1024, null)
     }
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val regionsLock = Any()
     private val _allRegions = MutableStateFlow<List<OfflineRegionItem>>(emptyList())

@@ -60,14 +60,19 @@ internal fun AnnouncementHistoryScreen(
                 title = { Text("Previous Announcements") },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings")
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to settings"
+                        )
                     }
                 },
             )
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
         ) {
             items(history.announcements, key = Announcement::id) { item ->
                 ListItem(
@@ -98,21 +103,27 @@ internal fun AnnouncementHistoryScreen(
                         history.loadNextPage()
                     }
                     Box(
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
                         contentAlignment = Alignment.Center,
                     ) { CircularProgressIndicator() }
                 }
             } else if (history.isLoading) {
                 item(key = "loading") {
                     Box(
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
                         contentAlignment = Alignment.Center,
                     ) { CircularProgressIndicator() }
                 }
             } else if (history.errorMessage != null) {
                 item(key = "error") {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -130,7 +141,9 @@ internal fun AnnouncementHistoryScreen(
                 item(key = "empty") {
                     Text(
                         "No previous announcements",
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

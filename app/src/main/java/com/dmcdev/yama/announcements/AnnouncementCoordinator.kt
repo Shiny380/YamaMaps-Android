@@ -57,8 +57,8 @@ internal class AnnouncementCoordinator(
                 if (page.isEmpty()) break
                 val blockedIndex = page.indexOfFirst {
                     !it.isExpired(Instant.now()) &&
-                        ((it.minAndroidVersionCode ?: 0) > BuildConfig.VERSION_CODE ||
-                            it.contentFormat != "markdown" || it.bodyMarkdown.isNullOrBlank())
+                            ((it.minAndroidVersionCode ?: 0) > BuildConfig.VERSION_CODE ||
+                                    it.contentFormat != "markdown" || it.bodyMarkdown.isNullOrBlank())
                 }
                 fetched += if (blockedIndex >= 0) page.take(blockedIndex + 1) else page
                 nextCursor = page.last().id
@@ -69,7 +69,12 @@ internal class AnnouncementCoordinator(
                 // scan is in flight. Apply and publish one atomic state update.
                 cached = store.update(userId) { state ->
                     state.confirmServerCursor(serverCursor)
-                        .reconcileUnread(scanStartId = maxOf(serverCursor, local.acknowledgedThrough), fetched = fetched)
+                        .reconcileUnread(
+                            scanStartId = maxOf(
+                                serverCursor,
+                                local.acknowledgedThrough
+                            ), fetched = fetched
+                        )
                 }
                 publish()
             }

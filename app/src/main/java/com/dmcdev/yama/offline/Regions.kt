@@ -69,8 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.dmcdev.yama.ConnectionStatusBanner
 import com.dmcdev.yama.R
-import com.dmcdev.yama.utils.MapUiPreferencesStore
 import com.dmcdev.yama.subscriptions.EntitlementAccessLevel
+import com.dmcdev.yama.utils.MapUiPreferencesStore
 import kotlinx.parcelize.Parcelize
 import org.json.JSONObject
 import org.maplibre.android.geometry.LatLngBounds
@@ -140,8 +140,10 @@ data class NavRegion(
         val names = when (preferences.nameMode) {
             RegionNameDisplayMode.NATIVE_ENGLISH ->
                 nativeName?.let { "$it  ·  $name" } ?: name
+
             RegionNameDisplayMode.ENGLISH_NATIVE ->
                 nativeName?.let { "$name  ·  $it" } ?: name
+
             RegionNameDisplayMode.ENGLISH_ONLY -> name
             RegionNameDisplayMode.NATIVE_ONLY -> nativeName ?: name
         }
@@ -214,9 +216,9 @@ fun parseNavRegion(json: JSONObject): NavRegion? {
             if (json.isNull("access")) null else json.optString("access")
         ),
         nameNonLatin = if (json.isNull("name:nonlatin")) null
-            else json.optString("name:nonlatin").trim().ifEmpty { null },
+        else json.optString("name:nonlatin").trim().ifEmpty { null },
         countryCode = if (json.isNull("country_code")) null
-            else json.optString("country_code").trim().uppercase(Locale.ROOT).ifEmpty { null },
+        else json.optString("country_code").trim().uppercase(Locale.ROOT).ifEmpty { null },
     )
 }
 
@@ -314,7 +316,11 @@ fun RegionNavigationList(
         Scaffold(
             modifier = modifier,
             topBar = {
-                TopAppBar(title = { Text(displayRegion?.formattedDisplayLabel(displayPreferences) ?: "") }, navigationIcon = {
+                TopAppBar(title = {
+                    Text(
+                        displayRegion?.formattedDisplayLabel(displayPreferences) ?: ""
+                    )
+                }, navigationIcon = {
                     if (regionHistoryCount > 1) {
                         IconButton(onClick = onBackClick) {
                             Icon(Icons.Default.ArrowBackIosNew, contentDescription = "Back")

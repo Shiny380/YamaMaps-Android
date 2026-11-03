@@ -8,8 +8,8 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dmcdev.yama.map.featureTypel.ActionDockPosition
-import com.dmcdev.yama.map.layer.MapLabelDisplayMode
 import com.dmcdev.yama.map.featureTypel.MapUiPreferences
+import com.dmcdev.yama.map.layer.MapLabelDisplayMode
 import com.dmcdev.yama.offline.RegionDisplayPreferences
 import com.dmcdev.yama.offline.RegionNameDisplayMode
 import com.dmcdev.yama.ui.theme.ActiveColorPreset
@@ -85,7 +85,10 @@ object MapUiPreferencesStore {
         context.mapUiPreferencesDataStore.edit { it[regionShowFlagsKey] = show.toString() }
     }
 
-    internal fun regionDisplayPreferencesFrom(modeName: String?, showFlagsName: String?): RegionDisplayPreferences =
+    internal fun regionDisplayPreferencesFrom(
+        modeName: String?,
+        showFlagsName: String?
+    ): RegionDisplayPreferences =
         RegionDisplayPreferences(
             nameMode = RegionNameDisplayMode.entries.firstOrNull { it.name == modeName }
                 ?: RegionNameDisplayMode.NATIVE_ENGLISH,

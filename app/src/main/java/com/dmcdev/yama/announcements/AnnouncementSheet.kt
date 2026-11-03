@@ -82,7 +82,9 @@ internal fun AnnouncementDetailSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(
-                    modifier = Modifier.weight(1f).padding(top = 6.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
@@ -124,7 +126,10 @@ internal fun AnnouncementDetailSheet(
                             modifier = Modifier.fillMaxWidth(),
                             typography = markdownTypography(
                                 h1 = bodyText.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
-                                h2 = bodyText.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                                h2 = bodyText.copy(
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
                                 h3 = smallHeading,
                                 h4 = smallHeading,
                                 h5 = smallHeading,

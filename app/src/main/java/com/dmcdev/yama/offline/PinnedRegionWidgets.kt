@@ -176,9 +176,11 @@ internal fun PinnedRegionReorderSheet(
     val rowMinHeight = 64.dp
     val rowStepPx = with(LocalDensity.current) { (rowMinHeight + rowSpacing).toPx() }
 
-    Column(modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Reorder pins",

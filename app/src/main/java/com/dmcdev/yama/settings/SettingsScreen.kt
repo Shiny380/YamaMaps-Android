@@ -321,10 +321,15 @@ fun SettingsScreen(
                                 ) {
                                     Text("Region names", modifier = Modifier.weight(1f))
                                     Box {
-                                        OutlinedButton(onClick = { regionNameMenuExpanded = true }) {
+                                        OutlinedButton(onClick = {
+                                            regionNameMenuExpanded = true
+                                        }) {
                                             Text(regionDisplayPreferences.nameMode.label)
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                            Icon(
+                                                Icons.Default.ArrowDropDown,
+                                                contentDescription = null
+                                            )
                                         }
                                         DropdownMenu(
                                             expanded = regionNameMenuExpanded,
@@ -336,7 +341,10 @@ fun SettingsScreen(
                                                     onClick = {
                                                         regionNameMenuExpanded = false
                                                         coroutineScope.launch {
-                                                            MapUiPreferencesStore.setRegionNameMode(context, mode)
+                                                            MapUiPreferencesStore.setRegionNameMode(
+                                                                context,
+                                                                mode
+                                                            )
                                                         }
                                                     },
                                                 )
@@ -355,7 +363,10 @@ fun SettingsScreen(
                                         checked = regionDisplayPreferences.showFlags,
                                         onCheckedChange = { show ->
                                             coroutineScope.launch {
-                                                MapUiPreferencesStore.setRegionShowFlags(context, show)
+                                                MapUiPreferencesStore.setRegionShowFlags(
+                                                    context,
+                                                    show
+                                                )
                                             }
                                         },
                                     )
