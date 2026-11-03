@@ -154,10 +154,17 @@ private data class PendingCanvasNavigation(
     val continueNavigation: () -> Unit,
 )
 
+internal fun shouldLeaveMapWithoutRegion(
+    mapRouteActive: Boolean,
+    onlineRegionSelected: Boolean,
+    offlineRegionSelected: Boolean,
+): Boolean = mapRouteActive && !onlineRegionSelected && !offlineRegionSelected
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MainScreen(
     user: User,
+    mapViewModel: MapViewModel,
     sessionHealth: AuthSessionHealth,
     onSignOut: () -> Unit,
     pendingExternalFileOpenRequest: ExternalFileOpenRequest? = null,
@@ -191,7 +198,6 @@ internal fun MainScreen(
     var currentServerBaseUrl by rememberSaveable {
         mutableStateOf(getCurrentServerBaseUrl())
     }
-    val mapViewModel: MapViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val canvasRepository = remember(context.applicationContext) {
         CanvasRepository(context.applicationContext)
     }
@@ -269,11 +275,6 @@ internal fun MainScreen(
             mapViewModel.onSessionRecovered()
         }
         previousSessionHealth = sessionHealth
-    }
-    DisposableEffect(mapViewModel) {
-        onDispose {
-            mapViewModel.onAuthenticatedUserChanged(null)
-        }
     }
 
     LaunchedEffect(context) {
@@ -402,6 +403,23 @@ internal fun MainScreen(
         navController.navigate(Destination.MAIN_MENU.route) {
             popUpTo(Destination.MAP.route) { inclusive = true }
             launchSingleTop = true
+        }
+    }
+
+    // NavController may restore the Map destination after Android kills the process.
+    // A missing selection must never trap the user on an empty map.
+    LaunchedEffect(
+        isMapRouteActive,
+        uiState.selectedOnlineRegionRef,
+        uiState.selectedOfflineRegionRef,
+    ) {
+        if (shouldLeaveMapWithoutRegion(
+                isMapRouteActive,
+                uiState.selectedOnlineRegionRef != null,
+                uiState.selectedOfflineRegionRef != null,
+            )
+        ) {
+            navigateBackFromMap()
         }
     }
 

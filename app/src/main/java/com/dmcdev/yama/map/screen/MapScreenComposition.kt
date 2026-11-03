@@ -1171,6 +1171,13 @@ internal fun MapScreenRenderHost(
         },
         currentMapLabelDisplayMode = { latestMapLabelMode },
     )
+    MapScreenStyleResumeRecoveryEffect(
+        lifecycleOwner = env.lifecycleOwner,
+        mapView = runtime.mapView,
+        isActive = isActive,
+        requestedStyleUri = runtime.currentStyleUri,
+        onStyleReloaded = onStyleLoaded,
+    )
     val onDownloadRegionSave = createMapScreenDownloadRegionSave(
         onlineRegion = onlineRegion,
         downloadRegionSelection = runtime.downloadRegionSelection,

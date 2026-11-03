@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -63,10 +64,72 @@ import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+internal fun shouldReloadMissingMapStyle(
+    mapIsActive: Boolean,
+    requestedStyleUri: String?,
+    nativeStyleUri: String?,
+): Boolean = mapIsActive && !requestedStyleUri.isNullOrBlank() &&
+    nativeStyleUri != requestedStyleUri
+
+/**
+ * MapLibre normally retains its style on resume. If Android drops the native style
+ * while the app is backgrounded, recover the same URI (including offline styles)
+ * without clearing caches or re-opening the region.
+ */
+@Composable
+internal fun MapScreenStyleResumeRecoveryEffect(
+    lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    mapView: MapView,
+    isActive: Boolean,
+    requestedStyleUri: String?,
+    onStyleReloaded: (Style) -> Unit,
+) {
+    val latestRequestedStyleUri = rememberUpdatedState(requestedStyleUri)
+    val latestIsActive = rememberUpdatedState(isActive)
+    val latestOnStyleReloaded = rememberUpdatedState(onStyleReloaded)
+    DisposableEffect(lifecycleOwner, mapView, isActive, requestedStyleUri) {
+        var stoppedWhileActive = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> stoppedWhileActive = isActive
+                Lifecycle.Event.ON_RESUME -> {
+                    if (stoppedWhileActive) {
+                        stoppedWhileActive = false
+                        val uri = requestedStyleUri
+                        if (isActive && !uri.isNullOrBlank()) {
+                            mapView.post {
+                                if (latestIsActive.value && latestRequestedStyleUri.value == uri) {
+                                    mapView.getMapAsync { map ->
+                                        if (latestIsActive.value && latestRequestedStyleUri.value == uri) {
+                                            val nativeStyleUri = runCatching { map.style?.uri }.getOrNull()
+                                            if (shouldReloadMissingMapStyle(true, uri, nativeStyleUri)) {
+                                                Log.w(MAP_SCREEN_TAG, "Restoring missing native map style: $uri")
+                                                map.setStyle(Style.Builder().fromUri(uri)) { style ->
+                                                    if (latestIsActive.value && latestRequestedStyleUri.value == uri) {
+                                                        latestOnStyleReloaded.value(style)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
 
 @Composable
 internal fun MapScreenRecordingDemElevationProviderEffect(

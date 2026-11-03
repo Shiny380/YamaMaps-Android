@@ -257,7 +257,14 @@ internal fun MapScreenContent(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (sceneState.styleBuilder != null) {
+        if (sceneState.styleBuilder == null) {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                androidx.compose.material3.CircularProgressIndicator()
+            }
+        } else {
             MapLibre(
                 modifier = Modifier
                     .fillMaxSize()

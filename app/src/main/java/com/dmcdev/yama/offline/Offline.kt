@@ -273,7 +273,6 @@ class OfflineRegionManager(context: Context) {
     }
 
     fun initOfflineRegions() {
-        offlineManager.clearAmbientCache(null)
         if (_allRegions.value.isNotEmpty()) {
             Log.w(TAG, "unnecessary call to initOfflineRegions")
             return
