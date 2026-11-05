@@ -1163,6 +1163,7 @@ internal fun MainScreen(
                         offlineRegion = selectedOfflineRegion,
                         baseMapStyles = uiState.baseMapStyles,
                         hasServerConnectionIssue = uiState.hasServerConnectionIssue,
+                        sessionHealth = sessionHealth,
                         regionNavigationNonce = uiState.regionNavigationNonce,
                         user = user,
                         onBackToMainMenu = ::navigateBackFromMap,

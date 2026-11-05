@@ -1097,6 +1097,7 @@ internal fun MapScreenRenderHost(
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
     isActive: Boolean,
+    sessionHealth: com.dmcdev.yama.auth.AuthSessionHealth,
     backNavigationEnabled: Boolean,
     mapUiPreferences: MapUiPreferences,
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit,
@@ -1153,6 +1154,32 @@ internal fun MapScreenRenderHost(
         }
     }
 
+    // Online styles must not race the asynchronous Supabase session restore.
+    // Once started, keep the existing map mounted during transient auth degradation.
+    val authReady = sessionHealth === com.dmcdev.yama.auth.AuthSessionHealth.Healthy
+    var styleWasAllowed by remember(runtime.activeMode, runtime.currentStyleUri) {
+        mutableStateOf(false)
+    }
+    val styleLoadAllowed = canStartMapStyleLoad(
+        mode = runtime.activeMode,
+        sessionHealth = sessionHealth,
+        alreadyStarted = styleWasAllowed,
+    )
+    LaunchedEffect(styleLoadAllowed) {
+        if (styleLoadAllowed) styleWasAllowed = true
+    }
+    val authRecoveryEpoch = remember { mutableIntStateOf(0) }
+    var previousAuthHealth by remember { mutableStateOf(sessionHealth) }
+    LaunchedEffect(sessionHealth) {
+        if (previousAuthHealth !== com.dmcdev.yama.auth.AuthSessionHealth.Healthy &&
+            previousAuthHealth !== com.dmcdev.yama.auth.AuthSessionHealth.Initializing &&
+            authReady
+        ) {
+            authRecoveryEpoch.intValue += 1
+        }
+        previousAuthHealth = sessionHealth
+    }
+
     val onStyleLoaded = createMapScreenStyleLoadedCallback(
         currentStyleUri = runtime.currentStyleUri,
         activeMode = runtime.activeMode,
@@ -1171,11 +1198,16 @@ internal fun MapScreenRenderHost(
         },
         currentMapLabelDisplayMode = { latestMapLabelMode },
     )
-    MapScreenStyleResumeRecoveryEffect(
+    MapScreenStyleRecoveryEffect(
         lifecycleOwner = env.lifecycleOwner,
         mapView = runtime.mapView,
         isActive = isActive,
+        styleLoadAllowed = styleLoadAllowed,
         requestedStyleUri = runtime.currentStyleUri,
+        loadedStyleUri = runtime.activeStyleState.loadedStyleUri,
+        styleMetadataReady = runtime.currentStyleUri == com.dmcdev.yama.DEFAULT_MAP_STYLE ||
+            runtime.activeStyleState.loadedStyleJson != null,
+        authRecoveryEpoch = authRecoveryEpoch.intValue,
         onStyleReloaded = onStyleLoaded,
     )
     val onDownloadRegionSave = createMapScreenDownloadRegionSave(
@@ -1232,7 +1264,7 @@ internal fun MapScreenRenderHost(
     val canCopyOrExportCurrentCanvas = currentCanvasAccess.canCopyOrExport
 
     val sceneState = MapScreenSceneState(
-        styleBuilder = runtime.styleBuilder,
+        styleBuilder = if (styleLoadAllowed) runtime.styleBuilder else null,
         mapView = runtime.mapView,
         mapLibreMap = runtime.mapLibreMap.value,
         cameraPosition = runtime.cameraPosition,

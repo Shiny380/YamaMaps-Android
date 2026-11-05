@@ -4,6 +4,8 @@ import com.dmcdev.yama.LayerProps
 import com.dmcdev.yama.TileSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MapScreenStyleLoaderTest {
@@ -31,6 +33,14 @@ class MapScreenStyleLoaderTest {
         )
 
         assertNull(sourceId)
+    }
+
+    @Test
+    fun styleJsonIsRequiredForRemoteStyles() {
+        assertTrue(isUsableLoadedStyleJson("asset://defaultstyle.json", null))
+        assertFalse(isUsableLoadedStyleJson("https://example.org/styles/terrain.json", null))
+        assertFalse(isUsableLoadedStyleJson("https://example.org/styles/terrain.json", ""))
+        assertTrue(isUsableLoadedStyleJson("https://example.org/styles/terrain.json", "{}"))
     }
 
     private fun tileSource(type: String) = TileSource(

@@ -68,19 +68,26 @@ internal fun createMapScreenStyleLoadedCallback(
     )
     var parsedTileSettings = emptyMap<String, TileSource>()
     var parsedLayerGroups = emptyMap<String, LayerGroup>()
-    if (styleUri != DEFAULT_MAP_STYLE && styleJson != null) {
-        runCatching { parseStyleJson(styleJson) }
-            .onSuccess { pair ->
-                parsedTileSettings = pair.first
-                parsedLayerGroups = pair.second
-            }
+    if (styleUri != DEFAULT_MAP_STYLE) {
+        if (!isUsableLoadedStyleJson(styleUri, styleJson)) {
+            Log.w(MAP_SCREEN_TAG, "Ignoring style with missing JSON: $styleUri")
+            return@onStyleLoaded
+        }
+        val parsed = runCatching { parseStyleJson(styleJson) }
             .onFailure { exception ->
-                Log.w(
-                    MAP_SCREEN_TAG,
-                    "Failed to parse loaded style for $styleUri; ignoring stale callback",
-                    exception,
-                )
+                Log.w(MAP_SCREEN_TAG, "Failed to parse style JSON for $styleUri", exception)
             }
+            .getOrNull() ?: return@onStyleLoaded
+        parsedTileSettings = parsed.first
+        parsedLayerGroups = parsed.second
+        // Our online styles expose configurable layers; an empty result is not ready.
+        if (activeMode == MapMode.ONLINE &&
+            styleUri.contains("/be/styles/") &&
+            parsedLayerGroups.isEmpty()
+        ) {
+            Log.w(MAP_SCREEN_TAG, "Ignoring online style without layer groups: $styleUri")
+            return@onStyleLoaded
+        }
     }
     val rasterDemSourceId = resolveRasterDemSourceId(parsedTileSettings)
     Log.d(
@@ -139,6 +146,9 @@ internal fun createMapScreenStyleLoadedCallback(
     applyMapLabelDisplay(loadedStyle, styleJson, currentMapLabelDisplayMode())
     onLocationStyleLoaded()
 }
+
+internal fun isUsableLoadedStyleJson(styleUri: String, styleJson: String?): Boolean =
+    styleUri == DEFAULT_MAP_STYLE || !styleJson.isNullOrBlank()
 
 internal fun resolveRasterDemSourceId(tileSources: Map<String, TileSource>): String? =
     tileSources.entries.firstOrNull { it.value.type == "raster-dem" }?.key
