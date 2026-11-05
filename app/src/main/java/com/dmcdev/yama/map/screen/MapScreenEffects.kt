@@ -64,11 +64,11 @@ import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.coroutines.resume
 
 internal fun shouldReloadMissingMapStyle(
     mapIsActive: Boolean,
@@ -104,7 +104,7 @@ private suspend fun awaitRecoveryMap(mapView: MapView): MapLibreMap? =
     kotlinx.coroutines.withTimeoutOrNull(3_000L) {
         kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
             mapView.getMapAsync { map ->
-                if (continuation.isActive) continuation.resume(map) {}
+                if (continuation.isActive) continuation.resume(map)
             }
         }
     }
@@ -142,10 +142,10 @@ internal fun MapScreenStyleRecoveryEffect(
         androidx.compose.runtime.mutableIntStateOf(0)
     }
     val lastHandledAuthRecovery = androidx.compose.runtime.remember(mapView, requestedStyleUri) {
-        androidx.compose.runtime.mutableIntStateOf(0)
+        androidx.compose.runtime.mutableIntStateOf(authRecoveryEpoch)
     }
     val lastHandledFailure = androidx.compose.runtime.remember(mapView, requestedStyleUri) {
-        androidx.compose.runtime.mutableIntStateOf(0)
+        androidx.compose.runtime.mutableIntStateOf(failureEpoch.intValue)
     }
     val latestIsActive = rememberUpdatedState(isActive)
     val latestStyleAllowed = rememberUpdatedState(styleLoadAllowed)

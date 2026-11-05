@@ -1,6 +1,7 @@
 package com.dmcdev.yama.map.screen
 
 import android.util.Log
+import org.json.JSONObject
 import com.dmcdev.yama.DEFAULT_MAP_STYLE
 import com.dmcdev.yama.LayerGroup
 import com.dmcdev.yama.MAP_SCREEN_TAG
@@ -70,7 +71,7 @@ internal fun createMapScreenStyleLoadedCallback(
     var parsedLayerGroups = emptyMap<String, LayerGroup>()
     if (styleUri != DEFAULT_MAP_STYLE) {
         if (!isUsableLoadedStyleJson(styleUri, styleJson)) {
-            Log.w(MAP_SCREEN_TAG, "Ignoring style with missing JSON: $styleUri")
+            Log.w(MAP_SCREEN_TAG, "Ignoring style with missing or invalid JSON: $styleUri")
             return@onStyleLoaded
         }
         val validatedStyleJson = styleJson?.takeIf { it.isNotBlank() }
@@ -149,8 +150,16 @@ internal fun createMapScreenStyleLoadedCallback(
     onLocationStyleLoaded()
 }
 
-internal fun isUsableLoadedStyleJson(styleUri: String, styleJson: String?): Boolean =
-    styleUri == DEFAULT_MAP_STYLE || !styleJson.isNullOrBlank()
+internal fun isUsableLoadedStyleJson(styleUri: String, styleJson: String?): Boolean {
+    if (styleUri == DEFAULT_MAP_STYLE) return true
+    if (styleJson.isNullOrBlank()) return false
+    return runCatching {
+        val json = JSONObject(styleJson)
+        json.optJSONObject("sources") != null &&
+            json.optJSONArray("layers") != null &&
+            (!json.has("layer-groups") || json.optJSONObject("layer-groups") != null)
+    }.getOrDefault(false)
+}
 
 internal fun resolveRasterDemSourceId(tileSources: Map<String, TileSource>): String? =
     tileSources.entries.firstOrNull { it.value.type == "raster-dem" }?.key

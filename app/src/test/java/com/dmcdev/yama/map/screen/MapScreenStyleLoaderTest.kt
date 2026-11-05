@@ -40,7 +40,12 @@ class MapScreenStyleLoaderTest {
         assertTrue(isUsableLoadedStyleJson("asset://defaultstyle.json", null))
         assertFalse(isUsableLoadedStyleJson("https://example.org/styles/terrain.json", null))
         assertFalse(isUsableLoadedStyleJson("https://example.org/styles/terrain.json", ""))
-        assertTrue(isUsableLoadedStyleJson("https://example.org/styles/terrain.json", "{}"))
+        assertFalse(isUsableLoadedStyleJson("https://example.org/styles/terrain.json", "{}"))
+        assertFalse(isUsableLoadedStyleJson("https://example.org/styles/terrain.json", "not-json"))
+        assertFalse(isUsableLoadedStyleJson("https://example.org/styles/terrain.json",
+            "{\"sources\":{},\"layers\":[],\"layer-groups\":\"invalid\"}"))
+        assertTrue(isUsableLoadedStyleJson("https://example.org/styles/terrain.json",
+            "{\"sources\":{},\"layers\":[]}"))
     }
 
     private fun tileSource(type: String) = TileSource(
