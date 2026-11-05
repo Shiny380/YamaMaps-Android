@@ -108,6 +108,7 @@ import org.ramani.compose.MapStyle as RamaniMapStyle
 
 internal data class MapScreenSceneState(
     val styleBuilder: RamaniMapStyle?,
+    val styleReloadToken: Int,
     val mapView: MapView,
     val mapLibreMap: MapLibreMap?,
     val cameraPosition: CameraPositionState,
@@ -265,6 +266,7 @@ internal fun MapScreenContent(
                 androidx.compose.material3.CircularProgressIndicator()
             }
         } else {
+            androidx.compose.runtime.key(sceneState.styleReloadToken) {
             MapLibre(
                 modifier = Modifier
                     .fillMaxSize()
@@ -325,6 +327,7 @@ internal fun MapScreenContent(
                         onDismiss = events.onDismissDownloadRegion,
                     )
                 }
+            }
             }
         }
         if (actionState.activityState == MapActivityState.DRAW &&

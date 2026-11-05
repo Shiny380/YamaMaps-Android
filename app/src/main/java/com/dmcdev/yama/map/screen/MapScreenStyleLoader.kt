@@ -73,7 +73,9 @@ internal fun createMapScreenStyleLoadedCallback(
             Log.w(MAP_SCREEN_TAG, "Ignoring style with missing JSON: $styleUri")
             return@onStyleLoaded
         }
-        val parsed = runCatching { parseStyleJson(styleJson) }
+        val validatedStyleJson = styleJson?.takeIf { it.isNotBlank() }
+            ?: return@onStyleLoaded
+        val parsed = runCatching { parseStyleJson(validatedStyleJson) }
             .onFailure { exception ->
                 Log.w(MAP_SCREEN_TAG, "Failed to parse style JSON for $styleUri", exception)
             }

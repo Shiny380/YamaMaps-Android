@@ -65,7 +65,6 @@ import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import kotlin.coroutines.resume
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
 import kotlin.time.Duration.Companion.milliseconds
@@ -105,14 +104,15 @@ private suspend fun awaitRecoveryMap(mapView: MapView): MapLibreMap? =
     kotlinx.coroutines.withTimeoutOrNull(3_000L) {
         kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
             mapView.getMapAsync { map ->
-                if (continuation.isActive) continuation.resume(map)
+                if (continuation.isActive) continuation.resume(map) {}
             }
         }
     }
 
 /**
  * Recovery for native style failures, delayed auth restoration, and long background periods.
- * A failed setStyle() has no success callback; the watchdog checks again after each attempt.
+ * Ramani's failed awaitStyle() must be restarted through a new composition key;
+ * directly calling native setStyle() could strand its suspended coroutine.
  * Retries are bounded per foreground session and never clear the disk tile cache.
  */
 @Composable
@@ -125,7 +125,7 @@ internal fun MapScreenStyleRecoveryEffect(
     loadedStyleUri: String?,
     styleMetadataReady: Boolean,
     authRecoveryEpoch: Int,
-    onStyleReloaded: (Style) -> Unit,
+    onRetryStyle: () -> Unit,
 ) {
     val foregroundEpoch = androidx.compose.runtime.remember(mapView) {
         androidx.compose.runtime.mutableIntStateOf(0)
@@ -152,7 +152,7 @@ internal fun MapScreenStyleRecoveryEffect(
     val latestRequestedUri = rememberUpdatedState(requestedStyleUri)
     val latestLoadedUri = rememberUpdatedState(loadedStyleUri)
     val latestMetadataReady = rememberUpdatedState(styleMetadataReady)
-    val latestStyleCallback = rememberUpdatedState(onStyleReloaded)
+    val latestRetryStyle = rememberUpdatedState(onRetryStyle)
 
     DisposableEffect(lifecycleOwner, mapView) {
         val listener = MapView.OnDidFailLoadingMapListener { message ->
@@ -242,13 +242,7 @@ internal fun MapScreenStyleRecoveryEffect(
                 MAP_SCREEN_TAG,
                 "Recovering map style (attempt ${recoveryAttempts.intValue}/$MAX_STYLE_RECOVERY_ATTEMPTS): $uri"
             )
-            map.setStyle(Style.Builder().fromUri(uri)) { style ->
-                if (latestIsActive.value && latestStyleAllowed.value &&
-                    latestRequestedUri.value == uri
-                ) {
-                    latestStyleCallback.value(style)
-                }
-            }
+            latestRetryStyle.value()
             delay(STYLE_RECOVERY_LOAD_TIMEOUT_MS)
         }
         if (recoveryAttempts.intValue >= MAX_STYLE_RECOVERY_ATTEMPTS) {
