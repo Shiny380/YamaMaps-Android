@@ -1211,7 +1211,7 @@ internal fun MapScreenRenderHost(
         loadedStyleUri = runtime.activeStyleState.loadedStyleUri,
         styleMetadataReady = runtime.currentStyleUri == com.dmcdev.yama.DEFAULT_MAP_STYLE ||
             runtime.activeStyleState.loadedStyleJson != null,
-        authRecoveryEpoch = authRecoveryEpoch.intValue,
+        authRecoveryEpoch = if (runtime.activeMode == MapMode.ONLINE) authRecoveryEpoch.intValue else 0,
         onRetryStyle = {
             // A failed Ramani awaitStyle() may still be suspended. Restart its effect,
             // not just the native map, so the Compose overlay tree also recovers.
