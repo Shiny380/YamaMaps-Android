@@ -64,9 +64,9 @@ import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
+import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -77,69 +77,178 @@ internal fun shouldReloadMissingMapStyle(
 ): Boolean = mapIsActive && !requestedStyleUri.isNullOrBlank() &&
         nativeStyleUri != requestedStyleUri
 
+internal fun canStartMapStyleLoad(
+    mode: com.dmcdev.yama.map.featureTypel.MapMode,
+    sessionHealth: com.dmcdev.yama.auth.AuthSessionHealth,
+    alreadyStarted: Boolean,
+): Boolean = mode == com.dmcdev.yama.map.featureTypel.MapMode.OFFLINE ||
+        alreadyStarted || sessionHealth === com.dmcdev.yama.auth.AuthSessionHealth.Healthy
+
+internal fun shouldRecoverMapStyle(
+    mapIsActive: Boolean,
+    styleLoadAllowed: Boolean,
+    requestedStyleUri: String?,
+    loadedStyleUri: String?,
+    nativeStyleUri: String?,
+    styleMetadataReady: Boolean,
+): Boolean = mapIsActive && styleLoadAllowed && !requestedStyleUri.isNullOrBlank() &&
+        (requestedStyleUri != loadedStyleUri ||
+                requestedStyleUri != nativeStyleUri || !styleMetadataReady)
+
+private const val INITIAL_STYLE_RECOVERY_DELAY_MS = 10_000L
+private const val REACTIVE_STYLE_RECOVERY_DELAY_MS = 750L
+private const val STYLE_RECOVERY_LOAD_TIMEOUT_MS = 10_000L
+private const val MAX_STYLE_RECOVERY_ATTEMPTS = 3
+
+private suspend fun awaitRecoveryMap(mapView: MapView): MapLibreMap? =
+    kotlinx.coroutines.withTimeoutOrNull(3_000L.milliseconds) {
+        kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            mapView.getMapAsync { map ->
+                if (continuation.isActive) continuation.resume(map)
+            }
+        }
+    }
+
 /**
- * MapLibre normally retains its style on resume. If Android drops the native style
- * while the app is backgrounded, recover the same URI (including offline styles)
- * without clearing caches or re-opening the region.
+ * Recovery for native style failures, delayed auth restoration, and long background periods.
+ * Ramani's failed awaitStyle() must be restarted through a new composition key;
+ * directly calling native setStyle() could strand its suspended coroutine.
+ * Retries are bounded per foreground session and never clear the disk tile cache.
  */
 @Composable
-internal fun MapScreenStyleResumeRecoveryEffect(
+internal fun MapScreenStyleRecoveryEffect(
     lifecycleOwner: androidx.lifecycle.LifecycleOwner,
     mapView: MapView,
     isActive: Boolean,
+    styleLoadAllowed: Boolean,
     requestedStyleUri: String?,
-    onStyleReloaded: (Style) -> Unit,
+    loadedStyleUri: String?,
+    styleMetadataReady: Boolean,
+    authRecoveryEpoch: Int,
+    onRetryStyle: () -> Unit,
 ) {
-    val latestRequestedStyleUri = rememberUpdatedState(requestedStyleUri)
+    val foregroundEpoch = androidx.compose.runtime.remember(mapView) {
+        androidx.compose.runtime.mutableIntStateOf(0)
+    }
+    val failureEpoch = androidx.compose.runtime.remember(mapView) {
+        androidx.compose.runtime.mutableIntStateOf(0)
+    }
+    val foreground = androidx.compose.runtime.remember(lifecycleOwner) {
+        androidx.compose.runtime.mutableStateOf(
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        )
+    }
+    val recoveryAttempts = androidx.compose.runtime.remember(mapView, requestedStyleUri) {
+        androidx.compose.runtime.mutableIntStateOf(0)
+    }
+    val lastHandledAuthRecovery = androidx.compose.runtime.remember(mapView, requestedStyleUri) {
+        androidx.compose.runtime.mutableIntStateOf(authRecoveryEpoch)
+    }
+    val lastHandledFailure = androidx.compose.runtime.remember(mapView, requestedStyleUri) {
+        androidx.compose.runtime.mutableIntStateOf(failureEpoch.intValue)
+    }
     val latestIsActive = rememberUpdatedState(isActive)
-    val latestOnStyleReloaded = rememberUpdatedState(onStyleReloaded)
-    DisposableEffect(lifecycleOwner, mapView, isActive, requestedStyleUri) {
-        var stoppedWhileActive = false
+    val latestStyleAllowed = rememberUpdatedState(styleLoadAllowed)
+    val latestRequestedUri = rememberUpdatedState(requestedStyleUri)
+    val latestLoadedUri = rememberUpdatedState(loadedStyleUri)
+    val latestMetadataReady = rememberUpdatedState(styleMetadataReady)
+    val latestRetryStyle = rememberUpdatedState(onRetryStyle)
+
+    DisposableEffect(lifecycleOwner, mapView) {
+        val listener = MapView.OnDidFailLoadingMapListener { message ->
+            Log.w(MAP_SCREEN_TAG, "Native map load failed: $message")
+            failureEpoch.intValue += 1
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> stoppedWhileActive = isActive
                 Lifecycle.Event.ON_RESUME -> {
-                    if (stoppedWhileActive) {
-                        stoppedWhileActive = false
-                        val uri = requestedStyleUri
-                        if (isActive && !uri.isNullOrBlank()) {
-                            mapView.post {
-                                if (latestIsActive.value && latestRequestedStyleUri.value == uri) {
-                                    mapView.getMapAsync { map ->
-                                        if (latestIsActive.value && latestRequestedStyleUri.value == uri) {
-                                            val nativeStyleUri =
-                                                runCatching { map.style?.uri }.getOrNull()
-                                            if (shouldReloadMissingMapStyle(
-                                                    true,
-                                                    uri,
-                                                    nativeStyleUri
-                                                )
-                                            ) {
-                                                Log.w(
-                                                    MAP_SCREEN_TAG,
-                                                    "Restoring missing native map style: $uri"
-                                                )
-                                                map.setStyle(
-                                                    Style.Builder().fromUri(uri)
-                                                ) { style ->
-                                                    if (latestIsActive.value && latestRequestedStyleUri.value == uri) {
-                                                        latestOnStyleReloaded.value(style)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    foreground.value = true
+                    foregroundEpoch.intValue += 1
                 }
 
+                Lifecycle.Event.ON_STOP -> foreground.value = false
                 else -> Unit
             }
         }
+        mapView.addOnDidFailLoadingMapListener(listener)
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            mapView.removeOnDidFailLoadingMapListener(listener)
+        }
+    }
+
+    // A new foreground window is entitled to its own bounded recovery attempts.
+    LaunchedEffect(foregroundEpoch.intValue, requestedStyleUri) {
+        recoveryAttempts.intValue = 0
+    }
+
+    LaunchedEffect(
+        mapView, requestedStyleUri, isActive, styleLoadAllowed, foreground.value,
+        foregroundEpoch.intValue, failureEpoch.intValue, authRecoveryEpoch,
+    ) {
+        val uri = requestedStyleUri?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (!isActive || !styleLoadAllowed || !foreground.value) return@LaunchedEffect
+
+        val urgent = failureEpoch.intValue > 0 ||
+                authRecoveryEpoch > 0 || foregroundEpoch.intValue > 1
+        delay((if (urgent) REACTIVE_STYLE_RECOVERY_DELAY_MS else INITIAL_STYLE_RECOVERY_DELAY_MS).milliseconds)
+
+        while (recoveryAttempts.intValue < MAX_STYLE_RECOVERY_ATTEMPTS) {
+            if (!foreground.value || !latestIsActive.value ||
+                !latestStyleAllowed.value || latestRequestedUri.value != uri
+            ) break
+            val map = awaitRecoveryMap(mapView) ?: break
+            val nativeUri = runCatching { map.style?.uri }.getOrNull()
+            val needsRecovery = shouldRecoverMapStyle(
+                mapIsActive = latestIsActive.value,
+                styleLoadAllowed = latestStyleAllowed.value,
+                requestedStyleUri = uri,
+                loadedStyleUri = latestLoadedUri.value,
+                nativeStyleUri = nativeUri,
+                styleMetadataReady = latestMetadataReady.value,
+            )
+            val authJustRecovered = authRecoveryEpoch > lastHandledAuthRecovery.intValue
+            val newFailure = failureEpoch.intValue > lastHandledFailure.intValue
+            if (!needsRecovery && !authJustRecovered && !newFailure) {
+                recoveryAttempts.intValue = 0
+                break
+            }
+
+            if (recoveryAttempts.intValue > 0) {
+                delay((if (recoveryAttempts.intValue == 1) 1_500L else 4_000L).milliseconds)
+                if (!foreground.value || !latestIsActive.value ||
+                    !latestStyleAllowed.value || latestRequestedUri.value != uri
+                ) break
+                // It may have recovered while we were backing off.
+                if (!authJustRecovered && !newFailure &&
+                    !shouldRecoverMapStyle(
+                        mapIsActive = true,
+                        styleLoadAllowed = true,
+                        requestedStyleUri = uri,
+                        loadedStyleUri = latestLoadedUri.value,
+                        nativeStyleUri = runCatching { map.style?.uri }.getOrNull(),
+                        styleMetadataReady = latestMetadataReady.value,
+                    )
+                ) {
+                    recoveryAttempts.intValue = 0
+                    break
+                }
+            }
+
+            recoveryAttempts.intValue += 1
+            lastHandledAuthRecovery.intValue = authRecoveryEpoch
+            lastHandledFailure.intValue = failureEpoch.intValue
+            Log.w(
+                MAP_SCREEN_TAG,
+                "Recovering map style (attempt ${recoveryAttempts.intValue}/$MAX_STYLE_RECOVERY_ATTEMPTS): $uri"
+            )
+            latestRetryStyle.value()
+            delay(STYLE_RECOVERY_LOAD_TIMEOUT_MS.milliseconds)
+        }
+        if (recoveryAttempts.intValue >= MAX_STYLE_RECOVERY_ATTEMPTS) {
+            Log.w(MAP_SCREEN_TAG, "Map style recovery retries exhausted for $uri")
+        }
     }
 }
 

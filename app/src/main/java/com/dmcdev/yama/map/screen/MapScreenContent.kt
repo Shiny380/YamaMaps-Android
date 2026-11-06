@@ -108,6 +108,7 @@ import org.ramani.compose.MapStyle as RamaniMapStyle
 
 internal data class MapScreenSceneState(
     val styleBuilder: RamaniMapStyle?,
+    val styleReloadToken: Int,
     val mapView: MapView,
     val mapLibreMap: MapLibreMap?,
     val cameraPosition: CameraPositionState,
@@ -265,65 +266,67 @@ internal fun MapScreenContent(
                 androidx.compose.material3.CircularProgressIndicator()
             }
         } else {
-            MapLibre(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (actionState.activityState == MapActivityState.DRAW) {
-                            Modifier.tutorialTarget(MapTutorials.planCanvasTarget)
-                        } else {
-                            Modifier
-                        },
-                    ),
-                mapView = sceneState.mapView,
-                style = sceneState.styleBuilder,
-                cameraPositionState = sceneState.cameraPosition,
-                locationRequestProperties = sceneState.locationRequestProperties,
-                locationStyling = sceneState.locationStyling,
-                cameraMode = sceneState.cameraMode,
-                renderMode = sceneState.renderMode,
-                uiSettings = sceneState.drawUiSettings,
-                httpClient = sceneState.httpClient,
-                onStyleLoaded = events.onStyleLoaded,
-            ) {
-                if (sceneState.isDrawingCanvasVisible &&
-                    sceneState.activeStyleState.loadedStyleUri == sceneState.currentStyleUri
+            androidx.compose.runtime.key(sceneState.styleReloadToken) {
+                MapLibre(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (actionState.activityState == MapActivityState.DRAW) {
+                                Modifier.tutorialTarget(MapTutorials.planCanvasTarget)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    mapView = sceneState.mapView,
+                    style = sceneState.styleBuilder,
+                    cameraPositionState = sceneState.cameraPosition,
+                    locationRequestProperties = sceneState.locationRequestProperties,
+                    locationStyling = sceneState.locationStyling,
+                    cameraMode = sceneState.cameraMode,
+                    renderMode = sceneState.renderMode,
+                    uiSettings = sceneState.drawUiSettings,
+                    httpClient = sceneState.httpClient,
+                    onStyleLoaded = events.onStyleLoaded,
                 ) {
-                    DrawingCanvasOverlay(
-                        canvasState = sceneState.drawingCanvasState,
-                        handleSnapshot = sceneState.drawingHandleSnapshot,
-                        trackedLineDrawingId = sceneState.trackedLineDrawingId,
-                        editingEnabled = sceneState.activityState == MapActivityState.DRAW &&
-                                sceneState.canEditCurrentCanvas,
-                    )
-                }
-                if (sceneState.isDisplayedSavedRouteVisible) {
-                    sceneState.displayedSavedRoute?.let { savedRoute ->
-                        RouteRecordingOverlay(
-                            points = savedRoute.points,
-                            isTracked = sceneState.trackedSavedRouteRecordingId == savedRoute.recordingId,
-                            showEndPoint = true,
+                    if (sceneState.isDrawingCanvasVisible &&
+                        sceneState.activeStyleState.loadedStyleUri == sceneState.currentStyleUri
+                    ) {
+                        DrawingCanvasOverlay(
+                            canvasState = sceneState.drawingCanvasState,
+                            handleSnapshot = sceneState.drawingHandleSnapshot,
+                            trackedLineDrawingId = sceneState.trackedLineDrawingId,
+                            editingEnabled = sceneState.activityState == MapActivityState.DRAW &&
+                                    sceneState.canEditCurrentCanvas,
                         )
                     }
-                }
-                if (sceneState.activityState == MapActivityState.RECORD) {
-                    RouteRecordingOverlay(points = sceneState.recordingSnapshot.points)
-                }
-                if (sceneState.onlineRegion != null &&
-                    sceneState.activityState == MapActivityState.CREATE_REGION
-                ) {
-                    val startZoom by remember {
-                        mutableStateOf(actionState.bearingBoxCameraPosition.zoom?.toInt() ?: 10)
+                    if (sceneState.isDisplayedSavedRouteVisible) {
+                        sceneState.displayedSavedRoute?.let { savedRoute ->
+                            RouteRecordingOverlay(
+                                points = savedRoute.points,
+                                isTracked = sceneState.trackedSavedRouteRecordingId == savedRoute.recordingId,
+                                showEndPoint = true,
+                            )
+                        }
                     }
-                    DownloadRegionSelector(
-                        sceneState.downloadRegionSelection,
-                        startZoom,
-                        sceneState.mapUiPreferences.activeColorPreset.color.toRamaniColorString(),
-                        sceneState.tileSettings,
-                        sceneState.layerGroups,
-                        onSave = events.onDownloadRegionSave,
-                        onDismiss = events.onDismissDownloadRegion,
-                    )
+                    if (sceneState.activityState == MapActivityState.RECORD) {
+                        RouteRecordingOverlay(points = sceneState.recordingSnapshot.points)
+                    }
+                    if (sceneState.onlineRegion != null &&
+                        sceneState.activityState == MapActivityState.CREATE_REGION
+                    ) {
+                        val startZoom by remember {
+                            mutableStateOf(actionState.bearingBoxCameraPosition.zoom?.toInt() ?: 10)
+                        }
+                        DownloadRegionSelector(
+                            sceneState.downloadRegionSelection,
+                            startZoom,
+                            sceneState.mapUiPreferences.activeColorPreset.color.toRamaniColorString(),
+                            sceneState.tileSettings,
+                            sceneState.layerGroups,
+                            onSave = events.onDownloadRegionSave,
+                            onDismiss = events.onDismissDownloadRegion,
+                        )
+                    }
                 }
             }
         }

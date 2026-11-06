@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.LifecycleOwner
@@ -1097,6 +1098,7 @@ internal fun MapScreenRenderHost(
     offlineRegion: OfflineRegion?,
     baseMapStyles: List<MapStyle>?,
     isActive: Boolean,
+    sessionHealth: com.dmcdev.yama.auth.AuthSessionHealth,
     backNavigationEnabled: Boolean,
     mapUiPreferences: MapUiPreferences,
     onLockedLayerClick: (com.dmcdev.yama.LayerGroup) -> Unit,
@@ -1153,6 +1155,32 @@ internal fun MapScreenRenderHost(
         }
     }
 
+    // Online styles must not race the asynchronous Supabase session restore.
+    // Once started, keep the existing map mounted during transient auth degradation.
+    val authReady = sessionHealth === com.dmcdev.yama.auth.AuthSessionHealth.Healthy
+    var styleWasAllowed by remember(runtime.activeMode, runtime.currentStyleUri) {
+        mutableStateOf(false)
+    }
+    val styleLoadAllowed = canStartMapStyleLoad(
+        mode = runtime.activeMode,
+        sessionHealth = sessionHealth,
+        alreadyStarted = styleWasAllowed,
+    )
+    LaunchedEffect(styleLoadAllowed) {
+        if (styleLoadAllowed) styleWasAllowed = true
+    }
+    val authRecoveryEpoch = remember { mutableIntStateOf(0) }
+    var previousAuthHealth by remember { mutableStateOf(sessionHealth) }
+    LaunchedEffect(sessionHealth) {
+        if (previousAuthHealth !== com.dmcdev.yama.auth.AuthSessionHealth.Healthy &&
+            previousAuthHealth !== com.dmcdev.yama.auth.AuthSessionHealth.Initializing &&
+            authReady
+        ) {
+            authRecoveryEpoch.intValue += 1
+        }
+        previousAuthHealth = sessionHealth
+    }
+
     val onStyleLoaded = createMapScreenStyleLoadedCallback(
         currentStyleUri = runtime.currentStyleUri,
         activeMode = runtime.activeMode,
@@ -1171,12 +1199,34 @@ internal fun MapScreenRenderHost(
         },
         currentMapLabelDisplayMode = { latestMapLabelMode },
     )
-    MapScreenStyleResumeRecoveryEffect(
+    val styleReloadToken = remember(runtime.activeMode, runtime.currentStyleUri) {
+        mutableIntStateOf(0)
+    }
+    MapScreenStyleRecoveryEffect(
         lifecycleOwner = env.lifecycleOwner,
         mapView = runtime.mapView,
         isActive = isActive,
+        styleLoadAllowed = styleLoadAllowed,
         requestedStyleUri = runtime.currentStyleUri,
-        onStyleReloaded = onStyleLoaded,
+        loadedStyleUri = runtime.activeStyleState.loadedStyleUri,
+        styleMetadataReady = runtime.currentStyleUri == com.dmcdev.yama.DEFAULT_MAP_STYLE ||
+                runtime.activeStyleState.loadedStyleJson != null,
+        authRecoveryEpoch = if (runtime.activeMode == MapMode.ONLINE) authRecoveryEpoch.intValue else 0,
+        onRetryStyle = {
+            // A failed Ramani awaitStyle() may still be suspended. Restart its effect,
+            // not just the native map, so the Compose overlay tree also recovers.
+            val state = runtime.activeStyleState.copy(
+                loadedStyleUri = null,
+                loadedStyleJson = null,
+                tileSettings = emptyMap(),
+                layerGroups = emptyMap(),
+            )
+            when (runtime.activeMode) {
+                MapMode.ONLINE -> runtime.onlineStyleState.value = state
+                MapMode.OFFLINE -> runtime.offlineStyleState.value = state
+            }
+            styleReloadToken.intValue += 1
+        },
     )
     val onDownloadRegionSave = createMapScreenDownloadRegionSave(
         onlineRegion = onlineRegion,
@@ -1232,7 +1282,8 @@ internal fun MapScreenRenderHost(
     val canCopyOrExportCurrentCanvas = currentCanvasAccess.canCopyOrExport
 
     val sceneState = MapScreenSceneState(
-        styleBuilder = runtime.styleBuilder,
+        styleBuilder = if (styleLoadAllowed) runtime.styleBuilder else null,
+        styleReloadToken = styleReloadToken.intValue,
         mapView = runtime.mapView,
         mapLibreMap = runtime.mapLibreMap.value,
         cameraPosition = runtime.cameraPosition,
