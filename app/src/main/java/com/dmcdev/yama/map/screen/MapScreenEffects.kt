@@ -66,23 +66,23 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.ramani.compose.CameraPosition
 import org.ramani.compose.CameraPositionState
+import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.coroutines.resume
 
 internal fun shouldReloadMissingMapStyle(
     mapIsActive: Boolean,
     requestedStyleUri: String?,
     nativeStyleUri: String?,
 ): Boolean = mapIsActive && !requestedStyleUri.isNullOrBlank() &&
-    nativeStyleUri != requestedStyleUri
+        nativeStyleUri != requestedStyleUri
 
 internal fun canStartMapStyleLoad(
     mode: com.dmcdev.yama.map.featureTypel.MapMode,
     sessionHealth: com.dmcdev.yama.auth.AuthSessionHealth,
     alreadyStarted: Boolean,
 ): Boolean = mode == com.dmcdev.yama.map.featureTypel.MapMode.OFFLINE ||
-    alreadyStarted || sessionHealth === com.dmcdev.yama.auth.AuthSessionHealth.Healthy
+        alreadyStarted || sessionHealth === com.dmcdev.yama.auth.AuthSessionHealth.Healthy
 
 internal fun shouldRecoverMapStyle(
     mapIsActive: Boolean,
@@ -92,8 +92,8 @@ internal fun shouldRecoverMapStyle(
     nativeStyleUri: String?,
     styleMetadataReady: Boolean,
 ): Boolean = mapIsActive && styleLoadAllowed && !requestedStyleUri.isNullOrBlank() &&
-    (requestedStyleUri != loadedStyleUri ||
-        requestedStyleUri != nativeStyleUri || !styleMetadataReady)
+        (requestedStyleUri != loadedStyleUri ||
+                requestedStyleUri != nativeStyleUri || !styleMetadataReady)
 
 private const val INITIAL_STYLE_RECOVERY_DELAY_MS = 10_000L
 private const val REACTIVE_STYLE_RECOVERY_DELAY_MS = 750L
@@ -101,7 +101,7 @@ private const val STYLE_RECOVERY_LOAD_TIMEOUT_MS = 10_000L
 private const val MAX_STYLE_RECOVERY_ATTEMPTS = 3
 
 private suspend fun awaitRecoveryMap(mapView: MapView): MapLibreMap? =
-    kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+    kotlinx.coroutines.withTimeoutOrNull(3_000L.milliseconds) {
         kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
             mapView.getMapAsync { map ->
                 if (continuation.isActive) continuation.resume(map)
@@ -165,6 +165,7 @@ internal fun MapScreenStyleRecoveryEffect(
                     foreground.value = true
                     foregroundEpoch.intValue += 1
                 }
+
                 Lifecycle.Event.ON_STOP -> foreground.value = false
                 else -> Unit
             }
@@ -190,8 +191,8 @@ internal fun MapScreenStyleRecoveryEffect(
         if (!isActive || !styleLoadAllowed || !foreground.value) return@LaunchedEffect
 
         val urgent = failureEpoch.intValue > 0 ||
-            authRecoveryEpoch > 0 || foregroundEpoch.intValue > 1
-        delay(if (urgent) REACTIVE_STYLE_RECOVERY_DELAY_MS else INITIAL_STYLE_RECOVERY_DELAY_MS)
+                authRecoveryEpoch > 0 || foregroundEpoch.intValue > 1
+        delay((if (urgent) REACTIVE_STYLE_RECOVERY_DELAY_MS else INITIAL_STYLE_RECOVERY_DELAY_MS).milliseconds)
 
         while (recoveryAttempts.intValue < MAX_STYLE_RECOVERY_ATTEMPTS) {
             if (!foreground.value || !latestIsActive.value ||
@@ -215,7 +216,7 @@ internal fun MapScreenStyleRecoveryEffect(
             }
 
             if (recoveryAttempts.intValue > 0) {
-                delay(if (recoveryAttempts.intValue == 1) 1_500L else 4_000L)
+                delay((if (recoveryAttempts.intValue == 1) 1_500L else 4_000L).milliseconds)
                 if (!foreground.value || !latestIsActive.value ||
                     !latestStyleAllowed.value || latestRequestedUri.value != uri
                 ) break
@@ -243,7 +244,7 @@ internal fun MapScreenStyleRecoveryEffect(
                 "Recovering map style (attempt ${recoveryAttempts.intValue}/$MAX_STYLE_RECOVERY_ATTEMPTS): $uri"
             )
             latestRetryStyle.value()
-            delay(STYLE_RECOVERY_LOAD_TIMEOUT_MS)
+            delay(STYLE_RECOVERY_LOAD_TIMEOUT_MS.milliseconds)
         }
         if (recoveryAttempts.intValue >= MAX_STYLE_RECOVERY_ATTEMPTS) {
             Log.w(MAP_SCREEN_TAG, "Map style recovery retries exhausted for $uri")

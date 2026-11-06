@@ -1,7 +1,6 @@
 package com.dmcdev.yama.map.screen
 
 import android.util.Log
-import org.json.JSONObject
 import com.dmcdev.yama.DEFAULT_MAP_STYLE
 import com.dmcdev.yama.LayerGroup
 import com.dmcdev.yama.MAP_SCREEN_TAG
@@ -17,6 +16,7 @@ import com.dmcdev.yama.map.layer.applyMapLabelDisplay
 import com.dmcdev.yama.map.layer.parseStyleJson
 import com.dmcdev.yama.utils.getStyleIdFromURL
 import com.dmcdev.yama.withLoadedStyle
+import org.json.JSONObject
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 
@@ -156,8 +156,8 @@ internal fun isUsableLoadedStyleJson(styleUri: String, styleJson: String?): Bool
     return runCatching {
         val json = JSONObject(styleJson)
         json.optJSONObject("sources") != null &&
-            json.optJSONArray("layers") != null &&
-            (!json.has("layer-groups") || json.optJSONObject("layer-groups") != null)
+                json.optJSONArray("layers") != null &&
+                (!json.has("layer-groups") || json.optJSONObject("layer-groups") != null)
     }.getOrDefault(false)
 }
 
