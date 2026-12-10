@@ -100,7 +100,7 @@ PRs should include:
 
 Keep machine-specific values in `local.properties`. Current Gradle config reads:
 
-- `serverUrl` with default `http://127.0.0.1:8080`
+- `serverUrl` with default `https://api.yamamaps.com`; HTTP is permitted only for the configured host in debug builds
 - `debugBuild` with default `false`
 
 Do not commit local secrets or machine-only overrides.
