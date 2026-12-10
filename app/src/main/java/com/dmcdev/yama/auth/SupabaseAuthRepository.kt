@@ -102,7 +102,7 @@ object SupabaseAuthRepository {
             this.email = email
             createUser = true
         }
-        authLogDebug(AUTH_TAG, "Requested email OTP for $email")
+        authLogDebug(AUTH_TAG, "Requested email OTP")
         return OtpChallenge(email = email)
     }
 
@@ -128,7 +128,7 @@ object SupabaseAuthRepository {
         }
         val user = refreshCurrentUser(updateSession = true)
             ?: persistUser(mapSupabaseUser(client.auth.currentUserOrNull()))
-        authLogDebug(AUTH_TAG, "Google sign-in success for ${user.email}")
+        authLogDebug(AUTH_TAG, "Google sign-in success")
         return user
     }
 

@@ -371,15 +371,16 @@ class RouteGpxRepository(private val filesDir: File) {
         _changeToken.value += 1L
     }
 
-    private fun readRouteXmlDocument(path: Path): Document = XMLProvider.provider()
-        .documentBuilderFactory()
-        .newDocumentBuilder()
-        .parse(path.toFile())
+    private fun readRouteXmlDocument(path: Path): Document {
+        path.toFile().inputStream().use(::rejectGpxDoctype)
+        return XMLProvider.provider().documentBuilderFactory().newDocumentBuilder().parse(path.toFile())
+    }
 
-    private fun readRouteXmlDocument(sourceBytes: ByteArray): Document = XMLProvider.provider()
-        .documentBuilderFactory()
-        .newDocumentBuilder()
-        .parse(ByteArrayInputStream(sourceBytes))
+    private fun readRouteXmlDocument(sourceBytes: ByteArray): Document {
+        ByteArrayInputStream(sourceBytes).use(::rejectGpxDoctype)
+        return XMLProvider.provider().documentBuilderFactory().newDocumentBuilder()
+            .parse(ByteArrayInputStream(sourceBytes))
+    }
 
     private fun userRoutesDirectory(userId: String): File =
         File(routesDirectory(), stableKeyPart(userId)).also(File::mkdirs)

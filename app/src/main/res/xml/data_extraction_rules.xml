@@ -5,6 +5,7 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="secure_supabase_session.xml" />
         <exclude
             domain="file"
             path="datastore/google_subscription_queue.preferences_pb" />
@@ -13,6 +14,7 @@
             path="google_subscription_queue_secure.xml" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="secure_supabase_session.xml" />
         <exclude
             domain="file"
             path="datastore/google_subscription_queue.preferences_pb" />

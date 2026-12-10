@@ -1,5 +1,6 @@
 package com.dmcdev.yama.auth
 
+import com.dmcdev.yama.utils.getCurrentServerBaseUrl
 import kotlinx.coroutines.runBlocking
 import okhttp3.Authenticator
 import okhttp3.Request
@@ -14,15 +15,17 @@ class SupabaseRefreshAuthenticator(
         SupabaseAuthRepository.refreshCurrentSession()
     },
     private val notifyAuthSignal: (AuthSignal) -> Unit = SupabaseAuthRepository::emitAuthSignal,
+    private val serverBaseUrl: () -> String = ::getCurrentServerBaseUrl,
 ) : Authenticator {
     private val refreshLock = Any()
 
     override fun authenticate(route: Route?, response: Response): Request? {
-        if (responseCount(response) >= 2) {
+        if (!isTrustedServerOrigin(response.request.url, serverBaseUrl()) || responseCount(response) >= 2) {
             return null
         }
 
         synchronized(refreshLock) {
+            if (!isTrustedServerOrigin(response.request.url, serverBaseUrl())) return null
             val latestAccessToken = currentAccessTokenProvider()
             val requestAuthHeader = response.request.header("Authorization")
             if (!latestAccessToken.isNullOrBlank() && requestAuthHeader != "Bearer $latestAccessToken") {
@@ -35,6 +38,7 @@ class SupabaseRefreshAuthenticator(
             return when (val refreshResult = runBlocking { refreshSession() }) {
                 is SessionRefreshResult.Success -> {
                     authLogDebug(AUTH_TAG, "Refresh succeeded; retrying request")
+                    if (!isTrustedServerOrigin(response.request.url, serverBaseUrl())) return null
                     notifyAuthSignal(AuthSignal.SessionRecovered)
                     response.request.newBuilder()
                         .header("Authorization", "Bearer ${refreshResult.accessToken}")

@@ -77,8 +77,7 @@ suspend fun getGoogleIdToken(
     } catch (e: Exception) {
         Log.e(
             GOOGLE_SIGN_IN_TAG,
-            "Unexpected Google sign-in failure: ${e::class.java.name}: ${e.message}",
-            e
+            "Unexpected Google sign-in failure: ${e::class.java.name}"
         )
         throw e
     }
@@ -111,8 +110,7 @@ suspend fun clearGoogleCredentialState(credentialManager: CredentialManager) {
     } catch (e: ClearCredentialException) {
         Log.w(
             GOOGLE_SIGN_IN_TAG,
-            "Credential state clear failed: ${e.type} ${e.message}",
-            e
+            "Credential state clear failed: ${e.javaClass.simpleName}"
         )
         // Best-effort cleanup only.
     }
@@ -139,11 +137,11 @@ internal fun extractGoogleIdToken(result: GetCredentialResponse): String {
         val parsed = GoogleIdTokenCredential.createFrom(credential.data)
         Log.d(
             GOOGLE_SIGN_IN_TAG,
-            "Google credential parsed. id=${parsed.id}, displayName=${parsed.displayName}, givenName=${parsed.givenName}"
+            "Google credential parsed"
         )
         return parsed.idToken
     } catch (e: GoogleIdTokenParsingException) {
-        Log.e(GOOGLE_SIGN_IN_TAG, "Google ID token parse failed", e)
+        Log.e(GOOGLE_SIGN_IN_TAG, "Google ID token parse failed")
         throw GoogleCredentialSignInException("Invalid Google ID token response", e)
     }
 }

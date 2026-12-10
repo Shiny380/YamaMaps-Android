@@ -84,9 +84,7 @@ android {
             "SUPABASE_PUBLISHABLE_KEY",
             "\"$escapedSupabasePublishableKey\""
         )
-        val debugBuild = localProperties
-            .getProperty("debugBuild", "false")
-        buildConfigField("boolean", "DEBUG_BUILD", debugBuild)
+        buildConfigField("boolean", "DEBUG_BUILD", "false")
         val subscriptionsEnabled = localProperties
             .getProperty("subscriptionsEnabled", "false")
             .trim()
@@ -118,6 +116,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "DEBUG_BUILD", "true")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

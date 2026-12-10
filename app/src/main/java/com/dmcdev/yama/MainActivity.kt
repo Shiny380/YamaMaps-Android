@@ -149,21 +149,21 @@ class MainActivity : ComponentActivity() {
                                 authLogTag,
                                 "Google ID token acquired. length=${googleIdToken.idToken.length}"
                             )
-                            val signedInUser = authViewModel.signInWithGoogle(googleIdToken)
+                            authViewModel.signInWithGoogle(googleIdToken)
                             Log.d(
                                 authLogTag,
-                                "Google backend sign-in success for ${signedInUser.email}"
+                                "Google backend sign-in success"
                             )
                             otpChallenge = null
                             otpCode = ""
                         } catch (e: GetCredentialCancellationException) {
-                            Log.w(authLogTag, "Google sign-in canceled", e)
+                            Log.w(authLogTag, "Google sign-in canceled")
                             authError = "Google sign-in canceled"
                         } catch (e: GoogleCredentialSignInException) {
-                            Log.e(authLogTag, "Google credential step failed", e)
+                            Log.e(authLogTag, "Google credential step failed (${e.javaClass.simpleName})")
                             authError = e.message ?: e::class.java.simpleName
                         } catch (e: Exception) {
-                            Log.e(authLogTag, "Google sign-in failed", e)
+                            Log.e(authLogTag, "Google sign-in failed (${e.javaClass.simpleName})")
                             authError = e.message ?: e::class.java.simpleName
                         } finally {
                             authLoading = false

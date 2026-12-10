@@ -13,6 +13,7 @@ class SupabaseRefreshAuthenticatorTest {
     fun authenticate_retriesWithRefreshedTokenOnSuccess() {
         val emittedSignals = mutableListOf<AuthSignal>()
         val authenticator = SupabaseRefreshAuthenticator(
+            serverBaseUrl = { "https://example.com" },
             currentAccessTokenProvider = { "expired-token" },
             refreshSession = { SessionRefreshResult.Success("fresh-token") },
             notifyAuthSignal = { emittedSignals += it },
@@ -31,6 +32,7 @@ class SupabaseRefreshAuthenticatorTest {
     fun authenticate_keepsLocalIdentityOnTransientRefreshFailure() {
         val emittedSignals = mutableListOf<AuthSignal>()
         val authenticator = SupabaseRefreshAuthenticator(
+            serverBaseUrl = { "https://example.com" },
             currentAccessTokenProvider = { "expired-token" },
             refreshSession = {
                 SessionRefreshResult.TransientFailure(IllegalStateException("network down"))
@@ -51,6 +53,7 @@ class SupabaseRefreshAuthenticatorTest {
     fun authenticate_keepsLocalIdentityOnTerminalRefreshFailure() {
         val emittedSignals = mutableListOf<AuthSignal>()
         val authenticator = SupabaseRefreshAuthenticator(
+            serverBaseUrl = { "https://example.com" },
             currentAccessTokenProvider = { "expired-token" },
             refreshSession = {
                 SessionRefreshResult.TerminalFailure(IllegalStateException("revoked"))
@@ -70,6 +73,7 @@ class SupabaseRefreshAuthenticatorTest {
     @Test
     fun authenticate_retriesWithLatestInMemoryTokenBeforeRefresh() {
         val authenticator = SupabaseRefreshAuthenticator(
+            serverBaseUrl = { "https://example.com" },
             currentAccessTokenProvider = { "newer-token" },
             refreshSession = { error("refresh should not run") },
         )
@@ -80,6 +84,16 @@ class SupabaseRefreshAuthenticatorTest {
         )
 
         assertEquals("Bearer newer-token", result?.header("Authorization"))
+    }
+
+    @Test
+    fun authenticate_doesNotRefreshExternalRequests() {
+        val authenticator = SupabaseRefreshAuthenticator(
+            serverBaseUrl = { "https://api.yamamaps.com" },
+            currentAccessTokenProvider = { error("must not read token") },
+            refreshSession = { error("must not refresh") },
+        )
+        assertNull(authenticator.authenticate(null, unauthorizedResponse("external-token")))
     }
 
     private fun unauthorizedResponse(requestToken: String): Response {

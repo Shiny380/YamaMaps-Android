@@ -14,6 +14,7 @@ object RuntimeServerUrlOverride {
     }
 
     fun setDebugServerBaseUrlOverride(baseUrl: String?) {
+        if (!BuildConfig.DEBUG_BUILD) return
         debugServerBaseUrlOverride = baseUrl
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
