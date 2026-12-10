@@ -6,6 +6,7 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
+    <exclude domain="sharedpref" path="secure_supabase_session.xml" />
     <exclude
         domain="file"
         path="datastore/google_subscription_queue.preferences_pb" />

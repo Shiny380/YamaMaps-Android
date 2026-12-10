@@ -1,4 +1,7 @@
 # Copy required values into untracked local.properties.
+# Defaults to https://api.yamamaps.com. HTTP is allowed only in debug builds for this host.
+# serverUrl=http://127.0.0.1:8080
+
 # Google Play subscriptions stay disabled unless explicitly enabled.
 subscriptionsEnabled=false
 

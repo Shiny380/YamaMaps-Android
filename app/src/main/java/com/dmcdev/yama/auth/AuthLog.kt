@@ -11,7 +11,7 @@ internal fun authLogWarn(tag: String, message: String, throwable: Throwable? = n
         if (throwable == null) {
             Log.w(tag, message)
         } else {
-            Log.w(tag, message, throwable)
+            Log.w(tag, "$message (${throwable.javaClass.simpleName})")
         }
     }
 }

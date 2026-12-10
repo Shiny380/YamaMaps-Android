@@ -1,4 +1,11 @@
+import java.net.URI
 import java.util.Properties
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 
 plugins {
     alias(libs.plugins.android.application)
@@ -13,6 +20,32 @@ val localProperties = Properties().apply {
     }
 }
 
+abstract class GenerateDebugNetworkSecurityConfig : DefaultTask() {
+    @get:Input
+    abstract val httpHost: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val host = httpHost.get()
+        val domainConfig = if (host.isEmpty()) "" else """
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">$host</domain>
+    </domain-config>"""
+        val xml = outputDirectory.file("xml/debug_network_security_config.xml").get().asFile
+        xml.parentFile.mkdirs()
+        xml.writeText("""<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />$domainConfig
+</network-security-config>
+""")
+    }
+}
+
+val configuredServerUrl = localProperties.getProperty("serverUrl", "https://api.yamamaps.com").trim()
+
 android {
     namespace = "com.dmcdev.yama"
     compileSdk = 36
@@ -26,8 +59,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        val serverUrl = localProperties
-            .getProperty("serverUrl", "https://api.yamamaps.com")
+        val serverUrl = configuredServerUrl
             .replace("\"", "\\\"")
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
         val googleWebClientId = (
@@ -52,9 +84,7 @@ android {
             "SUPABASE_PUBLISHABLE_KEY",
             "\"$escapedSupabasePublishableKey\""
         )
-        val debugBuild = localProperties
-            .getProperty("debugBuild", "false")
-        buildConfigField("boolean", "DEBUG_BUILD", debugBuild)
+        buildConfigField("boolean", "DEBUG_BUILD", "false")
         val subscriptionsEnabled = localProperties
             .getProperty("subscriptionsEnabled", "false")
             .trim()
@@ -86,6 +116,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "DEBUG_BUILD", "true")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -101,6 +134,27 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val serverUri = URI(configuredServerUrl)
+        val httpHost = if (serverUri.scheme.equals("http", ignoreCase = true)) {
+            requireNotNull(serverUri.host) { "HTTP serverUrl must contain a valid host" }
+                .removeSurrounding("[", "]")
+        } else {
+            ""
+        }
+        val generateConfig = tasks.register<GenerateDebugNetworkSecurityConfig>(
+            "generate${variant.name.replaceFirstChar { it.uppercaseChar() }}NetworkSecurityConfig"
+        ) {
+            this.httpHost.set(httpHost)
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(
+            generateConfig,
+            GenerateDebugNetworkSecurityConfig::outputDirectory
+        )
     }
 }
 
